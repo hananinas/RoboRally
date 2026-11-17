@@ -190,7 +190,7 @@ describe('robot pushing', () => {
     expect(resolveRobotAction(game).action.robotId).toBe(robots[0].id)
     expect(game.getRobotPosition(robots[1].id)).toEqual(reboot)
     expect(players[1].registers.slots).toEqual([null, null, null, null, null])
-    expect(game.registerViewsFor(players[1])).toEqual(Array.from({ length: 5 }, () => ({ kind: 'hidden' })))
+    expect(game.registerViewsFor(players[1])).toEqual(Array.from({ length: 5 }, () => ({ kind: 'empty' })))
 
     const remaining = Array.from({ length: 4 }, () => resolveRobotAction(game))
     expect(remaining.map(({ registerIndex, action }) => [registerIndex, action.robotId])).toEqual(

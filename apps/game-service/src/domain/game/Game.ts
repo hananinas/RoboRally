@@ -529,7 +529,9 @@ export class Game {
   }
 
   private discardPrograms(): void {
-    for (const player of this.players) player.discardProgram()
+    for (const player of this.players) {
+      if (!this.cancelledRobotIds.has(player.robot.id)) player.discardProgram()
+    }
     this.submittedPlayerIds.clear()
   }
 

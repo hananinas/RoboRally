@@ -257,7 +257,7 @@ describe('reboot cancels the rest of the round', () => {
         roundConcluded: false,
       },
     })
-    expect(game.registerViewsFor(player).slice(2)).toEqual(Array.from({ length: 3 }, () => ({ kind: 'hidden' })))
+    expect(game.registerViewsFor(player).slice(2)).toEqual(Array.from({ length: 3 }, () => ({ kind: 'empty' })))
     expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: { kind: 'GEARS', roundConcluded: false } })
     expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: { kind: 'CHECKPOINTS', roundConcluded: true } })
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(1), y: Integer(0) })
