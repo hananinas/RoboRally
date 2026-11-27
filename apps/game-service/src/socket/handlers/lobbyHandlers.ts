@@ -80,16 +80,15 @@ export function handleCreateLobby(
       if (membership) {
         const existingLobbySession = context.registry.getCurrentLobby(user.userId)
         return ack(existingLobbySession && existingLobbySession.isMember(socket).isOk()
-          ? { outcome: 'LOBBY_JOINED', lobby: presentLobby(existingLobbySession.lobby) }
+          ? { outcome: 'LOBBY_JOINED', lobby: presentLobby(existingLobbySession) }
           : { outcome: 'ALREADY_HAS_MEMBERSHIP' })
       }
       // Seat the owner before registering anything, so a failed room join retains no lobby.
       const lobbySession = new LobbySession(new Lobby(name, mapName, user, COLOR_PALETTE))
       lobbySession.attach(socket)
       context.registry.addLobby(lobbySession)
-      const { lobby } = lobbySession
-      context.registry.setActiveMembership(user.userId, { kind: 'lobby', lobbyId: lobby.lobbyId })
-      ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobby) })
+      context.registry.setActiveMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
+      ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
     },
   })
 }
@@ -111,13 +110,13 @@ export function handleJoinLobby(
       if (membership) {
         return ack(membership.kind === 'lobby' && membership.lobbyId === lobbySession.lobby.lobbyId
           && lobbySession.isMember(socket).isOk()
-          ? { outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession.lobby) }
+          ? { outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) }
           : { outcome: 'ALREADY_HAS_MEMBERSHIP' })
       }
       if (lobbySession.lobby.isFull) return ack({ outcome: 'LOBBY_FULL' })
       lobbySession.join(socket, COLOR_PALETTE)
       context.registry.setActiveMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
-      ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession.lobby) })
+      ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
     },
   })
 }
@@ -140,16 +139,14 @@ export function handleSelectRobot(
     },
     run: ({ user, lobbySession, robotSpriteId, colorHex }, ack) => {
       lobbySession.lobby.selectRobot(user.userId, robotSpriteId)
-      
       if (colorHex !== undefined) {
         const selectColorResult = lobbySession.lobby.selectColor(user.userId, colorHex, COLOR_PALETTE)
         if (selectColorResult === 'TAKEN') {
-          const lobby = presentLobby(lobbySession.lobby)
+          const lobby = presentLobby(lobbySession)
           return ack({ outcome: 'COLOUR_TAKEN', lobby })
         }
       }
-      
-      const lobby = presentLobby(lobbySession.lobby)
+      const lobby = presentLobby(lobbySession)
       ack({ outcome: 'ROBOT_SELECTED', lobby })
       socket.to(lobbySession.room).emit('lobby.updated', { lobby })
     },
