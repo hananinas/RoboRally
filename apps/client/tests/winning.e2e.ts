@@ -52,11 +52,11 @@ test('announces the winner on the board to every player and lets them leave', as
     await expect(page.getByRole('heading', { name: 'Checkpoints', exact: true }).locator('..')).toContainText('2/2')
 
     // The winner leaves first; the other player must still see who won.
-    await page.getByRole('region', { name: 'Game over' }).getByRole('button', { name: 'Leave game', exact: true }).click()
+    await page.getByRole('region', { name: 'Game over' }).getByRole('button', { name: 'Return to lobby selection', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Create lobby', exact: true })).toBeVisible()
     await expect.poll(() => robotIds(other)).toHaveLength(1)
     await expect(other.getByRole('region', { name: 'Game over' }).getByRole('heading')).toHaveText('bence wins!')
-    await other.getByRole('region', { name: 'Game over' }).getByRole('button', { name: 'Leave game', exact: true }).click()
+    await other.getByRole('region', { name: 'Game over' }).getByRole('button', { name: 'Return to lobby selection', exact: true }).click()
     await expect(other.getByRole('button', { name: 'Create lobby', exact: true })).toBeVisible()
   } finally {
     await context.close()

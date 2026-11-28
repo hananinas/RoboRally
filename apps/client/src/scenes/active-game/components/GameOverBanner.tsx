@@ -17,12 +17,11 @@ function GameOverBanner({ winnerName, isWinner, winnerColour, leaving, onLeave }
       />
       <div className="game-over-banner__text">
         <h2>{isWinner ? 'You win!' : `${winnerName} wins!`}</h2>
-        <p>
-          {isWinner ? 'You reached' : `${winnerName} reached`} the final checkpoint first.
-          {' '}Look around the board, then leave when you are ready.
-        </p>
+        <p>All checkpoints reached</p>
       </div>
-      <LeaveGameButton onLeave={onLeave} disabled={leaving} />
+      <LeaveGameButton onLeave={onLeave} disabled={leaving}>
+        Return to lobby selection <span aria-hidden="true">→</span>
+      </LeaveGameButton>
     </section>
   )
 }

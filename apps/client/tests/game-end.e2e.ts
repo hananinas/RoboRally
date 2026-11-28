@@ -54,6 +54,7 @@ test('ends the game on the board instead of covering it', async ({ page, game })
 
   const banner = page.getByRole('region', { name: 'Game over' })
   await expect(banner.getByRole('heading')).toHaveText('dane wins!')
+  await expect(banner).toContainText('All checkpoints reached')
   await expect(gameStatus(page)).toHaveText('Game over')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   // The hand makes room for the banner; the board itself stays uncovered.
@@ -81,7 +82,7 @@ test('ends the game on the board instead of covering it', async ({ page, game })
   await expect.poll(() => distanceFromCentre(page, OTHER_ROBOT_ID)).toBeGreaterThan(200)
 
   // Nobody is sent away automatically: leaving is the player's choice.
-  await banner.getByRole('button', { name: 'Leave game', exact: true }).click()
+  await banner.getByRole('button', { name: 'Return to lobby selection', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Create lobby', exact: true })).toBeVisible()
 })
 
