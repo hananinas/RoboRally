@@ -277,6 +277,28 @@ function VictoryBurst({ board, robot }: Readonly<{ board: BoardRenderModel; robo
   )
 }
 
+// Floats above the winning robot and moves with the board, so it reads as part of the game world.
+function VictoryLabel({ board, robot, colour }: Readonly<{
+  board: BoardRenderModel
+  robot: DisplayRobot
+  colour: string
+}>) {
+  const centre = tileCentre(robot.position.coordinate, board, BOARD_CONFIG)
+  return (
+    <div
+      className="board-victory-label"
+      aria-hidden="true"
+      style={{
+        left: centre.worldX,
+        top: centre.worldY - BOARD_CONFIG.tile * 0.7,
+        '--robot-colour': colour,
+      } as PieceStyle}
+    >
+      Winner!
+    </div>
+  )
+}
+
 function BoardViewport({ board, robots, focus = null, celebration = null }: BoardViewportProps) {
   const viewportRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
@@ -388,7 +410,12 @@ function BoardViewport({ board, robots, focus = null, celebration = null }: Boar
                     ))}
                   </div>
                 ))}
-              {layer === topLayer && winningRobot && <VictoryBurst board={board} robot={winningRobot} />}
+              {layer === topLayer && winningRobot && celebration && (
+                <>
+                  <VictoryBurst board={board} robot={winningRobot} />
+                  <VictoryLabel board={board} robot={winningRobot} colour={celebration.colour} />
+                </>
+              )}
             </div>
           )
         })}

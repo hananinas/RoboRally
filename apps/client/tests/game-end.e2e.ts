@@ -64,6 +64,7 @@ test('ends the game on the board instead of covering it', async ({ page, game })
   await expect(page.locator(`[data-robot-id="${OTHER_ROBOT_ID}"][data-celebrating]`)).toHaveCount(8)
   await expect(page.locator(`[data-robot-id="${ROBOT_ID}"][data-celebrating]`)).toHaveCount(0)
   await expect(page.locator('.board-victory-glow')).toHaveCount(1)
+  await expect(page.locator('.board-victory-label')).toHaveText('Winner!')
   await expect(page.getByRole('img', { name: 'Checkpoint 2', exact: true })).toHaveAttribute('data-claimed', 'true')
   await expect(page.getByRole('img', { name: 'Checkpoint 1', exact: true })).not.toHaveAttribute('data-claimed')
 
