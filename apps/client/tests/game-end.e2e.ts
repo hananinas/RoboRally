@@ -78,8 +78,6 @@ test('ends the game on the board instead of covering it', async ({ page, game })
   await page.mouse.move(150, 150, { steps: 6 })
   await page.mouse.up()
   await expect.poll(() => distanceFromCentre(page, OTHER_ROBOT_ID)).toBeGreaterThan(200)
-  await banner.getByRole('button', { name: 'Show winner', exact: true }).click()
-  await expect.poll(() => distanceFromCentre(page, OTHER_ROBOT_ID)).toBeLessThan(10)
 
   // Nobody is sent away automatically: leaving is the player's choice.
   await banner.getByRole('button', { name: 'Leave game', exact: true }).click()
@@ -91,7 +89,6 @@ test('tells the winner they won', async ({ page, game }) => {
 
   const banner = page.getByRole('region', { name: 'Game over' })
   await expect(banner.getByRole('heading')).toHaveText('You win!')
-  await expect(banner.getByRole('button', { name: 'Show my robot', exact: true })).toBeVisible()
   await expect(page.locator(`[data-robot-id="${ROBOT_ID}"][data-celebrating]`)).toHaveCount(8)
   await expect(page.getByRole('complementary', { name: 'Final standings' }).getByRole('listitem').first())
     .toHaveText(/^1\s*Player 1 \(you\)/)

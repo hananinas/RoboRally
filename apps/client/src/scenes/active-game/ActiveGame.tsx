@@ -87,10 +87,8 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const winnerRobotId = state.players.find((candidate) => candidate.playerId === state.winner?.playerId)?.robotId
   const winnerRobot = state.playback.robots.find((robot) => robot.robotId === winnerRobotId)
   const winnerColour = winnerRobot?.colour
-  const [winnerFocusRequest, setWinnerFocusRequest] = useState(0)
-  const winnerFocus = gameOver && winnerRobot
-    ? { ...winnerRobot.position.coordinate, request: winnerFocusRequest }
-    : null
+  // The camera glides to the winner once; players can then look around freely.
+  const winnerFocus = gameOver && winnerRobot ? winnerRobot.position.coordinate : null
   const celebration = gameOver && winnerRobot
     ? { robotId: winnerRobot.robotId, colour: winnerRobot.colour, checkpointNumber: state.checkpointCount }
     : null
@@ -183,7 +181,6 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             winnerName={state.winner?.username ?? ''}
             isWinner={state.winner?.playerId === state.assignment?.playerId}
             winnerColour={winnerColour}
-            onShowWinner={winnerRobot ? () => setWinnerFocusRequest((request) => request + 1) : undefined}
             leaving={leaving}
             onLeave={onLeave}
           />

@@ -16,8 +16,8 @@ import {
 import type { BoardScene } from './boardScene.ts'
 import type { DisplayRobot } from './robotPlayback.ts'
 
-// A tile the camera should glide to. Changing `request` glides there again.
-export type BoardFocus = Readonly<{ x: number; y: number; request: number }>
+// A tile the camera should glide to, once per new tile.
+export type BoardFocus = Readonly<{ x: number; y: number }>
 
 type BoardInteractionOptions = Readonly<{
   canvasRef: RefObject<HTMLDivElement | null>
@@ -94,7 +94,6 @@ export default function useBoardInteraction({
   // Primitive deps, so a new focus object for the same tile does not glide again.
   const focusX = focus?.x
   const focusY = focus?.y
-  const focusRequest = focus?.request
 
   useLayoutEffect(() => {
     const currentView = viewportRef.current
@@ -470,10 +469,10 @@ export default function useBoardInteraction({
     resizeObserver.observe(view)
     const applied = appliedFocusRef.current
     if (
-      focusX !== undefined && focusY !== undefined && focusRequest !== undefined &&
-      (applied?.x !== focusX || applied.y !== focusY || applied.request !== focusRequest)
+      focusX !== undefined && focusY !== undefined &&
+      (applied?.x !== focusX || applied.y !== focusY)
     ) {
-      appliedFocusRef.current = { x: focusX, y: focusY, request: focusRequest }
+      appliedFocusRef.current = { x: focusX, y: focusY }
       glideTo(focusX, focusY)
     }
     requestFrame()
@@ -492,5 +491,5 @@ export default function useBoardInteraction({
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [canvasRef, focusRequest, focusX, focusY, robots, scene, viewportRef])
+  }, [canvasRef, focusX, focusY, robots, scene, viewportRef])
 }
