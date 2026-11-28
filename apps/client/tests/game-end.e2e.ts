@@ -67,9 +67,9 @@ test('ends the game on the board instead of covering it', async ({ page, game })
   await expect(page.getByRole('img', { name: 'Checkpoint 2', exact: true })).toHaveAttribute('data-claimed', 'true')
   await expect(page.getByRole('img', { name: 'Checkpoint 1', exact: true })).not.toHaveAttribute('data-claimed')
 
-  // Everyone sees how close they came.
+  // The player cards become the standings, in place order and including the player's own card.
   const standings = page.getByRole('complementary', { name: 'Final standings' }).getByRole('listitem')
-  await expect(standings).toHaveText(['1dane2/2', '2Player 1 (you)1/2'])
+  await expect(standings).toHaveText(['1.dane2/2Winner', '2.Player 1 (you)1/2'])
 
   // The camera centres the winner, and players can still look around the board.
   await expect.poll(() => distanceFromCentre(page, OTHER_ROBOT_ID)).toBeLessThan(10)
@@ -91,5 +91,5 @@ test('tells the winner they won', async ({ page, game }) => {
   await expect(banner.getByRole('heading')).toHaveText('You win!')
   await expect(page.locator(`[data-robot-id="${ROBOT_ID}"][data-celebrating]`)).toHaveCount(8)
   await expect(page.getByRole('complementary', { name: 'Final standings' }).getByRole('listitem').first())
-    .toHaveText(/^1\s*Player 1 \(you\)/)
+    .toHaveText('1.Player 1 (you)2/2Winner')
 })
