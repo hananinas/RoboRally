@@ -181,8 +181,9 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               const { action } = proposal
               if (action.kind !== 'KICK_DISCONNECTED_PLAYER') return null
               const target = state.players.find((member) => member.playerId === action.targetPlayerId)
+              // Disconnecting clears the local player's ballot even if the proposal stays open.
               return target && !target.connected && (
-                <VoteControl key={proposal.proposalId} proposal={proposal} label={target.username}
+                <VoteControl key={`${proposal.proposalId}:${state.connectionGeneration}`} proposal={proposal} label={target.username}
                   buttonLabel={`Vote to kick ${target.username}`} disabled={leaving} vote={game.vote} />
               )
             })}

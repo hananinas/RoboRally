@@ -52,6 +52,7 @@ export type OpponentPlayer = PlayerState & Readonly<{
 
 export type ClientGameState = {
   connected: boolean
+  connectionGeneration: number
   assignment: PlayerAssignment | null
   phase: GamePhase | null
   programmingTimer: ProgrammingTimer
@@ -124,6 +125,7 @@ function emptyRegisters(): Registers {
 export function createClientGameState(): ClientGameState {
   return {
     connected: false,
+    connectionGeneration: 0,
     assignment: null,
     phase: null,
     programmingTimer: { status: 'IDLE' },
@@ -313,6 +315,7 @@ export function gameStateReducer(
       return {
         ...state,
         connected: false,
+        connectionGeneration: state.connectionGeneration + 1,
         error: 'Connection lost. Reconnecting… Your program was not resent.',
       }
     case 'reconnected':
@@ -344,6 +347,7 @@ export function gameStateReducer(
       return {
         ...createClientGameState(),
         connected: true,
+        connectionGeneration: state.connectionGeneration,
         assignment: result.assignment,
         hand: result.hand,
         registers: result.program,

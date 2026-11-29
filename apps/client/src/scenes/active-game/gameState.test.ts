@@ -673,6 +673,7 @@ describe('client game state', () => {
     expect(state).toEqual({
       ...before,
       connected: false,
+      connectionGeneration: before.connectionGeneration + 1,
       error: 'Connection lost. Reconnecting… Your program was not resent.',
     })
     expect(canProgram(state)).toBe(false)
@@ -690,6 +691,7 @@ describe('client game state', () => {
     const state = gameStateReducer(disconnected, { type: 'joined', result })
 
     expect(state.connected).toBe(true)
+    expect(state.connectionGeneration).toBe(disconnected.connectionGeneration)
     expect(state.error).toBeNull()
     expect(state.registers).toEqual(emptyRegisters)
     expect(canProgram(state)).toBe(true)
@@ -757,7 +759,7 @@ describe('client game state', () => {
     const disconnected = gameStateReducer(before, { type: 'disconnected' })
     const state = gameStateReducer(disconnected, { type: 'reconnected' })
 
-    expect(state).toEqual({ ...before, connected: true, error: null })
+    expect(state).toEqual({ ...disconnected, connected: true, error: null })
     expect(canProgram(state)).toBe(false)
   })
 
