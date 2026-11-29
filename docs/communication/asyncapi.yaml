@@ -34,6 +34,10 @@ channels:
         $ref: '#/components/messages/GameListInactive'
       listPastGames:
         $ref: '#/components/messages/GameListPast'
+      getInactiveGame:
+        $ref: '#/components/messages/GameGetInactive'
+      getPastGame:
+        $ref: '#/components/messages/GameGetPast'
       leaveGame:
         $ref: '#/components/messages/LeaveGame'
       submitProgram:
@@ -105,6 +109,20 @@ channels:
     messages:
       result:
         $ref: '#/components/messages/GameListPastReply'
+
+  gameGetInactiveReplies:
+    address: null
+    description: Socket.IO acknowledgement of game.getInactive.
+    messages:
+      result:
+        $ref: '#/components/messages/GameGetInactiveReply'
+
+  gameGetPastReplies:
+    address: null
+    description: Socket.IO acknowledgement of game.getPast.
+    messages:
+      result:
+        $ref: '#/components/messages/GameGetPastReply'
 
   lobby:
     address: 'lobby:{lobbyId}'
@@ -368,6 +386,34 @@ operations:
       x-socketio:
         acknowledgement: true
 
+  handleGameGetInactive:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/getInactiveGame'
+    reply:
+      channel:
+        $ref: '#/channels/gameGetInactiveReplies'
+      messages:
+        - $ref: '#/channels/gameGetInactiveReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
+  handleGameGetPast:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/getPastGame'
+    reply:
+      channel:
+        $ref: '#/channels/gameGetPastReplies'
+      messages:
+        - $ref: '#/channels/gameGetPastReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
   broadcastLobbyUpdates:
     action: send
     channel:
@@ -486,6 +532,27 @@ components:
       description: Delivered only through the request acknowledgement.
       payload:
         $ref: '#/components/schemas/PastGameListResult'
+    GameGetInactive:
+      name: game.getInactive
+      description: >-
+        Details of one inactive game the user holds a seat in
+      payload:
+        $ref: '#/components/schemas/GameRequest'
+    GameGetInactiveReply:
+      name: game.getInactiveResult
+      description: Delivered only through the request acknowledgement.
+      payload:
+        $ref: '#/components/schemas/InactiveGameDetailResult'
+    GameGetPast:
+      name: game.getPast
+      description: Details of one game the user took part in that has finished or been aborted.
+      payload:
+        $ref: '#/components/schemas/GameRequest'
+    GameGetPastReply:
+      name: game.getPastResult
+      description: Delivered only through the request acknowledgement.
+      payload:
+        $ref: '#/components/schemas/PastGameDetailResult'
     LobbyUpdated:
       name: lobby.updated
       payload:
@@ -1131,6 +1198,14 @@ components:
         lobbyId:
           type: string
           format: uuid
+    GameRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - gameId
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
     RobotSelectionRequest:
       type: object
       additionalProperties: false
@@ -1430,6 +1505,7 @@ components:
         - name
         - map
         - playerCount
+        - connectedCount
         - roundCount
         - lastPlayedAt
       properties:
@@ -1445,6 +1521,11 @@ components:
           description: >-
             Players still holding a seat. Players who left the game permanently are not counted,
             and a game they left is not returned.
+        connectedCount:
+          type: integer
+          minimum: 0
+          description: >-
+            How many of those players are connected right now. Never exceeds playerCount.
         roundCount:
           type: integer
           minimum: 0
@@ -1454,7 +1535,7 @@ components:
           minimum: 0
           maximum: 9007199254740991
           description: >-
-            Server Unix time in milliseconds at the end of the most recently played rounnd;
+            Server Unix time in milliseconds at the end of the most recently played round.
     PastGameSummary:
       type: object
       additionalProperties: false
@@ -1464,7 +1545,6 @@ components:
         - gameId
         - name
         - map
-        - playerCount
         - roundCount
         - finishedAt
         - won
@@ -1529,6 +1609,84 @@ components:
               items:
                 $ref: '#/components/schemas/PastGameSummary'
         - $ref: '#/components/schemas/GameListFailure'
+    GameDetailFailure:
+      type: object
+      additionalProperties: false
+      required:
+        - outcome
+      properties:
+        outcome:
+          enum:
+            - GAME_NOT_FOUND
+            - INVALID_REQUEST
+            - INTERNAL_ERROR
+      description: >-
+        GAME_NOT_FOUND covers an unknown game, a game the user has no seat in, and a game of the
+        wrong kind for the request.
+    InactiveGameDetail:
+      type: object
+      additionalProperties: false
+      description: An inactive game's list row together with its roster.
+      required:
+        - game
+        - checkpointCount
+        - players
+      properties:
+        game:
+          $ref: '#/components/schemas/InactiveGameSummary'
+        checkpointCount:
+          $ref: '#/components/schemas/CheckpointCount'
+        players:
+          type: array
+          minItems: 1
+          description: The stored  including players who left.
+          items:
+            $ref: '#/components/schemas/GamePlayer'
+    PastGameDetail:
+      type: object
+      additionalProperties: false
+      description: A past game's list row together with its roster.
+      required:
+        - game
+        - checkpointCount
+        - players
+      properties:
+        game:
+          $ref: '#/components/schemas/PastGameSummary'
+        checkpointCount:
+          $ref: '#/components/schemas/CheckpointCount'
+        players:
+          type: array
+          minItems: 1
+          description: The stored roster in priority order, including players who left.
+          items:
+            $ref: '#/components/schemas/GamePlayer'
+    InactiveGameDetailResult:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - outcome
+            - detail
+          properties:
+            outcome:
+              const: GAME_FOUND
+            detail:
+              $ref: '#/components/schemas/InactiveGameDetail'
+        - $ref: '#/components/schemas/GameDetailFailure'
+    PastGameDetailResult:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - outcome
+            - detail
+          properties:
+            outcome:
+              const: GAME_FOUND
+            detail:
+              $ref: '#/components/schemas/PastGameDetail'
+        - $ref: '#/components/schemas/GameDetailFailure'
     LobbyUpdated:
       type: object
       additionalProperties: false
@@ -1580,6 +1738,37 @@ components:
           $ref: '#/components/schemas/Username'
         robotSpriteId:
           $ref: '#/components/schemas/RobotSpriteId'
+
+    GamePlayer:
+      type: object
+      additionalProperties: false
+      description: >-
+        One member of a stored game's roster, for the inactive and past detail screens.
+      required: [ userId, username, robotSpriteId, colorHex, lastCheckpoint, left, connected, winner ]
+      properties:
+        userId:
+          $ref: '#/components/schemas/UserId'
+        username:
+          $ref: '#/components/schemas/Username'
+        robotSpriteId:
+          $ref: '#/components/schemas/RobotSpriteId'
+        colorHex:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+          description: The player's robot colour.
+        lastCheckpoint:
+          $ref: '#/components/schemas/LastCheckpoint'
+        left:
+          type: boolean
+          description: Whether this player left the game before it ended.
+        connected:
+          type: boolean
+          description: >-
+            Whether this player is connected right now. Always false for a player who left, and
+            for every player of a past game.
+        winner:
+          type: boolean
+          description: Whether this player won. Always false for an inactive game.
 
     # Membership
     PlayerAssignment:
