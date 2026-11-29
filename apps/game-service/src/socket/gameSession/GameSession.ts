@@ -153,8 +153,8 @@ export class GameSession {
   }
 
   addSeats(members: readonly LobbyMember[]): Result<void, AddPlayerError> {
-    for (const { user, connectionId, robotSpriteId } of members) {
-      const seated = this.game.addPlayer(robotSpriteId)
+    for (const { user, connectionId, robotSpriteId, colorHex } of members) {
+      const seated = this.game.addPlayer(robotSpriteId, colorHex)
       if (seated.isErr()) return err(seated.error)
       this.seats.set(user.userId, { user, player: seated.value, connectionId })
     }

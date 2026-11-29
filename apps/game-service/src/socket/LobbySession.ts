@@ -8,12 +8,16 @@ export type ConnectedLobbyMember = {
   user: User
   connectionId: string
   robotSpriteId: RobotSpriteId
+  colorHex?: string
   socket: GameSocket
 }
+
+const LOBBY_RECONNECT_GRACE_MS = 10_000
 
 export class LobbySession {
   readonly lobby: Lobby
   readonly room: string
+  private readonly pendingLeaves = new Map<string, ReturnType<typeof setTimeout>>()
 
   static roomFor(lobbyId: string): string {
     return `lobby:${lobbyId}`
@@ -29,6 +33,28 @@ export class LobbySession {
     return member?.connectionId === socket.id ? ok(member) : err('NOT_A_MEMBER')
   }
 
+  deferLeave(socket: GameSocket, onExpiry: () => void): void {
+    const { userId } = socket.data.user
+    if (this.isMember(socket).isErr() || this.pendingLeaves.has(userId)) return
+    this.pendingLeaves.set(userId, setTimeout(onExpiry, LOBBY_RECONNECT_GRACE_MS).unref())
+  }
+
+  reattach(socket: GameSocket): boolean {
+    const { userId } = socket.data.user
+    const member = this.lobby.getMember(userId)
+    if (!member) return false
+    if (!this.pendingLeaves.has(userId)) return member.connectionId === socket.id
+    this.connect(socket)
+    member.connectionId = socket.id
+    this.cancelPendingLeave(userId)
+    return true
+  }
+
+  private cancelPendingLeave(userId: string): void {
+    clearTimeout(this.pendingLeaves.get(userId))
+    this.pendingLeaves.delete(userId)
+  }
+
   private connect(socket: GameSocket): void {
     void socket.join(this.room)
   }
@@ -37,13 +63,14 @@ export class LobbySession {
     void socket.leave(this.room)
   }
 
-  join(socket: GameSocket): void {
+  join(socket: GameSocket, palette?: readonly string[]): void {
     this.connect(socket)
-    this.lobby.addMember(socket.data.user, socket.id)
+    this.lobby.addMember(socket.data.user, socket.id, palette)
     socket.to(this.room).emit('lobby.updated', { lobby: presentLobby(this.lobby) })
   }
 
   leave(socket: GameSocket): void {
+    this.cancelPendingLeave(socket.data.user.userId)
     this.disconnect(socket)
     this.lobby.removeMember(socket.data.user.userId)
     if (this.lobby.size > 0) {
@@ -52,6 +79,7 @@ export class LobbySession {
   }
 
   resolveConnectedMembers(io: GameSocketServer): Result<ConnectedLobbyMember[], 'LOBBY_MEMBER_DISCONNECTED'> {
+    if (this.pendingLeaves.size > 0) return err('LOBBY_MEMBER_DISCONNECTED')
     const members: ConnectedLobbyMember[] = []
     for (const member of this.lobby.members) {
       const socket = io.sockets.sockets.get(member.connectionId)

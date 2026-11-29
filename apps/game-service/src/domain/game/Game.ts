@@ -111,6 +111,7 @@ export class Game {
   private environmentStepIndex: number | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
+  private readonly cancelledRobotIds = new Set<RobotId>()
   // What each robot's registers resolved to this round, so Again repeats the real action.
   private readonly resolvedInstructions = new Map<RobotId, (ResolvedInstruction | undefined)[]>()
 
@@ -234,6 +235,7 @@ export class Game {
     this.robotPlacements.remove(player.robot.id)
     this.submittedPlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
+    this.cancelledRobotIds.delete(player.robot.id)
     const progress = this.recheckActivationPhase()
     this.recheckProgrammingPhase()
     return progress
@@ -336,7 +338,8 @@ export class Game {
       return NO_PROGRESS
     }
     if (this.roster.players.length === 0) return this.concludeRegister()
-    if (!this.hasPendingEnvironment && this.activatedRobotIds.size === this.roster.players.length) {
+    if (!this.hasPendingEnvironment && this.roster.players.every(({ robot }) =>
+      this.activatedRobotIds.has(robot.id) || this.cancelledRobotIds.has(robot.id))) {
       this.environmentStepIndex = 0
     }
     return NO_PROGRESS
@@ -381,11 +384,15 @@ export class Game {
       this.discardPrograms()
       return { roundConcluded: false, declaredWinner }
     }
-    if (this.registerIndex === REGISTER_COUNT) {
+    if (this.registerIndex === REGISTER_COUNT || !this.hasEligibleRobot()) {
       this.finishRound()
       return { roundConcluded: true, declaredWinner: null }
     }
     return NO_PROGRESS
+  }
+
+  private hasEligibleRobot(): boolean {
+    return this.roster.players.some(({ robot }) => !this.cancelledRobotIds.has(robot.id))
   }
 
   // Gameplay movement resolves entry effects; Board movement only changes positions.
@@ -456,6 +463,7 @@ export class Game {
     this.lifecycle.enterActivation()
     this.registerIndex = 0
     this.activatedRobotIds.clear()
+    this.cancelledRobotIds.clear()
     this.resolvedInstructions.clear()
   }
 
@@ -470,7 +478,7 @@ export class Game {
     // Radians start east and increase clockwise because board y increases south.
     // Recheck current positions every action; exact ties retain roster order.
     for (const player of this.players) {
-      if (this.activatedRobotIds.has(player.robot.id)) continue
+      if (this.activatedRobotIds.has(player.robot.id) || this.cancelledRobotIds.has(player.robot.id)) continue
       const position = this.robotPlacements.positionOf(player.robot.id)
       const dx = position.x - antenna.x
       const dy = position.y - antenna.y
@@ -532,7 +540,11 @@ export class Game {
     if (destination === undefined) throw new Error('No safe reboot destination is available')
     this.robotPlacements.relocate(robot.id, destination)
     this.actionReboots.push({ robotId: robot.id, fellAt: { ...fellAt }, landedAt: { ...destination } })
-    // TODO: Add two SPAM cards and cancel this robot's remaining registers.
+    // TODO: Add two SPAM cards.
+    this.cancelledRobotIds.add(robot.id)
+    const player = this.roster.requireOwner(robot.id)
+    player.discardProgram()
+    player.resetRegisters()
   }
 
   private finishRegister(): void {
@@ -541,7 +553,9 @@ export class Game {
   }
 
   private discardPrograms(): void {
-    for (const player of this.players) player.discardProgram()
+    for (const player of this.players) {
+      if (!this.cancelledRobotIds.has(player.robot.id)) player.discardProgram()
+    }
     this.submittedPlayerIds.clear()
   }
 

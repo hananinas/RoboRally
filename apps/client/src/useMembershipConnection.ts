@@ -4,6 +4,9 @@ import useGameConnection from './scenes/active-game/useGameConnection.ts'
 import { createMembershipState, membershipReducer, type MembershipEvent } from './membershipState.ts'
 import useGameSocket, { ACKNOWLEDGEMENT_TIMEOUT_MS } from './useGameSocket.ts'
 
+const MEMBERSHIP_CONFLICT_RETRY_MS = 500
+const MAX_MEMBERSHIP_CONFLICT_RETRIES = 10
+
 export default function useMembershipConnection() {
   const connection = useGameSocket()
   const { socket } = connection
@@ -84,7 +87,14 @@ export default function useMembershipConnection() {
   useEffect(() => {
     if (membership.status !== 'resyncing' || !socket.connected || busy) return
     void run(async () => {
-      const result = await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('membership.get', {})
+      const attempt = generation.current
+      const getMembership = () => socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('membership.get', {})
+      let result = await getMembership()
+      for (let retry = 0; retry < MAX_MEMBERSHIP_CONFLICT_RETRIES && result.outcome === 'ALREADY_HAS_MEMBERSHIP'; retry++) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, MEMBERSHIP_CONFLICT_RETRY_MS))
+        if (generation.current !== attempt || !socket.connected) return
+        result = await getMembership()
+      }
       return { type: 'membership-result', result }
     }, 'sync')
   }, [membership, socket, connection.status, busy, run])
@@ -121,7 +131,7 @@ export default function useMembershipConnection() {
       result: await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('lobby.create', { mapName, name }),
     }))
   }
-  async function selectRobot(robotSpriteId: RobotSpriteId): Promise<boolean> {
+  async function selectRobot(robotSpriteId: RobotSpriteId, colorHex?: string): Promise<boolean> {
     if (pending.current || !socket.connected) return false
     if (current.current.status !== 'waiting') return false
     pending.current = true
@@ -129,11 +139,16 @@ export default function useMembershipConnection() {
     const attempt = generation.current
     try {
       const result = await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS)
-        .emitWithAck('lobby.selectRobot', { robotSpriteId })
+        .emitWithAck('lobby.selectRobot', { robotSpriteId, ...(colorHex !== undefined ? { colorHex } : {}) })
       if (generation.current !== attempt || !socket.connected) return false
       if (result.outcome === 'ROBOT_SELECTED') {
         dispatch({ type: 'lobby-updated', lobby: result.lobby })
         return true
+      }
+      if (result.outcome === 'COLOUR_TAKEN') {
+        dispatch({ type: 'lobby-updated', lobby: result.lobby })
+        dispatch({ type: 'error', error: 'COLOUR_TAKEN' })
+        return false
       }
       dispatch({ type: 'error', error: result.outcome })
       return false
