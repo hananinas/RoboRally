@@ -2,7 +2,7 @@ import { resolveRobotAction } from '../../activationTestHelper.js'
 import { Integer } from '@/numbers'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
-import { Card, Direction, EmptyTile, PitTile, type Position, type Tile } from '@/domain/game/index'
+import { Card, Direction, EmptyTile, PitTile, type Player, type Position, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
 import { createBoard } from '@/domain/game/BoardFactory'
 import { boardMaps } from '@/domain/game/boardMaps'
@@ -57,8 +57,10 @@ describe('pit entry and rebooting', () => {
       action: { robotId: robot.id, card: program[0], position: { x: Integer(0), y: Integer(2) }, direction },
     })
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(0), y: Integer(2) })
-    expect(player.registers.slots).toEqual(program)
-    expect(game.currentRegister).toBe(1)
+    expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(player.hand).toHaveLength(Object.values(cards).length)
+    expect(game.lastActivePhase).toBe('programming')
+    expect(game.currentRegister).toBe(0)
   })
 
   it('does not reboot when a wall blocks a movement card from entering a pit', () => {
@@ -96,40 +98,35 @@ describe('pit entry and rebooting', () => {
     expect(robot.direction).toBe(Direction.WEST)
   })
 
-  it('discards the rest of the current move while executing later registers normally', () => {
+  it('discards the rest of the round when the first register falls into a pit', () => {
     const { robot, player, cards: c, game } = createGame()
     const program = [c.MOVE_3, c.MOVE_1, c.TURN_LEFT, c.TURN_RIGHT, c.BACK_UP]
     game.submitProgram(player.id, program.map((card) => card.id))._unsafeUnwrap()
-
-    const actions = program.map(() => resolveRobotAction(game).action)
-    expect(actions.map(({ position, direction }) => ({ position, direction }))).toEqual([
-      { position: { x: Integer(0), y: Integer(2) }, direction: Direction.EAST },
-      { position: { x: Integer(1), y: Integer(2) }, direction: Direction.EAST },
-      { position: { x: Integer(1), y: Integer(2) }, direction: Direction.NORTH },
-      { position: { x: Integer(1), y: Integer(2) }, direction: Direction.EAST },
-      { position: { x: Integer(0), y: Integer(2) }, direction: Direction.EAST },
-    ])
+    const result = resolveRobotAction(game)
+    expect(result).toMatchObject({
+      registerIndex: 0,
+      pushedRobots: [],
+      action: { robotId: robot.id, card: c.MOVE_3, position: { x: Integer(0), y: Integer(2) }, direction: Direction.EAST },
+      roundConcluded: true,
+    })
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(0), y: Integer(2) })
-    expect(game.lastActivePhase).toBe('programming')
     expect(player.registers.slots).toEqual([null, null, null, null, null])
     expect(player.hand).toHaveLength(Object.values(c).length)
     expect(player.hand).toEqual(expect.arrayContaining(Object.values(c)))
+    expect(game.lastActivePhase).toBe('programming')
+    expect(() => game.executeNextAction()).toThrow()
   })
 
-  it('supports repeated falls without canceling the program or resetting orientation', () => {
+  it('keeps its facing when rebooting onto the tile it vacated', () => {
     const { robot, player, cards: c, game } = createGame({ x: Integer(1), y: Integer(1) }, [{ x: Integer(0), y: Integer(1) }])
     const program = [c.MOVE_1, c.MOVE_2, c.MOVE_3, c.TURN_LEFT, c.TURN_RIGHT]
     game.submitProgram(player.id, program.map((card) => card.id))._unsafeUnwrap()
-
-    for (let registerIndex = 0; registerIndex < 3; registerIndex++) {
-      const result = resolveRobotAction(game)
-      expect(result.registerIndex).toBe(registerIndex)
-      expect(result.action.position).toEqual({ x: Integer(0), y: Integer(1) })
-      expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(0), y: Integer(1) })
-      expect(player.registers.slots).toEqual(program)
-    }
-    expect(resolveRobotAction(game).action.direction).toBe(Direction.NORTH)
-    expect(resolveRobotAction(game).action.direction).toBe(Direction.EAST)
+    const result = resolveRobotAction(game)
+    expect(result.action.position).toEqual({ x: Integer(0), y: Integer(1) })
+    expect(result.action.direction).toBe(Direction.EAST)
+    expect(result.roundConcluded).toBe(true)
+    expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(0), y: Integer(1) })
+    expect(player.registers.slots).toEqual([null, null, null, null, null])
     expect(game.lastActivePhase).toBe('programming')
   })
 
@@ -226,7 +223,97 @@ describe('pit entry and rebooting', () => {
 
     expect(resolveRobotAction(game).action.position).toEqual(rebootTile)
     expect(player.lastCheckpoint).toBe(expectedProgress)
-    expect(player.registers.slots).toEqual(program)
+    expect(player.registers.slots).toEqual([null, null, null, null, null])
+  })
+})
+
+function createRoundGame(instructions: readonly Instruction[]) {
+  const tiles = createEmptyTileGrid(5, 5)
+  tiles[2][0] = new PitTile()
+  const board = createTestBoard(tiles, { x: Integer(4), y: Integer(4), angle: 0 }, { x: Integer(1), y: Integer(0) })
+  const deck = instructions.map((instruction, index) => new Card(`card-${index}`, instruction))
+  const placement = createTestPlacement({ x: Integer(1), y: Integer(2) }, {
+    id: 'robot', direction: Direction.EAST, deck: new Deck(deck),
+  })
+  const { player } = placement
+  const game = createTestGame({ board, players: [placement], deck: instructionsOf(deck) })
+  return { robot: player.robot, player, deck, game }
+}
+
+describe('reboot cancels the rest of the round', () => {
+  it('falls in register 1, executes nothing afterwards, and returns to programming', () => {
+    const { robot, player, deck, game } = createRoundGame(['U_TURN', 'MOVE_1', 'MOVE_2', 'TURN_LEFT', 'TURN_RIGHT'])
+    game.submitProgram(player.id, deck.map((card) => card.id))._unsafeUnwrap()
+    expect(resolveRobotAction(game).action).toMatchObject({
+      robotId: robot.id, position: { x: Integer(1), y: Integer(2) }, direction: Direction.WEST,
+    })
+    const fall = game.executeNextStep()
+    expect(fall).toMatchObject({
+      type: 'robot',
+      result: {
+        registerIndex: 1,
+        action: { robotId: robot.id, card: deck[1], position: { x: Integer(1), y: Integer(0) }, direction: Direction.WEST },
+        reboots: [{ robotId: robot.id, fellAt: { x: 0, y: 2 }, landedAt: { x: 1, y: 0 } }],
+        roundConcluded: false,
+      },
+    })
+    expect(game.registerViewsFor(player).slice(2)).toEqual(Array.from({ length: 3 }, () => ({ kind: 'empty' })))
+    expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: { kind: 'GEARS', roundConcluded: false } })
+    expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: { kind: 'CHECKPOINTS', roundConcluded: true } })
+    expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(1), y: Integer(0) })
+    expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(player.hand).toEqual(expect.arrayContaining(deck))
+    expect(game.lastActivePhase).toBe('programming')
+    expect(game.currentRegister).toBe(0)
+    expect(() => game.executeNextAction()).toThrow()
+  })
+
+  it('still resolves every remaining register for the other robots after one reboots', () => {
+    const tiles = createEmptyTileGrid(5, 5)
+    tiles[2][2] = new PitTile()
+    const board = createTestBoard(tiles, { x: Integer(4), y: Integer(4), angle: 0 }, { x: Integer(1), y: Integer(0) })
+    const instructions: Instruction[] = ['TURN_LEFT', 'TURN_RIGHT', 'TURN_LEFT', 'TURN_RIGHT', 'MOVE_1']
+    const cardsFor = (owner: string) => instructions.map((instruction, index) => new Card(`${owner}-${index}`, instruction))
+    const fallerPlacement = createTestPlacement({ x: Integer(1), y: Integer(2) }, {
+      id: 'faller', direction: Direction.EAST, deck: new Deck(cardsFor('faller')),
+    })
+    const otherPlacement = createTestPlacement({ x: Integer(3), y: Integer(3) }, {
+      id: 'other', direction: Direction.EAST, deck: new Deck(cardsFor('other')),
+    })
+    const fallerPlayer = fallerPlacement.player
+    const otherPlayer = otherPlacement.player
+    const faller = fallerPlayer.robot
+    const other = otherPlayer.robot
+    const game = createTestGame({ board, players: [fallerPlacement, otherPlacement], deck: instructions })
+    const programFor = (player: Player, program: readonly Instruction[]) => {
+      const hand = [...player.hand]
+      return program.map((instruction) => hand.splice(hand.findIndex((card) => card.instruction === instruction), 1)[0])
+    }
+    game.submitProgram(fallerPlayer.id, programFor(fallerPlayer, ['MOVE_1', 'TURN_LEFT', 'TURN_RIGHT', 'TURN_LEFT', 'TURN_RIGHT']).map((card) => card.id))._unsafeUnwrap()
+    game.submitProgram(otherPlayer.id, programFor(otherPlayer, instructions).map((card) => card.id))._unsafeUnwrap()
+    const actions = Array.from({ length: 6 }, () => resolveRobotAction(game))
+    expect(actions.map(({ registerIndex, action }) => [registerIndex, action.robotId])).toEqual([
+      [0, other.id], [0, faller.id], [1, other.id], [2, other.id], [3, other.id], [4, other.id],
+    ])
+    expect(actions.map(({ roundConcluded }) => roundConcluded)).toEqual([false, false, false, false, false, true])
+    expect(game.getRobotPosition(faller.id)).toEqual({ x: Integer(1), y: Integer(0) })
+    expect(game.getRobotPosition(other.id)).toEqual({ x: Integer(4), y: Integer(3) })
+    expect(fallerPlayer.registers.slots).toEqual([null, null, null, null, null])
+    expect(otherPlayer.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.lastActivePhase).toBe('programming')
+  })
+
+  it('lets the rebooted robot act normally once the next round starts', () => {
+    const { robot, player, deck, game } = createRoundGame(['U_TURN', 'MOVE_1', 'MOVE_2', 'TURN_LEFT', 'TURN_RIGHT'])
+    game.submitProgram(player.id, deck.map((card) => card.id))._unsafeUnwrap()
+    resolveRobotAction(game)
+    expect(resolveRobotAction(game).roundConcluded).toBe(true)
+    expect(game.lastActivePhase).toBe('programming')
+    const nextProgram = player.hand.map((card) => card.id)
+    game.submitProgram(player.id, nextProgram)._unsafeUnwrap()
+    expect(game.lastActivePhase).toBe('activation')
+    expect(game.currentRegister).toBe(0)
+    expect(resolveRobotAction(game).action).toMatchObject({ robotId: robot.id, card: { id: nextProgram[0] } })
   })
 })
 

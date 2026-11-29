@@ -2,8 +2,11 @@ import { resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
 import type { Game, UpdateRegistersError } from '@/domain/game/Game'
 import type { Player } from '@/domain/game/Player'
+import { Card, EmptyTile } from '@/domain/game/index'
+import { Deck } from '@/domain/game/Deck'
+import { Integer } from '@/numbers'
 import { createGame } from '@/domain/game/GameFactory'
-import { addTestPlayer } from '../../fixtures.ts'
+import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
 
 const selection = (player: Player) => [player.hand[0].id, null, player.hand[2].id, null, player.hand[4].id] as const
 const empty = Array.from({ length: 5 }, () => ({ kind: 'empty' }))
@@ -136,6 +139,46 @@ describe('public register lifecycle', () => {
     expect(game.hasSubmittedProgram(player.id)).toBe(false)
     expect(player.registers.slots).toEqual([null, null, null, null, null])
     expect(game.updateRegisters(player.id, selection(player))._unsafeUnwrap()).toBeUndefined()
+  })
+
+  it('reveals only the executed instructions and clears the slots once a reboot ends the round', () => {
+    const cards = Array.from({ length: 9 }, (_, index) => new Card(`move-${index}`, 'MOVE_1'))
+    const board = createTestBoard(
+      Array.from({ length: 3 }, () => Array.from({ length: 3 }, () => new EmptyTile())),
+      { x: Integer(0), y: Integer(0), angle: 0 },
+      { x: Integer(0), y: Integer(2) },
+    )
+    const placement = createTestPlacement({ x: Integer(2), y: Integer(1) }, { deck: new Deck(cards) })
+    const player = placement.player
+    const game = createTestGame({ board, players: [placement], deck: instructionsOf(cards) })
+    const hand = player.hand
+    game.updateRegisters(player.id, hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
+    game.submitProgram(player.id, hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
+
+    const first = resolveRobotAction(game)
+    expect(first.action.robotId).toBe(player.robot.id)
+    expect(first.roundConcluded).toBe(false)
+    expect(game.registerViewsFor(player)).toEqual([
+      { kind: 'revealed', instruction: hand[0].instruction },
+      { kind: 'hidden' }, { kind: 'hidden' }, { kind: 'hidden' }, { kind: 'hidden' },
+    ])
+    expect(game.lastActivePhase).toBe('activation')
+
+    const second = game.executeNextAction()
+    expect(second.reboots).toEqual([{
+      robotId: player.robot.id,
+      fellAt: { x: 2, y: -1 },
+      landedAt: { x: 0, y: 2 },
+    }])
+    expect(game.registerViewsFor(player)).toEqual(empty)
+    while (game.hasPendingEnvironment) game.executeNextStep()
+
+    // The reboot cancels the only robot, so the new hand clears every slot.
+    expect(game.lastActivePhase).toBe('programming')
+    expect(game.registerViewsFor(player)).toEqual(empty)
+    expect(player.hand).toHaveLength(9)
+    expect(game.hasSubmittedProgram(player.id)).toBe(false)
+    expect(player.registers.slots).toEqual([null, null, null, null, null])
   })
 
   it('preserves colours across departure', () => {
