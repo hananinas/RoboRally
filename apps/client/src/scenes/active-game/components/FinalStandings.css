@@ -102,6 +102,32 @@
   text-transform: uppercase;
 }
 
+/* Phones: one line per player, so the cards leave the middle of the board free. */
+@media (width <= 36rem) {
+  .final-standings {
+    gap: var(--ui-space-xs);
+  }
+
+  .final-standings__list {
+    gap: var(--ui-space-xs);
+  }
+
+  .final-standings__card {
+    grid-template-columns: 1.25rem auto minmax(0, 1fr) auto;
+    grid-template-areas: 'place colour name checkpoints';
+    min-height: 0;
+    padding-block: var(--ui-space-xs);
+  }
+
+  .final-standings__place {
+    font-size: 1rem;
+  }
+
+  .final-standings__winner {
+    display: none;
+  }
+}
+
 @keyframes final-standings-slide {
   from {
     opacity: 0;
