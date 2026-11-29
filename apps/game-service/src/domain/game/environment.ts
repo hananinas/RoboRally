@@ -1,9 +1,9 @@
 import type { GearRotation } from '@robo-rally/game-events'
-import type { Board } from '@/domain/game/Board'
+import type { Board } from '@/domain/game/board/Board'
 import type { PlayerId, RobotId } from '@/domain/game/ids'
 import type { Player } from '@/domain/game/Player'
 import type { RobotPlacements } from '@/domain/game/RobotPlacements'
-import { ConveyorTile, GearTile, type ConveyorLayout, type ConveyorSpeed } from '@/domain/game/Tile'
+import { ConveyorTile, GearTile, type ConveyorLayout, type ConveyorSpeed } from '@/domain/game/board/Tile'
 import { neighbour, rotateDirection, samePosition, type Direction, type Position } from '@/domain/game/spatial'
 
 export type EnvironmentRobotState = Readonly<{

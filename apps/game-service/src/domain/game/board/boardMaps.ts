@@ -1,6 +1,6 @@
 import type { GearRotation } from '@robo-rally/game-events'
-import type { ConveyorLayout, ConveyorSpeed } from '@/domain/game/Tile'
-import type { Antenna } from '@/domain/game/Board'
+import type { ConveyorLayout, ConveyorSpeed } from '@/domain/game/board/Tile'
+import type { Antenna } from '@/domain/game/board/Board'
 import { Direction } from '@/domain/game/spatial'
 import { Integer } from '@/numbers'
 

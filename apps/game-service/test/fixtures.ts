@@ -4,11 +4,11 @@ import type { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
 import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
 import { Game, type PlayerPlacement } from '@/domain/game/Game'
-import { Board, type Antenna } from '@/domain/game/Board'
+import { Board, type Antenna } from '@/domain/game/board/Board'
 import { Player } from '@/domain/game/Player'
 import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
 import { Direction, type Position } from '@/domain/game/spatial'
-import { EmptyTile, RebootTile, StartTile, type Tile } from '@/domain/game/Tile'
+import { EmptyTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
 
 type RobotOverrides = Partial<{
   id: string

@@ -1,7 +1,7 @@
 import { err, ok, type Result } from 'neverthrow'
 import { Lobby } from '@/domain/lobby/Lobby'
 import { withValidatedRequest } from '@/socket/utilities/withValidatedRequest'
-import { isBoardMapName } from '@/domain/game/boardMaps'
+import { isBoardMapName } from '@/domain/game/board/boardMaps'
 import { createGame } from '@/domain/game/GameFactory'
 import {
   emptyRequestSchema, lobbyRequestSchema, createLobbyRequestSchema, robotSelectionRequestSchema, COLOR_PALETTE,

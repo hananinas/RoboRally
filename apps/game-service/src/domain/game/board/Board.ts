@@ -1,5 +1,5 @@
 import { type Direction, type Position, neighbour, opposite, samePosition } from '@/domain/game/spatial'
-import { allowsPlacement, StartTile, type Tile } from '@/domain/game/Tile'
+import { allowsPlacement, StartTile, type Tile } from '@/domain/game/board/Tile'
 import { Integer } from '@/numbers'
 
 export type Antenna = Readonly<Position & { angle: number }>

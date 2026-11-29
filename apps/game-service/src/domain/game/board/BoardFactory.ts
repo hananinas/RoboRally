@@ -1,8 +1,8 @@
-import { Board } from '@/domain/game/Board'
-import { boardMaps, type BoardMapName, type MapSpec } from '@/domain/game/boardMaps'
+import { Board } from '@/domain/game/board/Board'
+import { boardMaps, type BoardMapName, type MapSpec } from '@/domain/game/board/boardMaps'
 import type { Direction } from '@/domain/game/spatial'
-import { EmptyTile, PitTile, ConveyorTile, GearTile, RebootTile, StartTile, type Tile } from '@/domain/game/Tile'
-export type { BoardMapName } from '@/domain/game/boardMaps'
+import { EmptyTile, PitTile, ConveyorTile, GearTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
+export type { BoardMapName } from '@/domain/game/board/boardMaps'
 
 export function createBoard(spec: MapSpec): Board {
   const { name: mapName, width, height, walls, checkpoints, antenna, rebootTiles, pits = [], conveyors = [], gears = [], startTiles } = spec

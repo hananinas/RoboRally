@@ -6,7 +6,7 @@ import type { ClientToServerEvents, CardsDealt, GameWon, RobotActionResolved, Ga
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { DECK_INSTRUCTIONS, Game, createBoard, type BoardMapName } from '@/domain/game/index'
-import { boardMaps } from '@/domain/game/boardMaps'
+import { boardMaps } from '@/domain/game/board/boardMaps'
 import * as GameFactory from '@/domain/game/GameFactory'
 import { HAND_SIZE } from '@/domain/game/Deck'
 import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'

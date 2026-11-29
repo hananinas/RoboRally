@@ -3,7 +3,7 @@ import { Integer } from '@/numbers'
 import { submitProgramSchema } from '@robo-rally/game-events'
 import { describe, expect, it } from 'vitest'
 import { createGame } from '@/domain/game/GameFactory'
-import { boardMaps, type BoardMapName } from '@/domain/game/boardMaps'
+import { boardMaps, type BoardMapName } from '@/domain/game/board/boardMaps'
 import { DECK_INSTRUCTIONS, Direction, Game, createBoard } from '@/domain/game/index'
 import { addTestPlayer } from '../../fixtures.ts'
 

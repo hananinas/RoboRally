@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { User } from '@robo-rally/game-events'
 import { Lobby } from '@/domain/lobby/Lobby'
-import { boards } from '@/domain/game/BoardFactory'
+import { boards } from '@/domain/game/board/BoardFactory'
 import { DEFAULT_ROBOT_ID } from '@/domain/game/robotCatalog'
 
 function user(userId: string): User {

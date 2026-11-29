@@ -38,7 +38,7 @@ import {
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import type { EnvironmentStepResult } from '@/domain/game/Game'
-import { ConveyorTile, GearTile } from '@/domain/game/Tile'
+import { ConveyorTile, GearTile } from '@/domain/game/board/Tile'
 
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',

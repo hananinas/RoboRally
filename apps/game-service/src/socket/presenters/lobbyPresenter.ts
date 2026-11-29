@@ -1,6 +1,6 @@
 import type { BoardMapSummary, LobbyState, LobbySummary } from '@robo-rally/game-events'
 import { COLOR_PALETTE } from '@robo-rally/game-events'
-import { boardMaps } from '@/domain/game/boardMaps'
+import { boardMaps } from '@/domain/game/board/boardMaps'
 import { robotCatalog } from '@/domain/game/robotCatalog'
 import { Lobby } from '@/domain/lobby/Lobby'
 import type { LobbySession } from '@/socket/LobbySession'

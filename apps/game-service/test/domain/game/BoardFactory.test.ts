@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boardMaps } from '@/domain/game/boardMaps'
+import { boardMaps } from '@/domain/game/board/boardMaps'
 import { Direction, EmptyTile, PitTile, createBoard } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 

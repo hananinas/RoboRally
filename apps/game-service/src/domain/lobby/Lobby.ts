@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { RobotSpriteId, User } from '@robo-rally/game-events'
-import { boards } from '@/domain/game/BoardFactory'
-import type { BoardMapName } from '@/domain/game/boardMaps'
+import { boards } from '@/domain/game/board/BoardFactory'
+import type { BoardMapName } from '@/domain/game/board/boardMaps'
 import { DEFAULT_ROBOT_ID } from '@/domain/game/robotCatalog'
 
 export type LobbyMember = { user: User; robotSpriteId: RobotSpriteId; colorHex?: string }

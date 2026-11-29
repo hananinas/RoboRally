@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card, Direction, EmptyTile, PitTile, type Player, type Position, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
-import { createBoard } from '@/domain/game/BoardFactory'
-import { boardMaps } from '@/domain/game/boardMaps'
+import { createBoard } from '@/domain/game/board/BoardFactory'
+import { boardMaps } from '@/domain/game/board/boardMaps'
 import { addTestPlayer, createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf, programLeadingWith } from '../../fixtures.ts'
 
 function createGame(
