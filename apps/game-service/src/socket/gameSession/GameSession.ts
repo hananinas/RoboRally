@@ -183,7 +183,8 @@ export class GameSession {
   }
 
   private closeTimerIfRoundConcluded(): boolean {
-    const concluded = this.game.requirePhase('activation').isOk()
+    const concluded = this.game.requirePhase('activation').isOk() ||
+      (this.game.paused && this.game.lastActivePhase === 'activation')
     if (concluded) this.programmingTimer.close()
     return concluded
   }
