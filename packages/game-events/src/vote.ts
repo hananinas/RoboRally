@@ -4,9 +4,11 @@ import type { GameId, PlayerId } from './payloads.js'
 export const voteSchema = z.strictObject({ proposalId: z.uuid() }).readonly()
 export type Vote = z.infer<typeof voteSchema>
 
+export type VoteAction = Readonly<{ kind: 'KICK_DISCONNECTED_PLAYER'; targetPlayerId: PlayerId }>
+
 export type VoteProposal = Readonly<{
   proposalId: string
-  action: Readonly<{ kind: 'KICK_DISCONNECTED_PLAYER'; targetPlayerId: PlayerId }>
+  action: VoteAction
   votesCast: number
   votesRequired: number
 }>

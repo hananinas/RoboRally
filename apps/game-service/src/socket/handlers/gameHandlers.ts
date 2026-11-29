@@ -58,10 +58,10 @@ export function handleVote(
     run: ({ gameSession, player }, ack) => {
       const result = gameSession.castVote(player, payload.proposalId)
       if (result.isErr()) return ack({ outcome: result.error })
-      const departures = result.value
-      for (const userId of departures?.removedUserIds ?? []) context.registry.clearActiveMembership(userId)
+      const change = result.value
+      for (const userId of change?.removedUserIds ?? []) context.registry.clearActiveMembership(userId)
       ack({ outcome: 'ACCEPTED' })
-      departures?.announce()
+      change?.announce()
     },
   })
 }
