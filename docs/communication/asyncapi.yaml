@@ -610,7 +610,7 @@ components:
     VoteResult:
       name: game.voteResult
       description: |
-        ACCEPTED: the vote was recorded or already counted for this open proposal.
+        ACCEPTED: the service recorded the vote or had already counted it. Repeated votes count once while the proposal is open.
         PROPOSAL_CLOSED: the proposal is no longer open in this game.
         NOT_A_MEMBER: this connection does not own a game membership.
         INVALID_REQUEST: the request does not match the expected shape.
@@ -627,7 +627,9 @@ components:
 
     VotesChanged:
       name: game.votesChanged
-      description: Replaces the list of open proposals and their tallies for this game.
+      description: >-
+        Replaces the list of open proposals and their tallies for this game.
+        An empty list clears all proposals from the client state.
       payload:
         type: object
         additionalProperties: false
@@ -648,10 +650,6 @@ components:
                   targetPlayerId: 00000000-0000-4000-8000-000000000002
                 votesCast: 1
                 votesRequired: 2
-        - name: noOpenProposals
-          payload:
-            gameId: 00000000-0000-4000-8000-000000000001
-            proposals: []
 
     SubmitProgram:
       name: program.submit
