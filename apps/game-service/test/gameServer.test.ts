@@ -1,7 +1,7 @@
 import { resolveRobotAction } from './activationTestHelper.js'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { submitProgramSchema, type Instruction } from '@robo-rally/game-events'
+import { submitProgramSchema, type Instruction, type VotesChanged } from '@robo-rally/game-events'
 import type { ClientToServerEvents, CardsDealt, GameWon, RobotActionResolved, GameInitialization, PlayerConnectionChanged, EnvironmentStepResolved, ServerToClientEvents } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
@@ -167,6 +167,79 @@ describe('started game membership over Socket.IO', () => {
     expect(dealt.cards).toHaveLength(HAND_SIZE)
     expect(game.lastActivePhase).toBe('programming')
   })
+  describe('disconnect voting', () => {
+    async function openKickVote(target: Client, observer: Client) {
+      const update = new Promise<VotesChanged>((resolve) => observer.once('game.votesChanged', resolve))
+      await disconnect(target)
+      const { proposals } = await update
+      expect(proposals).toHaveLength(1)
+      return proposals[0].proposalId
+    }
+
+    it('counts repeated votes from the same player once', async () => {
+      const { members: [target, voter] } = await startGame(['Target', 'Voter', 'Observer'])
+      const proposalId = await openKickVote(target, voter)
+      expect(await voter.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
+      expect(await voter.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
+      expect((await getSnapshot(voter)).state.proposals).toMatchObject([{ proposalId, votesCast: 1, votesRequired: 2 }])
+    })
+
+    it('retains eligible votes and applies the new threshold when voters and nonvoters leave', async () => {
+      const { members: [target, first, second, third, nonvoter], initializations: [initial] } =
+        await startGame(['Target', 'First', 'Second', 'Third', 'Nonvoter', 'Observer'])
+      const proposalId = await openKickVote(target, first)
+      for (const voter of [first, second, third]) {
+        expect(await voter.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
+      }
+      expect((await getSnapshot(first)).state.proposals).toMatchObject([{ proposalId, votesCast: 3, votesRequired: 4 }])
+
+      expect(await third.emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
+      expect((await getSnapshot(first)).state).toMatchObject({
+        paused: true, proposals: [{ proposalId, votesCast: 2, votesRequired: 3 }],
+      })
+
+      expect(await nonvoter.emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
+      const { state } = await getSnapshot(first)
+      expect(state).toMatchObject({ paused: false, proposals: [] })
+      expect(state.players.map(({ playerId }) => playerId)).not.toContain(initial.assignment.playerId)
+    })
+
+    it('closes the proposal when the target reconnects and rejects its old ID', async () => {
+      const { members: [target, voter], initializations: [initial] } = await startGame(['Target', 'Voter', 'Observer'])
+      const proposalId = await openKickVote(target, voter)
+      expect(await voter.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
+      const restored = await getSnapshot(await connect('Target'))
+      expect(restored.assignment).toEqual(initial.assignment)
+      expect(restored.state).toMatchObject({ paused: false, proposals: [] })
+      expect(await voter.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'PROPOSAL_CLOSED' })
+    })
+
+    it('keeps activation paused past the programming deadline when a voter disconnects during a kick', async () => {
+      const { members: [target, first, second], initializations: [, a, b] } = await startGame(['Target', 'First', 'Second'])
+      expect(await first.emitWithAck('program.submit', submission(a))).toEqual({ outcome: 'ACCEPTED' })
+      expect(await second.emitWithAck('program.submit', submission(b))).toEqual({ outcome: 'ACCEPTED' })
+      const session = contexts.mock.results.at(-1)!.value as gameSessionModule.GameSession
+      const timer = session.programmingTimer.state()
+      if (timer.status !== 'RUNNING') throw new Error('Expected a running programming timer')
+
+      const proposalId = await openKickVote(target, first)
+      expect(await first.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
+      // The adapter discovers the invalid session during the deciding vote's departure broadcast.
+      sessionStore.destroy(server.sockets.sockets.get(first.id!)!.data.sessionId)
+      expect(await second.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
+      expect(session.game.lastActivePhase).toBe('activation')
+      expect(session.game.paused).toBe(true)
+
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(timer.deadline + 1)
+      session.programmingTimer.expireIfDue()
+      clock.mockRestore()
+      expect(session.game.aborted).toBe(false)
+      expect((await getSnapshot(second)).state).toMatchObject({
+        phase: 'EXECUTING', paused: true, aborted: false, programmingTimer: { status: 'CLOSED' },
+      })
+    })
+  })
+
   it('preserves assignments, hands and checkpoint progress while waiting for every disconnected member', async () => {
     const { members: [first, second, witness], initializations: [initial, other, observer] } = await startGame(['First', 'Second', 'Witness'])
     const game = currentGame()
