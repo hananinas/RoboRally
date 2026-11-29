@@ -64,18 +64,18 @@ describe('conveyor activation', () => {
     expect(robots.map(({ id }) => game.getRobotPosition(id))).toEqual([at(1, 1), at(3, 1)])
   })
 
-  it('turns on a curved blue entry, follows the new exit, then rides green before gears', () => {
+  it('keeps its facing from a straight belt, follows the curved exit, then rides green before gears', () => {
     const { game, robots: [robot] } = startRegister([
       [new EmptyTile(), new EmptyTile(), new ConveyorTile(1, 'straight', EAST), new GearTile('CLOCKWISE')],
       [new EmptyTile(), blueEast(), new ConveyorTile(2, 'from-left', NORTH), new EmptyTile()],
       [new EmptyTile(), new EmptyTile(), new EmptyTile(), new EmptyTile()],
     ], [{ x: 1, direction: SOUTH }])
     game.executeNextAction()
-    expect(pass(game).robots).toEqual([{ robotId: robot.id, position: at(2, 1), direction: EAST }])
-    expect(pass(game).robots).toEqual([{ robotId: robot.id, position: at(2, 0), direction: EAST }])
-    expect(pass(game).robots).toEqual([{ robotId: robot.id, position: at(3, 0), direction: EAST }])
+    expect(pass(game).robots).toEqual([{ robotId: robot.id, position: at(2, 1), direction: SOUTH }])
+    expect(pass(game).robots).toEqual([{ robotId: robot.id, position: at(2, 0), direction: SOUTH }])
+    expect(pass(game).robots).toEqual([{ robotId: robot.id, position: at(3, 0), direction: SOUTH }])
     expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: {
-      kind: 'GEARS', robots: [{ robotId: robot.id, position: at(3, 0), direction: SOUTH }],
+      kind: 'GEARS', robots: [{ robotId: robot.id, position: at(3, 0), direction: WEST }],
     } })
   })
 
@@ -92,10 +92,29 @@ describe('conveyor activation', () => {
       robots: [{ robotId: robot.id, position: at(0, 2), direction: EAST }],
     })
     expect(pass(game).robots).toEqual([])
+    expect(resolveEnvironment(game)).toBe(true)
+    expect(game.lastActivePhase).toBe('programming')
+  })
+
+  it.each([false, true])('assigns simultaneous reboots by fall square with reversed roster = %s', (reverse) => {
+    const starts = [{ x: 0 }, { x: 2 }]
+    const blueSouth = () => new ConveyorTile(2, 'straight', SOUTH)
+    const { game, robots } = startRegister([
+      [new EmptyTile(), new EmptyTile(), new EmptyTile()],
+      [blueSouth(), new EmptyTile(), blueSouth()],
+      [new PitTile(), new EmptyTile(), new PitTile()],
+      [new EmptyTile(), new EmptyTile(), new EmptyTile()],
+    ], reverse ? starts.reverse() : starts)
+    for (const _robot of robots) game.executeNextAction()
+    const [left, right] = reverse ? [...robots].reverse() : robots
+    expect(pass(game).reboots).toEqual([
+      { robotId: left.id, fellAt: at(0, 2), landedAt: at(0, 3) },
+      { robotId: right.id, fellAt: at(2, 2), landedAt: at(1, 3) },
+    ])
   })
 
   it.each([1, 2] as const)('ends the ride when an occupied reboot tile sends a robot to a speed-%i belt', (speed) => {
-    const { game, robots: [robot] } = startRegister([
+    const { game, robots: [robot, other] } = startRegister([
       [new EmptyTile(), blueEast(), new PitTile()],
       [new ConveyorTile(speed, 'straight', EAST), new EmptyTile(), new EmptyTile()],
       [new EmptyTile(), new EmptyTile(), new EmptyTile()],
@@ -107,8 +126,7 @@ describe('conveyor activation', () => {
     expect(pass(game).robots).toEqual([])
     expect(game.getRobotPosition(robot.id)).toEqual(at(0, 1))
     resolveEnvironment(game)
-    game.executeNextAction()
-    game.executeNextAction()
+    expect(game.executeNextAction().action.robotId).toBe(other.id)
     resolveEnvironment(game)
     expect(game.getRobotPosition(robot.id)).toEqual(at(1, 1))
   })

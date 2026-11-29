@@ -59,7 +59,7 @@ function conveyorPass(speed: ConveyorSpeed) {
 
       const destination = neighbour(position, tile.direction)
       const target = board.getTile(destination)
-      const turn = target instanceof ConveyorTile
+      const turn = tile.layout !== 'straight' && target instanceof ConveyorTile
         ? curvedEntries[target.layout].find((turn) => rotateDirection(tile.direction, turn) === target.direction)
         : undefined
       const occupant = snapshot.find((robot) => samePosition(robot.position, destination))?.robotId

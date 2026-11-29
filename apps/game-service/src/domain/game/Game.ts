@@ -351,8 +351,11 @@ export class Game {
         if (lastCheckpoint === this.board.checkpointCount) this.lifecycle.finish(playerId)
       }
     } else {
-      if (changes.kind === 'CONVEYORS') this.robotPlacements.applyConveyorMoves(changes.robots)
-      for (const { robotId, position, direction } of changes.robots) {
+      const robots = changes.kind === 'CONVEYORS'
+        ? [...changes.robots].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+        : changes.robots
+      if (changes.kind === 'CONVEYORS') this.robotPlacements.applyConveyorMoves(robots)
+      for (const { robotId, position, direction } of robots) {
         const robot = this.roster.requireOwner(robotId).robot
         robot.turn(direction - robot.direction)
         if (changes.kind === 'CONVEYORS') this.resolveMovementEntry(robot, position, reboots)

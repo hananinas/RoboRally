@@ -155,6 +155,10 @@ function clearPhase(robot: DisplayRobot): DisplayRobot {
   return robot.phase === undefined ? robot : { ...robot, phase: undefined }
 }
 
+function hasPhaseRobot(phase: PlaybackPhase, robots: readonly DisplayRobot[]): boolean {
+  return phase.robots.some(({ robotId }) => robots.some((robot) => robot.robotId === robotId))
+}
+
 function showPhase(robots: readonly DisplayRobot[], phase: PlaybackPhase): readonly DisplayRobot[] {
   return robots.map((robot) => {
     const moving = phase.robots.find(({ robotId }) => robotId === robot.robotId)
@@ -185,12 +189,13 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
       }
       continue
     }
-    if ('kind' in action && action.robots.length === 0) continue
+    const livePhases = phases.filter((phase) => hasPhaseRobot(phase, state.robots))
+    if (livePhases.length === 0 && !state.robots.some(({ robotId }) => affectedPosition(action, robotId))) continue
     return {
-      robots: applyAction(state.robots, action, phases[0]),
+      robots: applyAction(state.robots, action, livePhases[0]),
       pending: state.pending.slice(index + 1),
       active: action,
-      phases,
+      phases: livePhases,
       checkpoints,
     }
   }
@@ -205,11 +210,12 @@ function complete(state: RobotPlaybackState): RobotPlaybackState {
 // Shows the next phase, or completes the action once its phases are exhausted.
 function advance(state: RobotPlaybackState): RobotPlaybackState {
   if (!state.active) return state
-  const [, next, ...rest] = state.phases
+  const phases = state.phases.slice(1).filter((phase) => hasPhaseRobot(phase, state.robots))
+  const [next] = phases
   if (!next) return startNext(state)
   return {
     ...state,
-    phases: [next, ...rest],
+    phases,
     robots: showPhase(state.robots, next),
   }
 }
@@ -220,12 +226,10 @@ export function robotPlaybackReducer(
 ): RobotPlaybackState {
   if (event.type === 'reset') return createRobotPlaybackState(event.robots)
   if (event.type === 'remove') {
-    const next = {
-      ...state,
-      robots: state.robots.filter((robot) => robot.robotId !== event.robotId),
-      pending: state.pending.filter(({ action }) => 'kind' in action || action.robotId !== event.robotId ||
-        action.pushedRobots.some((pushed) => pushed.robotId !== event.robotId)),
-    }
+    const robots = state.robots.filter((robot) => robot.robotId !== event.robotId)
+    const next = { ...state, robots }
+    const [phase] = state.phases
+    if (phase) return hasPhaseRobot(phase, robots) ? next : advance(next)
     return state.active && !('kind' in state.active) && state.active.robotId === event.robotId &&
       !state.active.pushedRobots.some(({ robotId }) => next.robots.some((robot) => robot.robotId === robotId))
       ? startNext(next) : next

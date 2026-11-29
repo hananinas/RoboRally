@@ -234,6 +234,15 @@ describe('reboot playback', () => {
     expect(shown()).toEqual([
       ['pit-enter', { x: 1, y: 1 }], ['pit-enter', { x: 2, y: 1 }], [undefined, { x: 2, y: 2 }],
     ])
+
+    const followUp = { ...steps[0], robotId: robots[2].robotId }
+    const queued = robotPlaybackReducer(state, { type: 'enqueue', action: followUp, board })
+    const firstLeft = robotPlaybackReducer(queued, { type: 'remove', robotId: robots[0].robotId })
+    expect(firstLeft.active).toBe(action)
+    const bothLeft = robotPlaybackReducer(firstLeft, { type: 'remove', robotId: robots[1].robotId })
+    expect(bothLeft.active).toBe(followUp)
+    expect(bothLeft.phases).toEqual([])
+
     state = robotPlaybackReducer(state, { type: 'advance' })
     expect(state.robots.map(({ phase }) => phase)).toEqual(['pit-fall', 'pit-fall', undefined])
     state = robotPlaybackReducer(state, { type: 'advance' })
