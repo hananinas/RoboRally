@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, openGame, test, type GameFixture } from './game-fixture.ts'
 import { OTHER_PLAYER_ID, OTHER_ROBOT_ID, PLAYER_ID, ROBOT_ID } from './game-fixture-data.ts'
-import { gameStatus } from './browserClient.ts'
 
 // Reduced motion makes the camera jump straight to the winner instead of gliding.
 test.use({ reducedMotion: 'reduce' })
@@ -55,7 +54,8 @@ test('ends the game on the board instead of covering it', async ({ page, game })
   const banner = page.getByRole('region', { name: 'Game over' })
   await expect(banner.getByRole('heading')).toHaveText('dane wins!')
   await expect(banner).toContainText('All checkpoints reached')
-  await expect(gameStatus(page)).toHaveText('Game over')
+  // Nothing is left to program, so the registers panel goes too.
+  await expect(page.getByRole('heading', { name: 'Registers', exact: true })).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   // The hand makes room for the banner; the board itself stays uncovered.
   await expect(page.getByRole('region', { name: 'Programming hand' })).toHaveCount(0)

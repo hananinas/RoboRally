@@ -133,21 +133,24 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               onLogout={onLogout}
               onSettings={onSettings}
             />
-            <RegisterPanel
-              registers={displayedRegisters}
-              activeRegister={activeRegister}
-              playedCardIds={playedCardIds}
-              disabled={disabled}
-              submission={state.submission}
-              locked={state.phase === 'PROGRAMMING' && !state.playback.active && state.submission === 'accepted'}
-              status={status}
-              localDeadline={game.localDeadline}
-              error={state.error}
-              pendingDelete={pendingDelete}
-              awaitingSubmitConfirm={awaitingSubmitConfirm}
-              cardDrag={cardDrag}
-              onConfirm={submit}
-            />
+            {/* Once the race is over there is nothing left to program. */}
+            {!gameOver && (
+              <RegisterPanel
+                registers={displayedRegisters}
+                activeRegister={activeRegister}
+                playedCardIds={playedCardIds}
+                disabled={disabled}
+                submission={state.submission}
+                locked={state.phase === 'PROGRAMMING' && !state.playback.active && state.submission === 'accepted'}
+                status={status}
+                localDeadline={game.localDeadline}
+                error={state.error}
+                pendingDelete={pendingDelete}
+                awaitingSubmitConfirm={awaitingSubmitConfirm}
+                cardDrag={cardDrag}
+                onConfirm={submit}
+              />
+            )}
           </div>
         </aside>
         {gameOver && (

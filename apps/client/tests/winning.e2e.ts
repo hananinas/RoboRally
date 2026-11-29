@@ -40,7 +40,7 @@ test('announces the winner on the board to every player and lets them leave', as
     for (const [client, heading] of [[page, 'You win!'], [other, 'bence wins!']] as const) {
       const banner = client.getByRole('region', { name: 'Game over' })
       await expect(banner.getByRole('heading')).toHaveText(heading, { timeout: 15000 })
-      await expect(gameStatus(client)).toHaveText('Game over')
+      await expect(client.getByRole('heading', { name: 'Registers', exact: true })).toHaveCount(0)
       // The board stays uncovered: no popup, and the hand makes room for the banner.
       await expect(client.getByRole('dialog')).toHaveCount(0)
       await expect(client.getByRole('region', { name: 'Programming hand' })).toHaveCount(0)
