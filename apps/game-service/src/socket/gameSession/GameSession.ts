@@ -138,12 +138,15 @@ export class GameSession {
     this.ballots = ballots
     const departures = leaving ? [leaving] : []
     for (const action of passed) {
-      switch (action.kind) {
+      const { kind } = action
+      switch (kind) {
         case 'KICK_DISCONNECTED_PLAYER': {
           const target = [...this.seats.values()].find(({ player }) => player.id === action.targetPlayerId)
           if (target && target.connectionId === null) departures.push(target)
           break
         }
+        default:
+          kind satisfies never
       }
     }
     if (departures.length > 0) return this.removeSeats(departures, shouldPublishVotes)
