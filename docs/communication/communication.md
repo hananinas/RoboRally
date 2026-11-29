@@ -338,7 +338,7 @@ When a game pauses because a player has disconnected, the Game Service opens a `
 
 The service sends the current proposals to the [public room](#rooms) through `game.votesChanged {gameId, proposals}`. The client replaces its list of open proposals with the list in the event. For each disconnected player, the pop-up shows how many players have voted (`votesCast`) and how many votes are needed (`votesRequired`).
 
-A connected player votes by sending `game.vote {proposalId}`. The service identifies the voter from the connection and acknowledges the vote with `ACCEPTED`. Each connected player's vote counts once per proposal. If the acknowledgement times out, the client can retry with the same `proposalId`. A repeat vote on an open proposal receives `ACCEPTED` and keeps the tally at its current value.
+A connected player sends `game.vote {proposalId}`. The service identifies the voter from the connection and acknowledges the vote with `ACCEPTED`. If the acknowledgement times out, the client can retry with the same ID. While the proposal is open, a retry receives `ACCEPTED` and the vote counts once.
 
 A kick requires two-thirds of the connected players to vote in favour, rounded up. When a player leaves, disconnects, or reconnects, the service recalculates the number of votes required. Each open proposal keeps its `proposalId` and the votes of players who remain connected. A voter who disconnects loses their vote and can vote again after reconnecting.
 
@@ -347,6 +347,12 @@ For example, with four players connected, a kick needs three votes. If two have 
 If the player named in a proposal reconnects, the service closes that proposal. If everyone disconnects, the service closes all proposals. A later proposal for the same player has a new ID and starts with zero votes. A vote for a closed proposal receives `PROPOSAL_CLOSED`.
 
 When a vote passes, the service removes the player's membership and robot. The remaining members receive `game.playerLeft {gameId, playerId, robotId, paused}` for each player removed by a vote, followed by `game.votesChanged` with the remaining open proposals. Each kick event reports whether the game is paused when the service sends it. The game stays paused while any remaining player is disconnected.
+
+In this two-player game, Player A is disconnected and Player B casts the deciding vote.
+
+![Successful kick vote sequence](figures/disconnect-kick-vote.svg)
+
+Source: [figures/disconnect-kick-vote.mmd](figures/disconnect-kick-vote.mmd)
 
 #### Restoring the connections
 
@@ -375,7 +381,7 @@ Source: [figures/reconnect-recovery-failure.mmd](figures/reconnect-recovery-fail
 
 The game remains paused while any remaining player is disconnected. If the last disconnected player reconnects, `game.playerConnectionChanged` carries `paused: false`. If a vote removes that player, `game.playerLeft` carries the current pause state. The client closes the disconnect pop-up when play resumes.
 
-A player removed by a vote cannot recover buffered events from their former game rooms. On reconnect, `membership.get` returns `NO_MEMBERSHIP {user}` and the client shows the lobby screen.
+A player removed by a vote cannot recover buffered events from their former game rooms. On reconnect, `membership.get` returns `NO_MEMBERSHIP {user}` and the client returns to lobby browsing.
 
 #### Leaving a game
 

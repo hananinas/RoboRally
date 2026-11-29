@@ -14,7 +14,7 @@ sequenceDiagram
     Public-->>B: game.playerConnectionChanged
     S->>Public: game.votesChanged {gameId, proposals}
     Public-->>B: game.votesChanged
-    Note over B: Show kick vote for Player A (0 of 1)
+    Note over B: Keep gameplay disabled and show kick vote for Player A (0 of 1)
 
     A->>S: Establish Socket.IO connection with session cookie
     Note over S: Validate session and associate authenticated user
