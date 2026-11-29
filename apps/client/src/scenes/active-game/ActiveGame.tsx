@@ -17,7 +17,7 @@ import {
 } from './gameState.ts'
 import type useGameConnection from './useGameConnection.ts'
 import LeaveGameButton from './components/LeaveGameButton.tsx'
-import DisconnectVote from './components/DisconnectVote.tsx'
+import VoteControl from './components/VoteControl.tsx'
 import WinnerPopup from './components/WinnerPopup.tsx'
 
 
@@ -178,10 +178,12 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             </h2>
             <div className="disconnect-spinner" role="status"/>
             {state.connected && !state.aborted && state.winner === null && state.proposals.map((proposal) => {
-              const target = state.players.find((member) => member.playerId === proposal.action.targetPlayerId)
+              const { action } = proposal
+              if (action.kind !== 'KICK_DISCONNECTED_PLAYER') return null
+              const target = state.players.find((member) => member.playerId === action.targetPlayerId)
               return target && !target.connected && (
-                <DisconnectVote key={proposal.proposalId} proposal={proposal} username={target.username}
-                  disabled={leaving} vote={game.vote} />
+                <VoteControl key={proposal.proposalId} proposal={proposal} label={target.username}
+                  buttonLabel={`Vote to kick ${target.username}`} disabled={leaving} vote={game.vote} />
               )
             })}
             <LeaveGameButton onLeave={onLeave} disabled={leaving || !state.connected} />

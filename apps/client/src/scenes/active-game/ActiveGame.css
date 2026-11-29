@@ -601,7 +601,7 @@
   overflow-y: auto;
 }
 
-.disconnect-vote {
+.vote-control {
   display: grid;
   gap: var(--ui-space-sm);
   margin-top: var(--ui-space-md);
@@ -611,7 +611,7 @@
   margin-top: 1.5rem;
 }
 
-.game-popup__leave, .disconnect-vote button {
+.game-popup__leave, .vote-control button {
   min-height: var(--ui-control-size);
   padding: var(--ui-space-sm) var(--ui-space-md);
   border: 0;
@@ -622,11 +622,11 @@
   cursor: pointer;
 }
 
-.game-popup__leave:enabled:hover, .disconnect-vote button:enabled:hover {
+.game-popup__leave:enabled:hover, .vote-control button:enabled:hover {
   background: var(--hud-surface-raised);
 }
 
-.game-popup__leave:disabled, .disconnect-vote button:disabled {
+.game-popup__leave:disabled, .vote-control button:disabled {
   opacity: 0.6;
   cursor: default;
 }
