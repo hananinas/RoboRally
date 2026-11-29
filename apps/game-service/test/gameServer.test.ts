@@ -519,6 +519,7 @@ describe('started game membership over Socket.IO', () => {
         'robot.actionResolved', 'cards.dealt',
       ])
       const snapshot = await getSnapshot(client)
+      expect(snapshot.outcome).toBe('JOINED')
       expect(snapshot.state.phase).toBe('PROGRAMMING')
       expect(snapshot.state.robots).toEqual([{
         robotId: initial.assignment.robotId, playerId: initial.assignment.playerId,
@@ -587,8 +588,9 @@ describe('started game membership over Socket.IO', () => {
       expect(actions[0].slice(3).map((action) => action.robotId)).toEqual(Array(4).fill(robotIds[2]))
       expect(actions[0].filter((action) => action.robotId === robotIds[0])).toHaveLength(1)
       expect(actions[0].filter((action) => action.robotId === robotIds[1])).toHaveLength(1)
-      for (const [index, { client }] of members.entries()) {
+      for (const [index, { client, joined }] of members.entries()) {
         const snapshot = await getSnapshot(client)
+        expect(snapshot.outcome).toBe('JOINED')
         expect(snapshot.state.robots.map((robot) => robot.robotId).sort()).toEqual(
           members.map(({ joined }) => joined.assignment.robotId).sort()
         )

@@ -46,9 +46,8 @@ describe('robot pushing', () => {
     ]
     expect(result.pushedRobots).toEqual(expected)
     expect(game.registerViewsFor(players[0])[0]).toEqual({ kind: 'revealed', instruction: program[0].instruction })
-    for (const player of players.slice(1)) {
-      expect(game.registerViewsFor(player)).toEqual(Array.from({ length: 5 }, () => ({ kind: 'hidden' })))
-    }
+    expect(game.registerViewsFor(players[1])).toEqual(Array.from({ length: 5 }, () => ({ kind: 'empty' })))
+    expect(game.registerViewsFor(players[2])).toEqual(Array.from({ length: 5 }, () => ({ kind: 'empty' })))
     game.executeNextAction()
     expect(result.pushedRobots).toEqual(expected)
   })
