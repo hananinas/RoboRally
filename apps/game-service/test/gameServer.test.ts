@@ -461,20 +461,15 @@ describe('started game membership over Socket.IO', () => {
         ],
         reboots: [{ robotId: robotIds[1], fellAt: { x: column, y: pitY }, landedAt: { x: 10, y: 10 } }],
       })
-<<<<<<< HEAD
-      expect(actions[0]).toHaveLength(10)
-=======
-      // A cancelled robot sits out the rest of the round: robot2 never acts, and robot0
-      // drives into the same pit in register 2 and then stops acting too.
+      // A cancelled robot sits out the rest of the round: the pushed robot never acts, and
+      // the pusher drives into the same pit in register 1 and then stops acting too.
       const registersOf = (robotId: string) =>
         actions[0].filter((action) => action.robotId === robotId).map((action) => action.registerIndex)
-      expect(registersOf(robotIds[0])).toEqual([0, 1, 2])
-      expect(registersOf(robotIds[1])).toEqual([0, 1, 2, 3, 4])
-      expect(registersOf(robotIds[2])).toEqual([])
-      expect(actions[0].find((action) => action.robotId === robotIds[0] && action.registerIndex === 2)?.reboots)
+      expect(registersOf(robotIds[0])).toEqual([0, 1])
+      expect(registersOf(robotIds[1])).toEqual([])
+      expect(actions[0].find((action) => action.robotId === robotIds[0] && action.registerIndex === 1)?.reboots)
         .toEqual([{ robotId: robotIds[0], fellAt: { x: column, y: pitY }, landedAt: { x: 13, y: 2 } }])
-      expect(actions[0]).toHaveLength(8)
->>>>>>> origin/main
+      expect(actions[0]).toHaveLength(2)
       expect(actions[1]).toEqual(actions[0])
     })
 
