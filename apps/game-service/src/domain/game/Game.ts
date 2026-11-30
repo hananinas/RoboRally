@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/Board'
 import { effects, type CardDecision, type DecisionGroup, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
-import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges } from '@/domain/game/environment'
+import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
 import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
@@ -11,7 +11,7 @@ import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
 import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
 import { RobotPlacements } from '@/domain/game/RobotPlacements'
 import { Roster } from '@/domain/game/Roster'
-import { Direction, opposite, type Position } from '@/domain/game/spatial'
+import { Direction, opposite, samePosition, type Position } from '@/domain/game/spatial'
 import { PositiveInteger, UnsignedInteger } from '@/numbers'
 import {
   GameLifecycle,
@@ -52,12 +52,14 @@ export type NextActionResult = Readonly<{
   roundConcluded: boolean
 }>
 
-export type EnvironmentStepResult = EnvironmentChanges & Readonly<{
-  roundConcluded: boolean
-}> & (
-  | Readonly<{ kind: 'CONVEYORS'; reboots: readonly RebootResult[] }>
-  | Readonly<{ kind: 'GEARS' | 'CHECKPOINTS' }>
-)
+type ConveyorChanges = Extract<EnvironmentChanges, { kind: 'CONVEYORS' }>
+type AppliedEnvironmentChanges =
+  | Exclude<EnvironmentChanges, ConveyorChanges>
+  | Readonly<{ kind: 'CONVEYORS'; robots: readonly EnvironmentRobotState[]; reboots: readonly RebootResult[] }>
+
+type EnvironmentProgress = { stepIndex: number; rebooted?: Set<RobotId> }
+
+export type EnvironmentStepResult = AppliedEnvironmentChanges & Readonly<{ roundConcluded: boolean }>
 
 export type ActivationStep =
   | Readonly<{ type: 'robot'; result: NextActionResult }>
@@ -107,7 +109,7 @@ export class Game {
   private readonly lifecycle = new GameLifecycle('programming')
   private registerIndex = 0
   private decisionState: { group: ActivationDecisionGroup; answer?: ResolvedInstruction } | null = null
-  private environment: { stepIndex: number; rebooted?: Set<RobotId> } | null = null
+  private environment: EnvironmentProgress | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
   private readonly cancelledRobotIds = new Set<RobotId>()
@@ -344,38 +346,63 @@ export class Game {
 
     const snapshot = captureEnvironmentSnapshot(this.board, this.robotPlacements, this.roster.players)
     const changes = environmentSteps[environment.stepIndex](snapshot, this.board, environment.rebooted)
+    let applied: AppliedEnvironmentChanges
+    switch (changes.kind) {
+      case 'CONVEYORS':
+        applied = this.applyConveyors(changes, environment)
+        break
+      case 'GEARS':
+        this.applyGears(changes.robots)
+        applied = changes
+        break
+      case 'CHECKPOINTS':
+        this.applyCheckpoints(changes.checkpointProgress)
+        applied = changes
+        break
+    }
+
+    environment.stepIndex++
+    const { roundConcluded } = environment.stepIndex === environmentSteps.length
+      ? this.concludeRegister() : { roundConcluded: false }
+    return { type: 'environment', result: { ...applied, roundConcluded } }
+  }
+
+  private applyConveyors(changes: ConveyorChanges, environment: EnvironmentProgress) {
     const reboots: RebootResult[] = []
-    if (changes.kind === 'CHECKPOINTS') {
-      for (const { playerId, lastCheckpoint } of changes.checkpointProgress) {
-        this.roster.requirePlayer(playerId).completeCheckpoint(lastCheckpoint)
-        if (lastCheckpoint === this.board.checkpointCount) this.lifecycle.finish(playerId)
-      }
-    } else {
-      const robots = changes.kind === 'CONVEYORS'
-        ? [...changes.robots].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
-        : changes.robots
-      if (changes.kind === 'CONVEYORS') this.robotPlacements.applyConveyorMoves(robots)
-      for (const { robotId, position, direction } of robots) {
-        const robot = this.roster.requireOwner(robotId).robot
-        robot.turn(direction - robot.direction)
-        if (changes.kind === 'CONVEYORS') this.resolveMovementEntry(robot, position, reboots)
-      }
+    this.robotPlacements.moveSimultaneously(changes.robots)
+    // Assign reboot destinations in fall-square reading order.
+    const arrivals = [...changes.robots].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+    for (const { robotId, position, direction } of arrivals) {
+      const robot = this.roster.requireOwner(robotId).robot
+      robot.turn(direction - robot.direction)
+      this.resolveMovementEntry(robot, position, reboots)
     }
 
     if (reboots.length > 0) {
       const rebooted = environment.rebooted ??= new Set()
       for (const { robotId } of reboots) rebooted.add(robotId)
     }
-    environment.stepIndex++
-    const { roundConcluded } = environment.stepIndex === environmentSteps.length
-      ? this.concludeRegister() : { roundConcluded: false }
-    const result = changes.kind === 'CONVEYORS' ? {
-      ...changes,
-      robots: changes.robots.map((robot) => ({ ...robot, position: this.robotPlacements.positionOf(robot.robotId) })),
+    return {
+      kind: changes.kind,
+      robots: changes.robots.map(({ robotId, direction }) => ({
+        robotId, direction, position: this.robotPlacements.positionOf(robotId),
+      })),
       reboots,
-      roundConcluded,
-    } : { ...changes, roundConcluded }
-    return { type: 'environment', result }
+    }
+  }
+
+  private applyGears(robots: readonly EnvironmentRobotState[]): void {
+    for (const { robotId, direction } of robots) {
+      const robot = this.roster.requireOwner(robotId).robot
+      robot.turn(direction - robot.direction)
+    }
+  }
+
+  private applyCheckpoints(progress: Extract<EnvironmentChanges, { kind: 'CHECKPOINTS' }>['checkpointProgress']): void {
+    for (const { playerId, lastCheckpoint } of progress) {
+      this.roster.requirePlayer(playerId).completeCheckpoint(lastCheckpoint)
+      if (lastCheckpoint === this.board.checkpointCount) this.lifecycle.finish(playerId)
+    }
   }
 
   private concludeRegister(): { roundConcluded: boolean } {
@@ -448,7 +475,7 @@ export class Game {
       if (other.id === robot.id) return []
       const position = this.robotPlacements.positionOf(other.id)
       const previous = previousPositions[index]
-      if (position.x === previous.x && position.y === previous.y) return []
+      if (samePosition(position, previous)) return []
       return [{ robotId: other.id, position, direction: other.direction }]
     })
 

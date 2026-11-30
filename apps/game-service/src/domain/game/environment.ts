@@ -4,9 +4,9 @@ import type { PlayerId, RobotId } from '@/domain/game/ids'
 import type { Player } from '@/domain/game/Player'
 import type { RobotPlacements } from '@/domain/game/RobotPlacements'
 import { ConveyorTile, GearTile, type ConveyorLayout, type ConveyorSpeed } from '@/domain/game/Tile'
-import { neighbour, rotateDirection, type Direction, type Position } from '@/domain/game/spatial'
+import { neighbour, rotateDirection, samePosition, type Direction, type Position } from '@/domain/game/spatial'
 
-type EnvironmentRobotState = Readonly<{
+export type EnvironmentRobotState = Readonly<{
   robotId: RobotId
   position: Position
   direction: Direction
@@ -63,7 +63,7 @@ function conveyorPass(speed: ConveyorSpeed) {
         ? curvedEntries[target.layout].find((turn) => rotateDirection(tile.direction, turn) === target.direction)
         : undefined
       const occupant = snapshot.find((robot) => samePosition(robot.position, destination))?.robotId
-      return [{ robotId, position: destination, direction: rotateDirection(direction, turn ?? 0), occupant }]
+      return [{ robotId, position: destination, travelDirection: tile.direction, direction: rotateDirection(direction, turn ?? 0), occupant }]
     })
 
     const moves = new Map(candidates
@@ -86,13 +86,11 @@ function conveyorPass(speed: ConveyorSpeed) {
 
     return {
       kind: 'CONVEYORS' as const,
-      robots: Array.from(moves.values(), ({ robotId, position, direction }) => ({ robotId, position, direction })),
+      robots: Array.from(moves.values(), ({ robotId, position, direction, travelDirection }) => ({
+        robotId, position, direction, travelDirection,
+      })),
     }
   }
-}
-
-function samePosition(a: Position, b: Position): boolean {
-  return a.x === b.x && a.y === b.y
 }
 
 export function calculateGears(snapshot: EnvironmentSnapshot) {
