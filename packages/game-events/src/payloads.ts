@@ -16,7 +16,7 @@ export type User = Readonly<{
 
 export type ClockResult =
   | Readonly<{ outcome: 'CLOCK'; serverTime: number }>
-  | Readonly<{ outcome: 'INVALID_REQUEST' }>
+  | Readonly<{ outcome: 'INVALID_REQUEST' | 'INTERNAL_ERROR' }>
 
 export type PlayerAssignment = Readonly<{
   gameId: GameId
@@ -59,7 +59,7 @@ export type Tile = Readonly<{
   checkpointNumber?: number
 }> & (
   | Readonly<{
-      type: 'EMPTY' | 'PIT' | 'REBOOT'
+      type: 'EMPTY' | 'PIT' | 'REBOOT' | 'START'
     }>
   | Readonly<{ type: 'GEAR'; rotation: GearRotation }>
   | Readonly<{
@@ -254,6 +254,7 @@ export type PendingCardChoice = Readonly<{
   playerId: PlayerId
   registerIndex: number
   instruction: Extract<Instruction, 'SANDBOX_ROUTINE' | 'WEASEL_ROUTINE'>
+  cardInstruction?: Instruction
   options: readonly ResolvedInstruction[]
 }>
 

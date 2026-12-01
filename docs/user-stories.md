@@ -112,6 +112,8 @@ As a player, I want to see my robot's checkpoint progress, so that I can plan my
 
 As a player, I want the game to end when a robot reaches the final checkpoint, so that the winner is clearly determined and visible to everyone.
 
+Implemented scope: the game end is shown on the board instead of in a popup. The camera moves to the winning robot, which celebrates on the final checkpoint; a banner names the winner, final standings rank everyone by checkpoints collected, and players can keep looking at the board until they choose to leave.
+
 #### V2-04 - Sign up and log in
 
 As a user, I want to register and log in using an external identity provider, so that I can participate under my own authenticated identity.
@@ -134,7 +136,7 @@ These stories were moved to V3, including the remaining work on partially implem
 
 As a player, I want conveyor belts and robot pushing to affect robot positions consistently, so that I can predict how my robot interacts with the board and other players.
 
-Robot pushing is implemented; conveyor movement is still missing.
+Robot pushing is implemented; a robot can push only one robot at a time, and a step is blocked when another robot is behind the pushed one. Conveyor movement is still missing.
 
 #### V2-03 - Interactive commands
 

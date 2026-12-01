@@ -204,17 +204,26 @@ export default function useGameConnection(socket: GameSocket) {
 
   const chooseAction = useCallback((instruction: ResolvedInstruction) => {
     const currentState = current.current
-    const choice= currentState.pendingChoice
+    const choice = currentState.pendingChoice
     if (!socket.connected || !choice) return
+
     const requestGeneration = generation.current
     dispatch({ type: 'choosing' })
-    socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emit('card.choose', { choiceId: choice.choiceId, instruction }, (error, result) => {
-      if (!socket.connect || generation.current !== requestGeneration || current.current.pendingChoice?.choiceId !== choice.choiceId) return
-      if (error || result.outcome !== 'ACCEPTED') {
-        dispatch({ type: 'error', message: error ? 'No acknowledgement. Retry your choice or reconnect to restore the current decision.' : 'Choice rejected. Select an available action when the game resumes.',})
-      }
-    },
-  )
+    socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emit(
+      'card.choose',
+      { choiceId: choice.choiceId, instruction },
+      (error, result) => {
+        if (!socket.connected || generation.current !== requestGeneration || current.current.pendingChoice?.choiceId !== choice.choiceId) return
+        if (error || result.outcome !== 'ACCEPTED') {
+          dispatch({
+            type: 'error',
+            message: error
+              ? 'No acknowledgement. Retry your choice or reconnect to restore the current decision.'
+              : 'Choice rejected. Select an available action when the game resumes.',
+          })
+        }
+      },
+    )
   }, [dispatch, socket])
 
   return { state, localDeadline, dispatch, submit, chooseAction, initialize, needsReconciliation }
