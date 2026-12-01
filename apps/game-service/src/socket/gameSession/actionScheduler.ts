@@ -27,18 +27,21 @@ export function createActionScheduler(
   let closed = false
 
   function publishDecision(): void {
-    const prompt = game.pendingDecision
-    if (prompt?.id === announcedDecisionId) return
-    announcedDecisionId = prompt?.id
+    const pendingDecision = game.pendingDecision
+    const decisionId = pendingDecision?.id
+    if (decisionId === announcedDecisionId) return
+    announcedDecisionId = decisionId
 
-    const update = { gameId: game.id, waitingFor: prompt?.playerId ?? null }
-    if (prompt) {
-      const chooserRoom = playerRoom(prompt.playerId)
-      io.to(publicRoom).except(chooserRoom).emit('game.decisionChanged', update)
-      io.to(chooserRoom).emit('game.decisionChanged', { ...update, prompt })
-    } else {
-      io.to(publicRoom).emit('game.decisionChanged', update)
+    const gameRoom = io.to(publicRoom)
+    if (!pendingDecision) {
+      gameRoom.emit('game.decisionChanged', { gameId: game.id, waitingForDecision: null })
+      return
     }
+
+    const chooserRoom = playerRoom(pendingDecision.playerId)
+    const update = { gameId: game.id, waitingForDecision: pendingDecision.playerId }
+    gameRoom.except(chooserRoom).emit('game.decisionChanged', update)
+    io.to(chooserRoom).emit('game.decisionChanged', { ...update, pendingDecision })
   }
 
   function announceHands(): void {
@@ -55,6 +58,7 @@ export function createActionScheduler(
 
   function scheduleNextAction(): void {
     if (closed) return
+    // A reply or departure can clear the prompt while activation is paused.
     publishDecision()
     if (scheduledAction || game.requirePhase('activation').isErr()) return
     scheduledAction = setImmediate(() => {

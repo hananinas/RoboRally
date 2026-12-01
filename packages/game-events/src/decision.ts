@@ -9,8 +9,8 @@ export type PendingDecision = Readonly<{
 
 export type DecisionChanged = Readonly<{
   gameId: GameId
-  waitingFor: PlayerId | null
-  prompt?: PendingDecision
+  waitingForDecision: PlayerId | null
+  pendingDecision?: PendingDecision
 }>
 
 export const decisionReplySchema = z.strictObject({

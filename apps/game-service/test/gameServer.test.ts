@@ -175,7 +175,8 @@ describe('started game membership over Socket.IO', () => {
     })
     const { members: [chooser, observer], initializations: [first, second] } = await startGame(['Chooser', 'Observer'])
     const opened = new Promise<DecisionChanged>((resolve) => chooser.once('game.decisionChanged', resolve))
-    const waiting = new Promise<DecisionChanged>((resolve) => observer.once('game.decisionChanged', resolve))
+    const observerUpdates: DecisionChanged[] = []
+    observer.on('game.decisionChanged', (update) => observerUpdates.push(update))
 
     expect(await chooser.emitWithAck('program.submit', submission(first))).toEqual({ outcome: 'ACCEPTED' })
     const observerCards = second.hand.filter(({ instruction }) => instruction !== 'SANDBOX_ROUTINE')
@@ -183,10 +184,8 @@ describe('started game membership over Socket.IO', () => {
       cardIds: observerCards.slice(0, 5).map(({ id }) => id),
     }))).toEqual({ outcome: 'ACCEPTED' })
 
-    const { prompt } = await opened
+    const { pendingDecision: prompt } = await opened
     expect(prompt).toMatchObject({ playerId: first.assignment.playerId, options: expect.arrayContaining(['TURN_RIGHT']) })
-    const publicUpdate = { gameId: first.assignment.gameId, waitingFor: first.assignment.playerId }
-    expect(await waiting).toEqual(publicUpdate)
     const reply = { decisionId: prompt!.id, option: 'TURN_RIGHT' }
     expect(await observer.emitWithAck('game.replyToDecision', reply)).toEqual({ outcome: 'INVALID_DECISION' })
 
@@ -199,7 +198,6 @@ describe('started game membership over Socket.IO', () => {
     const restored = await getSnapshot(returned)
     expect(restored.state.paused).toBe(false)
     expect(restored.pendingDecision).toEqual(prompt)
-    const cleared = new Promise<DecisionChanged>((resolve) => observer.once('game.decisionChanged', resolve))
     const sandboxActions: RobotActionResolved[] = []
     observer.on('robot.actionResolved', (action) => {
       if (action.instruction === 'SANDBOX_ROUTINE') sandboxActions.push(action)
@@ -208,8 +206,11 @@ describe('started game membership over Socket.IO', () => {
 
     expect(await returned.emitWithAck('game.replyToDecision', reply)).toEqual({ outcome: 'ACCEPTED' })
     expect((await returned.emitWithAck('game.replyToDecision', reply)).outcome).not.toBe('ACCEPTED')
-    expect(await cleared).toEqual({ gameId: first.assignment.gameId, waitingFor: null })
     await roundEnded
+    expect(observerUpdates).toEqual([
+      { gameId: first.assignment.gameId, waitingForDecision: first.assignment.playerId },
+      { gameId: first.assignment.gameId, waitingForDecision: null },
+    ])
     expect(sandboxActions.map(({ playerId, resolvedInstruction }) => [playerId, resolvedInstruction]))
       .toEqual([[first.assignment.playerId, 'TURN_RIGHT']])
   })

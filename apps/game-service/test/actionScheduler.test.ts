@@ -47,17 +47,17 @@ describe('activation scheduler', () => {
     scheduler.scheduleNextAction()
     vi.runAllTimers()
     const decision = game.pendingDecision!
-    const waiting = { gameId: game.id, waitingFor: player.id }
+    const waiting = { gameId: game.id, waitingForDecision: player.id }
     expect(events()).toEqual([
       { name: 'game.decisionChanged', rooms: ['public'], payload: waiting },
-      { name: 'game.decisionChanged', rooms: [`private:${player.id}`], payload: { ...waiting, prompt: decision } },
+      { name: 'game.decisionChanged', rooms: [`private:${player.id}`], payload: { ...waiting, pendingDecision: decision } },
     ])
 
     game.respondToDecision(player.id, decision.id, 'TURN_RIGHT')._unsafeUnwrap()
     scheduler.scheduleNextAction()
     vi.advanceTimersToNextTimer()
     expect(events().slice(2)).toMatchObject([
-      { name: 'game.decisionChanged', payload: { waitingFor: null } },
+      { name: 'game.decisionChanged', payload: { waitingForDecision: null } },
       { name: 'robot.actionResolved', payload: { instruction: 'WEASEL_ROUTINE', resolvedInstruction: 'TURN_RIGHT' } },
     ])
     expect(game.pendingDecision).toBeNull()
