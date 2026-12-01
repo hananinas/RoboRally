@@ -22,6 +22,8 @@ import type {
   SubmitProgram,
   CardChoiceChanged,
   PendingCardChoice,
+  VoteProposal,
+  VotesChanged,
 } from '@robo-rally/game-events'
 import { type BoardRenderModel } from './board/boardModel.ts'
 import { createBoardFromSnapshot } from './board/boardFromSnapshot.ts'
@@ -52,12 +54,14 @@ export type OpponentPlayer = PlayerState & Readonly<{
 
 export type ClientGameState = {
   connected: boolean
+  connectionGeneration: number
   assignment: PlayerAssignment | null
   phase: GamePhase | null
   pendingChoice: PendingCardChoice | null
   choosing: boolean
   programmingTimer: ProgrammingTimer
   paused: boolean
+  proposals: readonly VoteProposal[]
   players: readonly Player[]
   checkpointCount: number
   board: BoardRenderModel | null
@@ -80,6 +84,7 @@ export type ClientGameState = {
 
 export type GameStateEvent =
   | { type: 'joined'; result: GameInitialization }
+  | { type: 'votes-changed'; payload: VotesChanged }
   | { type: 'player-left'; payload: PlayerLeft }
   | { type: 'player-connection-changed'; payload: PlayerConnectionChanged }
   | { type: 'environment'; result: EnvironmentStepResolved }
@@ -126,10 +131,12 @@ function emptyRegisters(): Registers {
 export function createClientGameState(): ClientGameState {
   return {
     connected: false,
+    connectionGeneration: 0,
     assignment: null,
     phase: null,
     programmingTimer: { status: 'IDLE' },
     paused: false,
+    proposals: [],
     players: [],
     checkpointCount: 0,
     board: null,
@@ -365,12 +372,16 @@ export function gameStateReducer(
         players: state.players.map((player) => player.playerId === playerId ? { ...player, programSubmitted: true } : player),
       }
     }
+    case 'votes-changed':
+      if (event.payload.gameId !== state.assignment?.gameId) return state
+      return { ...state, proposals: event.payload.proposals }
     case 'player-left': {
       const { gameId, playerId, robotId } = event.payload
       if (gameId !== state.assignment?.gameId ||
         !state.players.some((player) => player.playerId === playerId)) return state
       return finishPlayback(updatePlayback({
         ...state,
+        paused: event.payload.paused ?? state.paused,
         players: state.players.filter((player) => player.playerId !== playerId),
       }, robotPlaybackReducer(state.playback, { type: 'remove', robotId })))
     }
@@ -400,6 +411,7 @@ export function gameStateReducer(
       return {
         ...state,
         connected: false,
+        connectionGeneration: state.connectionGeneration + 1,
         error: 'Connection lost. Reconnecting… Your program was not resent.',
       }
     case 'reconnected':
@@ -431,6 +443,7 @@ export function gameStateReducer(
       return {
         ...createClientGameState(),
         connected: true,
+        connectionGeneration: state.connectionGeneration,
         assignment: result.assignment,
         hand: result.hand,
         registers: result.program,
@@ -443,6 +456,7 @@ export function gameStateReducer(
         pendingChoice: snapshot.pendingChoice ?? null,
         programmingTimer: snapshot.programmingTimer,
         paused: snapshot.paused,
+        proposals: snapshot.proposals ?? [],
         aborted: snapshot.aborted,
         winner: snapshot.winner,
         error: snapshot.aborted ? 'This game has encountered an error and cannot continue.' : null,

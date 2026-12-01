@@ -19,6 +19,7 @@ import {
 } from './gameState.ts'
 import type useGameConnection from './useGameConnection.ts'
 import LeaveGameButton from './components/LeaveGameButton.tsx'
+import VoteControl from './components/VoteControl.tsx'
 import GameOverBanner from './components/GameOverBanner.tsx'
 import FinalStandings from './components/FinalStandings.tsx'
 
@@ -213,10 +214,20 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             <h2>{!state.connected
                   ? 'Connection to server lost'
                   : disconnectedNames.length > 0
-                    ? `${disconnectedNames.join(', ')} has disconnected`
+                    ? `${disconnectedNames.join(', ')} ${disconnectedNames.length === 1 ? 'has' : 'have'} disconnected`
                     : 'A player has disconnected'}
             </h2>
             <div className="disconnect-spinner" role="status"/>
+            {state.connected && !state.aborted && state.winner === null && state.proposals.map((proposal) => {
+              const { action } = proposal
+              if (action.kind !== 'KICK_DISCONNECTED_PLAYER') return null
+              const target = state.players.find((member) => member.playerId === action.targetPlayerId)
+              // Disconnecting clears the local player's ballot even if the proposal stays open.
+              return target && !target.connected && (
+                <VoteControl key={`${proposal.proposalId}:${state.connectionGeneration}`} proposal={proposal} label={target.username}
+                  buttonLabel={`Vote to kick ${target.username}`} disabled={leaving} vote={game.vote} />
+              )
+            })}
             <LeaveGameButton onLeave={onLeave} disabled={leaving || !state.connected} />
           </div>
         </div>

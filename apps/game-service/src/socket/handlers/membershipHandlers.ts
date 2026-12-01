@@ -61,7 +61,11 @@ export function handleSocketDisconnect(context: SocketContext, socket: GameSocke
       return
     }
     const gameSession = context.registry.getCurrentGame(userId)
-    if (gameSession) gameSession.markDisconnected(socket)
+    const change = gameSession?.markDisconnected(socket)
+    if (change) {
+      for (const removedUserId of change.removedUserIds) context.registry.clearActiveMembership(removedUserId)
+      change.announce()
+    }
   } catch (error) {
     logError('Failed to clean up disconnected socket', error, { userId: socket.data.user.userId })
   }
