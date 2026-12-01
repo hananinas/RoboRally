@@ -12,5 +12,11 @@ export const effects = {
 // What a register actually did.
 export type ResolvedInstruction = keyof typeof effects
 
-// What a card says. AGAIN has no effect of its own; the server resolves it to a ResolvedInstruction.
-export type Instruction = ResolvedInstruction | 'AGAIN'
+// What a card says. The server resolves special cards to a ResolvedInstruction.
+export type Instruction =
+  | ResolvedInstruction
+  | 'AGAIN'
+  | 'SPEED_ROUTINE'
+  | 'REPEAT_ROUTINE'
+  | 'SANDBOX_ROUTINE'
+  | 'WEASEL_ROUTINE'

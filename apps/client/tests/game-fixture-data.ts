@@ -96,6 +96,7 @@ export type FixtureControl =
   | { type: 'start'; deferred: boolean; outcome?: 'STARTED' | 'LOBBY_MEMBER_DISCONNECTED' }
   | { type: 'respond-start' }
   | { type: 'joined-state'; state: PublicGameState; hand: readonly Card[]; programSubmitted: boolean }
+  | { type: 'won'; playerId: string; username: string }
 
 export type FixtureSnapshot = {
   id: string
@@ -104,7 +105,7 @@ export type FixtureSnapshot = {
   submissions: readonly SubmitProgram[]
   registerUpdates: readonly UpdateRegisters[]
   entryRequests: readonly (
-    | { event: 'session.get' | 'lobby.start'; socketId: string; payload: Record<string, never> }
+    | { event: 'membership.get' | 'lobby.start'; socketId: string; payload: Record<string, never> }
     | { event: 'lobby.create'; socketId: string; payload: { mapName?: BoardMapName } }
     | { event: 'lobby.join'; socketId: string; payload: { lobbyId: string } }
   )[]
