@@ -892,6 +892,7 @@ components:
             $ref: "#/components/schemas/Instruction"
           resolvedInstruction:
             description: Concrete movement or rotation selected or repeated by the card; null when a repeat has nothing to repeat.
+            oneOf:
               - $ref: "#/components/schemas/ResolvedInstruction"
               - type: 'null'
           position:
@@ -1643,7 +1644,9 @@ components:
           items:
             $ref: "#/components/schemas/PlayerState"
         pendingChoice:
-          $ref: '#/components/schemas/PendingCardChoice'
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/PendingCardChoice'
         paused:
           type: boolean
           description: Whether gameplay is paused because a game member is disconnected.

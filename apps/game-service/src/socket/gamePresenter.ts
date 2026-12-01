@@ -100,6 +100,7 @@ export function presentPublicGameState(
     gameId: game.id,
     serverTime: Date.now(),
     programmingTimer,
+    pendingChoice: game.pendingChoice,
     checkpointCount: game.board.checkpointCount,
     players,
     antenna: game.board.antenna,

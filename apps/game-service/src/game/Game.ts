@@ -222,6 +222,8 @@ export class Game {
     player.robot.clearProgram()
     this.submittedPlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
+    this.resolvedInstructions.delete(player.robot.id)
+    if (this.choice?.playerId === playerId) this.choice = null
     const { roundConcluded } = this.recheckActivationPhase()
     this.recheckProgrammingPhase()
     return { roundConcluded }

@@ -402,6 +402,7 @@ export function gameStateReducer(
         handReady: snapshot.phase === 'PROGRAMMING' && (result.hand.length > 0 || result.programSubmitted),
         submission: result.programSubmitted ? 'accepted' : 'idle',
         phase: snapshot.phase,
+        pendingChoice: snapshot.pendingChoice ?? null,
         programmingTimer: snapshot.programmingTimer,
         paused: snapshot.paused,
         aborted: snapshot.aborted,
