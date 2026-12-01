@@ -182,7 +182,7 @@ Energy Routine and SPAM Folder remain deferred until energy and damage support i
 | Sandbox Routine | The owner chooses Move 1, Move 2, Move 3, Back Up, Turn Left, Turn Right or U-Turn during activation. |
 | Weasel Routine | The owner chooses Turn Left, Turn Right or U-Turn during activation. |
 | Speed Routine | Resolves as the existing Move 3 action. |
-| Repeat Routine | Reuses Again's history of the previous register's resolved action, including choices made for an interactive card. |
+| Repeat Routine and Again | Repeat the previous register's card. If that card is interactive , the owner makes a new choice.|
 
 An interactive action reveals its card and creates one uniquely identified pending decision.
 Activation stops before moving the robot, advancing the register, activating board elements,
@@ -190,9 +190,13 @@ or allowing the next robot to act. Only the owning player can supply an allowed 
 Once accepted, the existing movement/rotation path executes the chosen action, including
 pushing, walls and pit reboots. Clients animate its concrete resolved instruction.
 
-Repeat Routine uses the current Again convention: no action in the first register.
-It repeats the already selected movement or turn after an interactive card, without a new
-choice. Damage-card and multiple-card upgrade exceptions remain deferred with those features.
+Repeat Routine and Again have no effect in the first register. If the previous register
+also contains a repeat card, follow the chain back to the card being repeated. Repeating
+Sandbox Routine or Weasel Routine offers the same options as the original card and waits
+for a fresh choice in the current register. For example, a player who chose Move 1 for
+Sandbox Routine in register 1 can choose Turn Left when Again repeats it in register 2.
+Repeating a card that requires no choice resolves automatically. Damage-card and
+multiple-card upgrade exceptions remain deferred with those features.
 
 Until upgrade acquisition is implemented, newly created lobby games include one copy of
 each supported special card in every player's private deck. The default standard-deck

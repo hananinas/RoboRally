@@ -250,17 +250,20 @@ The event includes final positions after reboots: `position` for the acting robo
 
 #### Interactive card choices
 
-When Sandbox Routine or Weasel Routine activates, the service broadcasts
-`card.choiceChanged {gameId, choice}` to the public game room. The choice includes
-its unique `choiceId`, owner `playerId`, zero-based `registerIndex`, card `instruction`
-and allowed concrete `options`. Activation waits at that action.
+When Sandbox Routine or Weasel Routine activates directly or through Repeat Routine or
+Again, the service broadcasts `card.choiceChanged {gameId, choice}` to the public game room.
+Each activation gets a fresh `choiceId`. The choice includes the owner's `playerId`,
+the current zero-based `registerIndex`, the interactive card's `instruction`
+(`SANDBOX_ROUTINE` or `WEASEL_ROUTINE`) and the allowed concrete `options`. Activation
+waits for the owner's choice for that register.
 
 The owner submits `card.choose {choiceId, instruction}`. Existing session and membership
 checks identify the player; a wrong owner, invalid option, stale choice ID or duplicate
 submission cannot execute an action. The acknowledgement returns `ACCEPTED` or a rejection
 listed in AsyncAPI. On acceptance, the scheduler clears the public choice and emits the
-normal `robot.actionResolved` event, retaining the original special-card instruction and
-the concrete resolved movement/turn for playback.
+normal `robot.actionResolved` event. Its `instruction` identifies the card in the current
+register (including `REPEAT_ROUTINE` or `AGAIN` for a repeat), and its `resolvedInstruction`
+gives the movement or turn chosen for playback.
 
 `PublicGameState.pendingChoice` restores outstanding decisions through `session.get`.
 Disconnecting preserves the decision and applies the existing game pause policy. Leaving
