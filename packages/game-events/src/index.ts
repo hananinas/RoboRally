@@ -58,4 +58,7 @@ export type { RegisterCardIds } from './updateRegisters.js'
 export { effects } from './instructions.js'
 export type { Instruction, ResolvedInstruction } from './instructions.js'
 
+export { decisionReplySchema } from './decision.js'
+export type { DecisionChanged, DecisionReply, DecisionReplyResult, PendingDecision } from './decision.js'
+
 export * from './lobby.js'

@@ -19,6 +19,7 @@ import type {
   UpdateRegistersResult,
 } from './payloads.js'
 import type { SubmitProgram } from './submitProgram.js'
+import type { DecisionChanged, DecisionReply, DecisionReplyResult } from './decision.js'
 
 export type ProgramResultAcknowledgement = (result: ProgramResult) => void
 
@@ -32,6 +33,7 @@ export interface ClientToServerEvents {
   'lobby.start': (payload: EmptyRequest, acknowledge: (result: LobbyStartResult) => void) => void
   'membership.get': (payload: EmptyRequest, acknowledge: (result: MembershipResult) => void) => void
   'game.leave': (payload: EmptyRequest, acknowledge: (result: LeaveResult) => void) => void
+  'game.replyToDecision': (payload: DecisionReply, acknowledge: (result: DecisionReplyResult) => void) => void
   'game.updateRegisters': (payload: UpdateRegisters, acknowledge: (result: UpdateRegistersResult) => void) => void
   'program.submit': (
     payload: SubmitProgram,
@@ -45,6 +47,7 @@ export interface ServerToClientEvents {
   'game.registersChanged': (payload: RegistersChanged) => void
   'game.playerLeft': (payload: PlayerLeft) => void
   'game.playerConnectionChanged': (payload: PlayerConnectionChanged) => void
+  'game.decisionChanged': (payload: DecisionChanged) => void
   'cards.dealt': (payload: CardsDealt) => void
   'program.submitted': (payload: ProgramSubmitted) => void
   'program.finalized': (payload: ProgramFinalized) => void

@@ -1,8 +1,11 @@
 import {
+  decisionReplySchema,
   emptyRequestSchema,
   submitProgramSchema,
   updateRegistersSchema,
   type EmptyRequest,
+  type DecisionReply,
+  type DecisionReplyResult,
   type LeaveResult,
   type ProgramResult,
   type SubmitProgram,
@@ -22,6 +25,24 @@ function resolveActiveMember(context: SocketContext, socket: GameSocket, user: U
   return gameSession.isMember(socket)
     .map((seat) => ({ gameSession, player: seat.player }))
     .mapErr(() => ({ outcome: 'NOT_A_MEMBER' as const }))
+}
+
+export function handleDecisionReply(
+  context: SocketContext,
+  socket: GameSocket,
+  payload: DecisionReply,
+  acknowledge: (result: DecisionReplyResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'game.replyToDecision', schema: decisionReplySchema, payload, acknowledge,
+    resolve: (user) => resolveActiveMember(context, socket, user),
+    run: ({ gameSession, player }, ack) => {
+      const result = gameSession.game.respondToDecision(player.id, payload.decisionId, payload.option)
+      if (result.isErr()) return ack({ outcome: result.error })
+      ack({ outcome: 'ACCEPTED' })
+      gameSession.actionScheduler.scheduleNextAction()
+    },
+  })
 }
 
 export function handleSubmitProgram(

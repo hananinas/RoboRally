@@ -1,7 +1,7 @@
 import { resolveRobotAction } from './activationTestHelper.js'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { submitProgramSchema, type Instruction } from '@robo-rally/game-events'
+import { submitProgramSchema, type DecisionChanged, type Instruction } from '@robo-rally/game-events'
 import type { ClientToServerEvents, CardsDealt, GameWon, RobotActionResolved, GameInitialization, PlayerConnectionChanged, EnvironmentStepResolved, ServerToClientEvents } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
@@ -167,6 +167,54 @@ describe('started game membership over Socket.IO', () => {
     expect(dealt.cards).toHaveLength(HAND_SIZE)
     expect(game.lastActivePhase).toBe('programming')
   })
+
+  it('restores a private Sandbox prompt on a fresh socket and applies the answer once', async () => {
+    stageNextGame({
+      startTiles: [[10, 7], [9, 7]],
+      deck: ['SANDBOX_ROUTINE', ...Array<Instruction>(8).fill('TURN_LEFT')],
+    })
+    const { members: [chooser, observer], initializations: [first, second] } = await startGame(['Chooser', 'Observer'])
+    const opened = new Promise<DecisionChanged>((resolve) => chooser.once('game.decisionChanged', resolve))
+    const observerUpdates: DecisionChanged[] = []
+    observer.on('game.decisionChanged', (update) => observerUpdates.push(update))
+
+    expect(await chooser.emitWithAck('program.submit', submission(first))).toEqual({ outcome: 'ACCEPTED' })
+    const observerCards = second.hand.filter(({ instruction }) => instruction !== 'SANDBOX_ROUTINE')
+    expect(await observer.emitWithAck('program.submit', submitProgramSchema.parse({
+      cardIds: observerCards.slice(0, 5).map(({ id }) => id),
+    }))).toEqual({ outcome: 'ACCEPTED' })
+
+    const { pendingDecision: prompt } = await opened
+    expect(prompt).toMatchObject({ playerId: first.assignment.playerId, options: expect.arrayContaining(['TURN_RIGHT']) })
+    const reply = { decisionId: prompt!.id, option: 'TURN_RIGHT' }
+    expect(await observer.emitWithAck('game.replyToDecision', reply)).toEqual({ outcome: 'INVALID_DECISION' })
+
+    await disconnect(chooser)
+    const observerSnapshot = await getSnapshot(observer)
+    expect(observerSnapshot.state).toMatchObject({ paused: true, waitingForDecision: first.assignment.playerId })
+    expect(observerSnapshot).not.toHaveProperty('pendingDecision')
+
+    const returned = await connect('Chooser')
+    const restored = await getSnapshot(returned)
+    expect(restored.state.paused).toBe(false)
+    expect(restored.pendingDecision).toEqual(prompt)
+    const sandboxActions: RobotActionResolved[] = []
+    observer.on('robot.actionResolved', (action) => {
+      if (action.instruction === 'SANDBOX_ROUTINE') sandboxActions.push(action)
+    })
+    const roundEnded = new Promise<CardsDealt>((resolve) => observer.once('cards.dealt', resolve))
+
+    expect(await returned.emitWithAck('game.replyToDecision', reply)).toEqual({ outcome: 'ACCEPTED' })
+    expect((await returned.emitWithAck('game.replyToDecision', reply)).outcome).not.toBe('ACCEPTED')
+    await roundEnded
+    expect(observerUpdates).toEqual([
+      { gameId: first.assignment.gameId, waitingForDecision: first.assignment.playerId },
+      { gameId: first.assignment.gameId, waitingForDecision: null },
+    ])
+    expect(sandboxActions.map(({ playerId, resolvedInstruction }) => [playerId, resolvedInstruction]))
+      .toEqual([[first.assignment.playerId, 'TURN_RIGHT']])
+  })
+
   it('preserves assignments, hands and checkpoint progress while waiting for every disconnected member', async () => {
     const { members: [first, second, witness], initializations: [initial, other, observer] } = await startGame(['First', 'Second', 'Witness'])
     const game = currentGame()

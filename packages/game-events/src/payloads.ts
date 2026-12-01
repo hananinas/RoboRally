@@ -1,4 +1,5 @@
 import type { Instruction, ResolvedInstruction } from './instructions.js'
+import type { PendingDecision } from './decision.js'
 import type { RobotSpriteId } from './lobby.js'
 
 export type { UpdateRegisters } from './updateRegisters.js'
@@ -119,6 +120,7 @@ export type PublicGameState = Readonly<{
   paused: boolean
   aborted: boolean
   winner : Winner | null
+  waitingForDecision?: PlayerId
 }>
 
 export type PlayerState = Readonly<{
@@ -255,4 +257,5 @@ export type GameInitialization = Readonly<{
   hand: readonly Card[]
   program: PrivateProgram
   programSubmitted: boolean
+  pendingDecision?: PendingDecision
 }>

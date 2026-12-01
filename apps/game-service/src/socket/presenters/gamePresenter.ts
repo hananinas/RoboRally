@@ -141,6 +141,7 @@ export function presentPublicGameState(
   const tiles = Array.from({ length: game.board.height }, (_, y) =>
     Array.from({ length: game.board.width }, (_, x) => presentTile(game, x, y)),
   ).flat()
+  const decision = game.pendingDecision
 
   return {
     gameId: game.id,
@@ -166,6 +167,7 @@ export function presentPublicGameState(
     paused: game.paused,
     aborted: game.aborted,
     winner,
+    ...(decision && { waitingForDecision: decision.playerId }),
   }
 }
 
@@ -181,6 +183,7 @@ export function presentCardsDealt(
 }
 
 export function presentInitialization(game: Game, player: Player, state: PublicGameState): GameInitialization {
+  const decision = game.pendingDecision
   return {
     outcome: 'JOINED',
     assignment: { gameId: game.id, playerId: player.id, robotId: player.robot.id },
@@ -188,6 +191,7 @@ export function presentInitialization(game: Game, player: Player, state: PublicG
     hand: presentCardsDealt(game.id, player).cards,
     program: presentProgram(player.registers),
     programSubmitted: game.hasSubmittedProgram(player.id),
+    ...(decision?.playerId === player.id && { pendingDecision: decision }),
   }
 }
 
