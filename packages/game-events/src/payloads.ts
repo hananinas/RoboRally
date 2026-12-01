@@ -1,4 +1,6 @@
 import type { Instruction, ResolvedInstruction } from './instructions.js'
+import type { RobotSpriteId } from './lobby.js'
+import type { VoteProposal } from './vote.js'
 
 export type { UpdateRegisters } from './updateRegisters.js'
 
@@ -15,7 +17,7 @@ export type User = Readonly<{
 
 export type ClockResult =
   | Readonly<{ outcome: 'CLOCK'; serverTime: number }>
-  | Readonly<{ outcome: 'INVALID_REQUEST' }>
+  | Readonly<{ outcome: 'INVALID_REQUEST' | 'INTERNAL_ERROR' }>
 
 export type PlayerAssignment = Readonly<{
   gameId: GameId
@@ -45,6 +47,7 @@ export type Position = Readonly<{
 export type Robot = Readonly<{
   robotId: RobotId
   playerId: PlayerId
+  robotSpriteId: RobotSpriteId
   colour: string
   position: Position
 }>
@@ -60,7 +63,7 @@ export type Tile = Readonly<{
   checkpointNumber?: number
 }> & (
   | Readonly<{
-      type: 'EMPTY' | 'PIT'
+      type: 'EMPTY' | 'PIT' | 'REBOOT' | 'START'
     }>
   | Readonly<{ type: 'GEAR'; rotation: GearRotation }>
   | Readonly<{ type: 'LASER'; laserOrientation: Orientation; laserStrength: LaserStrength }>
@@ -119,6 +122,7 @@ export type PublicGameState = Readonly<{
   robots: readonly Robot[]
   phase: GamePhase
   players: readonly PlayerState[]
+  proposals?: readonly VoteProposal[]
   paused: boolean
   aborted: boolean
   winner : Winner | null
@@ -133,7 +137,7 @@ export type PlayerState = Readonly<{
   registers: PublicRegisters
 }>
 
-export type PlayerLeft = Readonly<{ gameId: GameId; playerId: PlayerId; robotId: RobotId }>
+export type PlayerLeft = Readonly<{ gameId: GameId; playerId: PlayerId; robotId: RobotId; paused?: boolean }>
 
 export type GameAborted = Readonly<{ gameId: GameId }>
 export type Winner = Readonly<{ playerId: PlayerId; username: string }>
@@ -186,6 +190,13 @@ export type ProgramFinalized = Readonly<{
   cards: readonly [Card, Card, Card, Card, Card]
 }>
 
+// One robot rebooting during an action; fellAt can be just outside the board.
+export type RebootEffect = Readonly<{
+  robotId: RobotId
+  fellAt: Coordinate
+  landedAt: Coordinate
+}>
+
 export type RobotActionResolved = Readonly<{
   gameId: GameId
   registerIndex: number
@@ -196,6 +207,8 @@ export type RobotActionResolved = Readonly<{
   resolvedInstruction: ResolvedInstruction | null
   position: Position
   pushedRobots: readonly Pick<Robot, 'robotId' | 'position'>[]
+  // Every reboot the action caused, in order.
+  reboots: readonly RebootEffect[]
 }>
 
 export type PublicRegisterStatus = 'EMPTY' | 'HIDDEN' | 'REVEALED'

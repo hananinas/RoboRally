@@ -1,3 +1,6 @@
+import DraggedCard from './components/DraggedCard.tsx'
+import useCardDrag from './components/useCardDrag.ts'
+import { useState } from 'react'
 import './ActiveGame.css'
 import BoardViewport from './components/BoardViewport.tsx'
 import PlayerPanel from './components/PlayerPanel.tsx'
@@ -9,12 +12,15 @@ import {
   canProgram, 
   registersAreFilled, 
   getOtherPlayers,
+  getFinalStandings,
   type ClientGameState , 
   type ProgramCard 
 } from './gameState.ts'
 import type useGameConnection from './useGameConnection.ts'
 import LeaveGameButton from './components/LeaveGameButton.tsx'
-import WinnerPopup from './components/WinnerPopup.tsx'
+import VoteControl from './components/VoteControl.tsx'
+import GameOverBanner from './components/GameOverBanner.tsx'
+import FinalStandings from './components/FinalStandings.tsx'
 
 
 function isGameOver(state: ClientGameState): boolean {
@@ -47,6 +53,11 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   onSettings: () => void
 }) {
   const { state, dispatch, submit } = game
+  const [handOrder, setHandOrder] = useState<{
+    deal: readonly ProgramCard[]
+    cards: readonly ProgramCard[]
+  }>()
+  const hand = handOrder?.deal === state.hand ? handOrder.cards : state.hand
   const disabled = leaving || state.paused || !canProgram(state)
   const handleRemove = (registerIndex: number) => dispatch({ type: 'remove', registerIndex })
   const handleMove = (fromIndex: number, toIndex: number) =>
@@ -57,6 +68,8 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const handleUndo = () => dispatch({ type: 'undo' })
   const handleRedo = () => dispatch({ type: 'redo' })
   const hasHand = state.handVersion > 0
+  const handRetired = !state.handReady || state.phase !== 'PROGRAMMING' ||
+    state.programmingTimer.status === 'CLOSED' || state.submission === 'accepted'
   const status = getGameStatus(state)
   const disconnectedNames = state.players.filter((player) => !player.connected).map((player) => player.username)
   const { active } = state.playback
@@ -70,15 +83,35 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const playedCardIds = new Set(displayedRegisters.flatMap((card, index) =>
     card && publicRegisters?.[index]?.status === 'REVEALED' && index !== activeRegister ? [card.id] : [],
   ))
-  const showWinner = isGameOver(state) && state.connected
+  const gameOver = isGameOver(state) && state.connected
   const robotColour = state.playback.robots.find((robot) => robot.robotId === state.assignment?.robotId)?.colour
+  const winnerRobotId = state.players.find((candidate) => candidate.playerId === state.winner?.playerId)?.robotId
+  const winnerRobot = state.playback.robots.find((robot) => robot.robotId === winnerRobotId)
+  const winnerColour = winnerRobot?.colour
+  // The camera glides to the winner once; players can then look around freely.
+  const winnerFocus = gameOver && winnerRobot ? winnerRobot.position.coordinate : null
+  const celebration = gameOver && winnerRobot
+    ? { robotId: winnerRobot.robotId, colour: winnerRobot.colour, checkpointNumber: state.checkpointCount }
+    : null
   const registeredCardIds = new Set(
     state.registers.flatMap((card) => (card ? [card.id] : [])),
   )
   const [highlightedIndex, highlightCard, pendingDelete, awaitingSubmitConfirm] = useGameKeybinds(
-    state.hand, registeredCardIds, disabled, handlePlaceCard, handleRemove,
+    hand, registeredCardIds, disabled, handlePlaceCard, handleRemove,
     handleClearRegisters, handleUndo, handleRedo, submit, registersAreFilled(state.registers),
   )
+  const cardDrag = useCardDrag({
+    cards: hand,
+    registers: state.registers,
+    disabled,
+    onPlace: handlePlaceCard,
+    onRemove: handleRemove,
+    onMove: handleMove,
+    onReorder: (cards) => {
+      setHandOrder({ deal: state.hand, cards })
+      if (highlightedIndex !== null) highlightCard(cards.indexOf(hand[highlightedIndex]))
+    },
+  })
   return (
     <div className="game">
       {state.board && (
@@ -87,6 +120,8 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
           robots={state.playback.robots}
           lasersActive={state.playback.active !== null && 'kind' in state.playback.active &&
             state.playback.active.kind === 'LASERS'}
+          focus={winnerFocus}
+          celebration={celebration}
         />
       )}
       <div className="game-overlay">
@@ -101,25 +136,30 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               onLogout={onLogout}
               onSettings={onSettings}
             />
-            <RegisterPanel
-              registers={displayedRegisters}
-              activeRegister={activeRegister}
-              playedCardIds={playedCardIds}
-              disabled={disabled}
-              submission={state.submission}
-              locked={state.phase === 'PROGRAMMING' && !state.playback.active && state.submission === 'accepted'}
-              status={status}
-              localDeadline={game.localDeadline}
-              error={state.error}
-              pendingDelete={pendingDelete}
-              awaitingSubmitConfirm={awaitingSubmitConfirm}
-              onRemove={handleRemove}
-              onMove={handleMove}
-              onConfirm={submit}
-            />
+            {/* Once the race is over there is nothing left to program. */}
+            {!gameOver && (
+              <RegisterPanel
+                registers={displayedRegisters}
+                activeRegister={activeRegister}
+                playedCardIds={playedCardIds}
+                disabled={disabled}
+                submission={state.submission}
+                locked={state.phase === 'PROGRAMMING' && !state.playback.active && state.submission === 'accepted'}
+                status={status}
+                localDeadline={game.localDeadline}
+                error={state.error}
+                pendingDelete={pendingDelete}
+                awaitingSubmitConfirm={awaitingSubmitConfirm}
+                cardDrag={cardDrag}
+                onConfirm={submit}
+              />
+            )}
           </div>
         </aside>
-        {state.phase && (
+        {gameOver && (
+          <FinalStandings standings={getFinalStandings(state)} checkpointCount={state.checkpointCount} />
+        )}
+        {state.phase && !gameOver && (
           <OtherPlayersPanel
             players={getOtherPlayers(state)}
             checkpointCount={state.checkpointCount}
@@ -129,40 +169,50 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             paused={state.paused || !state.connected}
           />
         )}
-        {hasHand && (
+        {hasHand && !gameOver && (
           <ProgrammingHand
             key={state.handVersion}
-            cards={state.hand}
+            cards={hand}
+            retired={handRetired}
             registeredCardIds={registeredCardIds}
             playedCardIds={playedCardIds}
             disabled={disabled}
             highlightedIndex={highlightedIndex}
             onHighlightCard={highlightCard}
-            onSelect={(card) => dispatch({
-              type: 'place', cardId: card.id, registerIndex: state.registers.indexOf(null),
-            })}
-            onPlaceCard={handlePlaceCard}
+            cardDrag={cardDrag}
           />
         )}
+        {gameOver && (
+          <GameOverBanner
+            winnerName={state.winner?.username ?? ''}
+            isWinner={state.winner?.playerId === state.assignment?.playerId}
+            winnerColour={winnerColour}
+            leaving={leaving}
+            onLeave={onLeave}
+          />
+        )}
+        {cardDrag.drag && <DraggedCard drag={cardDrag.drag} />}
       </div>
-      {showWinner && (
-        <WinnerPopup
-          winnerName={state.winner?.username ?? ''}
-          isWinner={state.winner?.playerId === state.assignment?.playerId}
-          leaving={leaving}
-          onLeave={onLeave}
-        />
-      )}
-      {!showWinner && (state.paused || !state.connected) && (
+      {!gameOver && (state.paused || !state.connected) && (
         <div className="disconnect-overlay">
           <div className="disconnect-popup">
             <h2>{!state.connected
                   ? 'Connection to server lost'
                   : disconnectedNames.length > 0
-                    ? `${disconnectedNames.join(', ')} has disconnected`
+                    ? `${disconnectedNames.join(', ')} ${disconnectedNames.length === 1 ? 'has' : 'have'} disconnected`
                     : 'A player has disconnected'}
             </h2>
             <div className="disconnect-spinner" role="status"/>
+            {state.connected && !state.aborted && state.winner === null && state.proposals.map((proposal) => {
+              const { action } = proposal
+              if (action.kind !== 'KICK_DISCONNECTED_PLAYER') return null
+              const target = state.players.find((member) => member.playerId === action.targetPlayerId)
+              // Disconnecting clears the local player's ballot even if the proposal stays open.
+              return target && !target.connected && (
+                <VoteControl key={`${proposal.proposalId}:${state.connectionGeneration}`} proposal={proposal} label={target.username}
+                  buttonLabel={`Vote to kick ${target.username}`} disabled={leaving} vote={game.vote} />
+              )
+            })}
             <LeaveGameButton onLeave={onLeave} disabled={leaving || !state.connected} />
           </div>
         </div>

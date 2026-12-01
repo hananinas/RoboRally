@@ -2,8 +2,10 @@ import { useMemo, useRef, type CSSProperties } from 'react'
 import antennaSprites from '../board/assets/antenna.hbls?raw'
 import laserSprites from '../board/assets/lasers.hbls?raw'
 import tankSprites from '../board/assets/tanks.hbls?raw'
+import { robotOptionFor } from '../../entry/robotPreviews.ts'
 import gearSprites from '../board/assets/gears.hbls?raw'
 import conveyorSprites from '../board/assets/conveyors.hbls?raw'
+import rebootSprites from '../board/assets/reboot.hbls?raw'
 import {
   BOARD_COMPONENTS,
   BOARD_CONFIG,
@@ -25,16 +27,24 @@ import type {
   BoardTileWalls,
   BoardWallSide,
 } from '../board/boardModel.ts'
-import useBoardInteraction from '../board/useBoardInteraction.ts'
+import useBoardInteraction, { type BoardFocus } from '../board/useBoardInteraction.ts'
 import { traceBeams } from '../board/laserBeam.ts'
 import CheckpointPiece from './CheckpointPiece.tsx'
 import LaserBeamPiece from './LaserBeamPiece.tsx'
 import '../board/BoardViewport.css'
+export type BoardCelebration = Readonly<{
+  robotId: string
+  colour: string
+  checkpointNumber: number
+}>
+
 type BoardViewportProps = Readonly<{
   board: BoardRenderModel
   robots: readonly DisplayRobot[]
   // Lasers fire while on; off lasers show only their mount
   lasersActive?: boolean
+  focus?: BoardFocus | null
+  celebration?: BoardCelebration | null
 }>
 
 type PieceStyle = CSSProperties &
@@ -44,10 +54,16 @@ type PieceStyle = CSSProperties &
     '--board-piece-x'?: string
     '--board-piece-y'?: string
     '--tank-colour'?: string
+    '--robot-colour'?: string
     '--tank-move-duration'?: string
     '--tank-turn-duration'?: string
     '--pit-fall-duration'?: string
     '--pit-respawn-duration'?: string
+    '--burst-x'?: string
+    '--burst-y'?: string
+    '--burst-spin'?: string
+    '--burst-delay'?: string
+    '--burst-colour'?: string
   }>
 
 function holeColour(blend: number): string {
@@ -103,7 +119,7 @@ function pieceStyle(piece: BoardScenePiece): PieceStyle {
   return style
 }
 
-function BoardPiece({ piece }: Readonly<{ piece: BoardScenePiece }>) {
+function BoardPiece({ piece, rebooting }: Readonly<{ piece: BoardScenePiece; rebooting?: boolean }>) {
   const className = [
     'board-piece',
     piece.component.className,
@@ -119,6 +135,7 @@ function BoardPiece({ piece }: Readonly<{ piece: BoardScenePiece }>) {
     'data-board-tile-type': piece.cell.tile,
     'data-board-tile': `${piece.cell.x},${piece.cell.y}`,
     'data-board-wall': piece.slice.wall,
+    'data-reboot-active': rebooting || undefined,
     style: pieceStyle(piece),
   }
 
@@ -158,17 +175,23 @@ const ROBOT_COMPONENTS = [
 
 function RobotPiece({
   board,
+  celebrating,
   componentName,
   layer,
   robot,
 }: Readonly<{
   board: BoardRenderModel
+  celebrating: boolean
   componentName: (typeof ROBOT_COMPONENTS)[number]
   layer: number
   robot: DisplayRobot
 }>) {
   const component = BOARD_COMPONENTS[componentName]
   if (!component.asset) throw new Error(`Missing robot sprite ${componentName}`)
+  const sprite = robotOptionFor(robot.robotSpriteId).sprite
+  const componentIndex = ROBOT_COMPONENTS.indexOf(componentName)
+  const spriteLayer = sprite.layers[componentIndex]
+  if (spriteLayer === undefined) return null
   const centre = tileCentre(robot.position.coordinate, board, BOARD_CONFIG)
   const height = layer / BOARD_CONFIG.parallaxReferenceLayer
   const style: PieceStyle = {
@@ -178,12 +201,13 @@ function RobotPiece({
     zIndex: layer === 3 ? 1 : 0,
     '--board-piece-angle': `${robot.angle}deg`,
     '--tank-colour': robot.colour,
+    '--robot-colour': robot.colour,
   }
 
   return (
     <svg
       aria-hidden="true"
-      className={`board-piece ${component.className} board-piece--test-tank`}
+      className={`board-piece ${component.className} board-piece--selected-robot board-piece--test-tank`}
       data-board-component={componentName}
       data-board-height={height}
       data-board-lift-height={Math.min(
@@ -193,16 +217,94 @@ function RobotPiece({
       data-board-tile={`${robot.position.coordinate.x},${robot.position.coordinate.y}`}
       data-robot-id={robot.robotId}
       data-playback-phase={robot.phase}
+      data-celebrating={celebrating || undefined}
+      data-robot-sprite-id={robot.robotSpriteId}
       preserveAspectRatio="xMidYMid meet"
       style={style}
-      viewBox={component.asset.viewBox}
+      viewBox={sprite.viewBox}
     >
-      <use href={`#${component.asset.symbol}`} />
+      <g dangerouslySetInnerHTML={{ __html: spriteLayer }} />
     </svg>
   )
 }
 
-function BoardViewport({ board, robots, lasersActive = true }: BoardViewportProps) {
+const BURST_COLOURS = ['#f94144', '#f8961e', '#f9c74f', '#90be6d', '#43aa8b', '#577590']
+
+// Fixed spread, so every render and every test shows the same burst.
+const burst: readonly PieceStyle[] = Array.from({ length: 28 }, (_, index) => {
+  const angle = (index / 28) * Math.PI * 2
+  const distance = 70 + (index % 4) * 28
+  return {
+    '--burst-x': `${Math.cos(angle) * distance}px`,
+    '--burst-y': `${Math.sin(angle) * distance}px`,
+    '--burst-spin': `${(index * 47) % 360}deg`,
+    '--burst-delay': `${(index % 7) * 0.05}s`,
+    '--burst-colour': BURST_COLOURS[index % BURST_COLOURS.length],
+  }
+})
+
+// The win is shown on the board itself: a glow under the winning robot and confetti from its tile.
+function VictoryGlow({ board, robot, colour }: Readonly<{
+  board: BoardRenderModel
+  robot: DisplayRobot
+  colour: string
+}>) {
+  const centre = tileCentre(robot.position.coordinate, board, BOARD_CONFIG)
+  const surfaceHeight = 3 / BOARD_CONFIG.parallaxReferenceLayer
+  return (
+    <div
+      className="board-piece board-victory-glow"
+      aria-hidden="true"
+      data-board-tile={`${robot.position.coordinate.x},${robot.position.coordinate.y}`}
+      data-board-height={surfaceHeight}
+      data-board-lift-height={surfaceHeight}
+      style={{
+        left: centre.worldX,
+        top: centre.worldY,
+        width: BOARD_CONFIG.tile * 1.6,
+        zIndex: 1,
+        '--robot-colour': colour,
+      } as PieceStyle}
+    />
+  )
+}
+
+function VictoryBurst({ board, robot }: Readonly<{ board: BoardRenderModel; robot: DisplayRobot }>) {
+  const centre = tileCentre(robot.position.coordinate, board, BOARD_CONFIG)
+  return (
+    <div
+      className="board-victory-burst"
+      aria-hidden="true"
+      style={{ left: centre.worldX, top: centre.worldY }}
+    >
+      {burst.map((style, index) => <span key={index} className="board-victory-burst__piece" style={style} />)}
+    </div>
+  )
+}
+
+// Floats above the winning robot and moves with the board, so it reads as part of the game world.
+function VictoryLabel({ board, robot, colour }: Readonly<{
+  board: BoardRenderModel
+  robot: DisplayRobot
+  colour: string
+}>) {
+  const centre = tileCentre(robot.position.coordinate, board, BOARD_CONFIG)
+  return (
+    <div
+      className="board-victory-label"
+      aria-hidden="true"
+      style={{
+        left: centre.worldX,
+        top: centre.worldY - BOARD_CONFIG.tile * 0.7,
+        '--robot-colour': colour,
+      } as PieceStyle}
+    >
+      Winner!
+    </div>
+  )
+}
+
+function BoardViewport({ board, robots, lasersActive = true, focus = null, celebration = null }: BoardViewportProps) {
   const viewportRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const scene = useMemo(
@@ -215,7 +317,7 @@ function BoardViewport({ board, robots, lasersActive = true }: BoardViewportProp
       ),
     [board],
   )
-  useBoardInteraction({ canvasRef, robots, scene, viewportRef })
+  useBoardInteraction({ canvasRef, focus, robots, scene, viewportRef })
   const beams = useMemo(
     () => lasersActive
       ? traceBeams(board, robots.map((robot) => robot.position.coordinate))
@@ -225,6 +327,11 @@ function BoardViewport({ board, robots, lasersActive = true }: BoardViewportProp
   const checkpointTiles = scene.tiles.filter((tile) => tile.cell.checkpointNumber !== undefined)
   const fallingInto = new Set(robots.flatMap((robot) => robot.phase === 'pit-fall'
     ? [`${robot.position.coordinate.x},${robot.position.coordinate.y}`] : []))
+  // Only the robot that is rebooting has this phase, so only its reboot tile spins.
+  const rebootingAt = new Set(robots.flatMap((robot) => robot.phase === 'pit-respawn'
+    ? [`${robot.position.coordinate.x},${robot.position.coordinate.y}`] : []))
+  const winningRobot = celebration && robots.find((robot) => robot.robotId === celebration.robotId)
+  const topLayer = scene.planes.length - 1
 
   return (
     <main
@@ -246,7 +353,7 @@ function BoardViewport({ board, robots, lasersActive = true }: BoardViewportProp
       >
         <div
           aria-hidden="true"
-          dangerouslySetInnerHTML={{ __html: `${laserSprites}${antennaSprites}${tankSprites}${conveyorSprites}${gearSprites}` }}
+          dangerouslySetInnerHTML={{ __html: `${laserSprites}${antennaSprites}${tankSprites}${conveyorSprites}${gearSprites}${rebootSprites}` }}
         />
         {scene.planes.map((pieces, layer) => {
           const robotComponent = ROBOT_COMPONENTS[layer - 3]
@@ -258,17 +365,31 @@ function BoardViewport({ board, robots, lasersActive = true }: BoardViewportProp
               style={{ zIndex: layer }}
             >
               {pieces.map((piece) => (
-                <BoardPiece key={piece.key} piece={piece} />
+                <BoardPiece
+                  key={piece.key}
+                  piece={piece}
+                  rebooting={piece.componentName.startsWith('reboot') && rebootingAt.has(`${piece.cell.x},${piece.cell.y}`)}
+                />
               ))}
               {layer === LASER_BEAM.layer && beams.map((beam) => (
                 <LaserBeamPiece board={board} beam={beam} key={`${beam.x},${beam.y}`} />
               ))}
               {checkpointTiles.map((tile) => (
-                <CheckpointPiece key={`${tile.cell.x},${tile.cell.y}`} tile={tile} layer={layer} />
+                <CheckpointPiece
+                  key={`${tile.cell.x},${tile.cell.y}`}
+                  tile={tile}
+                  layer={layer}
+                  claimedColour={celebration && tile.cell.checkpointNumber === celebration.checkpointNumber
+                    ? celebration.colour : undefined}
+                />
               ))}
+              {layer === 3 && winningRobot && celebration && (
+                <VictoryGlow board={board} robot={winningRobot} colour={celebration.colour} />
+              )}
               {robotComponent && robots.map((robot) => (
                 <RobotPiece
                   board={board}
+                  celebrating={robot.robotId === celebration?.robotId}
                   componentName={robotComponent}
                   key={`${robot.robotId}:${robotComponent}`}
                   layer={layer}
@@ -303,6 +424,12 @@ function BoardViewport({ board, robots, lasersActive = true }: BoardViewportProp
                     ))}
                   </div>
                 ))}
+              {layer === topLayer && winningRobot && celebration && (
+                <>
+                  <VictoryBurst board={board} robot={winningRobot} />
+                  <VictoryLabel board={board} robot={winningRobot} colour={celebration.colour} />
+                </>
+              )}
             </div>
           )
         })}

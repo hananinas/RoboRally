@@ -2,7 +2,7 @@
 The Client and Game Service use Socket.IO to communicate with each other. 
 Client requests receive acknowledgement callbacks. Game state changes and gameplay updates are delivered as events.
 
-This document describes the v1.2.0 communication flow. [AsyncAPI](asyncapi.yaml) defines the exact payloads and rejection codes, with a [rendered reference](asyncapi.html).
+This document describes the v1.3.0 communication flow. [AsyncAPI](asyncapi.yaml) defines the exact payloads and rejection codes, with a [rendered reference](asyncapi.html).
 
 
 ## Rooms
@@ -47,8 +47,8 @@ To log out, the client sends `GET /auth/logout` to the Game Service. The Game Se
 Source: [figures/auth-logout.mmd](figures/auth-logout.mmd)
 
 ## Lobby
-After successful authentication, the client sends a `session.get` request to determine if the user has an existent session. 
-If he does not, `session.get` acknowledges with `NO_SESSION {user}` and the client is shown the lobby screen.
+After successful authentication, the client sends a `membership.get` request to determine if the user has an existing membership. 
+If he does not, `membership.get` acknowledges with `NO_MEMBERSHIP {user}` and the client is shown the lobby screen.
 
 If a listed player disconnects before Start, `LOBBY_MEMBER_DISCONNECTED` leaves the lobby intact; the owner can retry after membership updates.
 
@@ -59,7 +59,13 @@ The client then requets a list of existant lobbies via
 
 A successful request returns:
 
-`LOBBIES_FOUND {lobbies}`
+`LOBBIES_FOUND {lobbies, maps, robots}`
+
+The server owns the map and robot catalogs. Each catalog entry contains its ID,
+display name, icon, and whether it is the default for lobby creation. Clients use
+the returned catalog metadata rather than defining available robot names or
+icons locally. Lobby snapshots also include the robot catalog so it is available
+when restoring an existing lobby.
 
 From there the user has two options, creating a lobby or joining a lobby.
 
@@ -70,9 +76,11 @@ The client sends `lobby.create`. As of this version there are no options and the
 Alternatively, the user can join an existing lobby. Once a lobby has been selected, the clients sends `lobby.join {lobbyId}`. 
 
 ### Selecting a robot
-While waiting in a lobby, a client can select its player's robot sprite with `lobby.selectRobot {robotSpriteId}`. The allowed values are `tank`, `scout`, `guardian`, `rover`, `striker`, `sentinel`, and `hauler`. New lobby members start with `tank` selected.
+While waiting in a lobby, a client can select its player's robot with `lobby.selectRobot {robotSpriteId}`. The ID must be present in the server-provided robot catalog. New lobby members start with the entry marked `defaultForLobbyCreation`.
 
-The selection is scoped to the authenticated lobby member. The server acknowledges a successful selection with `ROBOT_SELECTED {lobby}` and broadcasts the updated full lobby snapshot through `lobby.updated {lobby}` to every lobby member. Invalid sprite IDs are rejected with `INVALID_REQUEST`; a connection that is not a member of a lobby is rejected with `NOT_LOBBY_MEMBER`.
+The selection is scoped to the authenticated lobby member. The server acknowledges a successful selection with `ROBOT_SELECTED {lobby}`. Other lobby members receive the updated full lobby snapshot through `lobby.updated {lobby}`; the selecting connection is not sent a duplicate event because it receives the snapshot in the acknowledgement. Unknown robot IDs are rejected with `INVALID_REQUEST`; a connection that is not a member of a lobby is rejected with `NOT_LOBBY_MEMBER`.
+
+The robot catalog is authoritative. The server discovers the tank and fork-clamp designs from `tanks.hbls` and `fork-clamp.hbls` and returns one entry per robot asset in `lobby.list`, lobby joins, lobby snapshots, and `membership.get`. Each file's SVG symbols form the layers of one robot design. The client must render the server list and must not independently truncate or substitute it. If a selection acknowledgement times out, the client performs `membership.get` to refresh and reconcile the lobby snapshot.
 
 The selected sprite is included in each player's lobby roster as `robotSpriteId`. When the lobby starts, the same sprite ID is copied to that player's game robot; the robot's server-assigned colour remains a separate property.
 
@@ -82,7 +90,7 @@ Both `lobby.join` and `lobby.create` acknowledge with `LOBBY_JOINED {lobby}` aft
 Once a game has successfully started , the onber receives `STARTED {gameId}` as the command acknowledgement. How the game is initialised is described in [Initialization](#initialization).
 
 ### Lobby Membership
-`LOBBY_JOINED`, `IN_LOBBY`, and `lobby.updated` include the full `lobby.players` roster (`userId`, `username`, `robotSpriteId`) in join order. Clients replace their roster on each snapshot; `lobby.list` returns summaries only.
+`LOBBY_JOINED`, `IN_LOBBY`, and `lobby.updated` include the full `lobby.players` roster (`userId`, `username`, `robotSpriteId`) in join order and the robot catalog. Clients replace their roster on each snapshot; `lobby.list` returns lobby summaries, map metadata, and the robot catalog.
 
 While waiting, `lobby.leave {}` or disconnecting removes membership. Leaving returns `LEFT`. Ownership passes to the earliest remaining member, announced to the [lobby room](#rooms) through `lobby.updated {lobby}`. An empty lobby is deleted. A disconnected lobby member returns to browsing after reconnecting.
 
@@ -104,7 +112,7 @@ The diagram below shows every state and every transition between them:
 - **`activation` → `programming`**, once all five registers have resolved and no robot has won. See [Dealing the next hand](#dealing-the-next-hand).
 - **`active` → `finished`**, when a robot completes the final checkpoint. See [Winning](#winning).
 - **`active` → `paused`**, when a player disconnects. See [Pausing on disconnection](#pausing-on-disconnection).
-- **`paused` → `active`**, once every disconnected player has reconnected. The game resumes in the same phase it paused in. See [Restoring the connections](#restoring-the-connections).
+- **`paused` → `active`**, once all remaining players are connected. This can happen when the last disconnected player reconnects or when a vote removes them from the game. See [Restoring the connections](#restoring-the-connections).
 - **`active` or `paused` → `aborted`**, on an unrecoverable service failure. See [Aborting](#aborting).
 
 `aborted` and `finished` are final: once a game reaches either one, it does not change state again.
@@ -115,6 +123,8 @@ The service creates a fresh game, moves every member into its public and private
 `game.started {lobbyId, initialization: {outcome: JOINED, assignment, state, hand, programSubmitted}}`
 
 `state` includes `serverTime` and `programmingTimer`. The private `program` contains five register slots, each a card or `null`. Initialization restores the player's current selection or finalized program.
+
+`state.proposals` contains the open proposals and their current tallies. The client uses an empty list when this field is absent.
 
 Each robot in the public game state includes the `robotSpriteId` selected by its player in the lobby, alongside the server-assigned `colour`.
 
@@ -145,11 +155,11 @@ This announces that the player's program is finalized. The service also sends th
 
 While programming, the client sends `game.updateRegisters {cardIds}` with its current register selection. Each of the five entries is a card ID or `null` for an empty slot. Sending the selected IDs lets the service preserve assigned cards when time expires.
 
-The service acknowledges the update and broadcasts `game.registersChanged {gameId, playerId, registers}` with HIDDEN and EMPTY slots. The private selection is also included in `game.started` and `session.get`.
+The service acknowledges the update and broadcasts `game.registersChanged {gameId, playerId, registers}` with HIDDEN and EMPTY slots. The private selection is also included in `game.started` and `membership.get`.
 
 `NOT_A_MEMBER` rejects a connection without valid transport ownership of the game and player; `PLAYER_NOT_IN_GAME` reports that the resolved player is absent from the domain game's roster. `GAME_PAUSED`, `GAME_ABORTED` and `GAME_FINISHED` report the corresponding lifecycle state rather than `WRONG_PHASE`. Rejected lifecycle updates do not mutate registers or broadcast `game.registersChanged`.
 
-The client reveals a slot from `robot.actionResolved`, which carries `playerId`, `registerIndex` and `instruction`. `game.started` and `session.get` include every player's registers, revealed slots included, until the next hand resets them to five EMPTY slots.
+The client reveals a slot from `robot.actionResolved`, which carries `playerId`, `registerIndex` and `instruction`. `game.started` and `membership.get` include every player's registers, revealed slots included, until the next hand resets them to five EMPTY slots.
 
 ### Programming timer
 
@@ -185,7 +195,7 @@ When all players submit or the deadline expires, the service finalizes the progr
 
 For both submission and timeout, the public room receives `game.registersChanged` with five HIDDEN slots and `program.submitted`. The service sends finalization events before the CLOSED timer event, followed by activation events. Further programming requests receive `WRONG_PHASE`.
 
-On reconnect, the service sends the current timer with a fresh `serverTime`; `session.get` includes the timer and the player's private program. The existing [reconnection flow](#game-membership) applies.
+On reconnect, the service sends the current timer with a fresh `serverTime`; `membership.get` includes the timer and the player's private program. The existing [reconnection flow](#game-membership) applies.
 
 A disconnect pauses gameplay without extending the programming deadline. At expiry, the service finalizes programs and sends CLOSED; activation waits until all remaining members are connected.
 
@@ -236,7 +246,13 @@ A movement card can push a chain of robots. A wall or the antenna blocks the who
 
 Movement resolves one square at a time. Robots entering pits or leaving the board reboot at once. The move stops if the acting robot reboots. A pushed robot rebooting does not stop it.
 
+Each map has four reboot tiles, sent as tiles with type `REBOOT` in the board. A rebooting robot goes to the free reboot tile closest to where it fell and keeps its facing direction. If every reboot tile is taken, it goes to the nearest free tile instead.
+
 The event includes final positions after reboots: `position` for the acting robot and `pushedRobots` for other robots whose positions changed. Clients apply them together when the action plays.
+
+`reboots` lists every reboot the instruction caused, in order: the robot, `fellAt` (the pit, or the square just off the board edge) and `landedAt` (the reboot tile). Clients play each fall from it instead of guessing from the path, because a reboot tile can be on the path itself: on Test Map, `MOVE_3` south from (13,1) passes (13,2), falls into the pit at (13,4) and lands back on the reboot tile at (13,2).
+
+Drive the fall animation from each `reboots` entry, and animate only the robot in that entry. A robot can appear in `reboots` without being in `pushedRobots`: a pushed robot that reboots onto the tile it started from has not changed position. When one instruction reboots several robots, play them one after another in list order. A robot whose reboot comes later waits where it started and stays visible until its turn. A reboot keeps the robot's facing.
 
 #### Activation ordering
 
@@ -287,7 +303,7 @@ through the player's [private room](#rooms).
 
 A new hand may arrive while the client is still playing animations from the previous activation. The client stores the new hand immediately and enables programming after queued resolved actions have finished playing. If another player starts the shared timer first, the client finishes that playback immediately so the hand becomes available.
 
-The new hand also opens the next programming round, so the client resets every player's registers to five EMPTY slots when its own hand arrives. A player who reconnects after that point gets the reset registers from `session.get`.
+The new hand also opens the next programming round, so the client resets every player's registers to five EMPTY slots when its own hand arrives. A player who reconnects after that point gets the reset registers from `membership.get`.
 
 The service sends each private hand before broadcasting `program.timerChanged` with `IDLE` for the new round. If the next round timer starts while a client is still playing the previous round, the client finishes queued actions immediately and makes the new hand available.
 
@@ -295,7 +311,7 @@ The service sends each private hand before broadcasting `program.timerChanged` w
 
 The following sequence shows the general game flow while connected and unpaused. Timer and private finalization messages are shown in the [timer sequence](#timer-sequence).
 
-Both players have received their initial hands through game.started or session.get.
+Both players have received their initial hands through game.started or membership.get.
 ![Game round sequence](figures/game-round.svg)
 
 Source: [figures/game-round.mmd](figures/game-round.mmd)
@@ -305,7 +321,7 @@ Source: [figures/game-round.mmd](figures/game-round.mmd)
 
 A player's game membership and their authenticated session are both independent of their Socket.IO connection to the server. Losing the connection does not mean losing the player's spot in the game. When the connection is lost, the game is paused and the server rejects further gameplay submissions it receives. The client reflects this by indicating that it is disconnected and disables gameplay until the connection and game state have been restored.
 
-A membership can only be owned by one live connection at a time: the first connection to reclaim it — whether through automatic Socket.IO recovery or an explicit `session.get {}` — becomes its owner, and a later connection attempting the same claim receives `USER_ALREADY_IN_SESSION` instead, leaving the authenticated session unaffected.
+A membership can only be owned by one live connection at a time: the first connection to reclaim it — whether through automatic Socket.IO recovery or an explicit `membership.get {}` — becomes its owner, and a later connection attempting the same claim receives `ALREADY_HAS_MEMBERSHIP` instead, leaving the authenticated session unaffected.
 
 #### Pausing on disconnection
 When the server detects that a player has disconnected, it pauses the game. This is the `active` → `paused` transition: no further action executes until the game resumes, including one that was already scheduled when the disconnect was detected. The current game state is preserved, including the current phase (`programming` or `activation`).
@@ -316,6 +332,16 @@ The server announces this to the [public room](#rooms):
 
 Currently, the game pauses whenever any client disconnects, regardless of the circumstances. This is being evaluated for changes in a future version: pausing unconditionally on every disconnect could be exploited to stall, and a more restrictive policy for when a disconnect actually triggers a pause may be introduced to prevent this kind of abuse (see issue #221).
 
+#### Voting to remove a disconnected player
+
+While at least one player is connected, the Game Service opens a `KICK_DISCONNECTED_PLAYER` proposal for each disconnected player. The pop-up shows how many players have voted and how many votes are needed. A connected player votes by sending `game.vote {proposalId}`. A kick requires two-thirds of the connected players to vote in favour, rounded up.
+
+When a player leaves, disconnects, or reconnects, the service recalculates the threshold. Open proposals keep their IDs and the votes of players who remain connected. A voter who disconnects can vote again after reconnecting. A single departure can lower the threshold enough for several proposals to pass.
+
+If the target reconnects, the service closes their proposal. If everyone disconnects, the service closes all proposals. Later proposals start with new IDs and zero votes.
+
+The service broadcasts the current list of proposals and their tallies in `game.votesChanged`. When a kick passes, the service removes the player's membership and robot and sends `game.playerLeft` with the current pause state before broadcasting the updated list. Play resumes once all remaining players are connected.
+
 #### Restoring the connections
 
 After an unexpected connection loss, the client attempts to reconnect automatically through Socket.IO. If Socket.IO can reestablish the connection, it will try to replay missed events through its [connection state recovery mechanism](https://socket.io/docs/v4/connection-state-recovery).
@@ -323,25 +349,27 @@ After an unexpected connection loss, the client attempts to reconnect automatica
 There are two possible outcomes:
 
 1. Connection state recovery succeeds and missed events are replayed.
-2. Connection state recovery fails, so the client establishes a new authenticated Socket.IO connection and calls `session.get` to obtain a fresh authoritative snapshot.
+2. Connection state recovery fails, so the client establishes a new authenticated Socket.IO connection and calls `membership.get` to obtain a fresh authoritative snapshot.
 
 ##### Successful connection state recovery 
 If recovery succeeds, Socket.IO replays the missed events. The client applies them in order on top of its retained local game state.
 
 ![Successful connection state recovery sequence](figures/reconnect-recovery-success.svg)
 
-After connection recovery, a client with an unacknowledged or failed register save requests `session.get` before enabling programming. It restores the authoritative private selection or finalized program from that snapshot.
+After connection recovery, a client with an unacknowledged or failed register save requests `membership.get` before enabling programming. It restores the authoritative private selection or finalized program from that snapshot.
 
 Source: [figures/reconnect-recovery-success.mmd](figures/reconnect-recovery-success.mmd)
 
 ##### Failed connection state recovery
-If state recovery is unsuccessful, the client reinitializes by sending `session.get {}`, the same command used for normal game initialization. Because the user is already a game member, the server reattaches the connection to their existing player membership and returns the current authoritative state through `IN_GAME {initialization, user}`. The client replaces its local game state with this initialization before processing further game events.
+If state recovery is unsuccessful, the client reinitializes by sending `membership.get {}`, the same command used for normal game initialization. If the user is still a game member, the server reattaches the connection to their existing player membership and returns the current authoritative state through `IN_GAME {initialization, user}`. The client replaces its local game state with this initialization before processing further game events.
 
 ![Failed connection state recovery sequence](figures/reconnect-recovery-failure.svg)
 
 Source: [figures/reconnect-recovery-failure.mmd](figures/reconnect-recovery-failure.mmd)
 
-The game remains paused while any remaining player is disconnected. Once all remaining players are connected, the same `game.playerConnectionChanged` event (now with `paused: false`) announces that the game has resumed. This is the `paused` → `active` transition: the game resumes in the phase it was in before pausing, and gameplay continues from the preserved game state.
+The game remains paused while any remaining player is disconnected. If the last disconnected player reconnects, `game.playerConnectionChanged` carries `paused: false`. If a vote removes that player, `game.playerLeft` carries the current pause state. The client closes the disconnect pop-up when play resumes.
+
+A player removed by a vote cannot recover buffered events from their former game rooms. On reconnect, `membership.get` returns `NO_MEMBERSHIP {user}` and the client returns to lobby browsing.
 
 #### Leaving a game
 

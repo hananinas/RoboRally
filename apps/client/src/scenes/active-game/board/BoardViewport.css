@@ -82,19 +82,58 @@
     opacity var(--pit-fall-duration) ease-in;
 }
 
-/* Respawn places the tank at once; only its appearance animates. */
+/* Respawn places the robot at once on the reboot tile. While the tile's arrows
+   spin, the robot pops up out of the tile. The drawing inside the sprite scales,
+   so the robot grows in place and the piece transform is untouched. */
 .board-piece--test-tank[data-playback-phase='pit-respawn'] {
   transition:
     left 0s,
     top 0s,
     --board-piece-angle 0s,
-    scale var(--pit-respawn-duration) var(--tank-motion-easing),
-    opacity var(--pit-respawn-duration) var(--tank-motion-easing);
+    scale 0s,
+    opacity 0s;
+}
+
+.board-piece--test-tank[data-playback-phase='pit-respawn'] > g {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: reboot-pop calc(var(--pit-respawn-duration) * 0.6)
+    cubic-bezier(0.3, 1.6, 0.5, 1) calc(var(--pit-respawn-duration) * 0.4) backwards;
+}
+
+.board-piece[data-board-component='reboot3'][data-reboot-active] use {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: reboot-spin var(--pit-respawn-duration) ease-in-out;
+}
+
+@keyframes reboot-pop {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+}
+
+@keyframes reboot-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .board-piece--checkpoint {
   display: block;
   height: auto;
+}
+
+.board-piece--checkpoint[data-claimed] circle {
+  transition: fill 0.6s ease;
+}
+
+/* The claimed final checkpoint keeps still under the winner label; a white rim keeps it
+   visible whatever the winner's colour. */
+.board-piece--checkpoint[data-claimed][data-board-checkpoint] circle {
+  stroke: #fff1e9;
+  stroke-width: 1.5px;
 }
 
 .board-checkpoint-number {
@@ -123,10 +162,125 @@
   }
 }
 
+/* Game end: the winning robot spins once on its tile, which glows in the robot's colour. */
+.board-piece--test-tank[data-celebrating] > g {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: victory-spin 1.1s cubic-bezier(0.45, 0, 0.3, 1.25) 0.3s;
+}
+
+@keyframes victory-spin {
+  50% {
+    transform: rotate(180deg) scale(1.15);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.board-victory-glow {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--robot-colour) 75%, transparent) 0%,
+    color-mix(in srgb, var(--robot-colour) 30%, transparent) 40%,
+    transparent 70%
+  );
+  pointer-events: none;
+  animation: victory-glow 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes victory-glow {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.board-victory-burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.board-victory-burst__piece {
+  position: absolute;
+  width: 9px;
+  height: 14px;
+  margin: -7px 0 0 -4.5px;
+  border-radius: 2px;
+  background: var(--burst-colour);
+  opacity: 0;
+  animation: victory-burst 1.6s cubic-bezier(0.2, 0.7, 0.4, 1) var(--burst-delay) 3;
+}
+
+@keyframes victory-burst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(0.4);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--burst-x), calc(var(--burst-y) + 40px)) rotate(var(--burst-spin)) scale(1);
+  }
+}
+
+.board-victory-label {
+  position: absolute;
+  padding: 3px 10px;
+  border: 2px solid var(--robot-colour);
+  border-radius: 999px;
+  background: #1f2a35;
+  color: #fff1e9;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 45%), 0 0 12px color-mix(in srgb, var(--robot-colour) 60%, transparent);
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  animation:
+    victory-label-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.3s backwards,
+    victory-label-bob 1.6s ease-in-out 0.8s infinite alternate;
+}
+
+@keyframes victory-label-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -60%) scale(0.4);
+  }
+}
+
+@keyframes victory-label-bob {
+  to {
+    transform: translate(-50%, calc(-100% - 5px));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .board-piece--test-tank {
+  .board-victory-label {
+    animation: none;
+  }
+
+  .board-piece--test-tank,
+  .board-piece--test-tank[data-playback-phase='pit-respawn'] > g,
+  .board-piece--test-tank[data-celebrating] > g,
+  .board-victory-glow,
+  .board-piece[data-board-component='reboot3'][data-reboot-active] use {
     transition-duration: 0s;
     animation: none;
+  }
+
+  .board-victory-burst {
+    display: none;
   }
 }
 

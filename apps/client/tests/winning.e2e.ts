@@ -12,22 +12,21 @@ async function program(page: Page, cards: readonly string[]) {
   await page.getByRole('button', { name: 'Done', exact: true }).click()
 }
 
-test('announces the winner to every player and lets them leave', async ({ browser, page, baseURL }) => {
+test('announces the winner on the board to every player and lets them leave', async ({ browser, page, baseURL }) => {
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, reducedMotion: 'reduce' })
   const other = await context.newPage()
   try {
     await startTogether(page, other, 'bence', 'dane')
     // The owner's robot starts at (8, 7) and reaches checkpoint 1 at (10, 6) in round 1
-    // and the final checkpoint at (8, 9) in register 4 of round 2.
-    // The other robot only turns and backs away, so it never blocks that route.
+    // and the final checkpoint at (8, 9) in round 2. The other robot stays well clear
+    // of that route (it never leaves the 2-3,8 area), so it can't block it.
     const rounds = [
-      ['Turn Right', 'Move 2', 'Turn Left', 'Move 1', 'U-Turn'],
-      ['Turn Right', 'Move 2', 'Turn Left', 'Move 3', 'Turn Left'],
+      ['Turn Right', 'Move 2', 'Turn Right', 'Back Up', 'Turn Right'],
+      ['Move 2', 'Turn Left', 'Move 2', 'Move 1', 'Turn Left'],
     ] as const
     const otherPrograms = [
-      ['Turn Left', 'Turn Right', 'U-Turn', 'Turn Left', 'Back Up'],
-      // The second hand has no U-Turn or Back Up, so this round only turns.
-      ['Turn Left', 'Turn Left', 'Turn Right', 'Turn Right', 'Turn Right'],
+      ['Turn Left', 'Turn Right', 'Turn Left', 'Turn Right', 'Turn Right'],
+      ['Turn Left', 'Turn Left', 'U-Turn', 'Again', 'Move 1'],
     ] as const
 
     await program(page, rounds[0])
@@ -39,22 +38,25 @@ test('announces the winner to every player and lets them leave', async ({ browse
     await program(page, rounds[1])
     await program(other, otherPrograms[1])
     for (const [client, heading] of [[page, 'You win!'], [other, 'bence wins!']] as const) {
-      const dialog = client.getByRole('dialog', { name: 'Game over' })
-      await expect(dialog.getByRole('heading')).toHaveText(heading, { timeout: 15000 })
-      await expect(gameStatus(client)).toHaveText('Game over')
-      await expect(client.locator('.winner-confetti')).toBeHidden()
-      for (const card of await client.getByRole('region', { name: 'Programming hand' }).getByRole('button').all()) {
-        await expect(card).toBeDisabled()
-      }
+      const banner = client.getByRole('region', { name: 'Game over' })
+      await expect(banner.getByRole('heading')).toHaveText(heading, { timeout: 15000 })
+      await expect(client.getByRole('heading', { name: 'Registers', exact: true })).toHaveCount(0)
+      // The board stays uncovered: no popup, and the hand makes room for the banner.
+      await expect(client.getByRole('dialog')).toHaveCount(0)
+      await expect(client.getByRole('region', { name: 'Programming hand' })).toHaveCount(0)
+      await expect(client.locator('[data-robot-id][data-celebrating]')).toHaveCount(8)
+      await expect(client.locator('.board-victory-burst')).toBeHidden()
+      await expect(client.getByRole('complementary', { name: 'Final standings' }).getByRole('listitem').first())
+        .toContainText('bence')
     }
     await expect(page.getByRole('heading', { name: 'Checkpoints', exact: true }).locator('..')).toContainText('2/2')
 
     // The winner leaves first; the other player must still see who won.
-    await page.getByRole('dialog', { name: 'Game over' }).getByRole('button', { name: 'Leave game', exact: true }).click()
+    await page.getByRole('region', { name: 'Game over' }).getByRole('button', { name: 'Return to lobby selection', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Create lobby', exact: true })).toBeVisible()
     await expect.poll(() => robotIds(other)).toHaveLength(1)
-    await expect(other.getByRole('dialog', { name: 'Game over' }).getByRole('heading')).toHaveText('bence wins!')
-    await other.getByRole('dialog', { name: 'Game over' }).getByRole('button', { name: 'Leave game', exact: true }).click()
+    await expect(other.getByRole('region', { name: 'Game over' }).getByRole('heading')).toHaveText('bence wins!')
+    await other.getByRole('region', { name: 'Game over' }).getByRole('button', { name: 'Return to lobby selection', exact: true }).click()
     await expect(other.getByRole('button', { name: 'Create lobby', exact: true })).toBeVisible()
   } finally {
     await context.close()

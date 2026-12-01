@@ -55,7 +55,8 @@ test('corrects delivery delay, ignores stale clock replies and waits for server 
   await game.control({ type: 'timer', timer: { status: 'CLOSED' } })
   await expect(countdown).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Confirmed', exact: true })).toBeDisabled()
-  await expect(hand.nth(5)).toBeDisabled()
+  await expect(hand).toHaveCount(cards.length - 5)
+  await expect(hand.and(page.getByRole('button', { disabled: true }))).toHaveCount(cards.length - 5)
 
   // A reply from the closed round must not replace the next round's estimate.
   await game.control({ type: 'round', actions: [] })
@@ -108,7 +109,7 @@ for (const mode of ['drop', 'save-without-ack'] as const) {
       await expect.poll(async () => (await game.snapshot()).registerUpdates.length).toBe(1)
       const before = (await game.snapshot()).entryRequests
       const socketId = before.at(-1)!.socketId
-      const entries = before.filter((entry) => entry.event === 'session.get').length
+      const entries = before.filter((entry) => entry.event === 'membership.get').length
       await page.context().setOffline(true)
       await expect(page.getByRole('status').filter({ hasText: 'Not connected' })).toBeVisible()
       if (finalize) {
@@ -120,7 +121,7 @@ for (const mode of ['drop', 'save-without-ack'] as const) {
         await game.control({ type: 'timer', timer: { status: 'CLOSED' } })
       }
       await page.context().setOffline(false)
-      await expect.poll(async () => (await game.snapshot()).entryRequests.filter((entry) => entry.event === 'session.get').length).toBe(entries + 1)
+      await expect.poll(async () => (await game.snapshot()).entryRequests.filter((entry) => entry.event === 'membership.get').length).toBe(entries + 1)
       expect((await game.snapshot()).entryRequests.at(-1)!.socketId).toBe(socketId)
       const selected = page.locator('.registers').getByRole('button', { name: /remove from register/ })
       await expect(selected).toHaveCount(finalize ? 5 : mode === 'drop' ? 0 : 1)

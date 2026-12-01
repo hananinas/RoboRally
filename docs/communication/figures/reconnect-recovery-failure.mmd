@@ -12,20 +12,25 @@ sequenceDiagram
 
     S->>Public: game.playerConnectionChanged {gameId, playerId: A, connected: false, paused: true}
     Public-->>B: game.playerConnectionChanged
-    Note over B: Show waiting for Player A and disable gameplay
+    S->>Public: game.votesChanged {gameId, proposals}
+    Public-->>B: game.votesChanged
+    Note over B: Keep gameplay disabled and show kick vote for Player A (0 of 1)
 
     A->>S: Establish Socket.IO connection with session cookie
     Note over S: Validate session and associate authenticated user
     Note over A: socket.recovered is false
     Note over S: Game remains paused until membership is reattached
 
-    A->>S: session.get {}
+    A->>S: membership.get {}
     Note over A,Public: Restore public room membership
     Note over A,PrivateA: Restore private room membership
 
     S-->>A: Acknowledgement: IN_GAME {initialization, user}
     Note over A: Clear outdated state and apply initialization
 
+    S->>Public: game.votesChanged {gameId, proposals: []}
+    Public-->>A: game.votesChanged
+    Public-->>B: game.votesChanged
     S->>Public: game.playerConnectionChanged {gameId, playerId: A, connected: true, paused: false}
     Public-->>A: game.playerConnectionChanged
     Public-->>B: game.playerConnectionChanged

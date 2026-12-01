@@ -11,6 +11,7 @@ import {
   createClientGameState,
   createSubmission,
   gameStateReducer,
+  getFinalStandings,
   moveCard,
   placeCard,
   REGISTER_COUNT,
@@ -62,18 +63,20 @@ const publicState: PublicGameState = {
     height: 5,
     tiles: Array.from({ length: 25 }, (_, index) => ({
       position: { x: index % 5, y: Math.floor(index / 5) },
-      type: 'EMPTY',
+      type: index === 0 ? 'REBOOT' : 'EMPTY',
     })),
   },
   robots: [
     {
       robotId,
+      robotSpriteId: 'tank',
       colour: '#A66BE0',
       playerId: '50000000-0000-4000-8000-000000000001',
       position: { coordinate: { x: 2, y: 3 }, orientation: 'NORTH' },
     },
     {
       robotId: stationaryRobotId,
+      robotSpriteId: 'scout',
       colour: '#4DC9C0',
       playerId: '50000000-0000-4000-8000-000000000002',
       position: { coordinate: { x: 4, y: 4 }, orientation: 'EAST' },
@@ -81,11 +84,11 @@ const publicState: PublicGameState = {
   ],
 }
 const actions: readonly RobotActionResolved[] = [
-  { gameId: publicState.gameId, playerId: publicState.robots[0].playerId, registerIndex: 0, pushedRobots: [], robotId, instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1', position: { coordinate: { x: 2, y: 2 }, orientation: 'NORTH' } },
-  { gameId: publicState.gameId, playerId: publicState.robots[0].playerId, registerIndex: 1, pushedRobots: [], robotId, instruction: 'TURN_LEFT', resolvedInstruction: 'TURN_LEFT', position: { coordinate: { x: 2, y: 2 }, orientation: 'WEST' } },
-  { gameId: publicState.gameId, playerId: publicState.robots[0].playerId, registerIndex: 2, pushedRobots: [], robotId, instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1', position: { coordinate: { x: 1, y: 2 }, orientation: 'WEST' } },
-  { gameId: publicState.gameId, playerId: publicState.robots[0].playerId, registerIndex: 3, pushedRobots: [], robotId, instruction: 'TURN_LEFT', resolvedInstruction: 'TURN_LEFT', position: { coordinate: { x: 1, y: 2 }, orientation: 'SOUTH' } },
-  { gameId: publicState.gameId, playerId: publicState.robots[0].playerId, registerIndex: 4, pushedRobots: [], robotId, instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1', position: { coordinate: { x: 1, y: 3 }, orientation: 'SOUTH' } },
+  { gameId: publicState.gameId, playerId: publicState.robots[0].playerId, registerIndex: 0, pushedRobots: [], reboots: [], robotId, instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1', position: { coordinate: { x: 2, y: 2 }, orientation: 'NORTH' } },
+  { gameId: publicState.gameId, playerId: publicState.robots[0].playerId, registerIndex: 1, pushedRobots: [], reboots: [], robotId, instruction: 'TURN_LEFT', resolvedInstruction: 'TURN_LEFT', position: { coordinate: { x: 2, y: 2 }, orientation: 'WEST' } },
+  { gameId: publicState.gameId, playerId: publicState.robots[0].playerId, registerIndex: 2, pushedRobots: [], reboots: [], robotId, instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1', position: { coordinate: { x: 1, y: 2 }, orientation: 'WEST' } },
+  { gameId: publicState.gameId, playerId: publicState.robots[0].playerId, registerIndex: 3, pushedRobots: [], reboots: [], robotId, instruction: 'TURN_LEFT', resolvedInstruction: 'TURN_LEFT', position: { coordinate: { x: 1, y: 2 }, orientation: 'SOUTH' } },
+  { gameId: publicState.gameId, playerId: publicState.robots[0].playerId, registerIndex: 4, pushedRobots: [], reboots: [], robotId, instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1', position: { coordinate: { x: 1, y: 3 }, orientation: 'SOUTH' } },
 ]
 const hand = { gameId: publicState.gameId, playerId: publicState.robots[0].playerId, cards }
 
@@ -106,6 +109,7 @@ describe('join initialization', () => {
   it('initializes assignment, board and hand together and accepts subsequent events', () => {
     const state = gameStateReducer(createClientGameState(), { type: 'joined', result })
     expect(state.board?.antenna).toEqual(publicState.antenna)
+    expect(state.board?.cells.filter((cell) => cell.reboot).map(({ x, y }) => ({ x, y }))).toEqual([{ x: 0, y: 0 }])
     expect(state.assignment).toEqual(result.assignment)
     expect(state.board).not.toBeNull()
     expect(state.hand).toEqual(cards)
@@ -670,6 +674,7 @@ describe('client game state', () => {
     expect(state).toEqual({
       ...before,
       connected: false,
+      connectionGeneration: before.connectionGeneration + 1,
       error: 'Connection lost. Reconnecting… Your program was not resent.',
     })
     expect(canProgram(state)).toBe(false)
@@ -687,6 +692,7 @@ describe('client game state', () => {
     const state = gameStateReducer(disconnected, { type: 'joined', result })
 
     expect(state.connected).toBe(true)
+    expect(state.connectionGeneration).toBe(disconnected.connectionGeneration)
     expect(state.error).toBeNull()
     expect(state.registers).toEqual(emptyRegisters)
     expect(canProgram(state)).toBe(true)
@@ -754,7 +760,7 @@ describe('client game state', () => {
     const disconnected = gameStateReducer(before, { type: 'disconnected' })
     const state = gameStateReducer(disconnected, { type: 'reconnected' })
 
-    expect(state).toEqual({ ...before, connected: true, error: null })
+    expect(state).toEqual({ ...disconnected, connected: true, error: null })
     expect(canProgram(state)).toBe(false)
   })
 
@@ -821,6 +827,7 @@ describe('pit playback', () => {
   const fall: RobotActionResolved = {
     ...actions[0],
     instruction: 'MOVE_2', resolvedInstruction: 'MOVE_2', position: { coordinate: { x: 0, y: 4 }, orientation: 'NORTH' },
+    reboots: [{ robotId: actions[0].robotId, fellAt: { x: 2, y: 1 }, landedAt: { x: 0, y: 4 } }],
   }
 
   const progress = (playerId: string) => ({ type: 'environment' as const, result: {
@@ -947,6 +954,51 @@ describe('winning', () => {
     expect(state.winner).toEqual(winner)
     expect(canProgram(state)).toBe(false)
     expect(gameStateReducer(state, { type: 'reset' }).winner).toBeNull()
+  })
+})
+
+describe('final standings', () => {
+  const [first, second] = publicState.players
+  const third = { ...second, playerId: '50000000-0000-4000-8000-000000000003', username: 'Third' }
+  const fourth = { ...second, playerId: '50000000-0000-4000-8000-000000000004', username: 'Fourth' }
+
+  function finishedState(players: typeof publicState.players, winner = first) {
+    return gameStateReducer(createClientGameState(), {
+      type: 'joined',
+      result: {
+        ...result,
+        state: {
+          ...publicState,
+          checkpointCount: 3,
+          players,
+          winner: { playerId: winner.playerId, username: winner.username },
+        },
+      },
+    })
+  }
+
+  it('is empty while the game is still running', () => {
+    expect(getFinalStandings(programmingState())).toEqual([])
+  })
+
+  it('puts the winner first, then ranks by checkpoints with shared places', () => {
+    const standings = getFinalStandings(finishedState([
+      { ...first, lastCheckpoint: 3 },
+      { ...second, lastCheckpoint: 1 },
+      { ...third, lastCheckpoint: 2 },
+      { ...fourth, lastCheckpoint: 1 },
+    ]))
+    expect(standings.map(({ username, place }) => [username, place])).toEqual([
+      ['First', 1], ['Third', 2], ['Second', 3], ['Fourth', 3],
+    ])
+    expect(standings[0]).toMatchObject({ isWinner: true, isYou: true, colour: '#A66BE0', left: false })
+    expect(standings[2]).toMatchObject({ isWinner: false, isYou: false, colour: '#4DC9C0' })
+  })
+
+  it('keeps a winner who has left at the top', () => {
+    const standings = getFinalStandings(finishedState([{ ...first, lastCheckpoint: 1 }], second))
+    expect(standings.map(({ username, place, left, lastCheckpoint }) => [username, place, left, lastCheckpoint]))
+      .toEqual([['Second', 1, true, 3], ['First', 2, false, 1]])
   })
 })
 

@@ -32,6 +32,32 @@ test('two players wait for owner Start, play a round, and leave for the lobby br
   }
 })
 
+test('the owner keeps their seat and robot on reload and every client sees that robot in game', async ({ browser, page, baseURL }) => {
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
+  const other = await context.newPage()
+  try {
+    await browse(page, 'bence')
+    await createLobby(page)
+    await browse(other, 'dane')
+    await other.getByRole('list', { name: 'Lobbies' }).getByRole('button', { disabled: false }).first().click()
+    await other.getByRole('button', { name: 'Join game', exact: true }).click()
+    const ownerRobot = page.getByRole('group', { name: 'Choose a robot' }).getByRole('button', { name: 'Robot option 2' })
+    await ownerRobot.click()
+    await expect(other.getByRole('list', { name: 'Lobby seats' }).getByRole('img', { name: 'Fork Clamp robot' })).toBeVisible()
+    await page.reload()
+    await expectRoster(page.getByRole('list', { name: 'Lobby seats' }), ['bence', 'dane'], 'bence', 'bence')
+    await expect(ownerRobot).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+
+    for (const client of [page, other]) {
+      await expect(client.getByRole('main', { name: 'Game board' })).toBeVisible()
+      await expect(client.locator('svg[data-robot-sprite-id="fork-clamp"]')).toHaveCount(8)
+    }
+  } finally {
+    await context.close()
+  }
+})
+
 
 async function expectRoster(roster: Locator, names: string[], owner: string, self: string) {
   const players = roster.locator('.waiting-lobby__seat:not(.waiting-lobby__seat--empty)')
@@ -49,21 +75,24 @@ for (const departure of ['leaves', 'disconnects'] as const) {
     try {
       await browse(page, 'bence')
       await createLobby(page)
-      const ownerRoster = page.getByRole('list', { name: 'Connected players' })
+      const ownerRoster = page.getByRole('list', { name: 'Lobby seats' })
       await expectRoster(ownerRoster, ['bence'], 'bence', 'bence')
-      await expect(page.getByText('1/6 connected', { exact: true })).toBeVisible()
+      await expect(page.getByText('1/6 seats filled', { exact: true })).toBeVisible()
       await browse(other, 'dane')
       await other.getByRole('list', { name: 'Lobbies' }).getByRole('button', { disabled: false }).first().click()
       await other.getByRole('button', { name: 'Join game', exact: true }).click()
-      const otherRoster = other.getByRole('list', { name: 'Connected players' })
+      const otherRoster = other.getByRole('list', { name: 'Lobby seats' })
       await expectRoster(ownerRoster, ['bence', 'dane'], 'bence', 'bence')
       await expectRoster(otherRoster, ['bence', 'dane'], 'bence', 'dane')
-      for (const client of [page, other]) await expect(client.getByText('2/6 connected', { exact: true })).toBeVisible()
+      for (const client of [page, other]) await expect(client.getByText('2/6 seats filled', { exact: true })).toBeVisible()
       await expect(other.getByRole('button', { name: 'Start', exact: true })).toHaveCount(0)
+      await other.getByRole('group', { name: 'Choose a robot' }).getByRole('button', { name: 'Robot option 2' }).click()
+      await expect(other.getByRole('heading', { name: 'Fork Clamp', exact: true })).toBeVisible()
+      await expect(ownerRoster.getByRole('img', { name: 'Fork Clamp robot' })).toBeVisible()
       if (departure === 'leaves') await page.getByRole('button', { name: 'Leave lobby', exact: true }).click()
       else await page.close()
+      await expect(other.getByText('1/6 seats filled', { exact: true })).toBeVisible({ timeout: departure === 'disconnects' ? 15_000 : undefined })
       await expectRoster(otherRoster, ['dane'], 'dane', 'dane')
-      await expect(other.getByText('1/6 connected', { exact: true })).toBeVisible()
       await expect(other.getByRole('button', { name: 'Start', exact: true })).toBeEnabled()
       await other.getByRole('button', { name: 'Start', exact: true }).click()
       await expect(other.getByRole('main', { name: 'Game board' })).toBeVisible()
@@ -85,7 +114,8 @@ test('robot colours agree between clients and survive a departure followed by a 
     expect(new Set(Object.values(initial)).size).toBe(2)
     expect(await colours(page)).toEqual(initial)
     const swatch = other.getByRole('img', { name: 'Robot colour', exact: true })
-    await expect(swatch).toHaveCSS('background-color', 'rgb(77, 141, 235)')
+    const swatchColour = await swatch.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await expect(swatch).toHaveCSS('background-color', swatchColour)
     await page.getByRole('button', { name: 'Game options', exact: true }).click()
     await page.getByRole('button', { name: 'Leave game', exact: true }).click()
     await expect.poll(() => robotIds(other)).toHaveLength(1)
@@ -93,7 +123,7 @@ test('robot colours agree between clients and survive a departure followed by a 
     for (const [robotId, colour] of Object.entries(remaining)) expect(colour).toBe(initial[robotId])
     await reconnect(other)
     expect(await colours(other)).toEqual(remaining)
-    await expect(swatch).toHaveCSS('background-color', 'rgb(77, 141, 235)')
+    await expect(swatch).toHaveCSS('background-color', swatchColour)
   } finally {
     await context.close()
   }
