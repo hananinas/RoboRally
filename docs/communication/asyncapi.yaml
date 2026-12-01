@@ -2,7 +2,7 @@ asyncapi: 3.1.0
 
 info:
   title: Game Service
-  version: 1.2.0
+  version: 1.3.0
   description: |-
     This document describes RoboRally's client-server communication. No code change
     regarding communication should be made without updating this document.
@@ -32,6 +32,8 @@ channels:
         $ref: '#/components/messages/MembershipGet'
       leaveGame:
         $ref: '#/components/messages/LeaveGame'
+      vote:
+        $ref: '#/components/messages/Vote'
       submitProgram:
         $ref: '#/components/messages/SubmitProgram'
       updateRegisters:
@@ -106,6 +108,13 @@ channels:
       result:
         $ref: '#/components/messages/LeaveResult'
 
+  voteReplies:
+    address: null
+    description: Socket.IO acknowledgement of game.vote.
+    messages:
+      result:
+        $ref: '#/components/messages/VoteResult'
+
   programReplies:
     address: null
     description: |
@@ -157,6 +166,8 @@ channels:
         $ref: '#/components/messages/RegistersChanged'
       playerLeft:
         $ref: '#/components/messages/PlayerLeft'
+      votesChanged:
+        $ref: '#/components/messages/VotesChanged'
       playerConnectionChanged:
         $ref: '#/components/messages/PlayerConnectionChanged'
       gameAborted:
@@ -183,6 +194,20 @@ operations:
         $ref: '#/channels/leaveReplies'
       messages:
         - $ref: '#/channels/leaveReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
+  handleVote:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/vote'
+    reply:
+      channel:
+        $ref: '#/channels/voteReplies'
+      messages:
+        - $ref: '#/channels/voteReplies/messages/result'
       x-socketio:
         acknowledgement: true
 
@@ -480,6 +505,7 @@ components:
                       - status: EMPTY
                       - status: EMPTY
                       - status: EMPTY
+                proposals: []
                 paused: false
                 aborted: false
                 winner: null
@@ -545,12 +571,10 @@ components:
     PlayerLeft:
       name: game.playerLeft
       description: >-
-        Broadcasts the removed player and robot identifiers to remaining members
-        in game:{gameId}:public after a successful explicit leave. The leaving
-        connection loses public and private room access before LEFT is
-        acknowledged and does not receive this broadcast. Recipients remove the
-        player and robot from their public state. Disconnecting does not emit
-        this event.
+        Broadcasts the removed player and robot identifiers to the remaining
+        members after an explicit leave or a successful kick vote. Recipients
+        remove the player and robot from their public state. After a kick,
+        paused gives the pause state when the service sends the event.
       payload:
         $ref: '#/components/schemas/PlayerLeft'
       examples:
@@ -560,6 +584,72 @@ components:
             gameId: 00000000-0000-4000-8000-000000000001
             playerId: 00000000-0000-4000-8000-000000000002
             robotId: 00000000-0000-4000-8000-000000000003
+        - name: kickResumesGame
+          summary: The vote removes the last disconnected player and play resumes
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+            playerId: 00000000-0000-4000-8000-000000000002
+            robotId: 00000000-0000-4000-8000-000000000003
+            paused: false
+
+    Vote:
+      name: game.vote
+      description: Casts a vote in favour of an open proposal in the authenticated player's game.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ proposalId ]
+        properties:
+          proposalId:
+            $ref: '#/components/schemas/ProposalId'
+      examples:
+        - name: voteForProposal
+          payload:
+            proposalId: 00000000-0000-4000-8000-000000000004
+
+    VoteResult:
+      name: game.voteResult
+      description: |
+        ACCEPTED: the service recorded the vote or had already counted it. Repeated votes count once while the proposal is open.
+        PROPOSAL_CLOSED: the proposal is no longer open in this game.
+        NOT_A_MEMBER: this connection does not own a game membership.
+        INVALID_REQUEST: the request does not match the expected shape.
+        INTERNAL_ERROR: unexpected service failure.
+        A timeout leaves the outcome unknown. The client can retry with the same proposalId.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ outcome ]
+        properties:
+          outcome:
+            type: string
+            enum: [ ACCEPTED, PROPOSAL_CLOSED, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
+
+    VotesChanged:
+      name: game.votesChanged
+      description: >-
+        Replaces the list of open proposals and their tallies for this game.
+        An empty list clears all proposals from the client state.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ gameId, proposals ]
+        properties:
+          gameId:
+            $ref: '#/components/schemas/GameId'
+          proposals:
+            $ref: '#/components/schemas/OpenProposals'
+      examples:
+        - name: kickVoteInProgress
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+            proposals:
+              - proposalId: 00000000-0000-4000-8000-000000000004
+                action:
+                  kind: KICK_DISCONNECTED_PLAYER
+                  targetPlayerId: 00000000-0000-4000-8000-000000000002
+                votesCast: 1
+                votesRequired: 2
 
     SubmitProgram:
       name: program.submit
@@ -1482,6 +1572,45 @@ components:
           $ref: '#/components/schemas/PlayerId'
         robotId:
           $ref: '#/components/schemas/RobotId'
+        paused:
+          type: boolean
+          description: Present after a kick. True if the game is paused when the service sends the event.
+
+    ProposalId:
+      type: string
+      format: uuid
+      description: Stays the same while the proposal is open, including when the set of connected players changes.
+
+    OpenProposals:
+      type: array
+      items:
+        $ref: '#/components/schemas/VoteProposal'
+
+    VoteProposal:
+      type: object
+      additionalProperties: false
+      required: [ proposalId, action, votesCast, votesRequired ]
+      properties:
+        proposalId:
+          $ref: '#/components/schemas/ProposalId'
+        action:
+          type: object
+          additionalProperties: false
+          required: [ kind, targetPlayerId ]
+          properties:
+            kind:
+              type: string
+              enum: [ KICK_DISCONNECTED_PLAYER ]
+            targetPlayerId:
+              $ref: '#/components/schemas/PlayerId'
+        votesCast:
+          type: integer
+          minimum: 0
+          description: Number of currently connected players whose vote in favour is counted.
+        votesRequired:
+          type: integer
+          minimum: 1
+          description: Two-thirds of the connected players, rounded up. The proposal passes as soon as the current tally meets this threshold.
 
     PlayerState:
       type: object
@@ -1603,6 +1732,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PlayerState"
+        proposals:
+          $ref: '#/components/schemas/OpenProposals'
         paused:
           type: boolean
           description: Whether gameplay is paused because a game member is disconnected.
