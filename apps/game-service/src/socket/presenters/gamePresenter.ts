@@ -148,6 +148,7 @@ export function presentPublicGameState(
     gameId: game.id,
     serverTime: Date.now(),
     programmingTimer,
+    pendingChoice: game.pendingChoice,
     proposals,
     checkpointCount: game.board.checkpointCount,
     players: [...seats].map(({ user, player, connectionId }) =>

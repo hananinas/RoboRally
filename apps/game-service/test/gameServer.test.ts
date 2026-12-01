@@ -144,6 +144,39 @@ describe('started game membership over Socket.IO', () => {
     expect((await getSnapshot(first)).programSubmitted).toBe(true)
     expect((await getSnapshot(second)).hand).toEqual(other.hand)
   })
+  it('restores a pending card choice to its owner and resumes activation after a valid answer', async () => {
+    stageNextGame({
+      startTiles: [[2, 2]],
+      deck: ['SANDBOX_ROUTINE', 'AGAIN', 'TURN_LEFT', 'TURN_LEFT', 'TURN_LEFT'],
+    })
+    const { members: [first], initializations: [initial] } = await startGame(['First'])
+    const outsider = await connect('Outside')
+    const announced = new Promise<Parameters<ServerToClientEvents['card.choiceChanged']>[0]>((resolve) =>
+      first.once('card.choiceChanged', resolve),
+    )
+    expect(await first.emitWithAck('program.submit', submission(initial))).toEqual({ outcome: 'ACCEPTED' })
+    const { choice } = await announced
+    expect(choice).toMatchObject({ playerId: initial.assignment.playerId, registerIndex: 0 })
+    const answer = { choiceId: choice!.choiceId, instruction: 'TURN_RIGHT' } as const
+    expect(await outsider.emitWithAck('card.choose', answer)).toEqual({ outcome: 'NOT_A_MEMBER' })
+    expect(await raw(first, 'card.choose', { ...answer, instruction: 'AGAIN' })).toEqual({ outcome: 'INVALID_REQUEST' })
+
+    await disconnect(first)
+    const returning = await connect('First')
+    expect((await getSnapshot(returning)).state.pendingChoice).toEqual(choice)
+    const acted = new Promise<RobotActionResolved>((resolve) => returning.once('robot.actionResolved', resolve))
+    const repeat = new Promise<Parameters<ServerToClientEvents['card.choiceChanged']>[0]>((resolve) => {
+      returning.on('card.choiceChanged', (event) => {
+        if (event.choice) resolve(event)
+      })
+    })
+    expect(await returning.emitWithAck('card.choose', answer)).toEqual({ outcome: 'ACCEPTED' })
+    expect(await acted).toMatchObject({ resolvedInstruction: 'TURN_RIGHT', registerIndex: 0 })
+    const { choice: next } = await repeat
+    expect(next).toMatchObject({ instruction: 'SANDBOX_ROUTINE', cardInstruction: 'AGAIN', registerIndex: 1 })
+    expect(await returning.emitWithAck('card.choose', answer)).toEqual({ outcome: 'INVALID_CHOICE' })
+  })
+
   it('revokes room access and frees occupancy when a member explicitly leaves', async () => {
     const { members: [first, second], initializations: [initial] } = await startGame(['First', 'Second'])
     const game = currentGame()

@@ -1,3 +1,4 @@
+import type { PendingCardChoice } from '@robo-rally/game-events'
 import type { Game } from '@/domain/game/index'
 import { presentCardsDealt, presentEnvironmentStepResolved, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
 import type { GameSocketServer } from '@/socket/gameServer'
@@ -22,6 +23,7 @@ export type ActionScheduler = {
 export function createActionScheduler(
   { io, game, publicRoom, playerRoom, announceWinnerIfConcluded, onProgrammingStarted, onStop }: ActionSchedulerDeps,
 ): ActionScheduler {
+  let announcedChoiceId: string | null = null
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
 
@@ -32,7 +34,15 @@ export function createActionScheduler(
     onProgrammingStarted()
   }
 
+  function announceChoice(choice: PendingCardChoice | null): void {
+    const choiceId = choice?.choiceId ?? null
+    if (choiceId === announcedChoiceId) return
+    announcedChoiceId = choiceId
+    io.to(publicRoom).emit('card.choiceChanged', { gameId: game.id, choice })
+  }
+
   function announceProgress(result: { roundConcluded: boolean }): void {
+    announceChoice(game.pendingChoice)
     announceWinnerIfConcluded()
     if (result.roundConcluded) announceHands()
   }
@@ -43,6 +53,10 @@ export function createActionScheduler(
       scheduledAction = undefined
       if (closed || game.requirePhase('activation').isErr()) return
       try {
+        const choice = game.prepareNextChoice()
+        announceChoice(choice)
+        if (choice) return
+
         const step = game.executeNextStep()
         if (step.type === 'robot') {
           io.to(publicRoom).emit('robot.actionResolved', presentRobotActionResolved(game, step.result))

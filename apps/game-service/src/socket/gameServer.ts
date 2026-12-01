@@ -1,6 +1,6 @@
 import { handleListLobbies, handleCreateLobby, handleJoinLobby, handleSelectRobot, handleLeaveLobby, handleStartLobby } from '@/socket/handlers/lobbyHandlers'
 import { handleGetMembership, handleSocketDisconnect } from '@/socket/handlers/membershipHandlers'
-import { handleLeaveGame, handleSubmitProgram, handleUpdateRegisters, handleVote } from '@/socket/handlers/gameHandlers'
+import { handleCardChoice, handleLeaveGame, handleSubmitProgram, handleUpdateRegisters, handleVote } from '@/socket/handlers/gameHandlers'
 import { handleClockGet } from '@/socket/handlers/clockHandlers'
 import { authenticateSocket, rejectExpiredSession, validateSocketSession, recoverSocketSession } from '@/socket/connection/socketConnection'
 import { MembershipRegistry } from '@/membership/MembershipRegistry'
@@ -68,6 +68,7 @@ export function createGameSocketServer(
     socket.on('game.vote', (payload, ack) => handleVote(context, socket, payload, ack))
     socket.on('game.leave', (payload, ack) => handleLeaveGame(context, socket, payload, ack))
     socket.on('disconnect', () => handleSocketDisconnect(context, socket))
+    socket.on('card.choose', (payload, ack) => handleCardChoice(context, socket, payload, ack))
     socket.on('program.submit', (payload, ack) => handleSubmitProgram(context, socket, payload, ack))
     socket.on('game.updateRegisters', (payload, ack) => handleUpdateRegisters(context, socket, payload, ack))
   })
