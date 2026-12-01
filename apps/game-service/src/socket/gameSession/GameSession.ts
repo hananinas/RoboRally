@@ -62,8 +62,8 @@ export class GameSession {
       }
     } catch (error) {
       logError('Failed to complete programs at the deadline', error, { gameId: this.game.id, source: 'programmingTimer' })
-      this.actionScheduler.stop()
       this.game.abort()
+      this.actionScheduler.stop()
       this.io.to(this.publicRoom).emit('game.aborted', { gameId: this.game.id })
     }
   }

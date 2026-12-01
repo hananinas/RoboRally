@@ -1,12 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
+import type { PendingDecision } from '@robo-rally/game-events'
 import type { PlayerId } from '@/domain/game/ids'
-
-export type PendingDecision = Readonly<{
-  id: string
-  playerId: PlayerId
-  options: readonly string[]
-}>
 
 // Activation finishes one action before starting another, so only one decision blocks it at a time.
 export class PlayerDecision {

@@ -23,7 +23,23 @@ export function createActionScheduler(
   { io, game, publicRoom, playerRoom, announceWinnerIfConcluded, onProgrammingStarted, onStop }: ActionSchedulerDeps,
 ): ActionScheduler {
   let scheduledAction: NodeJS.Immediate | undefined
+  let announcedDecisionId: string | undefined
   let closed = false
+
+  function publishDecision(): void {
+    const prompt = game.pendingDecision
+    if (prompt?.id === announcedDecisionId) return
+    announcedDecisionId = prompt?.id
+
+    const update = { gameId: game.id, waitingFor: prompt?.playerId ?? null }
+    if (prompt) {
+      const chooserRoom = playerRoom(prompt.playerId)
+      io.to(publicRoom).except(chooserRoom).emit('game.decisionChanged', update)
+      io.to(chooserRoom).emit('game.decisionChanged', { ...update, prompt })
+    } else {
+      io.to(publicRoom).emit('game.decisionChanged', update)
+    }
+  }
 
   function announceHands(): void {
     for (const player of game.players) {
@@ -38,13 +54,18 @@ export function createActionScheduler(
   }
 
   function scheduleNextAction(): void {
-    if (closed || scheduledAction || game.requirePhase('activation').isErr()) return
+    if (closed) return
+    publishDecision()
+    if (scheduledAction || game.requirePhase('activation').isErr()) return
     scheduledAction = setImmediate(() => {
       scheduledAction = undefined
       if (closed || game.requirePhase('activation').isErr()) return
       try {
         const step = game.executeNextStep()
-        if (step.type === 'decision') return
+        if (step.type === 'decision') {
+          publishDecision()
+          return
+        }
         if (step.type === 'robot') {
           io.to(publicRoom).emit('robot.actionResolved', presentRobotActionResolved(game, step.result))
         } else {
@@ -61,8 +82,8 @@ export function createActionScheduler(
           phase: game.lastActivePhase,
           registerIndex: game.currentRegister,
         })
-        stop()
         game.abort()
+        stop()
         io.to(publicRoom).emit('game.aborted', { gameId: game.id })
       }
     })
@@ -71,6 +92,7 @@ export function createActionScheduler(
   function stop(): void {
     closed = true
     clearImmediate(scheduledAction)
+    publishDecision()
     onStop()
   }
 
