@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type {
   Card,
+  CardChoiceChanged,
+  ChooseCardAction,
   ClientToServerEvents,
   LobbyState,
   ProgramResultAcknowledgement,
@@ -33,6 +35,7 @@ type Fixture = {
   cards: readonly Card[]
   state: PublicGameState
   submissions: SubmitProgram[]
+  choices: ChooseCardAction[]
   registerDelivery?: 'normal' | 'drop' | 'save-without-ack'
   registerUpdates: UpdateRegisters[]
   program: PrivateProgram
@@ -59,6 +62,7 @@ function createFixture(): Fixture {
     cards: dealCards(),
     state: createPublicState(),
     submissions: [],
+    choices: [],
     registerUpdates: [],
     program: [null, null, null, null, null],
     sockets: new Set(),
@@ -91,11 +95,17 @@ function snapshot(fixture: Fixture): FixtureSnapshot {
     cards: fixture.cards,
     state: fixture.state,
     submissions: fixture.submissions,
+    choices: fixture.choices,
     registerUpdates: fixture.registerUpdates,
     entryRequests: fixture.entryRequests,
     pendingStarts: fixture.pendingStarts.length,
     pendingClocks: fixture.pendingClocks.length,
   }
+}
+
+function setCardChoice(fixture: Fixture, choice: CardChoiceChanged['choice']) {
+  fixture.state = { ...fixture.state, pendingChoice: choice, phase: 'EXECUTING' }
+  for (const socket of fixture.sockets) socket.emit('card.choiceChanged', { gameId: GAME_ID, choice })
 }
 
 function timerChanged(fixture: Fixture, timer: ProgrammingTimer, serverTime = Date.now()) {
@@ -140,6 +150,9 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
         robots: fixture.state.robots.filter((robot) => robot.robotId !== control.player.robotId),
       }
       for (const socket of fixture.sockets) socket.emit('game.playerLeft', control.player)
+      break
+    case 'card-choice':
+      setCardChoice(fixture, control.choice)
       break
     case 'connection-changed':
       for (const socket of fixture.sockets) socket.emit('game.playerConnectionChanged', control.payload)
@@ -455,6 +468,17 @@ io.on('connection', (socket) => {
     } else {
       acknowledgeProgram(fixture, socket, acknowledge, fixture.outcome, payload)
     }
+  })
+
+  socket.on('card.choose', (payload, acknowledge) => {
+    const choice = fixture.state.pendingChoice
+    if (!choice || choice.playerId !== PLAYER_ID || choice.choiceId !== payload.choiceId || !choice.options.includes(payload.instruction)) {
+      acknowledge({ outcome: 'INVALID_CHOICE' })
+      return
+    }
+    fixture.choices.push(payload)
+    acknowledge({ outcome: 'ACCEPTED' })
+    setCardChoice(fixture, null)
   })
 
   socket.on('disconnect', () => {

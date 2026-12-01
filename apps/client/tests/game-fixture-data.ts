@@ -1,7 +1,9 @@
 import type {
   Card,
   BoardMapName,
+  CardChoiceChanged,
   CardsDealt,
+  ChooseCardAction,
   EnvironmentStepResolved,
   PlayerLeft,
   PlayerConnectionChanged,
@@ -78,6 +80,7 @@ export const ROUND_ACTIONS: readonly RobotActionResolved[] = [
 export type FixtureControl =
   | { type: 'inject-environment'; result: EnvironmentStepResolved }
   | { type: 'player-left'; player: PlayerLeft }
+  | { type: 'card-choice'; choice: CardChoiceChanged['choice']}
   | { type: 'connection-changed'; payload: PlayerConnectionChanged }
   | { type: 'registers-changed'; payload: RegistersChanged }
   | { type: 'submission'; outcome: ProgramResultOutcome; deferred: boolean }
@@ -103,6 +106,7 @@ export type FixtureSnapshot = {
   cards: readonly Card[]
   state: PublicGameState
   submissions: readonly SubmitProgram[]
+  choices: readonly ChooseCardAction[]
   registerUpdates: readonly UpdateRegisters[]
   entryRequests: readonly (
     | { event: 'membership.get' | 'lobby.start'; socketId: string; payload: Record<string, never> }

@@ -2,7 +2,7 @@ import type {
   PendingCardChoice,
   ResolvedInstruction,
 } from '@robo-rally/game-events'
-import Panel from './Panel.tsx'
+import { ProgramCardFace } from './ProgramCard.tsx'
 import { cardPresentation } from './cardInstructions.ts'
 
 type CardChoicePanelProps = {
@@ -23,12 +23,12 @@ function CardChoicePanel({
   onChoose,
 }: CardChoicePanelProps) {
   return (
-    <Panel className="card-choice">
-      <h2 className="register-panel__heading">
+    <div className="card-choice">
+      <h3 className="register-panel__heading">
         {cardPresentation[choice.instruction].label}
         {' · Register '}
         {choice.registerIndex + 1}
-      </h2>
+      </h3>
 
       <div className="game-status">
         <p role="status">
@@ -44,16 +44,16 @@ function CardChoicePanel({
             <button
               key={instruction}
               type="button"
-              className="register-panel__done"
+              className="program-card program-card--hand"
               disabled={disabled || choosing}
               onClick={() => onChoose(instruction)}
             >
-              {cardPresentation[instruction].label}
+              <ProgramCardFace instruction={instruction} />
             </button>
           ))}
         </div>
       )}
-    </Panel>
+    </div>
   )
 }
 

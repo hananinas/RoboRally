@@ -4,6 +4,7 @@ import { useState } from 'react'
 import './ActiveGame.css'
 import BoardViewport from './components/BoardViewport.tsx'
 import PlayerPanel from './components/PlayerPanel.tsx'
+import PlayerInteractionConsole from './components/PlayerInteractionConsole.tsx'
 import ProgrammingHand from './components/ProgrammingHand.tsx'
 import RegisterPanel from './components/RegisterPanel.tsx'
 import CardChoicePanel from './components/CardChoicePanel.tsx'
@@ -73,6 +74,8 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const handleUndo = () => dispatch({ type: 'undo' })
   const handleRedo = () => dispatch({ type: 'redo' })
   const hasHand = state.handVersion > 0
+  const executing = state.phase === 'EXECUTING' || Boolean(state.playback.active)
+  const showInteractionConsole = executing && !state.aborted && !isGameOver(state)
   const handRetired = !state.handReady || state.phase !== 'PROGRAMMING' ||
     state.programmingTimer.status === 'CLOSED' || state.submission === 'accepted'
   const status = getGameStatus(state)
@@ -159,16 +162,6 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               />
             )}
 
-            {visibleChoice && (
-              <CardChoicePanel
-                choice={visibleChoice}
-                status={status}
-                choosing={state.choosing}
-                disabled={leaving || state.paused || !state.connected}
-                error={state.error}
-                onChoose={visibleChoice.playerId === state.assignment?.playerId ? game.chooseAction : undefined}
-              />
-            )}
           </div>
         </aside>
         {gameOver && (
@@ -196,6 +189,20 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             onHighlightCard={highlightCard}
             cardDrag={cardDrag}
           />
+        )}
+        {showInteractionConsole && (
+          <PlayerInteractionConsole>
+            {visibleChoice && (
+              <CardChoicePanel
+                choice={visibleChoice}
+                status={status}
+                choosing={state.choosing}
+                disabled={leaving || state.paused || !state.connected}
+                error={state.error}
+                onChoose={visibleChoice.playerId === state.assignment?.playerId ? game.chooseAction : undefined}
+              />
+            )}
+          </PlayerInteractionConsole>
         )}
         {gameOver && (
           <GameOverBanner

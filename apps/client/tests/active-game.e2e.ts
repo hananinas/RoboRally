@@ -1,3 +1,4 @@
+import type { PendingCardChoice } from '@robo-rally/game-events'
 import type { Dialog, Page } from '@playwright/test'
 import { expect, openGame, pauseClock, test } from './game-fixture.ts'
 import { GAME_ID, OTHER_PLAYER_ID, OTHER_ROBOT_ID, PLAYER_ID, ROBOT_ID, ROUND_ACTIONS } from './game-fixture-data.ts'
@@ -701,6 +702,9 @@ test('plays every burst result and starts the next program without refreshing st
   const robot = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
   const original = await robot.elementHandle()
   if (!original) throw new Error('Robot sprite is unavailable')
+  const interactionConsole = page.getByRole('region', { name: 'Player Interaction Console' })
+  await expect(interactionConsole).toHaveCount(0)
+
   // Establish the initial computed position before the burst changes the target.
   await robot.evaluate((element) => getComputedStyle(element).top)
   const nextRound = await game.control({ type: 'round', actions: ROUND_ACTIONS })
@@ -708,6 +712,9 @@ test('plays every burst result and starts the next program without refreshing st
   const registered = page.getByRole('button', { name: /remove from register/ })
   await expect(registered).toHaveCount(5)
   await expect(hand).toHaveCount(4)
+  await expect(interactionConsole).toBeInViewport()
+  await expect(interactionConsole).toHaveText(/No interaction requested/)
+  await expect(interactionConsole.getByRole('button')).toHaveCount(0)
 
   const angles = ['0deg', '0deg', '-90deg', '-90deg', '-180deg']
   for (const [index, action] of ROUND_ACTIONS.entries()) {
@@ -742,6 +749,7 @@ test('plays every burst result and starts the next program without refreshing st
   await expect(page.getByText('Programming', { exact: true })).toBeVisible()
   await expect(registered).toHaveCount(0)
   await expect(robot).toHaveAttribute('data-board-tile', '4,3')
+  await expect(interactionConsole).toHaveCount(0)
   await expect.poll(() => robot.evaluate((element) => Number.parseFloat(getComputedStyle(element).getPropertyValue('--board-piece-angle')))).toBeCloseTo(-180, 1)
   await fillProgram(page)
   await page.getByRole('button', { name: 'Done', exact: true }).click()
@@ -749,6 +757,50 @@ test('plays every burst result and starts the next program without refreshing st
   await expect.poll(async () => (await game.snapshot()).submissions).toEqual([
     { cardIds: game.initial.cards.slice(0, 5).map((card) => card.id) },
     { cardIds: nextRound.cards.slice(0, 5).map((card) => card.id) },
+  ])
+})
+
+test('chooses Sandbox and Weasel actions from programming cards in the console', async ({ page, game }) => {
+  await openGame(page)
+  const interactionConsole = page.getByRole('region', { name: 'Player Interaction Console' })
+  const sideControls = page.getByRole('complementary', { name: 'Game controls' })
+
+  const sandbox = {
+    choiceId: '11111111-1111-4111-8111-111111111112',
+    playerId: PLAYER_ID,
+    registerIndex: 0,
+    instruction: 'SANDBOX_ROUTINE',
+    options: ['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
+  } satisfies PendingCardChoice
+  await game.control({ type: 'card-choice', choice: sandbox })
+  await expect(sideControls.getByRole('heading', { name: /Sandbox Routine/ })).toHaveCount(0)
+  await expect(interactionConsole.getByRole('heading', { name: 'Sandbox Routine · Register 1' })).toBeVisible()
+  await expect(interactionConsole.getByRole('button')).toHaveText(['Move 1', 'Move 2', 'Move 3', 'Back Up', 'Turn Left', 'Turn Right', 'U-Turn'])
+  await expect(interactionConsole.getByRole('button', { name: 'U-Turn' })).toBeInViewport({ ratio: 1 })
+  const move = interactionConsole.getByRole('button', { name: 'Move 3', exact: true })
+  await expect(move.locator('img')).toBeVisible()
+  await move.click()
+  await expect(interactionConsole).toContainText('No interaction requested.')
+
+  const weasel = {
+    choiceId: '11111111-1111-4111-8111-111111111113',
+    playerId: PLAYER_ID,
+    registerIndex: 1,
+    instruction: 'WEASEL_ROUTINE',
+    options: ['TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
+  } satisfies PendingCardChoice
+  await game.control({ type: 'card-choice', choice: { ...weasel, playerId: OTHER_PLAYER_ID } })
+  await expect(interactionConsole.getByRole('status')).toContainText('Waiting for')
+  await expect(interactionConsole.getByRole('button')).toHaveCount(0)
+
+  await game.control({ type: 'card-choice', choice: weasel })
+  await expect(interactionConsole.getByRole('heading', { name: 'Weasel Routine · Register 2' })).toBeVisible()
+  await expect(interactionConsole.getByRole('button')).toHaveText(['Turn Left', 'Turn Right', 'U-Turn'])
+  await interactionConsole.getByRole('button', { name: 'Turn Right', exact: true }).click()
+  await expect(interactionConsole).toContainText('No interaction requested.')
+  expect((await game.snapshot()).choices).toEqual([
+    { choiceId: sandbox.choiceId, instruction: 'MOVE_3' },
+    { choiceId: weasel.choiceId, instruction: 'TURN_RIGHT' },
   ])
 })
 

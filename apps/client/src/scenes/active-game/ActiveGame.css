@@ -325,6 +325,11 @@
   translate: 0 var(--hand-travel);
 }
 
+.programming-hand:has(+ .interaction-console) {
+  opacity: 0;
+  transition: none,
+}
+
 .programming-hand[data-retired] .programming-hand__slot {
   pointer-events: none;
 }
@@ -485,7 +490,40 @@
   pointer-events: none;
 }
 
-/* Choice panel */
+/* Player interaction console */
+.interaction-console {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  z-index: 1;
+  display: grid;
+  align-content: start;
+  gap: var(--ui-space-sm);
+  width: min(calc(100% - 2 * var(--ui-space-md)), 36rem);
+  min-height: calc(var(--hud-hand-height) + 3rem);
+  margin-inline: auto;
+  padding: var(--ui-space-md);
+  border-radius: var(--hud-radius);
+  pointer-events: auto;
+}
+
+.interaction-console:has(.card-choice__actions) {
+  width: min(calc(100% - 2 * var(--ui-space-md)), 44rem);
+}
+
+.interaction-console__body {
+  padding: var(--ui-space-sm) var(--ui-space-md);
+  border-radius: var(--ui-control-radius);
+  background: var(--hud-surface-inset);
+}
+
+.interaction-console__empty {
+  margin: 0;
+  color: var(--hud-text-muted);
+  line-height: 1.4;
+}
+
+
+/* Card choice inside console */
 .card-choice .game-status {
   margin-top: var(--ui-space-sm);
 }
@@ -497,9 +535,17 @@
   margin-top: var(--ui-space-sm);
 }
 
-.card-choice .register-panel__done {
-  margin: 0;
-  padding: var(--ui-space-sm);
+.card-choice__actions .program-card {
+  touch-action: manipulation;
+}
+
+.card-choice__actions .program-card:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.card-choice__actions .program-card:enabled:is(:hover, :focus-visible) {
+  border-color: var(--hud-accent);
 }
 
 
@@ -734,6 +780,7 @@
   }
 
   .programming-hand,
+  .interaction-console,
   .game-over-banner { grid-row: 3; }
 
   .game-over-banner {
