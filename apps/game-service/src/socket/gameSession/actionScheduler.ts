@@ -44,6 +44,7 @@ export function createActionScheduler(
       if (closed || game.requirePhase('activation').isErr()) return
       try {
         const step = game.executeNextStep()
+        if (step.type === 'decision') return
         if (step.type === 'robot') {
           io.to(publicRoom).emit('robot.actionResolved', presentRobotActionResolved(game, step.result))
         } else {

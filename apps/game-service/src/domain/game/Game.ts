@@ -4,9 +4,11 @@ import type { Board } from '@/domain/game/Board'
 import { effects, type Instruction, type ResolvedInstruction, type RobotSpriteId } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
+import { cardAction } from '@/domain/game/cardAction'
 import { Deck } from '@/domain/game/Deck'
 import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
 import { Player } from '@/domain/game/Player'
+import { PlayerDecision, type PendingDecision } from '@/domain/game/PlayerDecision'
 import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
 import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
 import { RobotPlacements } from '@/domain/game/RobotPlacements'
@@ -58,6 +60,7 @@ export type EnvironmentStepResult = EnvironmentChanges & Readonly<{
 
 export type ActivationStep =
   | Readonly<{ type: 'robot'; result: NextActionResult }>
+  | Readonly<{ type: 'decision'; decision: PendingDecision }>
   | Readonly<{ type: 'environment'; result: EnvironmentStepResult }>
 
 export type AddPlayerError = 'NO_SPAWN_AVAILABLE'
@@ -97,6 +100,7 @@ export class Game {
   private readonly roster: Roster
   private readonly deck: readonly Instruction[]
   private readonly lifecycle = new GameLifecycle('programming')
+  private readonly decision = new PlayerDecision()
   private registerIndex = 0
   // Reboots recorded while the current action resolves.
   private actionReboots: RebootResult[] = []
@@ -167,7 +171,15 @@ export class Game {
   }
 
   abort(): Result<void, AbortError> {
-    return this.lifecycle.abort()
+    return this.lifecycle.abort().map(() => this.decision.cancel())
+  }
+
+  get pendingDecision(): PendingDecision | null {
+    return this.decision.pending
+  }
+
+  respondToDecision(playerId: PlayerId, id: string, option: string): Result<void, PhaseError | 'INVALID_DECISION'> {
+    return this.requirePhase('activation').andThen(() => this.decision.respond(playerId, id, option))
   }
 
   hasSubmittedProgram(playerId: PlayerId): boolean {
@@ -209,6 +221,7 @@ export class Game {
     const removed = this.roster.remove(playerId)
     if (removed.isErr()) return { roundConcluded: false }
     const player = removed.value
+    this.decision.cancel(playerId)
     this.robotPlacements.remove(player.robot.id)
     this.submittedPlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
@@ -325,7 +338,10 @@ export class Game {
   executeNextStep(): ActivationStep {
     if (this.requirePhase('activation').isErr()) throw new Error('Game is not executing')
     const index = this.environmentStepIndex
-    if (index === null) return { type: 'robot', result: this.executeNextAction() }
+    if (index === null) {
+      const action = this.executeNextAction(true)
+      return 'options' in action ? { type: 'decision', decision: action } : { type: 'robot', result: action }
+    }
 
     const changes = environmentSteps[index](captureEnvironmentSnapshot(this.board, this.robotPlacements, this.roster.players))
     if (changes.kind === 'GEARS') {
@@ -385,7 +401,9 @@ export class Game {
     }
   }
 
-  executeNextAction(): NextActionResult {
+  executeNextAction(allowDecision: true): NextActionResult | PendingDecision
+  executeNextAction(): NextActionResult
+  executeNextAction(allowDecision = false): NextActionResult | PendingDecision {
     if (this.hasPendingEnvironment || this.requirePhase('activation').isErr()) {
       throw new Error('Robot actions can only execute during activation')
     }
@@ -396,9 +414,25 @@ export class Game {
     const robot = player.robot
     const registerIndex = this.registerIndex
     const card = player.registers.cardAt(UnsignedInteger(registerIndex))
+    const history = this.resolvedInstructions.get(robot.id) ?? []
+    const actionOrOptions = cardAction(card.instruction, history[registerIndex - 1])
+    let resolvedInstruction: ResolvedInstruction | undefined
+    if (typeof actionOrOptions === 'object') {
+      const decision = this.decision.request(player.id, actionOrOptions)
+      if (decision.isErr()) {
+        if (allowDecision) return decision.error
+        throw new Error('A decision is required before the action can execute')
+      }
+      resolvedInstruction = decision.value
+    } else {
+      resolvedInstruction = actionOrOptions
+    }
+    history[registerIndex] = resolvedInstruction
+    this.resolvedInstructions.set(robot.id, history)
+
     const previousPositions = this.roster.players.map((player) => this.robotPlacements.positionOf(player.robot.id))
     this.actionReboots = []
-    const resolvedInstruction = this.executeCard(robot, card, registerIndex)
+    if (resolvedInstruction !== undefined) this.executeInstruction(robot, resolvedInstruction)
     const reboots = this.actionReboots
     this.actionReboots = []
     this.activatedRobotIds.add(robot.id)
@@ -471,24 +505,14 @@ export class Game {
     return nextPlayer
   }
 
-  private executeCard(robot: Robot, card: Card, registerIndex: number): ResolvedInstruction | undefined {
-    // Again repeats what the previous register resolved to (nothing in register 0).
-    // TODO: With damage cards, Again after a damage card instead draws the top
-    // card of the player's deck and resolves that.
-    const history = this.resolvedInstructions.get(robot.id) ?? []
-    const resolved = card.instruction === 'AGAIN' ? history[registerIndex - 1] : card.instruction
-    history[registerIndex] = resolved
-    this.resolvedInstructions.set(robot.id, history)
-    if (resolved === undefined) return undefined
-
-    const effect = effects[resolved]
+  private executeInstruction(robot: Robot, instruction: ResolvedInstruction): void {
+    const effect = effects[instruction]
     if (effect.kind === 'move') {
       const direction = effect.steps < 0 ? opposite(robot.direction) : robot.direction
       this.moveRobot(robot, direction, PositiveInteger(Math.abs(effect.steps)))
     } else {
       robot.turn(effect.quarterTurns)
     }
-    return resolved
   }
 
   private resolveMovementEntry(robot: Robot, position: Position): 'continue' | 'stop' {

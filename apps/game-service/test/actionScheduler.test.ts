@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Instruction } from '@robo-rally/game-events'
 import { Card, Deck, Direction, EmptyTile, GearTile } from '@/domain/game/index'
 import { createActionScheduler, type ActionScheduler } from '@/socket/gameSession/actionScheduler'
 import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
@@ -19,13 +20,13 @@ describe('activation scheduler', () => {
     vi.useRealTimers()
   })
 
-  function createGame(onGear = false) {
+  function createGame(onGear = false, first: Instruction = 'TURN_LEFT') {
     const board = createTestBoard([
       [new EmptyTile(), new EmptyTile(), new EmptyTile()],
       [new GearTile('CLOCKWISE'), new EmptyTile([], 1), new EmptyTile()],
       [new EmptyTile(), new EmptyTile([], 2), new EmptyTile()],
     ], { x: Integer(0), y: Integer(0), angle: 0 }, { x: Integer(2), y: Integer(0) })
-    const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'TURN_LEFT'))
+    const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, index === 0 ? first : 'TURN_LEFT'))
     const robot = createTestRobot({ direction: Direction.NORTH })
     const player = createTestPlayer({ id: 'player', robot, deck: new Deck(cards) })
     const position = { x: Integer(onGear ? 0 : 1), y: Integer(1) }
@@ -40,6 +41,22 @@ describe('activation scheduler', () => {
     }))
     return { game, board, player, events }
   }
+
+  it('waits for a decision and advances once after accepting the answer', () => {
+    const { game, player, events } = createGame(false, 'WEASEL_ROUTINE')
+    scheduler.scheduleNextAction()
+    vi.runAllTimers()
+    expect(events()).toEqual([])
+    const decision = game.pendingDecision!
+
+    game.respondToDecision(player.id, decision.id, 'TURN_RIGHT')._unsafeUnwrap()
+    scheduler.scheduleNextAction()
+    vi.advanceTimersToNextTimer()
+    expect(events()).toMatchObject([
+      { name: 'robot.actionResolved', payload: { instruction: 'WEASEL_ROUTINE', resolvedInstruction: 'TURN_RIGHT' } },
+    ])
+    expect(game.pendingDecision).toBeNull()
+  })
 
   it('rechecks pause inside queued callbacks and resumes without duplicate steps or hands', () => {
     const { game, player, events } = createGame()
