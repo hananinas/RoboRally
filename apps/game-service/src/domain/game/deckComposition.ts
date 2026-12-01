@@ -11,6 +11,11 @@ const DECK_COMPOSITION: readonly (readonly [Instruction, number])[] = [
   ['TURN_LEFT', 4],
   ['U_TURN', 1],
   ['AGAIN', 1],
+  // Routines are available in the starting deck until upgrades are implemented.
+  ['SANDBOX_ROUTINE', 1],
+  ['WEASEL_ROUTINE', 1],
+  ['SPEED_ROUTINE', 1],
+  ['REPEAT_ROUTINE', 1],
 ]
 
 export const DECK_INSTRUCTIONS: readonly Instruction[] = Object.freeze(

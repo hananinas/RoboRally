@@ -1,19 +1,27 @@
 import {
   decisionReplySchema,
+  effects,
   emptyRequestSchema,
   submitProgramSchema,
   updateRegistersSchema,
+  type CardChoiceResult,
+  type ChooseCardAction,
+  voteSchema,
   type EmptyRequest,
   type DecisionReply,
   type DecisionReplyResult,
   type LeaveResult,
   type ProgramResult,
+  type ResolvedInstruction,
   type SubmitProgram,
   type UpdateRegisters,
   type UpdateRegistersResult,
   type User,
+  type Vote,
+  type VoteResult,
 } from '@robo-rally/game-events'
 import { err, ok } from 'neverthrow'
+import { z } from 'zod'
 import { withValidatedRequest } from '@/socket/utilities/withValidatedRequest'
 import type { GameSocket, SocketContext } from '@/socket/gameServer'
 import { publishProgramFinalized } from '@/socket/gameSession/programFinalization'
@@ -64,6 +72,26 @@ export function handleSubmitProgram(
   })
 }
 
+export function handleVote(
+  context: SocketContext,
+  socket: GameSocket,
+  payload: Vote,
+  acknowledge: (result: VoteResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'game.vote', schema: voteSchema, payload, acknowledge,
+    resolve: (user) => resolveActiveMember(context, socket, user),
+    run: ({ gameSession, player }, ack) => {
+      const result = gameSession.castVote(player, payload.proposalId)
+      if (result.isErr()) return ack({ outcome: result.error })
+      const change = result.value
+      for (const userId of change?.removedUserIds ?? []) context.registry.clearActiveMembership(userId)
+      ack({ outcome: 'ACCEPTED' })
+      change?.announce()
+    },
+  })
+}
+
 export function handleLeaveGame(
   context: SocketContext,
   socket: GameSocket,
@@ -74,17 +102,19 @@ export function handleLeaveGame(
     socket, command: 'game.leave', schema: emptyRequestSchema, payload, acknowledge,
     resolve: (user) => {
       const gameSession = context.registry.getCurrentGame(user.userId)
-      return gameSession ? ok({ user, gameSession }) : err({ outcome: 'GAME_NOT_FOUND' as const })
+      return gameSession ? ok(gameSession) : err({ outcome: 'GAME_NOT_FOUND' as const })
     },
-    run: ({ user, gameSession }, ack) => {
+    run: (gameSession, ack) => {
       const result = gameSession.leave(socket)
       if (result.isErr()) return ack({ outcome: 'GAME_NOT_FOUND' })
-      context.registry.clearActiveMembership(user.userId)
+      const departures = result.value
+      for (const userId of departures.removedUserIds) context.registry.clearActiveMembership(userId)
       ack({ outcome: 'LEFT' })
       if (gameSession.seatCount === 0) {
         gameSession.actionScheduler.stop()
         context.registry.removeGame(gameSession.game.id)
       }
+      departures.announce()
     },
   })
 }
@@ -103,6 +133,32 @@ export function handleUpdateRegisters(
       if (result.isErr()) return ack({ outcome: result.error })
       ack({ outcome: 'ACCEPTED' })
       gameSession.io.to(gameSession.publicRoom).emit('game.registersChanged', presentRegistersChanged(gameSession.game, player))
+    },
+  })
+}
+
+const chooseCardActionSchema = z.strictObject({
+  choiceId: z.uuid(),
+  instruction: z.custom<ResolvedInstruction>((value) =>
+    typeof value === 'string' && Object.hasOwn(effects, value),
+  ),
+})
+
+export function handleCardChoice(
+  context: SocketContext,
+  socket: GameSocket,
+  payload: ChooseCardAction,
+  acknowledge: (result: CardChoiceResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'card.choose', schema: chooseCardActionSchema, payload, acknowledge,
+    resolve: (user, choice) => resolveActiveMember(context, socket, user)
+      .map((member) => ({ ...member, choice })),
+    run: ({ gameSession, player, choice }, ack) => {
+      const result = gameSession.game.chooseCardAction(player.id, choice)
+      if (result.isErr()) return ack({ outcome: result.error })
+      ack({ outcome: 'ACCEPTED' })
+      gameSession.actionScheduler.scheduleNextAction()
     },
   })
 }

@@ -6,6 +6,7 @@ import BoardViewport from './components/BoardViewport.tsx'
 import PlayerPanel from './components/PlayerPanel.tsx'
 import ProgrammingHand from './components/ProgrammingHand.tsx'
 import RegisterPanel from './components/RegisterPanel.tsx'
+import CardChoicePanel from './components/CardChoicePanel.tsx'
 import OtherPlayersPanel from './components/OtherPlayersPanel.tsx'
 import useGameKeybinds from './components/useGameKeybinds.ts'
 import { 
@@ -18,6 +19,7 @@ import {
 } from './gameState.ts'
 import type useGameConnection from './useGameConnection.ts'
 import LeaveGameButton from './components/LeaveGameButton.tsx'
+import VoteControl from './components/VoteControl.tsx'
 import GameOverBanner from './components/GameOverBanner.tsx'
 import FinalStandings from './components/FinalStandings.tsx'
 import PlayerInteractionConsole from './components/PlayerInteractionConsole.tsx'
@@ -34,6 +36,10 @@ function getGameStatus(state: ClientGameState): string {
   if (state.paused) {
     const names = state.players.filter((player) => !player.connected).map((player) => player.username)
     return names.length > 0 ? `Game paused · Waiting for ${names.join(', ')}` : 'Game paused'
+  }
+  if (state.pendingChoice && !state.playback.active) {
+    const name = state.players.find((player) => player.playerId === state.pendingChoice?.playerId)?.username ?? 'player'
+    return state.pendingChoice.playerId === state.assignment.playerId ? 'Choose an action' : `Waiting for ${name} to choose`
   }
   if (state.playback.active || state.phase === 'EXECUTING') return 'Executing'
   if (state.phase === 'PROGRAMMING') {
@@ -73,6 +79,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const handRetired = executing || !state.handReady || state.phase !== 'PROGRAMMING' ||
     state.programmingTimer.status === 'CLOSED' || state.submission === 'accepted'
   const status = getGameStatus(state)
+  const visibleChoice = !state.playback.active && !state.aborted && state.winner === null ? state.pendingChoice : null
   const disconnectedNames = state.players.filter((player) => !player.connected).map((player) => player.username)
   const { active } = state.playback
   const activeCard = active && !('kind' in active) ? active : null
@@ -154,6 +161,17 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
                 onConfirm={submit}
               />
             )}
+
+            {visibleChoice && (
+              <CardChoicePanel
+                choice={visibleChoice}
+                status={status}
+                choosing={state.choosing}
+                disabled={leaving || state.paused || !state.connected}
+                error={state.error}
+                onChoose={visibleChoice.playerId === state.assignment?.playerId ? game.chooseAction : undefined}
+              />
+            )}
           </div>
         </aside>
         {gameOver && (
@@ -200,10 +218,20 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             <h2>{!state.connected
                   ? 'Connection to server lost'
                   : disconnectedNames.length > 0
-                    ? `${disconnectedNames.join(', ')} has disconnected`
+                    ? `${disconnectedNames.join(', ')} ${disconnectedNames.length === 1 ? 'has' : 'have'} disconnected`
                     : 'A player has disconnected'}
             </h2>
             <div className="disconnect-spinner" role="status"/>
+            {state.connected && !state.aborted && state.winner === null && state.proposals.map((proposal) => {
+              const { action } = proposal
+              if (action.kind !== 'KICK_DISCONNECTED_PLAYER') return null
+              const target = state.players.find((member) => member.playerId === action.targetPlayerId)
+              // Disconnecting clears the local player's ballot even if the proposal stays open.
+              return target && !target.connected && (
+                <VoteControl key={`${proposal.proposalId}:${state.connectionGeneration}`} proposal={proposal} label={target.username}
+                  buttonLabel={`Vote to kick ${target.username}`} disabled={leaving} vote={game.vote} />
+              )
+            })}
             <LeaveGameButton onLeave={onLeave} disabled={leaving || !state.connected} />
           </div>
         </div>

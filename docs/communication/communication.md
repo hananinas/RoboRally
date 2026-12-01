@@ -2,7 +2,7 @@
 The Client and Game Service use Socket.IO to communicate with each other. 
 Client requests receive acknowledgement callbacks. Game state changes and gameplay updates are delivered as events.
 
-This document describes the v1.2.0 communication flow. [AsyncAPI](asyncapi.yaml) defines the exact payloads and rejection codes, with a [rendered reference](asyncapi.html).
+This document describes the v1.3.0 communication flow. [AsyncAPI](asyncapi.yaml) defines the exact payloads and rejection codes, with a [rendered reference](asyncapi.html).
 
 
 ## Rooms
@@ -112,7 +112,7 @@ The diagram below shows every state and every transition between them:
 - **`activation` → `programming`**, once all five registers have resolved and no robot has won. See [Dealing the next hand](#dealing-the-next-hand).
 - **`active` → `finished`**, when a robot completes the final checkpoint. See [Winning](#winning).
 - **`active` → `paused`**, when a player disconnects. See [Pausing on disconnection](#pausing-on-disconnection).
-- **`paused` → `active`**, once every disconnected player has reconnected. The game resumes in the same phase it paused in. See [Restoring the connections](#restoring-the-connections).
+- **`paused` → `active`**, once all remaining players are connected. This can happen when the last disconnected player reconnects or when a vote removes them from the game. See [Restoring the connections](#restoring-the-connections).
 - **`active` or `paused` → `aborted`**, on an unrecoverable service failure. See [Aborting](#aborting).
 
 `aborted` and `finished` are final: once a game reaches either one, it does not change state again.
@@ -123,6 +123,8 @@ The service creates a fresh game, moves every member into its public and private
 `game.started {lobbyId, initialization: {outcome: JOINED, assignment, state, hand, programSubmitted}}`
 
 `state` includes `serverTime` and `programmingTimer`. The private `program` contains five register slots, each a card or `null`. Initialization restores the player's current selection or finalized program.
+
+`state.proposals` contains the open proposals and their current tallies. The client uses an empty list when this field is absent.
 
 Each robot in the public game state includes the `robotSpriteId` selected by its player in the lobby, alongside the server-assigned `colour`.
 
@@ -252,6 +254,32 @@ The event includes final positions after reboots: `position` for the acting robo
 
 Drive the fall animation from each `reboots` entry, and animate only the robot in that entry. A robot can appear in `reboots` without being in `pushedRobots`: a pushed robot that reboots onto the tile it started from has not changed position. When one instruction reboots several robots, play them one after another in list order. A robot whose reboot comes later waits where it started and stays visible until its turn. A reboot keeps the robot's facing.
 
+#### Interactive card choices
+
+When Sandbox Routine or Weasel Routine activates directly or through Repeat Routine or
+Again, the service broadcasts `card.choiceChanged {gameId, choice}` to the public game room.
+Each activation gets a fresh `choiceId`. The choice includes the owner's `playerId`,
+the zero-based `registerIndex`, the routine's `instruction` and the allowed `options`.
+The `cardInstruction` identifies the card occupying the current register, including a
+repeat card. Activation waits for the owner's choice for that register.
+
+The owner submits `card.choose {choiceId, instruction}`. Existing session and membership
+checks identify the player; a wrong owner, invalid option, stale choice ID or duplicate
+submission cannot execute an action. The acknowledgement returns `ACCEPTED` or a rejection
+listed in AsyncAPI. On acceptance, the scheduler clears the public choice and emits the
+normal `robot.actionResolved` event. Its `instruction` identifies the card in the current
+register (including `REPEAT_ROUTINE` or `AGAIN` for a repeat), and its `resolvedInstruction`
+gives the movement or turn chosen for playback.
+
+`PublicGameState.pendingChoice` restores outstanding decisions through `membership.get`.
+Disconnecting preserves the decision and applies the existing game pause policy. Leaving
+removes the departing owner's decision so other players can continue. No choice timeout
+is imposed. Waiting for a choice is distinct from a disconnection pause.
+
+The owner sees the choices directly underneath their filled registers after earlier
+actions finish animating. Other players see a waiting message. The buttons are disabled
+while disconnected, paused, or submitting a response.
+
 #### Activation ordering
 
 The antenna is located at the top centre of the board and faces south.
@@ -330,6 +358,16 @@ The server announces this to the [public room](#rooms):
 
 Currently, the game pauses whenever any client disconnects, regardless of the circumstances. This is being evaluated for changes in a future version: pausing unconditionally on every disconnect could be exploited to stall, and a more restrictive policy for when a disconnect actually triggers a pause may be introduced to prevent this kind of abuse (see issue #221).
 
+#### Voting to remove a disconnected player
+
+While at least one player is connected, the Game Service opens a `KICK_DISCONNECTED_PLAYER` proposal for each disconnected player. The pop-up shows how many players have voted and how many votes are needed. A connected player votes by sending `game.vote {proposalId}`. A kick requires two-thirds of the connected players to vote in favour, rounded up.
+
+When a player leaves, disconnects, or reconnects, the service recalculates the threshold. Open proposals keep their IDs and the votes of players who remain connected. A voter who disconnects can vote again after reconnecting. A single departure can lower the threshold enough for several proposals to pass.
+
+If the target reconnects, the service closes their proposal. If everyone disconnects, the service closes all proposals. Later proposals start with new IDs and zero votes.
+
+The service broadcasts the current list of proposals and their tallies in `game.votesChanged`. When a kick passes, the service removes the player's membership and robot and sends `game.playerLeft` with the current pause state before broadcasting the updated list. Play resumes once all remaining players are connected.
+
 #### Restoring the connections
 
 After an unexpected connection loss, the client attempts to reconnect automatically through Socket.IO. If Socket.IO can reestablish the connection, it will try to replay missed events through its [connection state recovery mechanism](https://socket.io/docs/v4/connection-state-recovery).
@@ -349,13 +387,15 @@ After connection recovery, a client with an unacknowledged or failed register sa
 Source: [figures/reconnect-recovery-success.mmd](figures/reconnect-recovery-success.mmd)
 
 ##### Failed connection state recovery
-If state recovery is unsuccessful, the client reinitializes by sending `membership.get {}`, the same command used for normal game initialization. Because the user is already a game member, the server reattaches the connection to their existing player membership and returns the current authoritative state through `IN_GAME {initialization, user}`. The client replaces its local game state with this initialization before processing further game events.
+If state recovery is unsuccessful, the client reinitializes by sending `membership.get {}`, the same command used for normal game initialization. If the user is still a game member, the server reattaches the connection to their existing player membership and returns the current authoritative state through `IN_GAME {initialization, user}`. The client replaces its local game state with this initialization before processing further game events.
 
 ![Failed connection state recovery sequence](figures/reconnect-recovery-failure.svg)
 
 Source: [figures/reconnect-recovery-failure.mmd](figures/reconnect-recovery-failure.mmd)
 
-The game remains paused while any remaining player is disconnected. Once all remaining players are connected, the same `game.playerConnectionChanged` event (now with `paused: false`) announces that the game has resumed. This is the `paused` → `active` transition: the game resumes in the phase it was in before pausing, and gameplay continues from the preserved game state.
+The game remains paused while any remaining player is disconnected. If the last disconnected player reconnects, `game.playerConnectionChanged` carries `paused: false`. If a vote removes that player, `game.playerLeft` carries the current pause state. The client closes the disconnect pop-up when play resumes.
+
+A player removed by a vote cannot recover buffered events from their former game rooms. On reconnect, `membership.get` returns `NO_MEMBERSHIP {user}` and the client returns to lobby browsing.
 
 #### Leaving a game
 

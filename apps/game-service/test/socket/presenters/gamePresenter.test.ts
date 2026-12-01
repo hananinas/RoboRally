@@ -54,11 +54,12 @@ describe('game presenter', () => {
 
   it('serializes pushed robots and reboots, in order, alongside the acting robot', () => {
     const { game, player } = createGameWithPlayer()
+    const card = new Card('move-1', 'MOVE_1')
     const resolved = presentRobotActionResolved(game, {
       registerIndex: 0,
       action: {
         robotId: player.robot.id,
-        card: new Card('card', 'MOVE_1'),
+        card,
         resolvedInstruction: 'MOVE_1',
         position: { x: Integer(2), y: Integer(3) },
         direction: Direction.EAST,

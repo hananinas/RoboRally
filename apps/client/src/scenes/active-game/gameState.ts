@@ -20,6 +20,10 @@ import type {
   RegistersChanged,
   RobotActionResolved,
   SubmitProgram,
+  CardChoiceChanged,
+  PendingCardChoice,
+  VoteProposal,
+  VotesChanged,
 } from '@robo-rally/game-events'
 import { type BoardRenderModel } from './board/boardModel.ts'
 import { createBoardFromSnapshot } from './board/boardFromSnapshot.ts'
@@ -50,10 +54,14 @@ export type OpponentPlayer = PlayerState & Readonly<{
 
 export type ClientGameState = {
   connected: boolean
+  connectionGeneration: number
   assignment: PlayerAssignment | null
   phase: GamePhase | null
+  pendingChoice: PendingCardChoice | null
+  choosing: boolean
   programmingTimer: ProgrammingTimer
   paused: boolean
+  proposals: readonly VoteProposal[]
   players: readonly Player[]
   checkpointCount: number
   board: BoardRenderModel | null
@@ -76,11 +84,14 @@ export type ClientGameState = {
 
 export type GameStateEvent =
   | { type: 'joined'; result: GameInitialization }
+  | { type: 'votes-changed'; payload: VotesChanged }
   | { type: 'player-left'; payload: PlayerLeft }
   | { type: 'player-connection-changed'; payload: PlayerConnectionChanged }
   | { type: 'environment'; result: EnvironmentStepResolved }
   | { type: 'registers-changed'; payload: RegistersChanged }
   | { type: 'program-submitted'; payload: ProgramSubmitted }
+  | { type: 'choice-changed'; payload: CardChoiceChanged }
+  | { type: 'choosing'}
   | { type: 'disconnected' }
   | { type: 'reconnected' }
   | { type: 'connect-error'; message: string }
@@ -120,10 +131,12 @@ function emptyRegisters(): Registers {
 export function createClientGameState(): ClientGameState {
   return {
     connected: false,
+    connectionGeneration: 0,
     assignment: null,
     phase: null,
     programmingTimer: { status: 'IDLE' },
     paused: false,
+    proposals: [],
     players: [],
     checkpointCount: 0,
     board: null,
@@ -133,6 +146,8 @@ export function createClientGameState(): ClientGameState {
     registers: emptyRegisters(),
     registersPast: [],
     registersFuture: [],
+    pendingChoice: null,
+    choosing: false,
     playbackProgram: null,
     handVersion: 0,
     handReady: false,
@@ -263,7 +278,7 @@ function updatePlayback(state: ClientGameState, playback: RobotPlaybackState): C
     ...state,
     playback,
     playbackRegisters: playback.active ? (active?.publicRegisters ?? state.playbackRegisters) : null,
-    playbackProgram: active?.program ?? state.playbackProgram,
+    playbackProgram: active?.program ?? (state.pendingChoice ? state.registers : state.playbackProgram),
   }
 }
 
@@ -287,8 +302,58 @@ export function gameStateReducer(
   event: GameStateEvent,
 ): ClientGameState {
   switch (event.type) {
+    case 'choice-changed': {
+      if (event.payload.gameId !== state.assignment?.gameId) {
+        return state
+      }
+
+      const choice = event.payload.choice
+      const next = choice ? adoptPendingHand(state) : state
+
+      const players = choice
+        ? next.players.map((player) => {
+            if (player.playerId !== choice.playerId) return player
+
+            const registers: [...PublicRegisters] = [
+              ...player.registers,
+            ]
+
+            registers[choice.registerIndex] = {
+              status: 'REVEALED',
+              instruction: choice.cardInstruction ?? choice.instruction,
+            }
+
+            return { ...player, registers }
+          })
+        : next.players
+
+      return {
+        ...next,
+        players,
+        pendingChoice: choice,
+        choosing: false,
+        error: null,
+        playbackProgram:
+          choice && !next.playback.active
+            ? next.registers
+            : next.playbackProgram,
+        ...(choice
+          ? {
+              phase: 'EXECUTING' as const,
+              handReady: false,
+            }
+          : {}),
+      }
+    }
+
+    case 'choosing':
+      return {
+        ...state,
+        choosing: true,
+        error: null,
+      }
     case 'error':
-      return { ...state, error: event.message }
+      return { ...state, choosing: false, error: event.message }
     case 'registers-changed': {
       const { gameId, playerId, registers } = event.payload
       if (gameId !== state.assignment?.gameId ||
@@ -307,12 +372,16 @@ export function gameStateReducer(
         players: state.players.map((player) => player.playerId === playerId ? { ...player, programSubmitted: true } : player),
       }
     }
+    case 'votes-changed':
+      if (event.payload.gameId !== state.assignment?.gameId) return state
+      return { ...state, proposals: event.payload.proposals }
     case 'player-left': {
       const { gameId, playerId, robotId } = event.payload
       if (gameId !== state.assignment?.gameId ||
         !state.players.some((player) => player.playerId === playerId)) return state
       return finishPlayback(updatePlayback({
         ...state,
+        paused: event.payload.paused ?? state.paused,
         players: state.players.filter((player) => player.playerId !== playerId),
       }, robotPlaybackReducer(state.playback, { type: 'remove', robotId })))
     }
@@ -342,6 +411,7 @@ export function gameStateReducer(
       return {
         ...state,
         connected: false,
+        connectionGeneration: state.connectionGeneration + 1,
         error: 'Connection lost. Reconnecting… Your program was not resent.',
       }
     case 'reconnected':
@@ -373,6 +443,7 @@ export function gameStateReducer(
       return {
         ...createClientGameState(),
         connected: true,
+        connectionGeneration: state.connectionGeneration,
         assignment: result.assignment,
         hand: result.hand,
         registers: result.program,
@@ -382,8 +453,10 @@ export function gameStateReducer(
         handReady: snapshot.phase === 'PROGRAMMING' && (result.hand.length > 0 || result.programSubmitted),
         submission: result.programSubmitted ? 'accepted' : 'idle',
         phase: snapshot.phase,
+        pendingChoice: snapshot.pendingChoice ?? null,
         programmingTimer: snapshot.programmingTimer,
         paused: snapshot.paused,
+        proposals: snapshot.proposals ?? [],
         aborted: snapshot.aborted,
         winner: snapshot.winner,
         error: snapshot.aborted ? 'This game has encountered an error and cannot continue.' : null,

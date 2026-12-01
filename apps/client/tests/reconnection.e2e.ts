@@ -1,6 +1,12 @@
 import { expect, test } from './real-game-fixture.ts'
 import { browse, createLobby, gameStatus, login, robotIds, startTogether } from './browserClient.ts'
 
+declare global {
+  interface Window {
+    setReactRenderingPaused: (paused: boolean) => void
+  }
+}
+
 test('recovers the existing game after a temporary disconnect', async ({ browser, page, baseURL }) => {
   const contextB = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
   const pageB = await contextB.newPage()
@@ -41,6 +47,69 @@ test('recovers the existing game after a temporary disconnect', async ({ browser
     await expect.poll(() => robotIds(page), { timeout: 10000 }).toHaveLength(2)
   } finally {
     await contextB.close()
+  }
+})
+
+test('lets a voter vote again when disconnect and reconnect render together', async ({ browser, page: voter, baseURL }) => {
+  const [targetContext, witnessContext] = await Promise.all(
+    [0, 1].map(() => browser.newContext({ baseURL, ignoreHTTPSErrors: true })),
+  )
+  try {
+    const target = await targetContext.newPage()
+    const witness = await witnessContext.newPage()
+    await voter.addInitScript(() => {
+      // Hold React's scheduled work while network events continue to reach the client.
+      const NativeMessageChannel = window.MessageChannel
+      const deferred: (() => void)[] = []
+      let paused = false
+      window.MessageChannel = class extends NativeMessageChannel {
+        constructor() {
+          super()
+          const postMessage = this.port2.postMessage.bind(this.port2)
+          this.port2.postMessage = (message: unknown) => {
+            if (paused) deferred.push(() => postMessage(message))
+            else postMessage(message)
+          }
+        }
+      }
+      window.setReactRenderingPaused = (value) => {
+        paused = value
+        if (!paused) for (const post of deferred.splice(0)) post()
+      }
+    })
+
+    await browse(target, 'bence')
+    await createLobby(target)
+    for (const [client, name] of [[voter, 'dane'], [witness, 'abid']] as const) {
+      await browse(client, name)
+      await client.getByRole('list', { name: 'Lobbies' }).getByRole('button', { disabled: false }).first().click()
+      await client.getByRole('button', { name: 'Join game', exact: true }).click()
+      await expect(client.getByText('Waiting for the owner to start.', { exact: true })).toBeVisible()
+    }
+    await target.getByRole('button', { name: 'Start', exact: true }).click()
+    for (const client of [target, voter, witness]) await expect.poll(() => robotIds(client)).toHaveLength(3)
+
+    await targetContext.setOffline(true)
+    const vote = voter.getByRole('button', { name: 'Vote to kick bence', exact: true })
+    const voted = voter.getByRole('button', { name: 'Voted', exact: true })
+    await vote.click()
+    await expect(voted).toBeDisabled()
+    await expect(witness.getByText('bence · 1 of 2 votes needed')).toBeVisible()
+
+    await voter.evaluate(() => window.setReactRenderingPaused(true))
+    await voter.context().setOffline(true)
+    await expect(witness.getByText('bence · 0 of 1 vote needed')).toBeVisible()
+    await voter.context().setOffline(false)
+    await expect(witness.getByText('bence · 0 of 2 votes needed')).toBeVisible()
+    await expect(voted).toBeDisabled()
+    await voter.evaluate(() => window.setReactRenderingPaused(false))
+
+    await expect(voter.getByText('bence · 0 of 2 votes needed')).toBeVisible()
+    await expect(vote).toBeEnabled()
+    await vote.click()
+    await expect(witness.getByText('bence · 1 of 2 votes needed')).toBeVisible()
+  } finally {
+    await Promise.all([targetContext.close(), witnessContext.close()])
   }
 })
 
