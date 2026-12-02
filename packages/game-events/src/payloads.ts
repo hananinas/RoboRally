@@ -1,6 +1,9 @@
 import type { Instruction, ResolvedInstruction } from './instructions.js'
 import type { RobotSpriteId } from './lobby.js'
+<<<<<<< HEAD
 import type { VoteProposal } from './vote.js'
+=======
+>>>>>>> origin/lobby_official
 
 export type { UpdateRegisters } from './updateRegisters.js'
 

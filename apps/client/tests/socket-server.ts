@@ -371,12 +371,55 @@ io.on('connection', (socket) => {
       defaultForLobbyCreation: false,
     },
   ]
+  const robots = [
+    {
+      id: 'tank',
+      name: 'Tank',
+      icon: mapIcons['empty-map'],
+      defaultForLobbyCreation: true,
+    },
+    {
+      id: 'scout',
+      name: 'Scout',
+      icon: mapIcons['empty-map'],
+      defaultForLobbyCreation: false,
+    },
+    {
+      id: 'rover',
+      name: 'Rover',
+      icon: mapIcons['test-map'],
+      defaultForLobbyCreation: false,
+    },
+    {
+      id: 'fork-clamp',
+      name: 'Fork Clamp',
+      icon: mapIcons['test-map'],
+      defaultForLobbyCreation: false,
+    },
+    {
+      id: 'hammer',
+      name: 'Hammer',
+      icon: mapIcons['empty-map'],
+      defaultForLobbyCreation: false,
+    },
+    {
+      id: 'whirlwind',
+      name: 'Whirlwind',
+      icon: mapIcons['test-map'],
+      defaultForLobbyCreation: false,
+    },
+  ]
   const lobbyState = (mapName = 'test-map', lobbyName = 'Lobby 1'): LobbyState => {
     const map = maps.find((candidate) => candidate.mapName === mapName) ?? maps[1]!
     return {
+<<<<<<< HEAD
       lobbyId: GAME_ID, name: lobbyName, mapName: map.mapName, mapDisplayName: map.name, mapIcon: map.icon, ownerUserId: user.userId,
       playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'tank' }], robots,
       colorPalette: [...COLOR_PALETTE],
+=======
+    lobbyId: GAME_ID, name: lobbyName, mapName: map.mapName, mapDisplayName: map.name, mapIcon: map.icon, ownerUserId: user.userId,
+    playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'tank' }], robots,
+>>>>>>> origin/lobby_official
     }
   }
   socket.on('clock.get', (_, acknowledge) => {
@@ -391,7 +434,11 @@ io.on('connection', (socket) => {
     acknowledge(fixture.started ? { outcome: 'IN_GAME', initialization: initialization(), user }
       : lobby ? { outcome: 'IN_LOBBY', lobby, user } : { outcome: 'NO_MEMBERSHIP', user })
   })
+<<<<<<< HEAD
   socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()], maps, robots, colorPalette: [...COLOR_PALETTE] }))
+=======
+  socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()], maps, robots }))
+>>>>>>> origin/lobby_official
   socket.on('lobby.create', (payload, acknowledge) => {
     fixture.entryRequests.push({ event: 'lobby.create', socketId: socket.id, payload })
     lobby = lobbyState(payload.mapName, payload.name)
@@ -403,7 +450,11 @@ io.on('connection', (socket) => {
     acknowledge({ outcome: 'LOBBY_JOINED', lobby })
   })
   socket.on('lobby.selectRobot', (payload, acknowledge) => {
+<<<<<<< HEAD
     if (!lobby) return acknowledge({ outcome: 'NOT_A_MEMBER' })
+=======
+    if (!lobby) return acknowledge({ outcome: 'NOT_LOBBY_MEMBER' })
+>>>>>>> origin/lobby_official
     lobby = {
       ...lobby,
       players: lobby.players.map((player) => player.userId === user.userId

@@ -177,6 +177,21 @@
   border-bottom: 1px solid var(--menu-border);
 }
 
+.entry .game-menu {
+  --menu-surface: var(--entry-surface);
+  --menu-text: var(--entry-text);
+  --menu-muted: var(--entry-muted);
+  --menu-border: var(--entry-border);
+  --menu-option-surface: var(--entry-inset);
+  --menu-option-hover: var(--entry-selected);
+  --menu-option-active: var(--entry-side);
+  --menu-shadow: var(--theme-panel-shadow);
+}
+
+.entry .game-menu__popover {
+  border: 1px solid var(--menu-border);
+}
+
 .game .game-menu {
   --menu-gutter: var(--ui-space-md);
   --menu-surface: var(--hud-surface-raised);

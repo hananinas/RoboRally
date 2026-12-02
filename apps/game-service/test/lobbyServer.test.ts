@@ -3,10 +3,17 @@ import type { AddressInfo } from 'node:net'
 import type { ClientToServerEvents, GameInitialization, LobbyState, ServerToClientEvents } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+<<<<<<< HEAD
 import * as GameFactory from '@/domain/game/GameFactory'
 import { boardMaps } from '@/domain/game/boardMaps'
 import type { BoardMapName } from '@/domain/game/boardMaps'
 import { findRobotDefinition, robotCatalog } from '@/domain/game/robotCatalog'
+=======
+import * as GameFactory from '@/game/GameFactory'
+import { boardMaps } from '@/game/boardMaps'
+import type { BoardMapName } from '@/game/boardMaps'
+import { findRobotDefinition, robotCatalog } from '@/game/robotCatalog'
+>>>>>>> origin/lobby_official
 import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
@@ -81,8 +88,15 @@ describe('lobby lifecycle over Socket.IO', () => {
     expect(listed.maps).toEqual(Object.entries(boardMaps).map(([mapName, map]) => ({
       mapName, name: map.name, icon: map.icon,
     })))
+<<<<<<< HEAD
     expect(listed.robots).toEqual(robotCatalog)
     expect(new Set(listed.robots.map((robot) => robot.id)).size).toBe(listed.robots.length)
+=======
+    expect(listed.maps.filter((map) => map.defaultForLobbyCreation)).toHaveLength(1)
+    expect(listed.robots).toEqual(robotCatalog)
+    expect(new Set(listed.robots.map((robot) => robot.id)).size).toBe(listed.robots.length)
+    expect(listed.robots.filter((robot) => robot.defaultForLobbyCreation)).toHaveLength(1)
+>>>>>>> origin/lobby_official
     expect(createGame).not.toHaveBeenCalled()
     expect(server.sockets.sockets.get(client.id!)!.rooms).toEqual(new Set([client.id]))
   })
@@ -108,12 +122,15 @@ describe('lobby lifecycle over Socket.IO', () => {
     expect(result.lobby.mapName).toBe('empty-map')
     expect(result.lobby.mapDisplayName).toBe(boardMaps['empty-map'].name)
   })
+<<<<<<< HEAD
   it('stores the lobby name trimmed, within the length limit', async () => {
     const owner = await connect('Padder')
     const result = await owner.emitWithAck('lobby.create', { mapName: 'empty-map', name: `  ${'x'.repeat(50)}  ` })
     if (result.outcome !== 'LOBBY_JOINED') throw new Error(result.outcome)
     expect(result.lobby.name).toBe('x'.repeat(50))
   })
+=======
+>>>>>>> origin/lobby_official
   it('stores the selected robot and notifies other lobby members without echoing to the sender', async () => {
     const owner = await connect('Owner')
     const lobby = await create(owner)
@@ -142,7 +159,11 @@ describe('lobby lifecycle over Socket.IO', () => {
     await new Promise((resolve) => setTimeout(resolve, 25))
     expect(senderUpdates).not.toHaveBeenCalled()
     other.off('lobby.updated', senderUpdates)
+<<<<<<< HEAD
     expect(await other.emitWithAck('membership.get', {})).toMatchObject({
+=======
+    expect(await other.emitWithAck('session.get', {})).toMatchObject({
+>>>>>>> origin/lobby_official
       outcome: 'IN_LOBBY',
       lobby: { players: [{ robotSpriteId: 'tank' }, { robotSpriteId: 'fork-clamp' }] },
     })
@@ -161,7 +182,11 @@ describe('lobby lifecycle over Socket.IO', () => {
     const owner = await connect('Owner')
     const lobby = await create(owner)
     const first = lobby.players[0]!
+<<<<<<< HEAD
     expect(first).toEqual({ userId: lobby.ownerUserId, username: 'Owner', robotSpriteId: 'tank', colorHex: expect.any(String) })
+=======
+    expect(first).toEqual({ userId: lobby.ownerUserId, username: 'Owner', robotSpriteId: 'tank' })
+>>>>>>> origin/lobby_official
     expect(lobby.players).toHaveLength(lobby.playerCount)
     const outsider = await connect('Outsider')
     await create(outsider)
@@ -174,7 +199,11 @@ describe('lobby lifecycle over Socket.IO', () => {
     if (result.outcome !== 'LOBBY_JOINED') throw new Error(result.outcome)
     const roster = result.lobby
     expect(await joined).toEqual(roster)
+<<<<<<< HEAD
     expect(roster.players).toEqual([first, { userId: expect.any(String), username: 'Other', robotSpriteId: 'tank', colorHex: expect.any(String) }])
+=======
+    expect(roster.players).toEqual([first, { userId: expect.any(String), username: 'Other', robotSpriteId: 'tank' }])
+>>>>>>> origin/lobby_official
     expect(roster.playerCount).toBe(2)
     expect(await other.emitWithAck('lobby.join', { lobbyId: lobby.lobbyId })).toEqual(result)
     expect(await other.emitWithAck('membership.get', {})).toEqual({ outcome: 'IN_LOBBY', lobby: roster, user: { userId: 'Other', username: 'Other' } })

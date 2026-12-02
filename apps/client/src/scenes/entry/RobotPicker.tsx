@@ -1,8 +1,13 @@
+<<<<<<< HEAD
+=======
+import { useState, useEffect } from 'react'
+>>>>>>> origin/lobby_official
 import type { RobotDefinition } from '@robo-rally/game-events'
 import RobotPreview from './RobotPreview.tsx'
 import { robotOptionFor } from './robotPreviews.ts'
 import './RobotPicker.css'
 
+<<<<<<< HEAD
 type Props = {
   robots: readonly RobotDefinition[]
   selectedRobotId: string
@@ -14,26 +19,68 @@ type Props = {
 }
 
 export default function RobotPicker({ robots, selectedRobotId, selectedColorHex, takenColorHexes, colorPalette, disabled, onSelect }: Props) {
+=======
+const PREVIEW_COLOURS = [
+  { name: 'Blue', hex: '#4d8deb' },
+  { name: 'Red', hex: '#e55f5f' },
+  { name: 'Yellow', hex: '#ffc107' },
+  { name: 'Green', hex: '#4caf70' },
+  { name: 'Purple', hex: '#a67de0' },
+  { name: 'Pink', hex: '#db79a8' },
+] as const
+
+type Props = {
+  robots: readonly RobotDefinition[]
+  selectedRobotId: string
+  selectedColor?: string
+  takenColors: string[]
+  disabled: boolean
+  onSelect: (robotSpriteId: string, color: string) => Promise<boolean>
+}
+
+export default function RobotPicker({ robots, selectedRobotId, selectedColor, takenColors, disabled, onSelect }: Props) {
+  const defaultColor = PREVIEW_COLOURS[0].hex
+  const [displayColor, setDisplayColor] = useState(selectedColor ?? defaultColor)
+  
+  useEffect(() => {
+    if (selectedColor) {
+      setDisplayColor(selectedColor)
+    }
+  }, [selectedColor])
+  
+>>>>>>> origin/lobby_official
   const selectedRobot = robots.find((option) => option.id === selectedRobotId)
   const choices = robots
   const robot = selectedRobot && choices.some((option) => option.id === selectedRobot.id)
     ? selectedRobot
     : choices[0]
   const preview = robot ? robotOptionFor(robot.id) : undefined
+<<<<<<< HEAD
   
   const displayColor = selectedColorHex ?? colorPalette[0]
+=======
+>>>>>>> origin/lobby_official
 
   function chooseRobot(robotSpriteId: string) {
     if (!disabled && robotSpriteId !== robot?.id) void onSelect(robotSpriteId, displayColor)
   }
 
   function chooseColor(colorHex: string) {
+<<<<<<< HEAD
     if (!disabled && !takenColorHexes.has(colorHex)) {
+=======
+    if (!disabled && !takenColors.includes(colorHex)) {
+      setDisplayColor(colorHex)
+>>>>>>> origin/lobby_official
       if (robot) void onSelect(robot.id, colorHex)
     }
   }
 
+<<<<<<< HEAD
   const isColorTaken = (colorHex: string) => takenColorHexes.has(colorHex)
+=======
+  const isColorTaken = (colorHex: string) => takenColors.includes(colorHex)
+>>>>>>> origin/lobby_official
 
   return (
     <div className="robot-picker">
@@ -82,6 +129,7 @@ export default function RobotPicker({ robots, selectedRobotId, selectedColorHex,
       <fieldset className="robot-picker__colours" disabled={disabled}>
         <legend>Player colour</legend>
         <div className="robot-picker__swatches">
+<<<<<<< HEAD
           {colorPalette.map((hex) => {
             const taken = isColorTaken(hex)
             const colorName = ['Blue', 'Red', 'Yellow', 'Green', 'Purple', 'Pink'][colorPalette.indexOf(hex)] ?? `Color ${hex}`
@@ -98,6 +146,22 @@ export default function RobotPicker({ robots, selectedRobotId, selectedColorHex,
                 style={{ backgroundColor: hex }}
               >
                 {displayColor === hex && <span aria-hidden="true">✓</span>}
+=======
+          {PREVIEW_COLOURS.map((colour) => {
+            const taken = isColorTaken(colour.hex)
+            return (
+              <button
+                className={`robot-picker__swatch robot-picker__swatch--${colour.name.toLowerCase()}`}
+                type="button"
+                key={colour.hex}
+                aria-label={colour.name}
+                aria-pressed={displayColor === colour.hex}
+                disabled={disabled || taken}
+                onClick={() => chooseColor(colour.hex)}
+                title={taken ? 'This color is already taken by another player' : ''}
+              >
+                {displayColor === colour.hex && <span aria-hidden="true">✓</span>}
+>>>>>>> origin/lobby_official
                 {taken && <span className="robot-picker__swatch-unavailable" aria-hidden="true">✕</span>}
               </button>
             )

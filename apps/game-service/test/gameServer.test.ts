@@ -681,6 +681,7 @@ describe('started game membership over Socket.IO', () => {
         position: { coordinate: { x: 2, y: 6 }, orientation: 'SOUTH' },
         reboots: [{ robotId: robotIds[0], fellAt: { x: 3, y: 3 }, landedAt: { x: 2, y: 6 } }],
       })
+<<<<<<< HEAD
       expect(actions[0][1]).toMatchObject({
         registerIndex: 0, robotId: robotIds[1],
         position: { coordinate: { x: 13, y: 2 }, orientation: 'EAST' },
@@ -693,6 +694,15 @@ describe('started game membership over Socket.IO', () => {
       for (const [index, { client, joined }] of members.entries()) {
         const snapshot = await getSnapshot(client)
         expect(snapshot.outcome).toBe('JOINED')
+=======
+      expect(actions[0].slice(0, 3).map((action) => action.robotId)).toEqual([robotIds[0], robotIds[1], robotIds[2]])
+      expect(actions[0].slice(3, 6).map((action) => action.robotId)).toEqual([robotIds[0], robotIds[1], robotIds[2]])
+      for (const [index, { client, joined }] of members.entries()) {
+        const snapshot = await getSnapshot(client)
+        expect(snapshot.outcome).toBe('JOINED')
+        // After game execution, verify that each robot has moved from its initial position
+        // The specific final position depends on movement interactions, so we just check the robotId matches
+>>>>>>> origin/lobby_official
         expect(snapshot.state.robots.map((robot) => robot.robotId).sort()).toEqual(
           members.map(({ joined }) => joined.assignment.robotId).sort()
         )

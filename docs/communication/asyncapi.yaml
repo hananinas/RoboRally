@@ -1233,6 +1233,7 @@ components:
         robotSpriteId:
           $ref: '#/components/schemas/RobotSpriteId'
           description: ID of a robot returned in the lobby's robot catalog.
+<<<<<<< HEAD
     CreateLobbyRequest:
       type: object
       additionalProperties: false
@@ -1252,6 +1253,12 @@ components:
         - id
         - name
         - icon
+=======
+    RobotDefinition:
+      type: object
+      additionalProperties: false
+      required: [ id, name, icon, defaultForLobbyCreation ]
+>>>>>>> origin/lobby_official
       properties:
         id:
           $ref: '#/components/schemas/RobotSpriteId'
@@ -1260,6 +1267,7 @@ components:
         icon:
           type: string
           format: uri
+<<<<<<< HEAD
     BoardMapSummary:
       type: object
       additionalProperties: false
@@ -1274,11 +1282,28 @@ components:
       properties:
         mapName:
           type: string
+=======
+        defaultForLobbyCreation:
+          type: boolean
+    BoardMapSummary:
+      type: object
+      additionalProperties: false
+      required: [ mapName, name, icon, defaultForLobbyCreation ]
+      properties:
+        mapName:
+          type: string
+          minLength: 1
+>>>>>>> origin/lobby_official
         name:
           type: string
         icon:
           type: string
           format: uri
+<<<<<<< HEAD
+=======
+        defaultForLobbyCreation:
+          type: boolean
+>>>>>>> origin/lobby_official
     LobbySummary:
       type: object
       additionalProperties: false
@@ -1329,6 +1354,10 @@ components:
             - id: tank
               name: Tank
               icon: data:image/svg+xml;base64,PHN2Zy8+
+<<<<<<< HEAD
+=======
+              defaultForLobbyCreation: true
+>>>>>>> origin/lobby_official
       required:
         - lobbyId
         - name
@@ -1406,12 +1435,18 @@ components:
                 $ref: '#/components/schemas/LobbySummary'
             maps:
               type: array
+<<<<<<< HEAD
               minItems: 1
+=======
+>>>>>>> origin/lobby_official
               items:
                 $ref: '#/components/schemas/BoardMapSummary'
             robots:
               type: array
+<<<<<<< HEAD
               minItems: 1
+=======
+>>>>>>> origin/lobby_official
               items:
                 $ref: '#/components/schemas/RobotDefinition'
         - $ref: '#/components/schemas/LobbyFailure'

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
+<<<<<<< HEAD:apps/game-service/src/domain/game/Game.ts
 import type { Board } from '@/domain/game/Board'
 import { effects, type ChooseCardAction, type Instruction, type PendingCardChoice, type ResolvedInstruction, type RobotSpriteId } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges } from '@/domain/game/environment'
@@ -13,6 +14,18 @@ import { RobotPlacements } from '@/domain/game/RobotPlacements'
 import { Roster } from '@/domain/game/Roster'
 import { Direction, opposite, type Position } from '@/domain/game/spatial'
 import { PositiveInteger, UnsignedInteger } from '@/numbers'
+=======
+import type { Board } from '@/game/Board'
+import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges } from '@/game/environment'
+import { effects, type PrivateProgram, type PublicRegisters, type ResolvedInstruction, type RobotSpriteId } from '@robo-rally/game-events'
+import { Card } from '@/game/Card'
+import { Deck } from '@/game/Deck'
+import type { CardId, GameId, PlayerId, RobotId } from '@/game/ids'
+import { Player } from '@/game/Player'
+import { ROBOT_COLOURS, Robot } from '@/game/Robot'
+import { Direction, opposite, type Position } from '@/game/spatial'
+import { Integer, PositiveInteger, UnsignedInteger } from '@/numbers'
+>>>>>>> origin/lobby_official:apps/game-service/src/game/Game.ts
 import {
   GameLifecycle,
   type AbortError,
@@ -198,6 +211,7 @@ export class Game {
     return ok({ ...free[0] })
   }
 
+<<<<<<< HEAD:apps/game-service/src/domain/game/Game.ts
   private nextAvailableColour(): string {
     return ROBOT_COLOURS.find((colour) => !this.roster.players.some((player) => player.robot.colour === colour))
       ?? ROBOT_COLOURS[this.roster.players.length % ROBOT_COLOURS.length]
@@ -207,6 +221,11 @@ export class Game {
     const assignedColour = colour ?? this.nextAvailableColour()
     return this.findSpawn().map((position) => {
       const robot = new Robot(randomUUID(), Direction.NORTH, assignedColour, robotSpriteId)
+=======
+  addPlayer(colour: string = ROBOT_COLOURS[0], robotSpriteId: RobotSpriteId = 'tank'): Result<Player, AddPlayerError> {
+    return this.findSpawn().map((position) => {
+      const robot = new Robot(randomUUID(), Direction.NORTH, colour, robotSpriteId)
+>>>>>>> origin/lobby_official:apps/game-service/src/game/Game.ts
       const player = new Player(randomUUID(), robot, Deck.fromTemplate(this.deck))
       player.drawHand()
       this.robotPlacements.place(robot.id, position)
@@ -532,7 +551,11 @@ export class Game {
       const angle = Math.atan2(dy, dx)
       const offset = ((angle - antennaAngle) % fullTurn + fullTurn) % fullTurn
       if (distance < nearestDistance || (distance === nearestDistance && offset < smallestOffset)) {
+<<<<<<< HEAD:apps/game-service/src/domain/game/Game.ts
         nextPlayer = player
+=======
+        nextRobot = robot
+>>>>>>> origin/lobby_official:apps/game-service/src/game/Game.ts
         nearestDistance = distance
         smallestOffset = offset
       }
