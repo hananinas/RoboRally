@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/Board'
-import { effects, type SubmitDecisions, type Instruction, type DecisionGroup, type ResolvedInstruction, type RobotSpriteId } from '@robo-rally/game-events'
+import { effects, type CardDecision, type DecisionGroup, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
@@ -91,6 +91,9 @@ export type GameOptions = Readonly<{
 
 type RegisterInstruction = Exclude<Instruction, 'AGAIN' | 'REPEAT_ROUTINE'>
 
+// Card activation consumes exactly one answer. Change the execution path before adding a multi-answer card.
+type ActivationDecisionGroup = DecisionGroup & { decisions: readonly [CardDecision] }
+
 export class Game {
   readonly id: GameId
   readonly name: string
@@ -100,7 +103,7 @@ export class Game {
   private readonly deck: readonly Instruction[]
   private readonly lifecycle = new GameLifecycle('programming')
   private registerIndex = 0
-  private decisionState: { group: DecisionGroup; answer?: ResolvedInstruction } | null = null
+  private decisionState: { group: ActivationDecisionGroup; answer?: ResolvedInstruction } | null = null
   private environmentStepIndex: number | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
@@ -136,7 +139,7 @@ export class Game {
     return this.registerIndex
   }
 
-  get pendingDecisions(): DecisionGroup | null {
+  get pendingDecisions(): ActivationDecisionGroup | null {
     return this.decisionState?.answer === undefined ? this.decisionState?.group ?? null : null
   }
 
@@ -451,7 +454,7 @@ export class Game {
     const instruction = this.instructionForRegister(player, card, this.registerIndex)
     if (instruction !== 'SANDBOX_ROUTINE' && instruction !== 'WEASEL_ROUTINE') return null
 
-    const group: DecisionGroup = {
+    const group: ActivationDecisionGroup = {
       id: randomUUID(),
       playerId: player.id,
       decisions: [{
@@ -472,7 +475,7 @@ export class Game {
     return this.requirePhase('activation').andThen(() => {
       const group = this.pendingDecisions
       if (!group || group.playerId !== playerId || group.id !== payload.groupId
-        || group.decisions.length !== 1 || payload.answers.length !== 1) return err('INVALID_DECISIONS')
+        || payload.answers.length !== 1) return err('INVALID_DECISIONS')
 
       const [decision] = group.decisions
       const [submission] = payload.answers

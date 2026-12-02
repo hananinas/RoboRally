@@ -228,8 +228,7 @@
   font-size: var(--hud-font-heading);
 }
 
-.register-panel__error,
-.card-choice .game-status [role='alert'] {
+.register-panel__error {
   margin: var(--ui-space-sm) 0 0;
   color: var(--hud-danger);
 }

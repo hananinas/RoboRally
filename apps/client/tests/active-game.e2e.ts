@@ -45,27 +45,20 @@ test('renders the programming interface', async ({ page }) => {
 
 test('keeps the card-choice error colour and spacing', async ({ page, game }) => {
   await page.clock.install()
-  await game.control({ type: 'joined-state', state: {
-    ...game.initial.state,
-    phase: 'EXECUTING',
-    pendingChoice: {
-      choiceId: 'test-choice',
-      playerId: PLAYER_ID,
-      registerIndex: 0,
-      instruction: 'SANDBOX_ROUTINE',
-      options: ['MOVE_1', 'MOVE_2'],
-    },
-  }, hand: game.initial.cards, programSubmitted: false })
   await openGame(page)
-
-  const choice = page.locator('.card-choice')
-  await choice.getByRole('button', { name: 'Move 1', exact: true }).click()
-  await expect(choice.getByRole('status')).toHaveText('Sending choice…')
+  await game.control({
+    type: 'decision-group', dropReply: true,
+    group: { id: '11111111-1111-4111-8111-111111111114', playerId: PLAYER_ID, decisions: [sandbox] },
+  })
+  const console = page.getByRole('region', { name: 'Player Interaction Console' })
+  await console.getByRole('button', { name: 'Move 1', exact: true }).click()
+  await console.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(console.getByRole('button', { name: 'Sending…' })).toBeDisabled()
   await page.clock.runFor(5000)
-  const alert = choice.getByRole('alert')
+  const alert = console.getByRole('alert')
   await expect(alert).toContainText('No acknowledgement')
   await expect(alert).toHaveCSS('color', 'rgb(255, 208, 203)')
-  await expect(alert).toHaveCSS('margin-top', '8px')
+  await expect(alert).toHaveCSS('margin-bottom', '8px')
 })
 
 for (const antenna of [

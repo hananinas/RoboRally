@@ -38,6 +38,7 @@ type Fixture = {
   choices: SubmitDecisions[]
   decisionGroup?: DecisionGroup
   rejectDecisionReply?: boolean
+  dropDecisionReply?: boolean
   registerDelivery?: 'normal' | 'drop' | 'save-without-ack'
   registerUpdates: UpdateRegisters[]
   program: PrivateProgram
@@ -158,6 +159,7 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
       break
     case 'decision-group':
       fixture.rejectDecisionReply = control.rejectFirstReply
+      fixture.dropDecisionReply = control.dropReply
       setDecisionGroup(fixture, control.group)
       break
     case 'connection-changed':
@@ -486,6 +488,7 @@ io.on('connection', (socket) => {
       acknowledge({ outcome: 'INVALID_DECISIONS' })
       return
     }
+    if (fixture.dropDecisionReply) return
     if (fixture.rejectDecisionReply) {
       fixture.rejectDecisionReply = false
       acknowledge({ outcome: 'INVALID_DECISIONS' })

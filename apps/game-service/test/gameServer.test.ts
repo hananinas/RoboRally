@@ -170,6 +170,10 @@ describe('started game membership over Socket.IO', () => {
     expect(await outsider.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'NOT_A_MEMBER' })
     expect(await observer.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'INVALID_DECISIONS' })
     expect(await first.emitWithAck('game.submitDecisions', { ...answer, answers: [] })).toEqual({ outcome: 'INVALID_DECISIONS' })
+    expect(await first.emitWithAck('game.submitDecisions', {
+      ...answer,
+      answers: [...answer.answers, { decisionId: '11111111-1111-4111-8111-111111111115', option: 'TURN_LEFT' }],
+    })).toEqual({ outcome: 'INVALID_DECISIONS' })
     expect(await first.emitWithAck('game.submitDecisions', { ...answer, answers: [{ ...answer.answers[0], option: 'AGAIN' }] })).toEqual({ outcome: 'INVALID_DECISIONS' })
 
     await disconnect(first)
