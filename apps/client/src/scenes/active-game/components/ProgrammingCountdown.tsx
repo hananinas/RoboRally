@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { PROGRAMMING_DURATION_MS } from '@robo-rally/game-events'
 
 export default function ProgrammingCountdown({ localDeadline }: {
   localDeadline: number
@@ -13,8 +14,14 @@ export default function ProgrammingCountdown({ localDeadline }: {
   }, [localDeadline])
 
   return (
-    <p className="programming-countdown" role="timer" aria-label="Programming time remaining">
-      Time remaining: {seconds}s
-    </p>
+    <div
+      className="programming-countdown"
+      role="timer"
+      aria-label="Programming time remaining"
+      data-urgent={seconds <= 5 || undefined}
+      style={{ '--countdown-fill': `${Math.min(seconds * 1000 / PROGRAMMING_DURATION_MS, 1) * 100}%` } as CSSProperties}
+    >
+      <span>{seconds}<small>s</small></span>
+    </div>
   )
 }

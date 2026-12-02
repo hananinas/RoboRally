@@ -37,10 +37,8 @@ export function rejectExpiredSession(sessionStore: SessionStore, socket: GameSoc
 
 export function recoveryError(registry: MembershipRegistry, userId: string, socketId: string, rooms: Iterable<string>) {
   const gameSession = registry.getCurrentGame(userId)
-  const seat = gameSession?.getSeat(userId)
-  if (seat?.connectionId && seat.connectionId !== socketId) return 'USER_ALREADY_IN_GAME'
-  const expectedRooms = new Set(seat && gameSession
-    ? [socketId, gameSession.publicRoom, gameSession.playerRoom(seat.player.id)] : [socketId])
+  if (gameSession?.heldByAnotherConnection(userId, socketId)) return 'USER_ALREADY_IN_GAME'
+  const expectedRooms = new Set([socketId, ...(gameSession?.roomsFor(userId) ?? [])])
   if ([...rooms].some((room) => !expectedRooms.has(room))) return 'SOCKET_SESSION_EXPIRED'
   return undefined
 }
