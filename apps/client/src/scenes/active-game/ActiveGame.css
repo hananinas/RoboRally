@@ -971,8 +971,18 @@
   }
 
   .programming-hand,
-  .interaction-console,
   .game-over-banner { grid-row: 3; }
+
+  .game-overlay:has(> .interaction-console) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .programming-hand:has(+ .interaction-console) { display: none; }
+
+  .game-overlay > .interaction-console {
+    grid-row: 2;
+    max-height: calc(100% + var(--overlay-gutter));
+  }
 
   .game-over-banner {
     flex-wrap: wrap;

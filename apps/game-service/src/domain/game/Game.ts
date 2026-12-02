@@ -100,7 +100,7 @@ export class Game {
   private readonly deck: readonly Instruction[]
   private readonly lifecycle = new GameLifecycle('programming')
   private registerIndex = 0
-  private decisionState: { group: DecisionGroup; answers?: ReadonlyMap<string, string> } | null = null
+  private decisionState: { group: DecisionGroup; answer?: ResolvedInstruction } | null = null
   private environmentStepIndex: number | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
@@ -137,7 +137,7 @@ export class Game {
   }
 
   get pendingDecisions(): DecisionGroup | null {
-    return this.decisionState && !this.decisionState.answers ? this.decisionState.group : null
+    return this.decisionState?.answer === undefined ? this.decisionState?.group ?? null : null
   }
 
   get players(): readonly Player[] {
@@ -411,7 +411,7 @@ export class Game {
     if (
       (instruction === 'SANDBOX_ROUTINE'
         || instruction === 'WEASEL_ROUTINE')
-      && this.decisionState?.answers === undefined
+      && this.decisionState?.answer === undefined
     ) {
       throw new Error('An interactive card requires a choice before execution')
     }
@@ -472,14 +472,15 @@ export class Game {
     return this.requirePhase('activation').andThen(() => {
       const group = this.pendingDecisions
       if (!group || group.playerId !== playerId || group.id !== payload.groupId
-        || payload.answers.length !== group.decisions.length) return err('INVALID_DECISIONS')
+        || group.decisions.length !== 1 || payload.answers.length !== 1) return err('INVALID_DECISIONS')
 
-      const answers = new Map(payload.answers.map(({ decisionId, option }) => [decisionId, option]))
-      if (group.decisions.some((decision) => !decision.options.some((option) => option === answers.get(decision.id)))) {
-        return err('INVALID_DECISIONS')
-      }
+      const [decision] = group.decisions
+      const [submission] = payload.answers
+      if (submission.decisionId !== decision.id) return err('INVALID_DECISIONS')
+      const answer = decision.options.find((option) => option === submission.option)
+      if (answer === undefined) return err('INVALID_DECISIONS')
 
-      this.decisionState = { group, answers }
+      this.decisionState = { group, answer }
       return ok(undefined)
     })
   }
@@ -560,12 +561,9 @@ export class Game {
         resolved = 'MOVE_3'
         break
       case 'SANDBOX_ROUTINE':
-      case 'WEASEL_ROUTINE': {
-        const card = this.decisionState?.group.decisions[0]
-        const answer = card && this.decisionState?.answers?.get(card.id)
-        resolved = card?.options.find((option) => option === answer)
+      case 'WEASEL_ROUTINE':
+        resolved = this.decisionState?.answer
         break
-      }
       default:
         resolved = instruction
     }

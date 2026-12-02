@@ -257,7 +257,8 @@ Drive the fall animation from each `reboots` entry, and animate only the robot i
 #### Player decisions
 
 Sandbox Routine and Weasel Routine open a decision group when they activate, including
-when played through Again or Repeat Routine. Activation waits for that player's answers.
+when played through Again or Repeat Routine. The service supports one decision per
+activation and waits for that player's answer.
 The player receives `game.decisionsChanged` with the ordered `decisionGroup` and its legal
 options. Other members receive the same event with only `gameId` and `decisionPlayerId`.
 A null `decisionPlayerId` clears the pending status.

@@ -883,7 +883,7 @@ components:
 
     SubmitDecisions:
       name: game.submitDecisions
-      description: The authenticated chooser submits one answer for every decision in the active group.
+      description: The authenticated chooser submits one answer. The service supports one decision per activation.
       payload:
         type: object
         additionalProperties: false

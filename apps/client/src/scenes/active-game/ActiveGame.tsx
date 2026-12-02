@@ -28,7 +28,7 @@ function isGameOver(state: ClientGameState): boolean {
   return state.winner !== null && !state.playback.active
 }
 
-function getGameStatus(state: ClientGameState): string {
+function getGameStatus(state: ClientGameState, decisionStatus: string | null): string {
   if (!state.connected) return 'Not connected'
   if (state.assignment === null) return 'Loading game…'
   if (isGameOver(state)) return 'Game over'
@@ -36,6 +36,7 @@ function getGameStatus(state: ClientGameState): string {
     const names = state.players.filter((player) => !player.connected).map((player) => player.username)
     return names.length > 0 ? `Game paused · Waiting for ${names.join(', ')}` : 'Game paused'
   }
+  if (decisionStatus) return decisionStatus
   if (state.playback.active || state.phase === 'EXECUTING') return 'Executing'
   if (state.phase === 'PROGRAMMING') {
     if (!state.handReady) return 'Waiting for cards…'
@@ -70,9 +71,11 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const handleRedo = () => dispatch({ type: 'redo' })
   const hasHand = state.handVersion > 0
   const showInteractionConsole = state.decisionPlayerId !== null && !state.playback.active && !state.aborted && state.winner === null
+  const decisionPlayerName = state.players.find(({ playerId }) => playerId === state.decisionPlayerId)?.username ?? 'another player'
+  const decisionStatus = state.decisionGroup ? 'Your turn to choose' : `Waiting for ${decisionPlayerName} to choose`
   const handRetired = !state.handReady || state.phase !== 'PROGRAMMING' ||
     state.programmingTimer.status === 'CLOSED' || state.submission === 'accepted'
-  const status = getGameStatus(state)
+  const status = getGameStatus(state, showInteractionConsole ? decisionStatus : null)
   const disconnectedNames = state.players.filter((player) => !player.connected).map((player) => player.username)
   const { active } = state.playback
   const activeCard = active && !('kind' in active) ? active : null
@@ -187,7 +190,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
         {showInteractionConsole && (
           <PlayerInteractionConsole
             group={state.decisionGroup}
-            waitingFor={state.players.find(({ playerId }) => playerId === state.decisionPlayerId)?.username ?? 'another player'}
+            waitingFor={decisionPlayerName}
             disabled={leaving || state.paused || !state.connected}
             submitting={state.submittingDecisions}
             error={state.error}

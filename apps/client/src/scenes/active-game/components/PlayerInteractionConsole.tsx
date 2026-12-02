@@ -73,7 +73,7 @@ export default function PlayerInteractionConsole({ group, waitingFor, ...control
     <section className="interaction-console hud-panel-surface" aria-label="Player Interaction Console">
       {group
         ? <DecisionPages key={group.id} group={group} {...controls} />
-        : <p className="interaction-console__waiting" role="status">Waiting for {waitingFor} to choose.</p>}
+        : <p className="interaction-console__waiting">Waiting for {waitingFor} to choose.</p>}
     </section>
   )
 }

@@ -898,18 +898,66 @@ test('plays every burst result and starts the next program without refreshing st
   ])
 })
 
-test('pages through Sandbox and Weasel decisions and submits both with Done', async ({ page, game }) => {
+const sandbox = {
+  id: '11111111-1111-4111-8111-111111111112',
+  kind: 'card',
+  registerIndex: 0,
+  instruction: 'SANDBOX_ROUTINE',
+  options: ['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
+} satisfies CardDecision
+
+test('announces the chooser after playback and fits the console below the HUD in landscape', async ({ page, game }) => {
+  await page.setViewportSize({ width: 568, height: 320 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
+  const { state, cards } = game.initial
+  await game.control({
+    type: 'joined-state', hand: cards, programSubmitted: false,
+    state: { ...state, players: [...state.players, {
+      ...state.players[0], playerId: OTHER_PLAYER_ID, username: 'Player 2',
+    }] },
+  })
+  await openGame(page)
+  const status = page.getByRole('status')
+  const existingStatus = await status.elementHandle()
+  const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+  const group = {
+    id: '11111111-1111-4111-8111-111111111114', playerId: PLAYER_ID, decisions: [sandbox],
+  } satisfies DecisionGroup
+
+  await pauseClock(page)
+  await game.control({ type: 'round', actions: [ROUND_ACTIONS[0]], deferHand: true })
+  await expect(status).toHaveText('Executing')
+  await game.control({ type: 'decision-group', group: { ...group, playerId: OTHER_PLAYER_ID } })
+  await expect(status).toHaveText('Executing')
+  await expect(panel).toHaveCount(0)
+
+  await page.clock.runFor(200)
+  await expect(status).toHaveText('Waiting for Player 2 to choose')
+  expect(await status.evaluate((node, original) => node === original, existingStatus)).toBe(true)
+  await game.control({ type: 'decision-group', group })
+  await expect(status).toHaveText('Your turn to choose')
+  expect(await status.evaluate((node, original) => node === original, existingStatus)).toBe(true)
+  const hud = page.getByRole('complementary', { name: 'Game controls' })
+  await expect.poll(async () => (await panel.boundingBox())!.y - ((await hud.boundingBox())!.y + (await hud.boundingBox())!.height))
+    .toBeGreaterThanOrEqual(0)
+  const options = panel.locator('.interaction-console__body')
+  await expect.poll(() => options.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
+  await panel.getByRole('button', { name: 'U-Turn', exact: true }).click()
+  const done = panel.getByRole('button', { name: 'Done', exact: true })
+  await expect(done).toBeInViewport({ ratio: 1 })
+  await done.click()
+  await expect(panel).toHaveCount(0)
+  expect((await game.snapshot()).choices).toEqual([{
+    groupId: group.id, answers: [{ decisionId: sandbox.id, option: 'U_TURN' }],
+  }])
+})
+
+test('pages through a synthetic multi-decision group and submits its answers to the fixture', async ({ page, game }) => {
   await openGame(page)
   const panel = page.getByRole('region', { name: 'Player Interaction Console' })
   const handCard = dealtCards(page).nth(4)
   const handTransition = await handCard.evaluate((card) => getComputedStyle(card).transition)
-  const sandbox = {
-    id: '11111111-1111-4111-8111-111111111112',
-    kind: 'card',
-    registerIndex: 0,
-    instruction: 'SANDBOX_ROUTINE',
-    options: ['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
-  } satisfies CardDecision
   const weasel = {
     id: '11111111-1111-4111-8111-111111111113',
     kind: 'card',
@@ -924,7 +972,7 @@ test('pages through Sandbox and Weasel decisions and submits both with Done', as
   } satisfies DecisionGroup
 
   await game.control({ type: 'decision-group', group: { ...group, playerId: OTHER_PLAYER_ID } })
-  await expect(panel.getByRole('status')).toContainText('Waiting for')
+  await expect(page.getByRole('status')).toContainText('Waiting for')
   await expect(panel.getByRole('button')).toHaveCount(0)
 
   await game.control({

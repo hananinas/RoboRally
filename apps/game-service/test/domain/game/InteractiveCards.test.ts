@@ -78,6 +78,21 @@ it('executes the selected movement instruction', () => {
   expect(game.pendingDecisions).toBeNull()
 })
 
+it('rejects a second answer for an activation without consuming the decision', () => {
+  const { game, player } = setup(['SANDBOX_ROUTINE', 'MOVE_1', 'MOVE_1', 'MOVE_1', 'MOVE_1'])
+  const group = game.prepareNextDecisions()!
+  expect(group.decisions).toHaveLength(1)
+  const decisionId = group.decisions[0].id
+  expect(game.submitDecisions(player.id, {
+    groupId: group.id,
+    answers: [{ decisionId, option: 'MOVE_2' }, { decisionId, option: 'TURN_RIGHT' }],
+  })._unsafeUnwrapErr()).toBe('INVALID_DECISIONS')
+  expect(game.pendingDecisions).toEqual(group)
+
+  answer(game, player.id, group, 'MOVE_2')._unsafeUnwrap()
+  expect(resolveRobotAction(game).action.resolvedInstruction).toBe('MOVE_2')
+})
+
 describe('Weasel Routine', () => {
   it('only offers rotation instructions', () => {
     const { game } = setup([
