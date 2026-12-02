@@ -221,7 +221,8 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
       continue
     }
     if ('kind' in action && action.robots.length === 0) continue
-    const register = 'kind' in action || action.handVersion === undefined
+    const register = 'kind' in action || action.handVersion === undefined ||
+      !state.robots.some((robot) => robot.robotId === action.robotId)
       ? null : { handVersion: action.handVersion, index: action.registerIndex }
     const durationMs = robotActionDuration(action, state.robots, phases[0])
     // A card with no motion already gets a short hold of its own.

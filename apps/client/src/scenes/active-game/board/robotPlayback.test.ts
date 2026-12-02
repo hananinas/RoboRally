@@ -57,6 +57,42 @@ describe('robot playback', () => {
     expect(state.robots.map((robot) => robot.position)).toEqual(push.pushedRobots.map((robot) => robot.position))
   })
 
+  it('previews the next visible card after a queued push by a departed robot', () => {
+    const board = createBoardRenderModel(12, 9)
+    const first: ResolvedRobotAction = {
+      ...steps[0], robotId: 'green', handVersion: 1,
+      position: { coordinate: { x: 11, y: 8 }, orientation: 'SOUTH' },
+    }
+    const pushedPosition = { coordinate: { x: 11, y: 7 }, orientation: 'NORTH' } as const
+    const queuedPush: ResolvedRobotAction = {
+      ...steps[1], robotId: 'blue', handVersion: 1,
+      position: { coordinate: { x: 10, y: 7 }, orientation: 'EAST' },
+      pushedRobots: [{ robotId: 'red', position: pushedPosition }],
+    }
+    const visible: ResolvedRobotAction = {
+      ...steps[1], handVersion: 1, position: { coordinate: { x: 11, y: 6 }, orientation: 'NORTH' },
+    }
+    let state = createRobotPlaybackState(DEMO_ROBOTS)
+    for (const action of [first, queuedPush, visible]) {
+      state = robotPlaybackReducer(state, { type: 'enqueue', action, board })
+    }
+    state = robotPlaybackReducer(state, { type: 'remove', robotId: 'blue' })
+    state = robotPlaybackReducer(state, { type: 'complete' })
+
+    expect(state.active).toBe(queuedPush)
+    expect(state.revealingRegister).toBe(false)
+    expect(state.lastRegister).toEqual({ handVersion: 1, index: 0 })
+    expect(state.robots.find((robot) => robot.robotId === 'red')?.position).toEqual(pushedPosition)
+
+    state = robotPlaybackReducer(state, { type: 'advance' })
+    expect(state.active).toBe(visible)
+    expect(state.revealingRegister).toBe(true)
+    expect(state.robots.find((robot) => robot.robotId === 'red')?.position).toEqual(pushedPosition)
+
+    state = robotPlaybackReducer(state, { type: 'advance' })
+    expect(state.robots.find((robot) => robot.robotId === 'red')?.position).toEqual(visible.position)
+  })
+
   it('does not recreate a departed robot when a queued push starts', () => {
     let state = createRobotPlaybackState(DEMO_ROBOTS)
     state = robotPlaybackReducer(state, { type: 'enqueue', action: steps[0] })
