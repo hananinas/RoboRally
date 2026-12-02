@@ -148,7 +148,7 @@ export function presentPublicGameState(
     gameId: game.id,
     serverTime: Date.now(),
     programmingTimer,
-    pendingChoice: game.pendingChoice,
+    decisionPlayerId: game.pendingDecisions?.playerId ?? null,
     proposals,
     checkpointCount: game.board.checkpointCount,
     players: [...seats].map(({ user, player, connectionId }) =>
@@ -185,7 +185,9 @@ export function presentCardsDealt(
 }
 
 export function presentInitialization(game: Game, player: Player, state: PublicGameState): GameInitialization {
+  const decisionGroup = game.pendingDecisions
   return {
+    ...(decisionGroup?.playerId === player.id && { decisionGroup }),
     outcome: 'JOINED',
     assignment: { gameId: game.id, playerId: player.id, robotId: player.robot.id },
     state,

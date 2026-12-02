@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type {
   Card,
+  DecisionGroup,
+  SubmitDecisions,
   ClientToServerEvents,
   LobbyState,
   ProgramResultAcknowledgement,
@@ -33,6 +35,10 @@ type Fixture = {
   cards: readonly Card[]
   state: PublicGameState
   submissions: SubmitProgram[]
+  choices: SubmitDecisions[]
+  decisionGroup?: DecisionGroup
+  rejectDecisionReply?: boolean
+  dropDecisionReply?: boolean
   registerDelivery?: 'normal' | 'drop' | 'save-without-ack'
   registerUpdates: UpdateRegisters[]
   program: PrivateProgram
@@ -59,6 +65,7 @@ function createFixture(): Fixture {
     cards: dealCards(),
     state: createPublicState(),
     submissions: [],
+    choices: [],
     registerUpdates: [],
     program: [null, null, null, null, null],
     sockets: new Set(),
@@ -91,11 +98,20 @@ function snapshot(fixture: Fixture): FixtureSnapshot {
     cards: fixture.cards,
     state: fixture.state,
     submissions: fixture.submissions,
+    choices: fixture.choices,
     registerUpdates: fixture.registerUpdates,
     entryRequests: fixture.entryRequests,
     pendingStarts: fixture.pendingStarts.length,
     pendingClocks: fixture.pendingClocks.length,
   }
+}
+
+function setDecisionGroup(fixture: Fixture, group?: DecisionGroup) {
+  fixture.decisionGroup = group
+  const decisionPlayerId = group?.playerId ?? null
+  fixture.state = { ...fixture.state, decisionPlayerId, phase: 'EXECUTING' }
+  const decisionGroup = group?.playerId === PLAYER_ID ? group : undefined
+  for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup })
 }
 
 function timerChanged(fixture: Fixture, timer: ProgrammingTimer, serverTime = Date.now()) {
@@ -140,6 +156,11 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
         robots: fixture.state.robots.filter((robot) => robot.robotId !== control.player.robotId),
       }
       for (const socket of fixture.sockets) socket.emit('game.playerLeft', control.player)
+      break
+    case 'decision-group':
+      fixture.rejectDecisionReply = control.rejectFirstReply
+      fixture.dropDecisionReply = control.dropReply
+      setDecisionGroup(fixture, control.group)
       break
     case 'connection-changed':
       for (const socket of fixture.sockets) socket.emit('game.playerConnectionChanged', control.payload)
@@ -323,6 +344,7 @@ io.on('connection', (socket) => {
   const initialization = () => ({
     outcome: 'JOINED' as const,
     assignment: { gameId: GAME_ID, playerId: PLAYER_ID, robotId: ROBOT_ID },
+    ...(fixture.decisionGroup?.playerId === PLAYER_ID && { decisionGroup: fixture.decisionGroup }),
     state: { ...fixture.state, serverTime: Date.now() }, hand: fixture.cards, program: fixture.program, programSubmitted: fixture.programSubmitted,
   })
   const mapIcons: Record<string, string> = {
@@ -455,6 +477,26 @@ io.on('connection', (socket) => {
     } else {
       acknowledgeProgram(fixture, socket, acknowledge, fixture.outcome, payload)
     }
+  })
+
+  socket.on('game.submitDecisions', (payload, acknowledge) => {
+    const group = fixture.decisionGroup
+    if (!group || group.playerId !== PLAYER_ID || group.id !== payload.groupId
+      || payload.answers.length !== group.decisions.length
+      || !group.decisions.every(({ id, options }) => options.some((option) =>
+        payload.answers.some((answer) => answer.decisionId === id && answer.option === option)))) {
+      acknowledge({ outcome: 'INVALID_DECISIONS' })
+      return
+    }
+    if (fixture.dropDecisionReply) return
+    if (fixture.rejectDecisionReply) {
+      fixture.rejectDecisionReply = false
+      acknowledge({ outcome: 'INVALID_DECISIONS' })
+      return
+    }
+    fixture.choices.push(payload)
+    acknowledge({ outcome: 'ACCEPTED' })
+    setDecisionGroup(fixture)
   })
 
   socket.on('disconnect', () => {

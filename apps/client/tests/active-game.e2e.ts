@@ -1,3 +1,4 @@
+import type { CardDecision, DecisionGroup } from '@robo-rally/game-events'
 import type { Dialog, Page } from '@playwright/test'
 import { expect, openGame, pauseClock, test } from './game-fixture.ts'
 import { GAME_ID, OTHER_PLAYER_ID, OTHER_ROBOT_ID, PLAYER_ID, ROBOT_ID, ROUND_ACTIONS } from './game-fixture-data.ts'
@@ -44,27 +45,20 @@ test('renders the programming interface', async ({ page }) => {
 
 test('keeps the card-choice error colour and spacing', async ({ page, game }) => {
   await page.clock.install()
-  await game.control({ type: 'joined-state', state: {
-    ...game.initial.state,
-    phase: 'EXECUTING',
-    pendingChoice: {
-      choiceId: 'test-choice',
-      playerId: PLAYER_ID,
-      registerIndex: 0,
-      instruction: 'SANDBOX_ROUTINE',
-      options: ['MOVE_1', 'MOVE_2'],
-    },
-  }, hand: game.initial.cards, programSubmitted: false })
   await openGame(page)
-
-  const choice = page.locator('.card-choice')
-  await choice.getByRole('button', { name: 'Move 1', exact: true }).click()
-  await expect(choice.getByRole('status')).toHaveText('Sending choice…')
+  await game.control({
+    type: 'decision-group', dropReply: true,
+    group: { id: '11111111-1111-4111-8111-111111111114', playerId: PLAYER_ID, decisions: [sandbox] },
+  })
+  const console = page.getByRole('region', { name: 'Player Interaction Console' })
+  await console.getByRole('button', { name: 'Move 1', exact: true }).click()
+  await console.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(console.getByRole('button', { name: 'Sending…' })).toBeDisabled()
   await page.clock.runFor(5000)
-  const alert = choice.getByRole('alert')
+  const alert = console.getByRole('alert')
   await expect(alert).toContainText('No acknowledgement')
   await expect(alert).toHaveCSS('color', 'rgb(255, 208, 203)')
-  await expect(alert).toHaveCSS('margin-top', '8px')
+  await expect(alert).toHaveCSS('margin-bottom', '8px')
 })
 
 for (const antenna of [
@@ -841,6 +835,9 @@ test('plays every burst result and starts the next program without refreshing st
   const robot = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
   const original = await robot.elementHandle()
   if (!original) throw new Error('Robot sprite is unavailable')
+  const interactionConsole = page.getByRole('region', { name: 'Player Interaction Console' })
+  await expect(interactionConsole).toHaveCount(0)
+
   // Establish the initial computed position before the burst changes the target.
   await robot.evaluate((element) => getComputedStyle(element).top)
   const nextRound = await game.control({ type: 'round', actions: ROUND_ACTIONS })
@@ -848,6 +845,7 @@ test('plays every burst result and starts the next program without refreshing st
   const registered = page.getByRole('button', { name: /remove from register/ })
   await expect(registered).toHaveCount(5)
   await expect(hand).toHaveCount(4)
+  await expect(interactionConsole).toHaveCount(0)
 
   const angles = ['0deg', '0deg', '-90deg', '-90deg', '-180deg']
   for (const [index, action] of ROUND_ACTIONS.entries()) {
@@ -882,6 +880,7 @@ test('plays every burst result and starts the next program without refreshing st
   await expect(page.getByText('Programming', { exact: true })).toBeVisible()
   await expect(registered).toHaveCount(0)
   await expect(robot).toHaveAttribute('data-board-tile', '4,3')
+  await expect(interactionConsole).toHaveCount(0)
   await expect.poll(() => robot.evaluate((element) => Number.parseFloat(getComputedStyle(element).getPropertyValue('--board-piece-angle')))).toBeCloseTo(-180, 1)
   await fillProgram(page)
   await page.getByRole('button', { name: 'Done', exact: true }).click()
@@ -890,6 +889,149 @@ test('plays every burst result and starts the next program without refreshing st
     { cardIds: game.initial.cards.slice(0, 5).map((card) => card.id) },
     { cardIds: nextRound.cards.slice(0, 5).map((card) => card.id) },
   ])
+})
+
+const sandbox = {
+  id: '11111111-1111-4111-8111-111111111112',
+  kind: 'card',
+  registerIndex: 0,
+  instruction: 'SANDBOX_ROUTINE',
+  options: ['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
+} satisfies CardDecision
+
+test('announces the chooser after playback and fits the console below the HUD in landscape', async ({ page, game }) => {
+  await page.setViewportSize({ width: 568, height: 320 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
+  const { state, cards } = game.initial
+  await game.control({
+    type: 'joined-state', hand: cards, programSubmitted: false,
+    state: { ...state, players: [...state.players, {
+      ...state.players[0], playerId: OTHER_PLAYER_ID, username: 'Player 2',
+    }] },
+  })
+  await openGame(page)
+  const status = page.getByRole('status')
+  const existingStatus = await status.elementHandle()
+  const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+  const group = {
+    id: '11111111-1111-4111-8111-111111111114', playerId: PLAYER_ID, decisions: [sandbox],
+  } satisfies DecisionGroup
+
+  await pauseClock(page)
+  await game.control({ type: 'round', actions: [ROUND_ACTIONS[0]], deferHand: true })
+  await expect(status).toHaveText('Executing')
+  await game.control({ type: 'decision-group', group: { ...group, playerId: OTHER_PLAYER_ID } })
+  await expect(status).toHaveText('Executing')
+  await expect(panel).toHaveCount(0)
+
+  await page.clock.runFor(200)
+  await expect(status).toHaveText('Waiting for Player 2 to choose')
+  expect(await status.evaluate((node, original) => node === original, existingStatus)).toBe(true)
+  await game.control({ type: 'decision-group', group })
+  await expect(status).toHaveText('Your turn to choose')
+  expect(await status.evaluate((node, original) => node === original, existingStatus)).toBe(true)
+  const hud = page.getByRole('complementary', { name: 'Game controls' })
+  await expect.poll(async () => (await panel.boundingBox())!.y - ((await hud.boundingBox())!.y + (await hud.boundingBox())!.height))
+    .toBeGreaterThanOrEqual(0)
+  const options = panel.locator('.interaction-console__body')
+  await expect.poll(() => options.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
+  await panel.getByRole('button', { name: 'U-Turn', exact: true }).click()
+  const done = panel.getByRole('button', { name: 'Done', exact: true })
+  await expect(done).toBeInViewport({ ratio: 1 })
+  await done.click()
+  await expect(panel).toHaveCount(0)
+  expect((await game.snapshot()).choices).toEqual([{
+    groupId: group.id, answers: [{ decisionId: sandbox.id, option: 'U_TURN' }],
+  }])
+})
+
+test('pages through a synthetic multi-decision group and submits its answers to the fixture', async ({ page, game }) => {
+  await openGame(page)
+  const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+  const handCard = dealtCards(page).nth(4)
+  const handTransition = await handCard.evaluate((card) => getComputedStyle(card).transition)
+  const weasel = {
+    id: '11111111-1111-4111-8111-111111111113',
+    kind: 'card',
+    registerIndex: 1,
+    instruction: 'WEASEL_ROUTINE',
+    options: ['TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
+  } satisfies CardDecision
+  const group = {
+    id: '11111111-1111-4111-8111-111111111114',
+    playerId: PLAYER_ID,
+    decisions: [sandbox, weasel],
+  } satisfies DecisionGroup
+
+  await game.control({ type: 'decision-group', group: { ...group, playerId: OTHER_PLAYER_ID } })
+  await expect(page.getByRole('status')).toContainText('Waiting for')
+  await expect(panel.getByRole('button')).toHaveCount(0)
+
+  await game.control({
+    type: 'decision-group',
+    group: { ...group, id: '11111111-1111-4111-8111-111111111115', decisions: [weasel] },
+  })
+  await expect(panel.getByRole('heading', { name: 'Weasel Routine · Register 2' })).toBeVisible()
+  await expect(panel.getByRole('navigation', { name: 'Decision pages' })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Turn Right' })).toBeVisible()
+
+  await game.control({ type: 'decision-group', group, rejectFirstReply: true })
+  const title = panel.getByRole('heading', { name: 'Sandbox Routine · Register 1' })
+  await expect(title).toBeVisible()
+  expect(await title.evaluate((heading) => {
+    const { left, width } = heading.getBoundingClientRect()
+    const header = heading.parentElement!.getBoundingClientRect()
+    return left + width / 2 - header.left - header.width / 2
+  })).toBeCloseTo(0, 1)
+  await expect(panel.getByRole('button', { name: 'U-Turn' })).toBeInViewport({ ratio: 1 })
+  await expect.poll(() => panel.evaluate((element) => element.getBoundingClientRect().bottom - window.innerHeight)).toBeCloseTo(0)
+  await expect(panel.getByRole('button', { name: 'Next decision' })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  const done = panel.getByRole('button', { name: 'Done', exact: true })
+  await expect(done).toBeDisabled()
+  const move = panel.getByRole('button', { name: 'Move 3', exact: true })
+  await expect(move.locator('img')).toBeVisible()
+  await expect(move).toHaveCSS('transition', handTransition)
+  await move.hover()
+  await expect(move).toHaveCSS('translate', '0px -8px')
+  await move.click()
+  await expect(panel.getByRole('img', { name: 'Decision 1, decided' })).toHaveAttribute('aria-current', 'step')
+  await expect(panel.getByRole('img', { name: 'Decision 2, undecided' })).toBeVisible()
+  await expect(done).toBeDisabled()
+  expect((await game.snapshot()).choices).toEqual([])
+
+  await panel.getByRole('button', { name: 'Next decision' }).click()
+  await expect(panel.getByRole('heading', { name: 'Weasel Routine · Register 2' })).toBeVisible()
+  const cardRow = panel.locator('.card-choice__actions')
+  expect(await cardRow.evaluate((row) => {
+    const { left, right } = row.getBoundingClientRect()
+    return row.firstElementChild!.getBoundingClientRect().left - left
+      - (right - row.lastElementChild!.getBoundingClientRect().right)
+  })).toBeCloseTo(0)
+  await expect(panel.getByRole('button', { name: 'Next decision' })).toBeDisabled()
+  await panel.getByRole('button', { name: 'Turn Right', exact: true }).click()
+  await expect(done).toBeEnabled()
+  await panel.getByRole('button', { name: 'Previous decision' }).click()
+  await expect(move).toHaveAttribute('aria-pressed', 'true')
+  const revised = panel.getByRole('button', { name: 'Move 2', exact: true })
+  await revised.click()
+  await done.click()
+  await expect(panel.getByRole('alert')).toContainText('Answers rejected')
+  await expect(revised).toHaveAttribute('aria-pressed', 'true')
+  await expect(done).toBeEnabled()
+  expect((await game.snapshot()).choices).toEqual([])
+
+  await page.setViewportSize({ width: 320, height: 260 })
+  await expect(done).toBeInViewport({ ratio: 1 })
+  await expect(panel.getByRole('button', { name: 'Next decision' })).toBeInViewport({ ratio: 1 })
+  const body = panel.locator('.interaction-console__body')
+  await expect.poll(() => body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
+  await done.click()
+  await expect(panel).toHaveCount(0)
+  expect((await game.snapshot()).choices).toEqual([{
+    groupId: group.id,
+    answers: [{ decisionId: sandbox.id, option: 'MOVE_2' }, { decisionId: weasel.id, option: 'TURN_RIGHT' }],
+  }])
 })
 
 test('keeps programming editable when another player submits', async ({ page, game }) => {

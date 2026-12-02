@@ -49,10 +49,11 @@ export type {
   UpdateRegistersResult,
   User,
   UserId,
-  PendingCardChoice,
-  ChooseCardAction,
-  CardChoiceChanged,
-  CardChoiceResult,
+  CardDecision,
+  DecisionGroup,
+  DecisionsChanged,
+  SubmitDecisions,
+  DecisionResult,
 } from './payloads.js'
 export { PROGRAMMING_DURATION_MS } from './payloads.js'
 export { submitProgramSchema } from './submitProgram.js'

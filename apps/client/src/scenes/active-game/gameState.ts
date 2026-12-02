@@ -20,8 +20,8 @@ import type {
   RegistersChanged,
   RobotActionResolved,
   SubmitProgram,
-  CardChoiceChanged,
-  PendingCardChoice,
+  DecisionsChanged,
+  DecisionGroup,
   VoteProposal,
   VotesChanged,
 } from '@robo-rally/game-events'
@@ -57,8 +57,9 @@ export type ClientGameState = {
   connectionGeneration: number
   assignment: PlayerAssignment | null
   phase: GamePhase | null
-  pendingChoice: PendingCardChoice | null
-  choosing: boolean
+  decisionGroup: DecisionGroup | null
+  decisionPlayerId: PlayerId | null
+  submittingDecisions: boolean
   programmingTimer: ProgrammingTimer
   paused: boolean
   proposals: readonly VoteProposal[]
@@ -90,8 +91,8 @@ export type GameStateEvent =
   | { type: 'environment'; result: EnvironmentStepResolved }
   | { type: 'registers-changed'; payload: RegistersChanged }
   | { type: 'program-submitted'; payload: ProgramSubmitted }
-  | { type: 'choice-changed'; payload: CardChoiceChanged }
-  | { type: 'choosing'}
+  | { type: 'decisions-changed'; payload: DecisionsChanged }
+  | { type: 'submitting-decisions'}
   | { type: 'disconnected' }
   | { type: 'reconnected' }
   | { type: 'connect-error'; message: string }
@@ -146,8 +147,9 @@ export function createClientGameState(): ClientGameState {
     registers: emptyRegisters(),
     registersPast: [],
     registersFuture: [],
-    pendingChoice: null,
-    choosing: false,
+    decisionGroup: null,
+    decisionPlayerId: null,
+    submittingDecisions: false,
     playbackProgram: null,
     handVersion: 0,
     handReady: false,
@@ -278,7 +280,7 @@ function updatePlayback(state: ClientGameState, playback: RobotPlaybackState): C
     ...state,
     playback,
     playbackRegisters: playback.active ? (active?.publicRegisters ?? state.playbackRegisters) : null,
-    playbackProgram: active?.program ?? (state.pendingChoice ? state.registers : state.playbackProgram),
+    playbackProgram: active?.program ?? (state.decisionPlayerId ? state.registers : state.playbackProgram),
   }
 }
 
@@ -302,58 +304,35 @@ export function gameStateReducer(
   event: GameStateEvent,
 ): ClientGameState {
   switch (event.type) {
-    case 'choice-changed': {
+    case 'decisions-changed': {
       if (event.payload.gameId !== state.assignment?.gameId) {
         return state
       }
 
-      const choice = event.payload.choice
-      const next = choice ? adoptPendingHand(state) : state
-
-      const players = choice
-        ? next.players.map((player) => {
-            if (player.playerId !== choice.playerId) return player
-
-            const registers: [...PublicRegisters] = [
-              ...player.registers,
-            ]
-
-            registers[choice.registerIndex] = {
-              status: 'REVEALED',
-              instruction: choice.cardInstruction ?? choice.instruction,
-            }
-
-            return { ...player, registers }
-          })
-        : next.players
-
+      const { decisionGroup, decisionPlayerId } = event.payload
+      const next = decisionPlayerId ? adoptPendingHand(state) : state
       return {
         ...next,
-        players,
-        pendingChoice: choice,
-        choosing: false,
+        decisionGroup: decisionGroup ?? null,
+        decisionPlayerId,
+        submittingDecisions: false,
         error: null,
-        playbackProgram:
-          choice && !next.playback.active
-            ? next.registers
-            : next.playbackProgram,
-        ...(choice
-          ? {
-              phase: 'EXECUTING' as const,
-              handReady: false,
-            }
-          : {}),
+        ...(decisionPlayerId && {
+          phase: 'EXECUTING' as const,
+          handReady: false,
+          playbackProgram: next.playback.active ? next.playbackProgram : next.registers,
+        }),
       }
     }
 
-    case 'choosing':
+    case 'submitting-decisions':
       return {
         ...state,
-        choosing: true,
+        submittingDecisions: true,
         error: null,
       }
     case 'error':
-      return { ...state, choosing: false, error: event.message }
+      return { ...state, submittingDecisions: false, error: event.message }
     case 'registers-changed': {
       const { gameId, playerId, registers } = event.payload
       if (gameId !== state.assignment?.gameId ||
@@ -411,6 +390,7 @@ export function gameStateReducer(
       return {
         ...state,
         connected: false,
+        submittingDecisions: false,
         connectionGeneration: state.connectionGeneration + 1,
         error: 'Connection lost. Reconnecting… Your program was not resent.',
       }
@@ -453,7 +433,8 @@ export function gameStateReducer(
         handReady: snapshot.phase === 'PROGRAMMING' && (result.hand.length > 0 || result.programSubmitted),
         submission: result.programSubmitted ? 'accepted' : 'idle',
         phase: snapshot.phase,
-        pendingChoice: snapshot.pendingChoice ?? null,
+        decisionGroup: result.decisionGroup ?? null,
+        decisionPlayerId: snapshot.decisionPlayerId ?? null,
         programmingTimer: snapshot.programmingTimer,
         paused: snapshot.paused,
         proposals: snapshot.proposals ?? [],
