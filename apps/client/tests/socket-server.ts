@@ -201,6 +201,12 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
       fixture.programSubmitted = control.programSubmitted
       fixture.program = [null, null, null, null, null]
       break
+    case 'won':
+      fixture.state = { ...fixture.state, winner: { playerId: control.playerId, username: control.username } }
+      for (const socket of fixture.sockets) {
+        socket.emit('game.won', { gameId: fixture.state.gameId, playerId: control.playerId, username: control.username })
+      }
+      break
     case 'submission':
       fixture.outcome = control.outcome
       fixture.deferred = control.deferred
@@ -369,7 +375,7 @@ io.on('connection', (socket) => {
     const map = maps.find((candidate) => candidate.mapName === mapName) ?? maps[1]!
     return {
       lobbyId: GAME_ID, name: lobbyName, mapName: map.mapName, mapDisplayName: map.name, mapIcon: map.icon, ownerUserId: user.userId,
-      playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'tank' }], robots,
+      playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'tank', connected: true }], robots,
       colorPalette: [...COLOR_PALETTE],
     }
   }

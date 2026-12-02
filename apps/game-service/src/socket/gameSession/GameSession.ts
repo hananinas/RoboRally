@@ -1,7 +1,7 @@
-import type { GameInitialization, PublicGameState, User, Winner } from '@robo-rally/game-events'
+import type { GameInitialization, PublicGameState, User, VoteAction, Winner } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
 import type { GameSocket, GameSocketServer } from '@/socket/gameServer'
-import type { AddPlayerError, BoardMapName, Game, Player, PlayerId } from '@/domain/game/index'
+import type { ActivationProgress, AddPlayerError, BoardMapName, Game, Player, PlayerId } from '@/domain/game/index'
 import type { LobbyMember } from '@/domain/lobby/Lobby'
 import type { GameRepository } from '@/infra/GameRepository'
 import {
@@ -11,13 +11,17 @@ import { createActionScheduler, type ActionScheduler } from '@/socket/gameSessio
 import { createGameRecorder, type GameRecorder } from '@/socket/gameSession/gameRecorder'
 import { createProgrammingTimer, type ProgrammingTimer, type ProgrammingTimerState } from '@/programmingTimer'
 import { publishProgramFinalized } from '@/socket/gameSession/programFinalization'
+import { castVote, reconcileProposals, voteSummaries, type Proposal, type Voting, type VoteUpdate } from '@/socket/gameSession/voting'
 import { logError } from '@/logger'
+import { Seats, type Seated } from '@/socket/seats'
 
-export type Seat = {
-  user: User
-  player: Player
-  connectionId: string | null
-}
+type GameOccupant = { user: User; player: Player }
+
+export type Seat = Seated<GameOccupant>
+
+export type SeatAssignment = LobbyMember & { connectionId: string }
+
+type SessionChange = { removedUserIds: string[]; announce: () => void }
 
 export type ReattachedMembership = {
   initialization: GameInitialization
@@ -28,7 +32,8 @@ export class GameSession {
   readonly io: GameSocketServer
   readonly game: Game
   readonly publicRoom: string
-  private readonly seats = new Map<string, Seat>()
+  private readonly seats = new Seats<GameOccupant>()
+  private ballots: Voting<VoteAction> = []
   readonly actionScheduler: ActionScheduler
   readonly programmingTimer: ProgrammingTimer
   private readonly recorder: GameRecorder
@@ -72,6 +77,7 @@ export class GameSession {
       logError('Failed to complete programs at the deadline', error, { gameId: this.game.id, source: 'programmingTimer' })
       this.actionScheduler.stop()
       this.game.abort()
+      this.ballots = []
       this.io.to(this.publicRoom).emit('game.aborted', { gameId: this.game.id })
       this.recorder.saveAborted()
     }
@@ -89,19 +95,75 @@ export class GameSession {
 
   // Recorded when the win is declared: the winner may leave before anyone asks.
   private announceWinner(playerId: PlayerId): void {
-    const seat = [...this.seats.values()].find(({ player }) => player.id === playerId)
+    const seat = this.seats.values().find(({ player }) => player.id === playerId)
     this.declaredWinner = presentWinner(playerId, seat?.user.username ?? '')
     this.io.to(this.publicRoom).emit('game.won', { gameId: this.game.id, ...this.declaredWinner })
     this.recorder.saveFinished(playerId)
   }
 
   publicState(): PublicGameState {
-    return presentPublicGameState(this.game, this.programmingTimer.state(), this.seats.values(), this.declaredWinner)
+    return presentPublicGameState(this.game, this.programmingTimer.state(), this.seats.values(), this.declaredWinner, voteSummaries(this.ballots))
+  }
+
+  private publishVotes(): void {
+    this.io.to(this.publicRoom).emit('game.votesChanged', { gameId: this.game.id, proposals: voteSummaries(this.ballots) })
+  }
+
+  // Server features declare the proposals they offer. The caller clears removed
+  // memberships, if any, before announcing the change to the game room.
+  setVoteProposals<Kind extends VoteAction['kind']>(
+    kind: Kind, proposals: readonly Proposal<VoteAction & { kind: NoInfer<Kind> }>[],
+  ): SessionChange {
+    return this.applyVoteActions(reconcileProposals(this.ballots, kind, proposals))
+  }
+
+  private disconnectProposals(leaving?: Seat) {
+    const remaining = this.seats.values().filter((seat) => seat !== leaving)
+    const eligibleVoters = new Set(remaining.filter((seat) => seat.connectionId !== null).map(({ player }) => player.id))
+    const votesRequired = Math.ceil(2 * eligibleVoters.size / 3)
+    return remaining.map((seat) => ({
+      key: seat.player.id,
+      action: { kind: 'KICK_DISCONNECTED_PLAYER' as const, targetPlayerId: seat.player.id },
+      eligibleVoters, votesRequired,
+      isOpen: () => this.game.paused && seat.connectionId === null,
+    }))
+  }
+
+  castVote(player: Player, proposalId: string): Result<SessionChange | null, 'PROPOSAL_CLOSED'> {
+    return castVote(this.ballots, player.id, proposalId).map((update) => {
+      if (update.passed.length > 0) return this.applyVoteActions(update)
+      this.ballots = update.ballots
+      if (update.shouldPublishVotes) this.publishVotes()
+      return null
+    })
+  }
+
+  private applyVoteActions({ ballots, passed, shouldPublishVotes }: VoteUpdate<VoteAction>, leaving?: Seat): SessionChange {
+    this.ballots = ballots
+    const departures = leaving ? [leaving] : []
+    for (const action of passed) {
+      const { kind } = action
+      switch (kind) {
+        case 'KICK_DISCONNECTED_PLAYER': {
+          const target = this.seats.values().find(({ player }) => player.id === action.targetPlayerId)
+          if (target && target.connectionId === null) departures.push(target)
+          break
+        }
+        default:
+          kind satisfies never
+      }
+    }
+    if (departures.length > 0) return this.removeSeats(departures, shouldPublishVotes)
+    return {
+      removedUserIds: [],
+      announce: () => {
+        if (shouldPublishVotes) this.publishVotes()
+      },
+    }
   }
 
   isMember(socket: GameSocket): Result<Seat, 'NOT_A_MEMBER'> {
-    const seat = this.seatFor(socket)
-    return seat?.connectionId === socket.id ? ok(seat) : err('NOT_A_MEMBER')
+    return this.seats.activeSeat(socket.data.user.userId, socket.id)
   }
 
   expireProgrammingIfDue(): Result<void, 'WRONG_PHASE'> {
@@ -119,13 +181,21 @@ export class GameSession {
   }
 
   private closeTimerIfRoundConcluded(): boolean {
-    const concluded = this.game.requirePhase('activation').isOk()
+    const concluded = this.game.requirePhase('activation').isOk() ||
+      (this.game.paused && this.game.lastActivePhase === 'activation')
     if (concluded) this.programmingTimer.close()
     return concluded
   }
 
-  getSeat(userId: string): Seat | undefined {
-    return this.seats.get(userId)
+  /** Whether a different connection of this user holds their seat. */
+  heldByAnotherConnection(userId: string, connectionId: string): boolean {
+    return this.seats.boundElsewhere(userId, connectionId)
+  }
+
+  /** The session's rooms this user belongs in, empty when they have no seat. */
+  roomsFor(userId: string): string[] {
+    const seat = this.seats.get(userId)
+    return seat ? [this.publicRoom, this.playerRoom(seat.player.id)] : []
   }
 
   get seatCount(): number {
@@ -134,68 +204,111 @@ export class GameSession {
 
   reconnectIfRecovered(socket: GameSocket): void {
     if (!socket.recovered) return
-    const seat = this.seatFor(socket)
-    if (seat && this.reattachSeat(seat, socket.id)) {
-      const announceResumed = this.resumeUnlessStillDisconnected()
-      announceResumed()
-      this.notifyReconnected(seat.player)
-    }
+    const bound = this.seats.bind(socket.data.user.userId, socket.id)
+    if (bound.isErr() || !bound.value.reconnected) return
+    const announceResumed = this.resumeUnlessStillDisconnected()
+    const votes = this.setVoteProposals('KICK_DISCONNECTED_PLAYER', this.disconnectProposals())
+    announceResumed()
+    votes.announce()
+    this.notifyReconnected(bound.value.seat.player)
   }
 
-  markDisconnected(socket: GameSocket): void {
+  markDisconnected(socket: GameSocket): SessionChange | undefined {
     const result = this.isMember(socket)
     if (result.isErr()) return
     const seat = result.value
 
-    seat.connectionId = null
+    this.seats.unbind(seat.user.userId)
     this.game.pause()
-    this.io.to(this.publicRoom).emit('game.playerConnectionChanged', presentPlayerConnectionChanged(this.game, seat.player, false))
+    const change = this.setVoteProposals('KICK_DISCONNECTED_PLAYER', this.disconnectProposals())
+    const disconnected = presentPlayerConnectionChanged(this.game, seat.player, false)
+    return {
+      removedUserIds: change.removedUserIds,
+      announce: () => {
+        try {
+          this.io.to(this.publicRoom).emit('game.playerConnectionChanged', disconnected)
+        } finally {
+          change.announce()
+        }
+      },
+    }
   }
 
-  addSeats(members: readonly LobbyMember[]): Result<void, AddPlayerError> {
+  addSeats(members: readonly SeatAssignment[]): Result<readonly Player[], AddPlayerError> {
+    const players: Player[] = []
     for (const { user, connectionId, robotSpriteId, colorHex } of members) {
       const seated = this.game.addPlayer(robotSpriteId, colorHex)
       if (seated.isErr()) return err(seated.error)
-      this.seats.set(user.userId, { user, player: seated.value, connectionId })
+      this.seats.add({ user, player: seated.value, connectionId })
+      players.push(seated.value)
     }
     this.recorder.saveState()
-    return ok(undefined)
+    return ok(players)
   }
 
-  leave(socket: GameSocket): Result<void, 'NOT_A_MEMBER'> {
-    return this.isMember(socket).map(({ player, user }) => {
-      const progress = this.game.removePlayer(player.id)
-      this.seats.delete(user.userId)
+  leave(socket: GameSocket): Result<SessionChange, 'NOT_A_MEMBER'> {
+    return this.isMember(socket).map((seat) => {
       void socket.leave(this.publicRoom)
-      void socket.leave(this.playerRoom(player.id))
-      this.io.to(this.publicRoom).emit('game.playerLeft', {
-        gameId: this.game.id, playerId: player.id, robotId: player.robot.id,
-      })
-      this.closeTimerIfRoundConcluded()
-      this.actionScheduler.announceProgress(progress)
-      this.actionScheduler.scheduleNextAction()
-      this.recorder.markPlayerLeft(player.id)
-      if (this.seats.size === 0) this.recorder.saveAborted()
+      void socket.leave(this.playerRoom(seat.player.id))
+      const update = reconcileProposals(this.ballots, 'KICK_DISCONNECTED_PLAYER', this.disconnectProposals(seat))
+      return this.applyVoteActions(update, seat)
     })
   }
 
+  private removeSeats(seats: Seat[], shouldPublishVotes: boolean): SessionChange {
+    let progress: ActivationProgress = { roundConcluded: false, declaredWinner: null }
+    let announceResumed: (() => void) | undefined
+    for (const { user, player, connectionId } of seats) {
+      const removal = this.game.removePlayer(player.id)
+      progress = {
+        roundConcluded: progress.roundConcluded || removal.roundConcluded,
+        declaredWinner: progress.declaredWinner ?? removal.declaredWinner,
+      }
+      this.seats.remove(user.userId)
+      this.recorder.markPlayerLeft(player.id)
+      if (connectionId === null) announceResumed = this.resumeUnlessStillDisconnected()
+    }
+    if (this.seats.size === 0) this.recorder.saveAborted()
+
+    // The handler clears all removed memberships before publishing the departures.
+    const announce = () => {
+      try {
+        for (const { player, connectionId } of seats) {
+          this.io.to(this.publicRoom).emit('game.playerLeft', {
+            gameId: this.game.id, playerId: player.id, robotId: player.robot.id,
+            ...(connectionId === null && { paused: this.game.paused }),
+          })
+        }
+        if (shouldPublishVotes) this.publishVotes()
+      } finally {
+        this.actionScheduler.scheduleNextAction()
+        this.closeTimerIfRoundConcluded()
+        if (announceResumed) announceResumed()
+        else this.actionScheduler.announceProgress(progress)
+      }
+    }
+    return { removedUserIds: seats.map(({ user }) => user.userId), announce }
+  }
+
   reattach(socket: GameSocket): Result<ReattachedMembership, 'ALREADY_HAS_MEMBERSHIP' | 'INTERNAL_ERROR'> {
-    const seat = this.seatFor(socket)
-    if (!seat) return err('INTERNAL_ERROR')
-    if (seat.connectionId && seat.connectionId !== socket.id) return err('ALREADY_HAS_MEMBERSHIP')
+    const { userId } = socket.data.user
+    const bound = this.seats.bind(userId, socket.id)
+    if (bound.isErr()) return err(bound.error)
+    const { seat, reconnected } = bound.value
 
     const previousRooms = new Set(socket.rooms)
-    const previousConnectionId = seat.connectionId
+    const previousBallots = this.ballots
     const wasPaused = this.game.paused
-    const reconnected = this.reattachSeat(seat, socket.id)
     try {
       void socket.join([this.publicRoom, this.playerRoom(seat.player.id)])
       const announceResumed = this.resumeUnlessStillDisconnected()
+      const votes = reconnected ? this.setVoteProposals('KICK_DISCONNECTED_PLAYER', this.disconnectProposals()) : undefined
       const initialization = presentInitialization(this.game, seat.player, this.publicState())
       return ok({
         initialization,
         announceReconnected: () => {
           announceResumed()
+          votes?.announce()
           if (reconnected) this.notifyReconnected(seat.player)
         },
       })
@@ -204,20 +317,11 @@ export class GameSession {
         if (!previousRooms.has(room)) void socket.leave(room)
       }
       logError('Failed to reattach game membership', error, { command: 'membership.get', gameId: this.game.id })
-      seat.connectionId = previousConnectionId
+      this.ballots = previousBallots
+      if (reconnected) this.seats.unbind(userId)
       if (wasPaused) this.game.pause()
       return err('INTERNAL_ERROR')
     }
-  }
-
-  private seatFor(socket: GameSocket): Seat | undefined {
-    return this.seats.get(socket.data.user.userId)
-  }
-
-  private reattachSeat(seat: Seat, socketId: string): boolean {
-    const wasDisconnected = seat.connectionId === null
-    seat.connectionId = socketId
-    return wasDisconnected
   }
 
   private resumeUnlessStillDisconnected(): () => void {
@@ -234,6 +338,6 @@ export class GameSession {
   }
 
   private anyDisconnected(): boolean {
-    return [...this.seats.values()].some((seat) => seat.connectionId === null)
+    return this.seats.anyUnbound()
   }
 }
