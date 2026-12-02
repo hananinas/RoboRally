@@ -1,6 +1,15 @@
-import type { BoardLayout } from '@/domain/game/index'
+import type { BoardLayout, Rectangle } from '@/domain/game/index'
 import { Direction } from '@/domain/game/spatial'
-import { Integer } from '@/numbers'
+import { Integer, PositiveInteger, UnsignedInteger } from '@/numbers'
+
+function wholeGrid(width: number, height: number): Rectangle {
+  return {
+    x: UnsignedInteger(0),
+    y: UnsignedInteger(0),
+    width: PositiveInteger(width),
+    height: PositiveInteger(height),
+  }
+}
 
 const { NORTH: N, WEST: W, SOUTH: S, EAST: E } = Direction
 
@@ -10,8 +19,7 @@ export const EMPTY_MAP_ID = 'b5d60245-1b28-4970-ab36-4ed34ea6f621'
 export const TEST_MAP_ID = 'd04a8035-abc8-4a5e-bffb-18f968043095'
 
 export const EMPTY_MAP_LAYOUT = {
-  width: 21,
-  height: 15,
+  area: [wholeGrid(21, 15)],
   antenna: { x: Integer(10), y: Integer(0), angle: Math.PI / 2 },
   rebootTiles: [[3, 3], [17, 3], [3, 11], [17, 11]],
   walls: [],
@@ -20,8 +28,7 @@ export const EMPTY_MAP_LAYOUT = {
 } as const satisfies BoardLayout
 
 export const TEST_MAP_LAYOUT = {
-  width: 16,
-  height: 15,
+  area: [wholeGrid(16, 15)],
   pits: [[3, 3], [13, 4], [12, 7], [15, 9], [5, 10], [12, 11]],
   gears: [
     { at: [9, 6], rotation: 'CLOCKWISE' },

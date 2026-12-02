@@ -23,8 +23,7 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
   'Empty Map',
   'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzIDMiPjxyZWN0IHdpZHRoPSIzIiBoZWlnaHQ9IjMiIGZpbGw9IiM2YjcyODAiLz48cGF0aCBkPSJNMSAwVjNNMiAwVjNNMCAxSDNNMCAySDMiIHN0cm9rZT0iI2QxZDVkYiIgc3Ryb2tlLXdpZHRoPSIwLjA1Ii8+PC9zdmc+',
   '{
-    "width": 21,
-    "height": 15,
+    "area": [{ "x": 0, "y": 0, "width": 21, "height": 15 }],
     "antenna": { "x": 10, "y": 0, "angle": 1.5707963267948966 },
     "rebootTiles": [[3, 3], [17, 3], [3, 11], [17, 11]],
     "walls": [],
@@ -38,8 +37,7 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
   'Test Map',
   'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0IDMiPjxyZWN0IHdpZHRoPSI0IiBoZWlnaHQ9IjMiIGZpbGw9IiM2YjcyODAiLz48cGF0aCBkPSJNMSAwVjNNMiAwVjNNMyAwVjNNMCAxSDRNMCAySDQiIHN0cm9rZT0iI2QxZDVkYiIgc3Ryb2tlLXdpZHRoPSIwLjA1Ii8+PHJlY3QgeD0iMC4zNSIgeT0iMS4wMiIgd2lkdGg9IjMuMyIgaGVpZ2h0PSIwLjk2IiByeD0iMC4xMiIgZmlsbD0iIzFmMjkzNyIgZmlsbC1vcGFjaXR5PSIwLjg4Ii8+PHRleHQgeD0iMiIgeT0iMS43MiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9IkFyaWFsLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMC42NCIgZm9udC13ZWlnaHQ9IjcwMCIgbGV0dGVyLXNwYWNpbmc9IjAuMDQiPlRFU1Q8L3RleHQ+PC9zdmc+',
   '{
-    "width": 16,
-    "height": 15,
+    "area": [{ "x": 0, "y": 0, "width": 16, "height": 15 }],
     "antenna": { "x": 10, "y": 0, "angle": 1.5707963267948966 },
     "pits": [[3, 3], [13, 4], [12, 7], [15, 9], [5, 10], [12, 11]],
     "gears": [

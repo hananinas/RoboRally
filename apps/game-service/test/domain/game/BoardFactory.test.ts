@@ -20,8 +20,8 @@ describe('board factory', () => {
   it('creates the empty map with the size specified by the map and no walls', () => {
     const board = createBoard(EMPTY_MAP_LAYOUT)
 
-    expect(board.width).toBe(EMPTY_MAP_LAYOUT.width)
-    expect(board.height).toBe(EMPTY_MAP_LAYOUT.height)
+    expect(board.width).toBe(EMPTY_MAP_LAYOUT.area[0].width)
+    expect(board.height).toBe(EMPTY_MAP_LAYOUT.area[0].height)
     expect(board.getTile({ x: Integer(0), y: Integer(0) })).toBeInstanceOf(EmptyTile)
     expect(board.getTile({ x: Integer(board.width - 1), y: Integer(board.height - 1) })).toBeInstanceOf(EmptyTile)
     expect(board.getTile({ x: Integer(1), y: Integer(1) })?.walls.size).toBe(0)
@@ -30,8 +30,8 @@ describe('board factory', () => {
   it('applies the walls specified by the map', () => {
     const board = createBoard(TEST_MAP_LAYOUT)
 
-    expect(board.width).toBe(TEST_MAP_LAYOUT.width)
-    expect(board.height).toBe(TEST_MAP_LAYOUT.height)
+    expect(board.width).toBe(TEST_MAP_LAYOUT.area[0].width)
+    expect(board.height).toBe(TEST_MAP_LAYOUT.area[0].height)
     expect(board.getTile({ x: Integer(1), y: Integer(1) })?.walls).toEqual(new Set([Direction.NORTH, Direction.EAST]))
     expect(board.getTile({ x: Integer(4), y: Integer(2) })?.walls).toEqual(
       new Set([Direction.NORTH, Direction.WEST, Direction.SOUTH]),

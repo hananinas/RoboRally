@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { directionOf, type BoardLayout } from '@/domain/game/index'
-import { Integer } from '@/numbers'
+import { Integer, PositiveInteger, UnsignedInteger } from '@/numbers'
 
 export type StoredMap = Readonly<{
   id: string
@@ -22,8 +22,15 @@ const directionSchema = z.enum(['NORTH', 'EAST', 'SOUTH', 'WEST']).transform(dir
 // Strict, because the layouts are hand-authored: a mistyped optional key such as
 // "pit" would otherwise drop every pit on the board without complaint.
 const layoutSchema = z.strictObject({
-  width: z.number(),
-  height: z.number(),
+  area: z.array(z.strictObject({
+    x: z.number().int(),
+    y: z.number().int(),
+    width: z.number().int(),
+    height: z.number().int(),
+  }).transform(({ x, y, width, height }) => ({
+    x: UnsignedInteger(x), y: UnsignedInteger(y),
+    width: PositiveInteger(width), height: PositiveInteger(height),
+  }))).min(1),
   antenna: z.strictObject({
     x: z.number().int(),
     y: z.number().int(),

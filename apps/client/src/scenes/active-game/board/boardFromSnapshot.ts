@@ -7,6 +7,7 @@ export function createBoardFromSnapshot(board: Board, antenna: Antenna): BoardRe
     board.height,
     {
       antenna,
+      area: board.tiles.map((tile) => tile.position),
       hole: board.tiles.filter((tile) => tile.type === 'PIT')
         .map((tile) => [tile.position.x, tile.position.y] as const),
       gearClockwise: board.tiles.filter((tile) => tile.type === 'GEAR' && tile.rotation === 'CLOCKWISE')

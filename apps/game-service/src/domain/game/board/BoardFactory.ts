@@ -1,92 +1,93 @@
 import { Board } from '@/domain/game/board/Board'
-import type { BoardLayout } from '@/domain/game/board/BoardLayout'
+import type { BoardLayout, Rectangle } from '@/domain/game/board/BoardLayout'
 import type { Direction } from '@/domain/game/spatial'
 import { EmptyTile, PitTile, ConveyorTile, GearTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
 
+type Coordinate = readonly [x: number, y: number]
+type Grid = (Tile | undefined)[][]
+
+function boundingBox(area: readonly Rectangle[]): { width: number; height: number } {
+  if (area.length === 0) {
+    throw new RangeError('A board layout must cover at least one rectangle')
+  }
+  return {
+    width: Math.max(...area.map(({ x, width }) => x + width)),
+    height: Math.max(...area.map(({ y, height }) => y + height)),
+  }
+}
+
+function coveredCells(area: readonly Rectangle[], width: number, height: number): boolean[][] {
+  const covered = Array.from({ length: height }, () => Array<boolean>(width).fill(false))
+  for (const rectangle of area) {
+    for (let y = rectangle.y; y < rectangle.y + rectangle.height; y++) {
+      for (let x = rectangle.x; x < rectangle.x + rectangle.width; x++) covered[y][x] = true
+    }
+  }
+  return covered
+}
+
+// Every feature replaces an empty tile, and only conveyors may share a cell
+// with a checkpoint.
+function occupy(
+  grid: Grid,
+  what: string,
+  [x, y]: Coordinate,
+  build: (tile: EmptyTile) => Tile,
+  allowCheckpoint = false,
+): void {
+  const tile = grid[y]?.[x]
+  if (!(tile instanceof EmptyTile) || (!allowCheckpoint && tile.checkpointNumber !== undefined)) {
+    const requirement = allowCheckpoint ? 'an empty board tile' : 'an empty non-checkpoint board tile'
+    throw new RangeError(`${what} at (${x}, ${y}) must occupy ${requirement}`)
+  }
+  grid[y][x] = build(tile)
+}
+
 export function createBoard(layout: BoardLayout): Board {
-  const { width, height, walls, checkpoints, antenna, rebootTiles, pits = [], conveyors = [], gears = [], startTiles } = layout
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
-    throw new RangeError('A board layout must have a positive integer width and height')
+  const { area, walls, checkpoints, antenna, rebootTiles, pits = [], conveyors = [], gears = [], startTiles } = layout
+  const { width, height } = boundingBox(area)
+  const covered = coveredCells(area, width, height)
+  const requireOnBoard = (what: string, [x, y]: Coordinate): void => {
+    if (covered[y]?.[x] !== true) throw new RangeError(`${what} at (${x}, ${y}) is outside the board`)
   }
 
-  const tiles = Array.from({ length: height }, () =>
+  const wallsAt = Array.from({ length: height }, () =>
     Array.from({ length: width }, () => new Set<Direction>()),
   )
   for (const { at, directions } of walls) {
-    const [x, y] = at
-    const tile = tiles[y]?.[x]
-
-    if (!tile) throw new RangeError(`Wall at (${x}, ${y}) is outside the board`)
-    for (const direction of directions) tile.add(direction)
+    requireOnBoard('Wall', at)
+    for (const direction of directions) wallsAt[at[1]][at[0]].add(direction)
   }
 
   const checkpointNumbers = Array.from({ length: height }, () =>
     Array<number | undefined>(width).fill(undefined),
   )
-  checkpoints.forEach(([x, y], index) => {
-    if (!tiles[y]?.[x]) {
-      throw new RangeError(`Checkpoint at (${x}, ${y}) is outside the board`)
-    }
+  checkpoints.forEach((at, index) => {
+    requireOnBoard('Checkpoint', at)
+    const [x, y] = at
     if (checkpointNumbers[y][x] !== undefined) {
       throw new RangeError(`Multiple checkpoints occupy (${x}, ${y})`)
     }
     checkpointNumbers[y][x] = index + 1
   })
 
-  const boardTiles: Tile[][] = tiles.map((row, y) => row.map(
-    (tileWalls, x) => new EmptyTile(tileWalls, checkpointNumbers[y][x]),
+  const grid: Grid = wallsAt.map((row, y) => row.map(
+    (tileWalls, x) => covered[y][x] ? new EmptyTile(tileWalls, checkpointNumbers[y][x]) : undefined,
   ))
-  for (const [x, y] of pits) {
-    if (!tiles[y]?.[x] || checkpointNumbers[y][x] !== undefined) {
-      throw new RangeError(`Pit at (${x}, ${y}) must occupy a non-checkpoint board tile`)
-    }
-    boardTiles[y][x] = new PitTile(tiles[y][x])
+
+  for (const at of pits) occupy(grid, 'Pit', at, (tile) => new PitTile(tile.walls))
+  for (const { at, speed, layout, direction } of conveyors) {
+    occupy(grid, 'Conveyor', at, (tile) => new ConveyorTile(speed, layout, direction, tile.walls, tile.checkpointNumber), true)
   }
-
-  for (const { at: [x, y], speed, layout, direction } of conveyors) {
-    const tile = boardTiles[y]?.[x]
-
-    if (!(tile instanceof EmptyTile)) {
-      throw new RangeError(
-        `Conveyor at (${x}, ${y}) must occupy an unused board tile`,
-      )
-    }
-
-    boardTiles[y][x] = new ConveyorTile(
-      speed,
-      layout,
-      direction,
-      tile.walls,
-      tile.checkpointNumber,
-    )
-  }
-
-  for (const { at: [x, y], rotation } of gears) {
-    const tile = boardTiles[y]?.[x]
-    if (!(tile instanceof EmptyTile) || tile.checkpointNumber !== undefined) {
-      throw new RangeError(`Gear at (${x}, ${y}) must occupy an empty non-checkpoint board tile`)
-    }
-    boardTiles[y][x] = new GearTile(rotation, tile.walls)
-  }
-
-  for (const [x, y] of rebootTiles) {
-    const tile = boardTiles[y]?.[x]
-    if (!(tile instanceof EmptyTile) || tile.checkpointNumber !== undefined) {
-      throw new RangeError(`Reboot tile at (${x}, ${y}) must occupy an empty non-checkpoint board tile`)
-    }
-    boardTiles[y][x] = new RebootTile(tile.walls)
-  }
+  for (const { at, rotation } of gears) occupy(grid, 'Gear', at, (tile) => new GearTile(rotation, tile.walls))
+  for (const at of rebootTiles) occupy(grid, 'Reboot tile', at, (tile) => new RebootTile(tile.walls))
 
   if (startTiles.length === 0) {
     throw new RangeError('A board layout must declare at least one starting tile')
   }
-  startTiles.forEach(([x, y], index) => {
-    const tile = boardTiles[y]?.[x]
-    if (!(tile instanceof EmptyTile) || tile.checkpointNumber !== undefined) {
-      throw new RangeError(`Starting tile at (${x}, ${y}) must occupy an empty non-checkpoint board tile`)
-    }
-    boardTiles[y][x] = new StartTile(index + 1, tile.walls)
+  startTiles.forEach((at, index) => {
+    occupy(grid, 'Starting tile', at, (tile) => new StartTile(index + 1, tile.walls))
   })
 
-  return new Board(boardTiles, antenna)
+  return new Board(grid, antenna)
 }
