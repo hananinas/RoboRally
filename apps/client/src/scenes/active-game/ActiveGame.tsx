@@ -4,6 +4,7 @@ import { useState } from 'react'
 import './ActiveGame.css'
 import BoardViewport from './components/BoardViewport.tsx'
 import PlayerPanel from './components/PlayerPanel.tsx'
+import GameMenu from './components/GameMenu.tsx'
 import ProgrammingHand from './components/ProgrammingHand.tsx'
 import RegisterPanel from './components/RegisterPanel.tsx'
 import CardChoicePanel from './components/CardChoicePanel.tsx'
@@ -128,6 +129,15 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
           celebration={celebration}
         />
       )}
+      <div className="game-topbar">
+        <GameMenu
+          username={username}
+          onLeave={onLeave}
+          leaveDisabled={leaving || !state.connected}
+          onLogout={onLogout}
+          onSettings={onSettings}
+        />
+      </div>
       <div className="game-overlay">
         <aside className="game-hud" aria-label="Game controls">
           <div className="game-hud__content">
@@ -135,10 +145,6 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               player={{ name: username, lastCheckpoint }}
               robotColour={robotColour}
               checkpointCount={state.checkpointCount}
-              onLeave={onLeave}
-              leaveDisabled={leaving || !state.connected}
-              onLogout={onLogout}
-              onSettings={onSettings}
             />
             {/* Once the race is over there is nothing left to program. */}
             {!gameOver && (

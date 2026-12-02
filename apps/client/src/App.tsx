@@ -66,7 +66,7 @@ function App() {
   }
   return (
     <EntryScreen
-      onLogout={connection.status === 'connected' || membership.user ? logout : undefined}
+      username={membership.user?.username}={connection.status === 'connected' || membership.user ? logout : undefined}
       onSettings={openSettings}
       aside={membership.status === 'waiting' ? (
         <>

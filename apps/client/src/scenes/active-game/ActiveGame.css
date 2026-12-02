@@ -139,6 +139,13 @@
   font-weight: 500;
 }
 
+.game-topbar {
+  position: fixed;
+  top: var(--ui-space-md);
+  right: var(--ui-space-md);
+  z-index: 20;
+}
+
 .player-panel__actions {
   display: flex;
   flex: none;

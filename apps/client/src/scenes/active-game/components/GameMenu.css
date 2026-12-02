@@ -68,12 +68,13 @@
   display: flex;
   align-items: center;
   padding: var(--ui-space-sm) 0;
-  font-size: 1.75rem;
+  font-size: 1.125rem;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .game-menu__heading span {
-  font-size: 2rem;
+  font-size: 1.5rem;
   line-height: 1;
 }
 

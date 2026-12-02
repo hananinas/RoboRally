@@ -34,6 +34,19 @@
   text-transform: uppercase;
 }
 
+.entry-topbar {
+  position: fixed;
+  top: var(--entry-space-3, 12px);
+  right: var(--entry-space-3, 12px);
+  z-index: 10;
+}
+
+.entry-topbar .game-menu__trigger {
+  background: var(--entry-panel);
+  color: var(--entry-text);
+  border: 1px solid var(--entry-border);
+}
+
 .entry-panel__header {
   display: flex;
   align-items: center;

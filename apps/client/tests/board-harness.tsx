@@ -112,7 +112,7 @@ export default function BoardHarness() {
       <div className="game-overlay">
         <aside className="game-hud" aria-label="Game controls">
           <div className="game-hud__content">
-            <PlayerPanel player={{ name: 'Board fixture player', lastCheckpoint: 0 }} checkpointCount={0} onLogout={() => {}} onSettings={() => {}} />
+            <PlayerPanel player={{ name: 'Board fixture player', lastCheckpoint: 0 }} checkpointCount={0} />
             <RegisterPanel
               registers={registers}
               activeRegister={null}
