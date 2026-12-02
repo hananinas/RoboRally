@@ -13,7 +13,7 @@ test('toggles game options with a leave action', async ({ page }) => {
   await trigger.click()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await expect(options).toBeVisible()
-  await expect(options.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
+  await expect(options.locator('.game-menu__heading')).toContainText('Player 1')
   await expect(options.getByRole('button', {
     name: 'Leave game',
   })).toBeEnabled()
@@ -27,8 +27,6 @@ test('supports Enter, Space, and Escape without losing trigger focus', async ({ 
   const trigger = page.getByRole('button', { name: 'Game options', exact: true })
   const options = page.getByRole('region', { name: 'Game options' })
 
-  await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: 'Collapse player details' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(trigger).toBeFocused()
   for (const key of ['Enter', 'Space']) {
@@ -44,10 +42,9 @@ test('supports Enter, Space, and Escape without losing trigger focus', async ({ 
 test('dismisses on an outside click without blocking game controls', async ({ page }) => {
   const trigger = page.getByRole('button', { name: 'Game options', exact: true })
   const options = page.getByRole('region', { name: 'Game options' })
-  const heading = page.getByRole('heading', { name: 'Player 1', exact: true })
 
   await trigger.click()
-  await heading.click()
+  await page.getByRole('main', { name: 'Game board' }).click({ position: { x: 24, y: 300 } })
   await expect(options).toBeHidden()
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
 
@@ -64,25 +61,19 @@ for (const viewport of [
   { width: 320, height: 568 },
   { width: 568, height: 320 },
 ]) {
-  test(`anchors game options to the player header at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  test(`anchors game options to the top-right corner at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport)
     const trigger = page.getByRole('button', { name: 'Game options', exact: true })
     const options = page.getByRole('region', { name: 'Game options' })
-    const panel = page.locator('.player-panel')
-    const heading = panel.getByRole('heading', { level: 1 })
 
-    await expect(panel.getByRole('button', { name: 'Game options', exact: true })).toBeVisible()
+    await expect(trigger).toBeVisible()
     const triggerBox = await trigger.boundingBox()
-    const panelBox = await panel.boundingBox()
-    const headingBox = await heading.boundingBox()
-    if (!triggerBox || !panelBox || !headingBox) throw new Error('Control positions are unavailable')
+    if (!triggerBox) throw new Error('Control positions are unavailable')
     expect(triggerBox.width).toBeGreaterThanOrEqual(44)
     expect(triggerBox.height).toBeGreaterThanOrEqual(44)
-    expect(triggerBox.x).toBeGreaterThanOrEqual(headingBox.x + headingBox.width)
-    expect(triggerBox.x + triggerBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width)
-    expect(triggerBox.y).toBeGreaterThanOrEqual(panelBox.y)
-    expect(Math.abs(triggerBox.y + triggerBox.height / 2 - headingBox.y - headingBox.height / 2)).toBeLessThan(1)
-
+    expect(triggerBox.x + triggerBox.width).toBeLessThanOrEqual(viewport.width)
+    expect(viewport.width - (triggerBox.x + triggerBox.width)).toBeLessThan(40)
+    expect(triggerBox.y).toBeLessThan(40)
     await trigger.click()
     await expect(options).toBeVisible()
     const optionsBox = await options.boundingBox()
@@ -118,14 +109,12 @@ test('keeps an open popover on screen after resizing', async ({ page }) => {
 test('includes the leave action without trapping keyboard focus', async ({ page }) => {
   const trigger = page.getByRole('button', { name: 'Game options', exact: true })
   const options = page.getByRole('region', { name: 'Game options' })
-  const collapse = page.getByRole('button', { name: 'Collapse player details' })
-  const settings = options.getByRole('button', { name: 'Account Settings' })
-  const logout = options.getByRole('button', { name: 'Logout' })
+  const profile = options.getByRole('button', { name: 'Profile' })
+  const settings = options.getByRole('button', { name: 'Settings', exact: true })
+  const logout = options.getByRole('button', { name: 'Log out' })
   const leave = options.getByRole('button', { name: 'Leave game' })
   const keybindings = options.locator('summary')
 
-  await page.keyboard.press('Tab')
-  await expect(collapse).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(trigger).toBeFocused()
   await page.keyboard.press('Enter')
@@ -135,20 +124,19 @@ test('includes the leave action without trapping keyboard focus', async ({ page 
   await page.getByRole('region', { name: 'Programming hand' }).getByRole('button').nth(2).hover()
   await expect(trigger).toBeFocused()
 
-  for (const control of [settings, logout, leave, keybindings]) {
+  for (const control of [profile, settings, keybindings, leave, logout]) {
     await page.keyboard.press('Tab')
     await expect(control).toBeFocused()
   }
 
-  for (const control of [leave, logout, settings, trigger]) {
+  for (const control of [leave, keybindings, settings, profile, trigger]) {
     await page.keyboard.press('Shift+Tab')
     await expect(control).toBeFocused()
   }
 
   await page.keyboard.press('Escape')
   await expect(options).toBeHidden()
-  await page.keyboard.press('Shift+Tab')
-  await expect(collapse).toBeFocused()
+  await expect(trigger).toBeFocused()
 })
 
 test('preserves the program and allows card selection when dismissing the menu', async ({ page }) => {
