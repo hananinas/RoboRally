@@ -52,9 +52,10 @@ export function handleListLobbies(
     socket, command: 'lobby.list', schema: emptyRequestSchema, payload, acknowledge,
     resolve: (user) => ok(user),
     run: (_user, ack) => {
+      context.catalog.refresh()
       ack({
         outcome: 'LOBBIES_FOUND',
-        maps: presentBoardMaps(context.catalog.all()),
+        maps: presentBoardMaps(context.catalog.offered),
         robots: robotCatalog,
         colorPalette: [...COLOR_PALETTE],
         lobbies: context.registry.lobbies.map((lobbySession) => presentLobbySummary(lobbySession.lobby, lobbySession.map)),

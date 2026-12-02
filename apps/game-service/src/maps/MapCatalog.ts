@@ -1,5 +1,6 @@
 import { createBoard, type Board } from '@/domain/game/index'
 import type { MapRepository, StoredMap } from '@/infra/MapRepository'
+import { logError } from '@/logger'
 
 export type CatalogMap = Readonly<{
   id: string
@@ -8,32 +9,53 @@ export type CatalogMap = Readonly<{
   board: Board
 }>
 
-export type MapCatalog = Readonly<{
-  // The maps a lobby may be opened on: everything still offered.
-  all: () => readonly CatalogMap[]
-  // Any map that can still be loaded, including retired ones, because a stored
-  // game is rebuilt on the layout it was played on.
-  get: (mapId: string) => CatalogMap | undefined
-}>
+export class MapCatalog {
+  readonly #repository: MapRepository
+  readonly #mapsById = new Map<string, CatalogMap>()
+  #offered: readonly CatalogMap[] = []
 
-function build({ id, name, icon, layout }: StoredMap): CatalogMap {
-  try {
-    return { id, name, icon, board: createBoard(layout) }
-  } catch (error) {
-    throw new Error(`Map "${name}" (${id}) has an invalid layout`, { cause: error })
+  // Unguarded: a service that cannot read its maps should die rather than serve
+  // an empty picker. Refreshing later is best effort.
+  constructor(repository: MapRepository) {
+    this.#repository = repository
+    this.#load()
   }
-}
 
-// One board per map, shared by every game on it: anything a game changes about a
-// space belongs to the game, not here. Building every map up front also fails a
-// malformed one at startup rather than on lobby.start.
-export function createMapCatalog(repository: MapRepository): MapCatalog {
-  const stored = repository.loadAll()
-  const mapsById = new Map(stored.map((map) => [map.id, build(map)]))
-  const offered = stored.filter((map) => map.retiredAt === null).map((map) => mapsById.get(map.id)!)
+  get offered(): readonly CatalogMap[] {
+    return this.#offered
+  }
 
-  return {
-    all: () => offered,
-    get: (mapId) => mapsById.get(mapId),
+  get(mapId: string): CatalogMap | undefined {
+    return this.#mapsById.get(mapId)
+  }
+
+  // Picks up maps added since startup. A built board never goes stale, since a
+  // layout cannot change, so this only ever builds ids it has not seen.
+  refresh(): void {
+    try {
+      this.#load()
+    } catch (error) {
+      logError('Failed to refresh the map catalog', error, { source: 'mapCatalog' })
+    }
+  }
+
+  #load(): void {
+    const offered: CatalogMap[] = []
+    for (const stored of this.#repository.loadAll()) {
+      const map = this.#mapsById.get(stored.id) ?? this.#build(stored)
+      if (map === undefined) continue
+      this.#mapsById.set(map.id, map)
+      if (stored.retiredAt === null) offered.push(map)
+    }
+    this.#offered = offered
+  }
+
+  #build({ id, name, icon, layout }: StoredMap): CatalogMap | undefined {
+    try {
+      return { id, name, icon, board: createBoard(layout) }
+    } catch (error) {
+      logError('Skipped a map with an invalid layout', error, { source: 'mapCatalog', mapId: id, name })
+      return undefined
+    }
   }
 }

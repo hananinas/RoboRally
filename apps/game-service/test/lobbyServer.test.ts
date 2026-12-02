@@ -4,11 +4,11 @@ import type { ClientToServerEvents, GameInitialization, LobbyState, ServerToClie
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import * as GameFactory from '@/domain/game/GameFactory'
-import { BOARD_LAYOUTS, EMPTY_MAP_ID, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
+import { BOARD_LAYOUTS, EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 import { findRobotDefinition, robotCatalog } from '@/domain/game/robotCatalog'
 import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import { withAddableMaps, type FakeMapCatalog } from './mapCatalogTestHelper.ts'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
@@ -18,13 +18,15 @@ describe('lobby lifecycle over Socket.IO', () => {
   let sessionStore: SessionStore
   let url: string
   let clients: Client[]
+  let maps: FakeMapCatalog
   let createGame: MockInstance<typeof GameFactory.createGame>
   beforeEach(async () => {
     clients = []
     createGame = vi.spyOn(GameFactory, 'createGame')
     const http = createServer()
     sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog())
+    maps = withAddableMaps()
+    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), maps.catalog)
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
   })
@@ -260,6 +262,22 @@ describe('lobby lifecycle over Socket.IO', () => {
     })).toEqual({ outcome: 'NOT_A_MEMBER' })
     expect(createGame).toHaveBeenCalledTimes(1)
   })
+  it('offers a map added after the service started', async () => {
+    const client = await connect('Latecomer')
+    const added = '3f1d9c54-0f1e-4a5e-9f39-2b4c0d5e6a71'
+    maps.add({
+      id: added, name: 'Added Map', icon: `icon:${added}`, layout: EMPTY_MAP_LAYOUT, retiredAt: null,
+    })
+
+    const listed = await client.emitWithAck('lobby.list', {})
+    if (listed.outcome !== 'LOBBIES_FOUND') throw new Error(listed.outcome)
+
+    expect(listed.maps.map((map) => map.id)).toContain(added)
+    const created = await client.emitWithAck('lobby.create', { mapId: added })
+    if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
+    expect(created.lobby.map.name).toBe('Added Map')
+  })
+
   it('creates the game on the map selected when its lobby was created', async () => {
     const owner = await connect('Map Owner')
     const lobby = await create(owner, EMPTY_MAP_ID)

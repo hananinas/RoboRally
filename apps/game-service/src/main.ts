@@ -7,7 +7,7 @@ import { createOidcClient } from '@/infra/oidcClient'
 import { openDatabase } from '@/infra/database'
 import { createGameRepository } from '@/infra/GameRepository'
 import { createMapRepository } from '@/infra/MapRepository'
-import { createMapCatalog } from '@/maps/MapCatalog'
+import { MapCatalog } from '@/maps/MapCatalog'
 import { logError } from '@/logger'
 
 process.on('uncaughtExceptionMonitor', (error, origin) => {
@@ -36,7 +36,7 @@ const io = createGameSocketServer(
   httpServer,
   sessionStore,
   createGameRepository(database),
-  createMapCatalog(createMapRepository(database)),
+  new MapCatalog(createMapRepository(database)),
 )
 
 httpServer.listen(config.port, host, () => {

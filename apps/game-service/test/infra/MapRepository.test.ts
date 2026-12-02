@@ -57,8 +57,6 @@ describe('MapRepository', () => {
     expect(() => repository.loadAll()).toThrow(/wrong-shape has an unreadable layout/)
   })
 
-  // A mistyped optional key would otherwise drop every pit on the board in
-  // silence, so the schema refuses anything it does not recognise.
   it('rejects a layout with an unrecognised key', () => {
     const { layout } = repository.loadAll()[0]
     insertMap('typo', JSON.stringify({ ...layout, pit: [[1, 1]] }))
