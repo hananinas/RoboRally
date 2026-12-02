@@ -17,16 +17,17 @@ export default function CardChoicePanel({ choice, selected, disabled, onChoose }
       </h3>
       <div className="card-choice__actions">
         {choice.options.map((instruction) => (
-          <button
-            key={instruction}
-            type="button"
-            className="program-card program-card--hand"
-            aria-pressed={selected === instruction}
-            disabled={disabled}
-            onClick={() => onChoose(instruction)}
-          >
-            <ProgramCardFace instruction={instruction} />
-          </button>
+          <div className="card-choice__slot" key={instruction}>
+            <button
+              type="button"
+              className="program-card program-card--hand"
+              aria-pressed={selected === instruction}
+              disabled={disabled}
+              onClick={() => onChoose(instruction)}
+            >
+              <ProgramCardFace instruction={instruction} />
+            </button>
+          </div>
         ))}
       </div>
     </div>

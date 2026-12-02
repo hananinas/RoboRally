@@ -16,12 +16,13 @@
 }
 
 .game-overlay {
+  --overlay-gutter: var(--ui-space-lg);
   z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--hud-panel-width);
   grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--ui-space-md);
-  padding-block: var(--ui-space-lg);
+  padding-block: var(--overlay-gutter);
   color: var(--hud-text);
   pointer-events: none;
 }
@@ -309,7 +310,6 @@
 .programming-hand {
   grid-column: 1 / -1;
   grid-row: 2;
-  --card-motion: var(--hud-card-motion-duration) var(--hud-card-motion-ease);
   --hand-travel: calc(var(--hud-hand-height) + 5rem);
 
   container-type: inline-size;
@@ -327,7 +327,7 @@
 
 .programming-hand:has(+ .interaction-console) {
   opacity: 0;
-  transition: none,
+  transition: none;
 }
 
 .programming-hand[data-retired] .programming-hand__slot {
@@ -365,24 +365,24 @@
   pointer-events: none;
 }
 
-.programming-hand__slot > .program-card {
+:is(.programming-hand__slot, .card-choice__slot) > .program-card {
   position: relative;
   transition: translate var(--card-motion), background-color var(--card-motion);
 }
 
-.programming-hand__slot > .program-card:focus-visible {
+:is(.programming-hand__slot, .card-choice__slot) > .program-card:focus-visible {
   translate: 0 calc(-1 * var(--hud-hand-hover-lift));
   background-color: var(--hud-surface);
 }
 
 @media (hover: hover) {
-  .programming-hand__slot:hover > .program-card:enabled {
+  :is(.programming-hand__slot, .card-choice__slot):hover > .program-card:enabled {
     translate: 0 calc(-1 * var(--hud-hand-hover-lift));
     background-color: var(--hud-surface);
   }
 
   /* Keep the original lower edge clickable as the card lifts. */
-  .programming-hand__slot:hover > .program-card:enabled::after {
+  :is(.programming-hand__slot, .card-choice__slot):hover > .program-card:enabled::after {
     content: '';
     position: absolute;
     inset: 100% 0 auto;
@@ -474,8 +474,6 @@
 }
 
 .dragged-card {
-  --card-motion: var(--hud-card-motion-duration) var(--hud-card-motion-ease);
-
   transition:
     width var(--card-motion),
     height var(--card-motion),
@@ -501,9 +499,16 @@
   width: min(calc(100% - 2 * var(--ui-space-md)), 36rem);
   min-height: calc(var(--hud-hand-height) + 3rem);
   margin-inline: auto;
+  margin-block-end: calc(-1 * var(--overlay-gutter));
   padding: var(--ui-space-md);
-  border-radius: var(--hud-radius);
+  padding-block-end: calc(var(--ui-space-md) + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--hud-radius) var(--hud-radius) 0 0;
   pointer-events: auto;
+  animation: interaction-console-rise var(--card-motion) both;
+}
+
+@keyframes interaction-console-rise {
+  from { translate: 0 100%; }
 }
 
 .interaction-console:has(.card-choice__actions) {
@@ -539,8 +544,37 @@
 }
 
 .interaction-console__pages button {
-  min-width: 2rem;
-  min-height: 2rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--hud-text);
+  cursor: pointer;
+}
+
+.interaction-console__pages button::before {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  border-right: 3px solid currentColor;
+  border-bottom: 3px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.interaction-console__pages button:first-child::before {
+  transform: rotate(135deg);
+}
+
+.interaction-console__pages button:enabled:hover {
+  color: var(--hud-accent);
+}
+
+.interaction-console__pages button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .interaction-console__dot {
@@ -562,6 +596,7 @@
 .card-choice__actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--ui-space-sm);
   margin-top: var(--ui-space-sm);
 }
@@ -575,7 +610,7 @@
   cursor: default;
 }
 
-.card-choice__actions .program-card:is([aria-pressed='true'], :enabled:hover, :focus-visible) {
+.card-choice__actions .program-card[aria-pressed='true'] {
   border-color: var(--hud-accent);
 }
 
@@ -641,7 +676,7 @@
 
   .programming-hand,
   .programming-hand__slot,
-  .programming-hand__slot > .program-card,
+  :is(.programming-hand__slot, .card-choice__slot) > .program-card,
   .register__card .program-card__icon,
   .dragged-card,
   .dragged-card .program-card__icon,
@@ -789,10 +824,10 @@
   }
 
   .game-overlay {
+    --overlay-gutter: var(--ui-space-sm);
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     gap: var(--ui-space-sm);
-    padding-block: var(--ui-space-sm);
   }
 
   .game-hud {
@@ -823,6 +858,7 @@
 
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
+  .interaction-console,
   .game-over-banner {
     animation: none;
   }

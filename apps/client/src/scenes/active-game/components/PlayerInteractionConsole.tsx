@@ -25,7 +25,7 @@ function DecisionPages({ group, disabled, submitting, error, onDone }: Omit<Cons
     <>
       <div className="interaction-console__controls">
         <nav className="interaction-console__pages" aria-label="Decision pages">
-          <button type="button" aria-label="Previous decision" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button>
+          <button type="button" aria-label="Previous decision" disabled={page === 0} onClick={() => setPage(page - 1)} />
           {group.decisions.map(({ id }, index) => (
             <span
               key={id}
@@ -36,7 +36,7 @@ function DecisionPages({ group, disabled, submitting, error, onDone }: Omit<Cons
               data-decided={selections[id] !== undefined}
             />
           ))}
-          <button type="button" aria-label="Next decision" disabled={page === group.decisions.length - 1} onClick={() => setPage(page + 1)}>›</button>
+          <button type="button" aria-label="Next decision" disabled={page === group.decisions.length - 1} onClick={() => setPage(page + 1)} />
         </nav>
         <button
           type="button"

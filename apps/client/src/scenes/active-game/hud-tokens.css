@@ -39,5 +39,6 @@
   --hud-opponent-motion-ease: cubic-bezier(0.4, 0, 0.2, 1);
   --hud-card-motion-duration: 150ms;
   --hud-card-motion-ease: cubic-bezier(0.24, 0.65, 0.4, 1);
+  --card-motion: var(--hud-card-motion-duration) var(--hud-card-motion-ease);
   --hud-hand-hover-lift: var(--ui-space-sm);
 }

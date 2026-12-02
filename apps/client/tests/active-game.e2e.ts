@@ -763,6 +763,8 @@ test('plays every burst result and starts the next program without refreshing st
 test('pages through Sandbox and Weasel decisions and submits both with Done', async ({ page, game }) => {
   await openGame(page)
   const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+  const handCard = dealtCards(page).nth(4)
+  const handTransition = await handCard.evaluate((card) => getComputedStyle(card).transition)
   const sandbox = {
     id: '11111111-1111-4111-8111-111111111112',
     kind: 'card',
@@ -790,10 +792,15 @@ test('pages through Sandbox and Weasel decisions and submits both with Done', as
   await game.control({ type: 'decision-group', group })
   await expect(panel.getByRole('heading', { name: 'Sandbox Routine · Register 1' })).toBeVisible()
   await expect(panel.getByRole('button', { name: 'U-Turn' })).toBeInViewport({ ratio: 1 })
+  await expect.poll(() => panel.evaluate((element) => element.getBoundingClientRect().bottom - window.innerHeight)).toBeCloseTo(0)
+  await expect(panel.getByRole('button', { name: 'Next decision' })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   const done = panel.getByRole('button', { name: 'Done', exact: true })
   await expect(done).toBeDisabled()
   const move = panel.getByRole('button', { name: 'Move 3', exact: true })
   await expect(move.locator('img')).toBeVisible()
+  await expect(move).toHaveCSS('transition', handTransition)
+  await move.hover()
+  await expect(move).toHaveCSS('translate', '0px -8px')
   await move.click()
   await expect(panel.getByRole('img', { name: 'Decision 1, decided' })).toHaveAttribute('aria-current', 'step')
   await expect(panel.getByRole('img', { name: 'Decision 2, undecided' })).toBeVisible()
@@ -802,6 +809,12 @@ test('pages through Sandbox and Weasel decisions and submits both with Done', as
 
   await panel.getByRole('button', { name: 'Next decision' }).click()
   await expect(panel.getByRole('heading', { name: 'Weasel Routine · Register 2' })).toBeVisible()
+  const cardRow = panel.locator('.card-choice__actions')
+  expect(await cardRow.evaluate((row) => {
+    const { left, right } = row.getBoundingClientRect()
+    return row.firstElementChild!.getBoundingClientRect().left - left
+      - (right - row.lastElementChild!.getBoundingClientRect().right)
+  })).toBeCloseTo(0)
   await expect(panel.getByRole('button', { name: 'Next decision' })).toBeDisabled()
   await panel.getByRole('button', { name: 'Turn Right', exact: true }).click()
   await expect(done).toBeEnabled()
