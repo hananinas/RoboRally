@@ -1,60 +1,29 @@
-import type {
-  PendingCardChoice,
-  ResolvedInstruction,
-} from '@robo-rally/game-events'
-import Panel from './Panel.tsx'
-import { cardPresentation } from './cardInstructions.ts'
+import type { CardDecision, ResolvedInstruction } from '@robo-rally/game-events'
+import { ProgramCardFace } from './ProgramCard.tsx'
 
-type CardChoicePanelProps = {
-  choice: PendingCardChoice
-  status: string
-  choosing: boolean
+type Props = {
+  choice: CardDecision
+  selected?: string
   disabled: boolean
-  error: string | null
-  onChoose?: (instruction: ResolvedInstruction) => void
+  onChoose: (instruction: ResolvedInstruction) => void
 }
 
-function CardChoicePanel({
-  choice,
-  status,
-  choosing,
-  disabled,
-  error,
-  onChoose,
-}: CardChoicePanelProps) {
+export default function CardChoicePanel({ choice, selected, disabled, onChoose }: Props) {
   return (
-    <Panel className="card-choice">
-      <h2 className="register-panel__heading">
-        {cardPresentation[choice.instruction].label}
-        {' · Register '}
-        {choice.registerIndex + 1}
-      </h2>
-
-      <div className="game-status">
-        <p role="status">
-          {choosing ? 'Sending choice…' : status}
-        </p>
-
-        {error && <p role="alert">{error}</p>}
-      </div>
-
-      {onChoose && (
-        <div className="card-choice__actions">
-          {choice.options.map((instruction) => (
-            <button
-              key={instruction}
-              type="button"
-              className="register-panel__done"
-              disabled={disabled || choosing}
-              onClick={() => onChoose(instruction)}
-            >
-              {cardPresentation[instruction].label}
-            </button>
-          ))}
+    <div className="card-choice__actions">
+      {choice.options.map((instruction) => (
+        <div className="card-choice__slot" key={instruction}>
+          <button
+            type="button"
+            className="program-card program-card--hand"
+            aria-pressed={selected === instruction}
+            disabled={disabled}
+            onClick={() => onChoose(instruction)}
+          >
+            <ProgramCardFace instruction={instruction} />
+          </button>
         </div>
-      )}
-    </Panel>
+      ))}
+    </div>
   )
 }
-
-export default CardChoicePanel

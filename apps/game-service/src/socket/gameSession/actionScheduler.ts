@@ -1,6 +1,6 @@
-import type { PendingCardChoice } from '@robo-rally/game-events'
+import type { DecisionGroup } from '@robo-rally/game-events'
 import type { ActivationProgress, Game, PlayerId } from '@/domain/game/index'
-import { presentCardsDealt, presentEnvironmentStepResolved, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
+import { presentCardsDealt, presentEnvironmentStepResolved, presentRegistersChanged, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
 import type { GameSocketServer } from '@/socket/gameServer'
 import { logError } from '@/logger'
 
@@ -28,7 +28,7 @@ export function createActionScheduler(
     onProgrammingStarted, onStop,
   }: ActionSchedulerDeps,
 ): ActionScheduler {
-  let announcedChoiceId: string | null = null
+  let announcedGroupId: string | null = null
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
 
@@ -39,15 +39,29 @@ export function createActionScheduler(
     onProgrammingStarted()
   }
 
-  function announceChoice(choice: PendingCardChoice | null): void {
-    const choiceId = choice?.choiceId ?? null
-    if (choiceId === announcedChoiceId) return
-    announcedChoiceId = choiceId
-    io.to(publicRoom).emit('card.choiceChanged', { gameId: game.id, choice })
+  function announceDecisions(decisionGroup: DecisionGroup | null): void {
+    const groupId = decisionGroup?.id ?? null
+    if (groupId === announcedGroupId) return
+    announcedGroupId = groupId
+
+    const update = { gameId: game.id, decisionPlayerId: decisionGroup?.playerId ?? null }
+    if (!decisionGroup) {
+      io.to(publicRoom).emit('game.decisionsChanged', update)
+      return
+    }
+    const chooser = game.players.find(({ id }) => id === decisionGroup.playerId)!
+    const room = playerRoom(chooser.id)
+    io.to(publicRoom).emit('game.registersChanged', presentRegistersChanged(game, chooser))
+    // A broadcast can disconnect an expired session and trigger a vote that removes the chooser.
+    if (game.pendingDecisions !== decisionGroup) return
+    io.to(publicRoom).except(room).emit('game.decisionsChanged', update)
+    if (game.pendingDecisions === decisionGroup) {
+      io.to(room).emit('game.decisionsChanged', { ...update, decisionGroup })
+    }
   }
 
   function announceProgress(progress: ActivationProgress): void {
-    announceChoice(game.pendingChoice)
+    announceDecisions(game.pendingDecisions)
     if (progress.declaredWinner !== null) onWinnerDeclared(progress.declaredWinner)
     if (progress.roundConcluded) {
       announceHands()
@@ -61,9 +75,9 @@ export function createActionScheduler(
       scheduledAction = undefined
       if (closed || game.requirePhase('activation').isErr()) return
       try {
-        const choice = game.prepareNextChoice()
-        announceChoice(choice)
-        if (choice) return
+        const group = game.prepareNextDecisions()
+        announceDecisions(group)
+        if (group || game.paused) return
 
         const step = game.executeNextStep()
         if (step.type === 'robot') {

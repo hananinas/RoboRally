@@ -1,15 +1,13 @@
 import {
-  effects,
   emptyRequestSchema,
   submitProgramSchema,
   updateRegistersSchema,
-  type CardChoiceResult,
-  type ChooseCardAction,
+  type DecisionResult,
+  type SubmitDecisions,
   voteSchema,
   type EmptyRequest,
   type LeaveResult,
   type ProgramResult,
-  type ResolvedInstruction,
   type SubmitProgram,
   type UpdateRegisters,
   type UpdateRegistersResult,
@@ -116,25 +114,23 @@ export function handleUpdateRegisters(
   })
 }
 
-const chooseCardActionSchema = z.strictObject({
-  choiceId: z.uuid(),
-  instruction: z.custom<ResolvedInstruction>((value) =>
-    typeof value === 'string' && Object.hasOwn(effects, value),
-  ),
+const submitDecisionsSchema = z.strictObject({
+  groupId: z.uuid(),
+  answers: z.array(z.strictObject({ decisionId: z.uuid(), option: z.string().min(1) })),
 })
 
-export function handleCardChoice(
+export function handleSubmitDecisions(
   context: SocketContext,
   socket: GameSocket,
-  payload: ChooseCardAction,
-  acknowledge: (result: CardChoiceResult) => void,
+  payload: SubmitDecisions,
+  acknowledge: (result: DecisionResult) => void,
 ): void {
   withValidatedRequest({
-    socket, command: 'card.choose', schema: chooseCardActionSchema, payload, acknowledge,
+    socket, command: 'game.submitDecisions', schema: submitDecisionsSchema, payload, acknowledge,
     resolve: (user, choice) => resolveActiveMember(context, socket, user)
       .map((member) => ({ ...member, choice })),
     run: ({ gameSession, player, choice }, ack) => {
-      const result = gameSession.game.chooseCardAction(player.id, choice)
+      const result = gameSession.game.submitDecisions(player.id, choice)
       if (result.isErr()) return ack({ outcome: result.error })
       ack({ outcome: 'ACCEPTED' })
       gameSession.actionScheduler.scheduleNextAction()
