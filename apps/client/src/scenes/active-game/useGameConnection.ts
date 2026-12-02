@@ -12,6 +12,9 @@ import type {
   ProgramFinalized,
   ProgramTimerChanged,
   ProgramSubmitted,
+  CardChoiceChanged,
+  ResolvedInstruction,
+  VotesChanged,
 } from '@robo-rally/game-events'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -138,6 +141,7 @@ export default function useGameConnection(socket: GameSocket) {
       action,
       reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     })
+    const handleVotesChanged = (payload: VotesChanged) => receive({ type: 'votes-changed', payload })
     const handlePlayerLeft = (payload: PlayerLeft) => receive({ type: 'player-left', payload })
     const handlePlayerConnectionChanged = (payload: PlayerConnectionChanged) =>
       receive({ type: 'player-connection-changed', payload })
@@ -146,6 +150,7 @@ export default function useGameConnection(socket: GameSocket) {
     const handleEnvironmentStep = (result: EnvironmentStepResolved) => receive({ type: 'environment', result })
     const handleRegistersChanged = (payload: RegistersChanged) => receive({ type: 'registers-changed', payload })
     const handleProgramSubmitted = (payload: ProgramSubmitted) => receive({ type: 'program-submitted', payload })
+    const handleChoiceChanged = (payload: CardChoiceChanged) => receive({ type: 'choice-changed', payload })
 
     socket.on('disconnect', handleDisconnect)
     socket.on('connect', handleConnect)
@@ -154,6 +159,7 @@ export default function useGameConnection(socket: GameSocket) {
     socket.on('program.finalized', handleProgramFinalized)
     socket.on('program.timerChanged', handleTimerChanged)
     socket.on('robot.actionResolved', handleActionResolved)
+    socket.on('game.votesChanged', handleVotesChanged)
     socket.on('game.playerLeft', handlePlayerLeft)
     socket.on('game.playerConnectionChanged', handlePlayerConnectionChanged)
     socket.on('game.aborted', handleAborted)
@@ -161,6 +167,7 @@ export default function useGameConnection(socket: GameSocket) {
     socket.on('environment.stepResolved', handleEnvironmentStep)
     socket.on('game.registersChanged', handleRegistersChanged)
     socket.on('program.submitted', handleProgramSubmitted)
+    socket.on('card.choiceChanged', handleChoiceChanged)
     return () => {
       generation.current += 1
       socket.off('disconnect', handleDisconnect)
@@ -170,6 +177,7 @@ export default function useGameConnection(socket: GameSocket) {
       socket.off('program.finalized', handleProgramFinalized)
       socket.off('program.timerChanged', handleTimerChanged)
       socket.off('robot.actionResolved', handleActionResolved)
+      socket.off('game.votesChanged', handleVotesChanged)
       socket.off('game.playerLeft', handlePlayerLeft)
       socket.off('game.playerConnectionChanged', handlePlayerConnectionChanged)
       socket.off('game.aborted', handleAborted)
@@ -177,6 +185,7 @@ export default function useGameConnection(socket: GameSocket) {
       socket.off('environment.stepResolved', handleEnvironmentStep)
       socket.off('game.registersChanged', handleRegistersChanged)
       socket.off('program.submitted', handleProgramSubmitted)
+      socket.off('card.choiceChanged', handleChoiceChanged)
     }
   }, [dispatch, socket, needsReconciliation])
 
@@ -197,5 +206,40 @@ export default function useGameConnection(socket: GameSocket) {
     })
   }, [dispatch, socket])
 
-  return { state, localDeadline, dispatch, submit, initialize, needsReconciliation }
+  const chooseAction = useCallback((instruction: ResolvedInstruction) => {
+    const currentState = current.current
+    const choice = currentState.pendingChoice
+    if (!socket.connected || !choice) return
+
+    const requestGeneration = generation.current
+    dispatch({ type: 'choosing' })
+    socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emit(
+      'card.choose',
+      { choiceId: choice.choiceId, instruction },
+      (error, result) => {
+        if (!socket.connected || generation.current !== requestGeneration || current.current.pendingChoice?.choiceId !== choice.choiceId) return
+        if (error || result.outcome !== 'ACCEPTED') {
+          dispatch({
+            type: 'error',
+            message: error
+              ? 'No acknowledgement. Retry your choice or reconnect to restore the current decision.'
+              : 'Choice rejected. Select an available action when the game resumes.',
+          })
+        }
+      },
+    )
+  }, [dispatch, socket])
+  
+   const vote = useCallback(async (proposalId: string): Promise<boolean> => {
+    if (!socket.connected) return false
+    const requestGeneration = generation.current
+    try {
+      const result = await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.vote', { proposalId })
+      return generation.current === requestGeneration && result.outcome === 'ACCEPTED'
+    } catch {
+      return false
+    }
+  }, [socket])
+
+  return { state, localDeadline, dispatch, submit, vote, chooseAction, initialize, needsReconciliation }
 }

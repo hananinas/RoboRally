@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/Board'
-import { effects, type Instruction, type ResolvedInstruction, type RobotSpriteId } from '@robo-rally/game-events'
+import { effects, type ChooseCardAction, type Instruction, type PendingCardChoice, type ResolvedInstruction, type RobotSpriteId } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
@@ -89,6 +89,8 @@ export type GameOptions = Readonly<{
   name: string
 }>
 
+type RegisterInstruction = Exclude<Instruction, 'AGAIN' | 'REPEAT_ROUTINE'>
+
 export class Game {
   readonly id: GameId
   readonly name: string
@@ -98,14 +100,13 @@ export class Game {
   private readonly deck: readonly Instruction[]
   private readonly lifecycle = new GameLifecycle('programming')
   private registerIndex = 0
-  // Reboots recorded while the current action resolves.
-  private actionReboots: RebootResult[] = []
+  private choice: (PendingCardChoice & { selected?: ResolvedInstruction }) | null = null
   private environmentStepIndex: number | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
   private readonly cancelledRobotIds = new Set<RobotId>()
-  // What each robot's registers resolved to this round, so Again repeats the real action.
-  private readonly resolvedInstructions = new Map<RobotId, (ResolvedInstruction | undefined)[]>()
+  // Reboots recorded while the current action resolves.
+  private actionReboots: RebootResult[] = []
 
   constructor({
     board,
@@ -133,6 +134,10 @@ export class Game {
 
   get currentRegister(): number {
     return this.registerIndex
+  }
+
+  get pendingChoice(): PendingCardChoice | null {
+    return this.choice?.selected === undefined ? this.choice : null
   }
 
   get players(): readonly Player[] {
@@ -167,7 +172,9 @@ export class Game {
   }
 
   abort(): Result<void, AbortError> {
-    return this.lifecycle.abort()
+    return this.lifecycle.abort().map(() => {
+      this.choice = null
+    })
   }
 
   hasSubmittedProgram(playerId: PlayerId): boolean {
@@ -179,7 +186,10 @@ export class Game {
   }
 
   registerViewsFor(player: Player): readonly RegisterView[] {
-    return player.registers.publicView(this.registerIndex, this.activatedRobotIds.has(player.robot.id))
+    return player.registers.publicView(
+      this.registerIndex,
+      this.activatedRobotIds.has(player.robot.id) || this.choice?.playerId === player.id,
+    )
   }
 
   private findSpawn(): Result<Position, 'NO_SPAWN_AVAILABLE'> {
@@ -213,6 +223,7 @@ export class Game {
     this.submittedPlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
+    if (this.choice?.playerId === playerId) this.choice = null
     const { roundConcluded } = this.recheckActivationPhase()
     this.recheckProgrammingPhase()
     return { roundConcluded }
@@ -396,9 +407,17 @@ export class Game {
     const robot = player.robot
     const registerIndex = this.registerIndex
     const card = player.registers.cardAt(UnsignedInteger(registerIndex))
+    const instruction = this.instructionForRegister(player, card, registerIndex)
+    if (
+      (instruction === 'SANDBOX_ROUTINE'
+        || instruction === 'WEASEL_ROUTINE')
+      && this.choice?.selected === undefined
+    ) {
+      throw new Error('An interactive card requires a choice before execution')
+    }
     const previousPositions = this.roster.players.map((player) => this.robotPlacements.positionOf(player.robot.id))
     this.actionReboots = []
-    const resolvedInstruction = this.executeCard(robot, card, registerIndex)
+    const resolvedInstruction = this.executeCard(robot, instruction)
     const reboots = this.actionReboots
     this.actionReboots = []
     this.activatedRobotIds.add(robot.id)
@@ -421,6 +440,56 @@ export class Game {
     return { registerIndex, action, pushedRobots, reboots, roundConcluded }
   }
 
+  prepareNextChoice(): PendingCardChoice | null {
+    if (this.hasPendingEnvironment || this.requirePhase('activation').isErr()) return null
+    if (this.choice) return this.pendingChoice
+
+    const player = this.nextPlayerByPriority()
+    if (!player) return null
+
+    const card = player.registers.cardAt(UnsignedInteger(this.registerIndex))
+    const instruction = this.instructionForRegister(player, card, this.registerIndex)
+    if (instruction !== 'SANDBOX_ROUTINE' && instruction !== 'WEASEL_ROUTINE') return null
+
+    this.choice = {
+      choiceId: randomUUID(),
+      playerId: player.id,
+      registerIndex: this.registerIndex,
+      instruction,
+      cardInstruction: card.instruction,
+      options: instruction === 'SANDBOX_ROUTINE'
+        ? Object.keys(effects) as ResolvedInstruction[]
+        : ['TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
+    }
+
+    return this.choice
+  }
+
+  chooseCardAction(
+    playerId: PlayerId,
+    payload: ChooseCardAction,
+  ): Result<void, PhaseError | 'INVALID_CHOICE'> {
+    return this.requirePhase('activation').andThen(() => {
+      const choice = this.pendingChoice
+
+      if (
+        !choice
+        || choice.playerId !== playerId
+        || choice.choiceId !== payload.choiceId
+        || !choice.options.includes(payload.instruction)
+      ) {
+        return err('INVALID_CHOICE')
+      }
+
+      this.choice = {
+        ...choice,
+        selected: payload.instruction,
+      }
+
+      return ok(undefined)
+    })
+  }
+
   private dealInitialHands(): void {
     for (const player of this.players) {
       if (player.hand.length === 0) player.drawHand()
@@ -440,7 +509,7 @@ export class Game {
     this.registerIndex = 0
     this.activatedRobotIds.clear()
     this.cancelledRobotIds.clear()
-    this.resolvedInstructions.clear()
+    this.choice = null
   }
 
   private nextPlayerByPriority(): Player | undefined {
@@ -471,16 +540,40 @@ export class Game {
     return nextPlayer
   }
 
-  private executeCard(robot: Robot, card: Card, registerIndex: number): ResolvedInstruction | undefined {
-    // Again repeats what the previous register resolved to (nothing in register 0).
-    // TODO: With damage cards, Again after a damage card instead draws the top
-    // card of the player's deck and resolves that.
-    const history = this.resolvedInstructions.get(robot.id) ?? []
-    const resolved = card.instruction === 'AGAIN' ? history[registerIndex - 1] : card.instruction
-    history[registerIndex] = resolved
-    this.resolvedInstructions.set(robot.id, history)
-    if (resolved === undefined) return undefined
+  private instructionForRegister(
+    player: Player,
+    card: Card,
+    registerIndex: number,
+  ): RegisterInstruction | undefined {
+    // Again and Repeat Routine follow the previous register so interactive cards ask again.
+    // TODO: Again after a damage card draws the top card of the player's deck.
+    let instruction = card.instruction
+    while (instruction === 'AGAIN' || instruction === 'REPEAT_ROUTINE') {
+      if (registerIndex === 0) return undefined
+      registerIndex -= 1
+      instruction = player.registers.cardAt(UnsignedInteger(registerIndex)).instruction
+    }
+    return instruction
+  }
 
+  private executeCard(
+    robot: Robot,
+    instruction: RegisterInstruction | undefined,
+  ): ResolvedInstruction | undefined {
+    let resolved: ResolvedInstruction | undefined
+    switch (instruction) {
+      case 'SPEED_ROUTINE':
+        resolved = 'MOVE_3'
+        break
+      case 'SANDBOX_ROUTINE':
+      case 'WEASEL_ROUTINE':
+        resolved = this.choice?.selected
+        break
+      default:
+        resolved = instruction
+    }
+    this.choice = null
+    if (resolved === undefined) return undefined
     const effect = effects[resolved]
     if (effect.kind === 'move') {
       const direction = effect.steps < 0 ? opposite(robot.direction) : robot.direction

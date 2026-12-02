@@ -1,0 +1,142 @@
+.final-standings {
+  display: grid;
+  justify-items: start;
+  gap: var(--ui-space-sm);
+  width: min(100%, calc(14rem + var(--hud-panel-shadow-gutter)));
+  padding-block: var(--ui-space-xs) var(--hud-panel-shadow-gutter);
+  padding-inline-end: var(--hud-panel-shadow-gutter);
+  color: var(--hud-text);
+  font-size: 0.8125rem;
+  pointer-events: none;
+}
+
+.final-standings__title {
+  margin: 0;
+  padding: var(--ui-space-xs) var(--ui-space-md);
+  border-radius: 0 var(--hud-radius) var(--hud-radius) 0;
+  background: var(--hud-surface);
+  box-shadow: var(--hud-panel-shadow);
+  font-size: var(--hud-font-small);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.final-standings__list {
+  display: grid;
+  gap: var(--ui-space-sm);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Same shape as the player cards it replaces. */
+.final-standings__card {
+  display: grid;
+  grid-template-columns: 1.5rem auto minmax(0, 1fr);
+  grid-template-areas:
+    'place colour name'
+    'place colour checkpoints'
+    'place colour winner';
+  align-items: center;
+  column-gap: var(--ui-space-sm);
+  min-height: 4.125rem;
+  padding: var(--ui-space-xs) var(--ui-space-md) var(--ui-space-xs) var(--ui-space-lg);
+  border-radius: 0 var(--hud-radius) var(--hud-radius) 0;
+  box-shadow: var(--hud-panel-shadow);
+  pointer-events: auto;
+  animation: final-standings-slide 0.4s var(--hud-card-motion-ease) both;
+}
+
+.final-standings__card:nth-child(2) { animation-delay: 0.08s; }
+.final-standings__card:nth-child(3) { animation-delay: 0.16s; }
+.final-standings__card:nth-child(n + 4) { animation-delay: 0.24s; }
+
+.final-standings__card[data-winner] {
+  background: var(--hud-surface-raised);
+  outline: 2px solid var(--hud-accent);
+  outline-offset: -2px;
+}
+
+.final-standings__place {
+  grid-area: place;
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.final-standings__card[data-winner] .final-standings__place {
+  color: var(--hud-accent);
+}
+
+.final-standings__colour {
+  grid-area: colour;
+}
+
+.final-standings__name {
+  grid-area: name;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.final-standings__tag {
+  color: var(--hud-text-muted);
+  font-weight: 400;
+}
+
+.final-standings__checkpoints {
+  grid-area: checkpoints;
+  color: var(--hud-text-muted);
+  font-size: var(--hud-font-small);
+}
+
+.final-standings__winner {
+  grid-area: winner;
+  justify-self: start;
+  color: var(--hud-accent);
+  font-size: var(--hud-font-small);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Phones: one line per player, so the cards leave the middle of the board free. */
+@media (width <= 36rem) {
+  .final-standings {
+    gap: var(--ui-space-xs);
+  }
+
+  .final-standings__list {
+    gap: var(--ui-space-xs);
+  }
+
+  .final-standings__card {
+    grid-template-columns: 1.25rem auto minmax(0, 1fr) auto;
+    grid-template-areas: 'place colour name checkpoints';
+    min-height: 0;
+    padding-block: var(--ui-space-xs);
+  }
+
+  .final-standings__place {
+    font-size: 1rem;
+  }
+
+  .final-standings__winner {
+    display: none;
+  }
+}
+
+@keyframes final-standings-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-1.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .final-standings__card {
+    animation: none;
+  }
+}

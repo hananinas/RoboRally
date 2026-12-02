@@ -1,5 +1,6 @@
 import type { Instruction, ResolvedInstruction } from './instructions.js'
 import type { RobotSpriteId } from './lobby.js'
+import type { VoteProposal } from './vote.js'
 
 export type { UpdateRegisters } from './updateRegisters.js'
 
@@ -110,12 +111,14 @@ export type PublicGameState = Readonly<{
   gameId: GameId
   serverTime: number
   programmingTimer: ProgrammingTimer
+  pendingChoice?: PendingCardChoice | null
   checkpointCount: number
   antenna: Antenna
   board: Board
   robots: readonly Robot[]
   phase: GamePhase
   players: readonly PlayerState[]
+  proposals?: readonly VoteProposal[]
   paused: boolean
   aborted: boolean
   winner : Winner | null
@@ -130,7 +133,7 @@ export type PlayerState = Readonly<{
   registers: PublicRegisters
 }>
 
-export type PlayerLeft = Readonly<{ gameId: GameId; playerId: PlayerId; robotId: RobotId }>
+export type PlayerLeft = Readonly<{ gameId: GameId; playerId: PlayerId; robotId: RobotId; paused?: boolean }>
 
 export type GameAborted = Readonly<{ gameId: GameId }>
 export type Winner = Readonly<{ playerId: PlayerId; username: string }>
@@ -248,6 +251,28 @@ export type RegistersChanged = Readonly<{
   ]
 }>
 
+export type PendingCardChoice = Readonly<{
+  choiceId: string
+  playerId: PlayerId
+  registerIndex: number
+  instruction: Extract<Instruction, 'SANDBOX_ROUTINE' | 'WEASEL_ROUTINE'>
+  cardInstruction?: Instruction
+  options: readonly ResolvedInstruction[]
+}>
+
+export type CardChoiceChanged = Readonly<{
+  gameId: GameId
+  choice: PendingCardChoice | null
+}>
+
+export type ChooseCardAction = Readonly<{
+  choiceId: string
+  instruction: ResolvedInstruction
+}>
+
+export type CardChoiceResult = Readonly<{
+  outcome: 'ACCEPTED' | 'INVALID_REQUEST' | 'NOT_A_MEMBER' | 'INVALID_CHOICE' | 'GAME_PAUSED' | 'GAME_ABORTED' | 'GAME_FINISHED' | 'WRONG_PHASE' | 'INTERNAL_ERROR'
+}>
 export type GameInitialization = Readonly<{
   outcome: 'JOINED'
   assignment: PlayerAssignment
