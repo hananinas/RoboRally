@@ -789,8 +789,22 @@ test('pages through Sandbox and Weasel decisions and submits both with Done', as
   await expect(panel.getByRole('status')).toContainText('Waiting for')
   await expect(panel.getByRole('button')).toHaveCount(0)
 
+  await game.control({
+    type: 'decision-group',
+    group: { ...group, id: '11111111-1111-4111-8111-111111111115', decisions: [weasel] },
+  })
+  await expect(panel.getByRole('heading', { name: 'Weasel Routine · Register 2' })).toBeVisible()
+  await expect(panel.getByRole('navigation', { name: 'Decision pages' })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Turn Right' })).toBeVisible()
+
   await game.control({ type: 'decision-group', group })
-  await expect(panel.getByRole('heading', { name: 'Sandbox Routine · Register 1' })).toBeVisible()
+  const title = panel.getByRole('heading', { name: 'Sandbox Routine · Register 1' })
+  await expect(title).toBeVisible()
+  expect(await title.evaluate((heading) => {
+    const { left, width } = heading.getBoundingClientRect()
+    const header = heading.parentElement!.getBoundingClientRect()
+    return left + width / 2 - header.left - header.width / 2
+  })).toBeCloseTo(0, 1)
   await expect(panel.getByRole('button', { name: 'U-Turn' })).toBeInViewport({ ratio: 1 })
   await expect.poll(() => panel.evaluate((element) => element.getBoundingClientRect().bottom - window.innerHeight)).toBeCloseTo(0)
   await expect(panel.getByRole('button', { name: 'Next decision' })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')

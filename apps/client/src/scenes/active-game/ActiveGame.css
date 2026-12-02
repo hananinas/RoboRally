@@ -528,19 +528,34 @@
 }
 
 
-.interaction-console__controls,
-.interaction-console__pages {
-  display: flex;
+.interaction-console__controls {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(0, max-content) minmax(6rem, 1fr);
   align-items: center;
-  gap: var(--ui-space-sm);
+  gap: var(--ui-space-xs);
 }
 
-.interaction-console__controls {
-  justify-content: space-between;
+.interaction-console__controls > h2 {
+  grid-column: 2;
+  grid-row: 1;
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(0.9rem, 3.2vw, var(--hud-font-heading));
 }
 
 .interaction-console__controls > button {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
   margin: 0;
+}
+
+.interaction-console__pages {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-xs);
 }
 
 .interaction-console__pages button {
@@ -598,7 +613,6 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--ui-space-sm);
-  margin-top: var(--ui-space-sm);
 }
 
 .card-choice__actions .program-card {

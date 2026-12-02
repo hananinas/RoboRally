@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { DecisionGroup, SubmitDecisions } from '@robo-rally/game-events'
 import CardChoicePanel from './CardChoicePanel.tsx'
+import { cardPresentation } from './cardInstructions.ts'
 
 type ConsoleProps = {
   group: DecisionGroup | null
@@ -24,20 +25,25 @@ function DecisionPages({ group, disabled, submitting, error, onDone }: Omit<Cons
   return (
     <>
       <div className="interaction-console__controls">
-        <nav className="interaction-console__pages" aria-label="Decision pages">
-          <button type="button" aria-label="Previous decision" disabled={page === 0} onClick={() => setPage(page - 1)} />
-          {group.decisions.map(({ id }, index) => (
-            <span
-              key={id}
-              className="interaction-console__dot"
-              role="img"
-              aria-label={`Decision ${index + 1}, ${selections[id] === undefined ? 'undecided' : 'decided'}`}
-              aria-current={page === index ? 'step' : undefined}
-              data-decided={selections[id] !== undefined}
-            />
-          ))}
-          <button type="button" aria-label="Next decision" disabled={page === group.decisions.length - 1} onClick={() => setPage(page + 1)} />
-        </nav>
+        {group.decisions.length > 1 && (
+          <nav className="interaction-console__pages" aria-label="Decision pages">
+            <button type="button" aria-label="Previous decision" disabled={page === 0} onClick={() => setPage(page - 1)} />
+            {group.decisions.map(({ id }, index) => (
+              <span
+                key={id}
+                className="interaction-console__dot"
+                role="img"
+                aria-label={`Decision ${index + 1}, ${selections[id] === undefined ? 'undecided' : 'decided'}`}
+                aria-current={page === index ? 'step' : undefined}
+                data-decided={selections[id] !== undefined}
+              />
+            ))}
+            <button type="button" aria-label="Next decision" disabled={page === group.decisions.length - 1} onClick={() => setPage(page + 1)} />
+          </nav>
+        )}
+        <h2 className="register-panel__heading">
+          {cardPresentation[decision.instruction].label} · Register {decision.registerIndex + 1}
+        </h2>
         <button
           type="button"
           className="register-panel__done"
