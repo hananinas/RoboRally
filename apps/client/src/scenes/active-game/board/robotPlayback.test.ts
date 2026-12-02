@@ -6,8 +6,6 @@ import {
   PIT_FALL_DURATION_MS,
   PIT_RESPAWN_DURATION_MS,
   playbackPhases,
-  ROBOT_MOVE_DURATION_MS,
-  robotActionDuration,
   robotPlaybackReducer,
   type ResolvedRobotAction,
   type RobotPlaybackState,
@@ -121,20 +119,31 @@ describe('robot playback', () => {
 
 
 describe('robot action timing', () => {
+  const start = createRobotPlaybackState(DEMO_ROBOTS)
+
   it.each([
-    ['MOVE_1', 600], ['MOVE_2', 600], ['MOVE_3', 600], ['BACK_UP', 600],
-    ['TURN_LEFT', 300], ['TURN_RIGHT', 300], ['U_TURN', 300],
-  ] as const)('times %s and respects reduced motion', (instruction, duration) => {
-    const action = { ...steps[0], instruction, resolvedInstruction: instruction }
-    expect(robotActionDuration(action, false)).toBe(duration)
-    expect(robotActionDuration(action, true)).toBe(200)
+    [0, 150], [1, 350], [2, 525], [3, 700],
+  ] as const)('times a Move 3 that travels %i tiles', (tiles, duration) => {
+    const action: ResolvedRobotAction = {
+      ...steps[0], instruction: 'MOVE_3', resolvedInstruction: 'MOVE_3',
+      position: { coordinate: { x: 10, y: 7 - tiles }, orientation: 'NORTH' },
+    }
+    expect(robotPlaybackReducer(start, { type: 'enqueue', action }).durationMs).toBe(duration)
   })
 
-  it('times AGAIN by the instruction it resolved to', () => {
-    const again = { ...steps[0], instruction: 'AGAIN' } as const
-    expect(robotActionDuration({ ...again, resolvedInstruction: 'TURN_LEFT' }, false)).toBe(300)
-    expect(robotActionDuration({ ...again, resolvedInstruction: 'MOVE_2' }, false)).toBe(600)
-    expect(robotActionDuration({ ...again, resolvedInstruction: null }, false)).toBe(600)
+  it.each([
+    ['TURN_LEFT', 'WEST', 300], ['TURN_RIGHT', 'EAST', 300], ['U_TURN', 'SOUTH', 400],
+  ] as const)('times %s from the resolved orientation', (instruction, orientation, duration) => {
+    const action: ResolvedRobotAction = {
+      ...steps[0], instruction, resolvedInstruction: instruction,
+      position: { coordinate: { x: 10, y: 7 }, orientation },
+    }
+    expect(robotPlaybackReducer(start, { type: 'enqueue', action }).durationMs).toBe(duration)
+  })
+
+  it('times Again from the reproduced movement', () => {
+    const action: ResolvedRobotAction = { ...steps[0], instruction: 'AGAIN', resolvedInstruction: 'MOVE_3' }
+    expect(robotPlaybackReducer(start, { type: 'enqueue', action }).durationMs).toBe(350)
   })
 })
 
@@ -292,7 +301,7 @@ describe('reboot playback', () => {
 
   it('times each pit phase', () => {
     expect(playbackPhases(fall('MOVE_2', { x: 2, y: 1 }), startAt({ red: start })).map(({ kind, durationMs }) => [kind, durationMs])).toEqual([
-      ['pit-enter', ROBOT_MOVE_DURATION_MS],
+      ['pit-enter', 525],
       ['pit-fall', PIT_FALL_DURATION_MS],
       ['pit-respawn', PIT_RESPAWN_DURATION_MS],
     ])

@@ -485,6 +485,7 @@ export function gameStateReducer(
         ? { ...candidate, registers } : candidate) : next.players
       const action = {
         ...event.action,
+        handVersion: player ? next.handVersion : undefined,
         program: next.registers,
         publicRegisters: new Map(players.map((candidate) => [candidate.playerId, candidate.registers])),
       }

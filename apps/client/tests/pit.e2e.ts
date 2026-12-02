@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, openGame, test } from './game-fixture.ts'
+import { expect, openGame, playRegisterPreview, test } from './game-fixture.ts'
 import { GAME_ID, OTHER_ROBOT_ID, PLAYER_ID, ROBOT_ID, type FixtureControl, type FixtureSnapshot } from './game-fixture-data.ts'
 
 const ROUND = [
@@ -93,16 +93,18 @@ test('falls into the pit and pops up on the reboot tile while its arrows spin', 
   const arrows = page.locator('[data-board-component="reboot3"][data-board-tile="1,9"]')
   await game.control({ type: 'round', actions: [...ROUND] })
 
+  await playRegisterPreview(page, 0)
   await expect(tank).toHaveAttribute('data-board-tile', '5,4')
   await expect(tank).not.toHaveAttribute('data-playback-phase')
   await expectDriving(tank)
-  await page.clock.runFor(600)
+  await page.clock.runFor(350)
 
+  await playRegisterPreview(page, 1)
   await expect(tank).toHaveAttribute('data-playback-phase', 'pit-enter')
   await expect(tank).toHaveAttribute('data-board-tile', '5,3')
   await expectDriving(tank)
   await expect(hole).not.toHaveAttribute('data-pit-active')
-  await page.clock.runFor(600)
+  await page.clock.runFor(350)
 
   await expect(tank).toHaveAttribute('data-playback-phase', 'pit-fall')
   await expect(tank).toHaveAttribute('data-board-tile', '5,3')
@@ -133,10 +135,11 @@ test('shows the fall when the robot reboots on a tile it drove over', async ({ p
   const hole = page.locator('[data-board-tile-type="hole"][data-board-tile="5,3"]')
   await game.control({ type: 'round', actions: [...REBOOT_ON_PATH] })
 
+  await playRegisterPreview(page, 0)
   await expect(tank).toHaveAttribute('data-playback-phase', 'pit-enter')
   await expect(tank).toHaveAttribute('data-board-tile', '5,3')
   await expectDriving(tank)
-  await page.clock.runFor(600)
+  await page.clock.runFor(525)
 
   await expect(tank).toHaveAttribute('data-playback-phase', 'pit-fall')
   await expect(hole).toHaveAttribute('data-pit-active', 'true')
@@ -157,11 +160,12 @@ test('animates only the robot that is rebooting when a push sends two robots int
   const pushed = page.locator(`[data-robot-id="${OTHER_ROBOT_ID}"]`).first()
   await game.control({ type: 'round', actions: [...PUSH_INTO_PIT] })
 
+  await playRegisterPreview(page, 0)
   await expect(pushed).toHaveAttribute('data-playback-phase', 'pit-enter')
   await expect(pushed).toHaveAttribute('data-board-tile', '5,2')
   await expect(actor).not.toHaveAttribute('data-playback-phase')
   await expect(actor).toHaveAttribute('data-board-tile', '5,5')
-  await page.clock.runFor(600)
+  await page.clock.runFor(525)
 
   await expect(pushed).toHaveAttribute('data-playback-phase', 'pit-fall')
   await expect(actor).not.toHaveAttribute('data-playback-phase')
@@ -178,7 +182,7 @@ test('animates only the robot that is rebooting when a push sends two robots int
   await expect(actor).toHaveAttribute('data-board-tile', '5,2')
   await expect(pushed).not.toHaveAttribute('data-playback-phase')
   await expect.poll(() => opacity(pushed)).toBe('1')
-  await page.clock.runFor(600)
+  await page.clock.runFor(700)
 
   await expect(actor).toHaveAttribute('data-playback-phase', 'pit-fall')
   await expect(pushed).not.toHaveAttribute('data-playback-phase')

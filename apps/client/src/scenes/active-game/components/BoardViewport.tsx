@@ -189,6 +189,7 @@ function RobotPiece({
   if (spriteLayer === undefined) return null
   const centre = tileCentre(robot.position.coordinate, board, BOARD_CONFIG)
   const height = layer / BOARD_CONFIG.parallaxReferenceLayer
+  const motionDuration = robot.motionDurationMs === undefined ? undefined : `${robot.motionDurationMs}ms`
   const style: PieceStyle = {
     left: centre.worldX,
     top: centre.worldY,
@@ -197,6 +198,8 @@ function RobotPiece({
     '--board-piece-angle': `${robot.angle}deg`,
     '--tank-colour': robot.colour,
     '--robot-colour': robot.colour,
+    '--tank-move-duration': motionDuration,
+    '--tank-turn-duration': motionDuration,
   }
 
   return (

@@ -1,4 +1,3 @@
-import { effects } from '@robo-rally/game-events'
 import type {
   Card,
   EnvironmentStepResolved,
@@ -23,6 +22,7 @@ export type Robot = Readonly<{
 }>
 export type ResolvedRobotAction = RobotActionResolved & Readonly<{
   // Program snapshot captured locally when this action is queued.
+  handVersion?: number
   program?: readonly (Card | null)[]
   publicRegisters?: ReadonlyMap<PlayerId, PublicRegisters>
 }>
@@ -37,29 +37,60 @@ export type PlaybackPhase = Readonly<{
   position: Position
   waiting: readonly PlacedRobot[]
 }>
-export type DisplayRobot = Robot & Readonly<{ angle: number; phase?: string }>
+export type DisplayRobot = Robot & Readonly<{
+  angle: number
+  phase?: string
+  motionDurationMs?: number
+}>
 export type PlaybackAction = Readonly<{
   action: PlaybackResult
   phases: readonly PlaybackPhase[]
+  showRegister: boolean
 }>
 
-export const ROBOT_MOVE_DURATION_MS = 600
+export const ROBOT_MOVE_DURATION_MS = 700
 export const ROBOT_TURN_DURATION_MS = 300
 export const PIT_FALL_DURATION_MS = 450
 export const PIT_RESPAWN_DURATION_MS = 900
-export function robotActionDuration(action: PlaybackResult, reducedMotion: boolean): number {
-  if ('kind' in action) return reducedMotion ? 200 : ROBOT_TURN_DURATION_MS
-  return reducedMotion ? 200
-    : action.resolvedInstruction !== null && effects[action.resolvedInstruction].kind === 'turn'
-      ? ROBOT_TURN_DURATION_MS : ROBOT_MOVE_DURATION_MS
+const REGISTER_REVEAL_DURATION_MS = 150
+const NO_MOTION_DURATION_MS = 150
+const U_TURN_DURATION_MS = 400
+const REDUCED_MOTION_DURATION_MS = 200
+
+function moveDuration(tiles: number): number {
+  return Math.min(ROBOT_MOVE_DURATION_MS, 350 + 175 * (tiles - 1))
+}
+
+function tilesBetween(from: Position['coordinate'], to: Position['coordinate']): number {
+  return Math.abs(to.x - from.x) + Math.abs(to.y - from.y)
+}
+
+function robotActionDuration(
+  action: PlaybackResult,
+  robots: readonly DisplayRobot[],
+  phase?: PlaybackPhase,
+): number {
+  return robots.reduce((longest, { robotId, position }) => {
+    if (phase?.waiting.some((robot) => robot.robotId === robotId)) return longest
+    const target = phase?.robotId === robotId ? phase.position : affectedPosition(action, robotId)
+    if (!target) return longest
+    const tiles = tilesBetween(position.coordinate, target.coordinate)
+    if (tiles > 0) return Math.max(longest, moveDuration(tiles))
+    const degrees = Math.abs(turnDelta(orientationAngle[position.orientation], target.orientation))
+    if (degrees === 0) return longest
+    return Math.max(longest, degrees === 180 ? U_TURN_DURATION_MS : ROBOT_TURN_DURATION_MS)
+  }, phase?.durationMs ?? NO_MOTION_DURATION_MS)
 }
 
 export type RobotPlaybackState = Readonly<{
   robots: readonly DisplayRobot[]
   pending: readonly PlaybackAction[]
   active: PlaybackResult | null
-  // The active action's phases still to play; the first is showing.
+  // Remaining reboot phases in playback order.
   phases: readonly PlaybackPhase[]
+  revealingRegister: boolean
+  lastRegister: Readonly<{ handVersion: number; index: number }> | null
+  durationMs: number
   checkpoints: ReadonlyMap<PlayerId, number>
 }>
 
@@ -94,8 +125,9 @@ export function playbackPhases(
     })
     const inPit = { coordinate: fellAt, orientation: start.orientation }
     const landed = { coordinate: landedAt, orientation: start.orientation }
+    const tiles = tilesBetween(start.coordinate, fellAt)
     return [
-      { kind: 'pit-enter', durationMs: ROBOT_MOVE_DURATION_MS, robotId, position: inPit, waiting },
+      { kind: 'pit-enter', durationMs: tiles === 0 ? 0 : moveDuration(tiles), robotId, position: inPit, waiting },
       { kind: 'pit-fall', durationMs: PIT_FALL_DURATION_MS, robotId, position: inPit, waiting },
       { kind: 'pit-respawn', durationMs: PIT_RESPAWN_DURATION_MS, robotId, position: landed, waiting },
     ]
@@ -124,6 +156,9 @@ export function createRobotPlaybackState(
     pending: [],
     active: null,
     phases: [],
+    revealingRegister: false,
+    lastRegister: null,
+    durationMs: 0,
     checkpoints: new Map(progress.map(({ playerId, lastCheckpoint }) => [playerId, lastCheckpoint])),
   }
 }
@@ -134,10 +169,12 @@ function affectedPosition(action: PlaybackResult, robotId: string): Position | u
     : action.pushedRobots.find((pushed) => pushed.robotId === robotId)?.position
 }
 
+function turnDelta(angle: number, orientation: Orientation): number {
+  return (((orientationAngle[orientation] - angle + 180) % 360 + 360) % 360) - 180
+}
+
 function placeRobot(robot: DisplayRobot, position: Position): DisplayRobot {
-  const target = orientationAngle[position.orientation]
-  const delta = (((target - robot.angle + 180) % 360 + 360) % 360) - 180
-  return { ...robot, position, angle: robot.angle + delta }
+  return { ...robot, position, angle: robot.angle + turnDelta(robot.angle, position.orientation) }
 }
 
 function clearPhase(robot: DisplayRobot): DisplayRobot {
@@ -164,9 +201,19 @@ function applyAction(
   return phase ? showPhase(placed, phase) : placed
 }
 
+function startAction(state: RobotPlaybackState, action: PlaybackResult): RobotPlaybackState {
+  return {
+    ...state,
+    revealingRegister: false,
+    robots: applyAction(state.robots, action, state.phases[0]).map((robot) => ({
+      ...robot, motionDurationMs: state.durationMs,
+    })),
+  }
+}
+
 function startNext(state: RobotPlaybackState): RobotPlaybackState {
   const checkpoints = new Map(state.checkpoints)
-  for (const [index, { action, phases }] of state.pending.entries()) {
+  for (const [index, { action, phases, showRegister }] of state.pending.entries()) {
     if ('kind' in action && action.kind === 'CHECKPOINTS') {
       for (const { playerId, lastCheckpoint } of action.checkpointProgress) {
         if (lastCheckpoint > (checkpoints.get(playerId) ?? 0)) checkpoints.set(playerId, lastCheckpoint)
@@ -174,15 +221,37 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
       continue
     }
     if ('kind' in action && action.robots.length === 0) continue
-    return {
-      robots: applyAction(state.robots, action, phases[0]),
+    const register = 'kind' in action || action.handVersion === undefined
+      ? null : { handVersion: action.handVersion, index: action.registerIndex }
+    const durationMs = robotActionDuration(action, state.robots, phases[0])
+    // A card with no motion already gets a short hold of its own.
+    const revealingRegister = showRegister && register !== null &&
+      (phases.length > 0 || durationMs > NO_MOTION_DURATION_MS) &&
+      (register.handVersion !== state.lastRegister?.handVersion || register.index !== state.lastRegister?.index)
+    const next = {
+      ...state,
       pending: state.pending.slice(index + 1),
       active: action,
       phases,
+      revealingRegister,
+      lastRegister: register ?? state.lastRegister,
+      durationMs,
       checkpoints,
     }
+    return revealingRegister
+      ? { ...next, robots: state.robots.map(clearPhase) }
+      : startAction(next, action)
   }
-  return { ...state, robots: state.robots.map(clearPhase), pending: [], active: null, phases: [], checkpoints }
+  return {
+    ...state,
+    robots: state.robots.map((robot) => ({ ...clearPhase(robot), motionDurationMs: undefined })),
+    pending: [],
+    active: null,
+    phases: [],
+    revealingRegister: false,
+    durationMs: 0,
+    checkpoints,
+  }
 }
 
 function complete(state: RobotPlaybackState): RobotPlaybackState {
@@ -193,12 +262,14 @@ function complete(state: RobotPlaybackState): RobotPlaybackState {
 // Shows the next phase, or completes the action once its phases are exhausted.
 function advance(state: RobotPlaybackState): RobotPlaybackState {
   if (!state.active) return state
+  if (state.revealingRegister) return startAction(state, state.active)
   const [, next, ...rest] = state.phases
   if (!next) return startNext(state)
   return {
     ...state,
     phases: [next, ...rest],
-    robots: showPhase(state.robots, next),
+    durationMs: next.durationMs,
+    robots: showPhase(state.robots, next).map((robot) => ({ ...robot, motionDurationMs: next.durationMs })),
   }
 }
 
@@ -228,6 +299,7 @@ export function robotPlaybackReducer(
   const action = event.action
   const entry: PlaybackAction = {
     action,
+    showRegister: Boolean(event.board),
     // Without a board on screen (or with reduced motion) the action jumps to its result.
     phases: event.board && !('kind' in action)
       ? playbackPhases(action, (robotId) => settledPosition(state, robotId)) : [],
@@ -237,17 +309,19 @@ export function robotPlaybackReducer(
 }
 
 export function useRobotPlaybackTimer(
-  playback: Pick<RobotPlaybackState, 'active' | 'phases'>,
+  playback: Pick<RobotPlaybackState, 'active' | 'phases' | 'revealingRegister' | 'durationMs'>,
   dispatch: (event: { type: 'advance' }) => void,
 ) {
-  const { active, phases: [phase] } = playback
+  const { active, phases: [phase], revealingRegister, durationMs } = playback
   useEffect(() => {
     if (!active) return
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const duration = phase ? phase.durationMs : robotActionDuration(active, reducedMotion)
+    const duration = revealingRegister
+      ? reducedMotion ? 0 : REGISTER_REVEAL_DURATION_MS
+      : reducedMotion ? REDUCED_MOTION_DURATION_MS : durationMs
     const timer = window.setTimeout(() => dispatch({ type: 'advance' }), duration)
     return () => window.clearTimeout(timer)
-  }, [active, phase, dispatch])
+  }, [active, phase, revealingRegister, durationMs, dispatch])
 }
 
 export function useRobotPlayback(initialRobots: readonly Robot[]) {

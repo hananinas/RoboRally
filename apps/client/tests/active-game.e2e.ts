@@ -1,6 +1,6 @@
 import type { CardDecision, DecisionGroup } from '@robo-rally/game-events'
 import type { Dialog, Page } from '@playwright/test'
-import { expect, openGame, pauseClock, test } from './game-fixture.ts'
+import { expect, openGame, pauseClock, playRegisterPreview, test } from './game-fixture.ts'
 import { GAME_ID, OTHER_PLAYER_ID, OTHER_ROBOT_ID, PLAYER_ID, ROBOT_ID, ROUND_ACTIONS } from './game-fixture-data.ts'
 import { gameStatus } from './browserClient.ts'
 
@@ -147,10 +147,12 @@ test('shows checkpoint counts from snapshots and broadcasts once queued playback
   await expect(checkpoints).toContainText('0/2')
   await expect(page.getByRole('button', { name: /remove from register/ })).toHaveCount(5)
   await expect(page.getByRole('button', { name: 'Confirmed', exact: true })).toBeHidden()
-  await expect(page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()).toHaveAttribute('data-board-tile', '5,4')
+  const robot = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
   for (const action of ROUND_ACTIONS) {
     await expect(checkpoints).toContainText('0/2')
-    await page.clock.runFor(action.instruction === 'TURN_LEFT' ? 300 : 600)
+    await playRegisterPreview(page, action.registerIndex)
+    await expect(robot).toHaveAttribute('data-board-tile', `${action.position.coordinate.x},${action.position.coordinate.y}`)
+    await page.clock.runFor(action.instruction === 'TURN_LEFT' ? 300 : 350)
   }
   await expect(progress).toHaveAccessibleName('1 of 2 checkpoints collected')
   await expect(progress.locator(':scope > :last-child')).toHaveText('1/2')
@@ -644,12 +646,10 @@ test('clears a dangling "d" instead of letting it bleed into the next round', as
   await page.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Confirmed', exact: true })).toBeDisabled()
   
-  // Wait for each register to start before advancing its playback timer. The
-  // HTTP control response can arrive before the browser receives socket events.
   await game.control({ type: 'round', actions: ROUND_ACTIONS })
   for (const action of ROUND_ACTIONS) {
-    await expect(page.locator('.register[data-active]')).toContainText(String(action.registerIndex + 1))
-    await page.clock.runFor(action.instruction === 'TURN_LEFT' ? 300 : 600)
+    await playRegisterPreview(page, action.registerIndex)
+    await page.clock.runFor(action.instruction === 'TURN_LEFT' ? 300 : 350)
   }
 
   await expect(page.getByRole('region', { name: 'Programming hand' }).getByRole('button').first()).toBeEnabled()
@@ -849,6 +849,7 @@ test('plays every burst result and starts the next program without refreshing st
 
   const angles = ['0deg', '0deg', '-90deg', '-90deg', '-180deg']
   for (const [index, action] of ROUND_ACTIONS.entries()) {
+    await playRegisterPreview(page, action.registerIndex)
     const tile = `${action.position.coordinate.x},${action.position.coordinate.y}`
     await expect(robot).toHaveAttribute('data-board-tile', tile)
     expect(await robot.evaluate((element, first) => element === first, original)).toBe(true)
@@ -863,17 +864,15 @@ test('plays every burst result and starts the next program without refreshing st
           animation instanceof CSSTransition && animation.transitionProperty === 'top')
         if (!movement) throw new Error('Robot movement transition is unavailable')
         movement.pause()
-        movement.currentTime = 300
+        movement.currentTime = 175
         const position = Number.parseFloat(getComputedStyle(element).top)
         movement.finish()
         return position
       })
       expect(top).toBeLessThan(0)
       expect(top).toBeGreaterThan(-78)
-      await page.clock.runFor(600)
-    } else {
-      await page.clock.runFor(action.instruction === 'TURN_LEFT' ? 300 : 600)
     }
+    await page.clock.runFor(action.instruction === 'TURN_LEFT' ? 300 : 350)
   }
 
   await expect(hand.first()).toBeEnabled()
@@ -1069,13 +1068,14 @@ test('plays both robots in every register before accepting the next hand', async
   await expect(otherRobot).toHaveAttribute('data-board-tile', '7,5')
   await game.control({ type: 'deal' })
   for (const action of actions) {
+    if (action.robotId === ROBOT_ID) await playRegisterPreview(page, action.registerIndex)
     await expect(page.locator(`[data-robot-id="${action.robotId}"]`).first()).toHaveAttribute(
       'data-board-tile', `${action.position.coordinate.x},${action.position.coordinate.y}`,
     )
     await expect(registered).toHaveCount(5)
     await expect(hand.last()).toBeDisabled()
     await expect(page.getByRole('status')).toHaveText('Executing')
-    await page.clock.runFor(action.instruction === 'TURN_LEFT' ? 300 : 600)
+    await page.clock.runFor(action.instruction === 'TURN_LEFT' ? 300 : 350)
   }
   await expect(registered).toHaveCount(0)
   await expect(hand.first()).toBeEnabled()
@@ -1092,12 +1092,13 @@ test('waits for its next hand after playback and ignores foreign hands', async (
   await expect(page.getByRole('button', { name: 'Confirmed', exact: true })).toBeDisabled()
   const nextRound = await game.control({ type: 'round', actions: ROUND_ACTIONS, deferHand: true })
   for (const action of ROUND_ACTIONS) {
+    await playRegisterPreview(page, action.registerIndex)
     await expect(page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()).toHaveAttribute(
       'data-board-tile', `${action.position.coordinate.x},${action.position.coordinate.y}`,
     )
     await expect(page.locator('.register[data-active]')).toContainText(String(action.registerIndex + 1))
     await expect(page.getByRole('button', { name: /remove from register/ })).toHaveCount(5)
-    await page.clock.runFor(action.instruction === 'TURN_LEFT' ? 300 : 600)
+    await page.clock.runFor(action.instruction === 'TURN_LEFT' ? 300 : 350)
   }
   await expect(page.getByRole('status')).toHaveText('Executing')
   const hand = { gameId: GAME_ID, playerId: PLAYER_ID, cards: nextRound.cards }
@@ -1143,10 +1144,11 @@ test('does not resend a program after its acknowledgement times out', async ({ p
   const robot = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
   await expect(registered).toHaveCount(5)
   for (const action of ROUND_ACTIONS) {
+    await playRegisterPreview(page, action.registerIndex)
     await expect(robot).toHaveAttribute('data-board-tile',
       `${action.position.coordinate.x},${action.position.coordinate.y}`)
     await expect(hand.first()).toBeDisabled()
-    await page.clock.runFor(action.instruction === 'TURN_LEFT' ? 300 : 600)
+    await page.clock.runFor(action.instruction === 'TURN_LEFT' ? 300 : 350)
   }
   await expect(hand.first()).toBeEnabled()
   await expect(page.getByText('Programming', { exact: true })).toBeVisible()
@@ -1221,10 +1223,10 @@ test('displays all basic cards and plays their results across two programs', asy
     {
       indices: [0, 1, 2, 3, 4],
       steps: [
-        { instruction: 'MOVE_1', x: 5, y: 4, orientation: 'NORTH', angle: '0deg', duration: 600 },
-        { instruction: 'MOVE_2', x: 5, y: 2, orientation: 'NORTH', angle: '0deg', duration: 600 },
-        { instruction: 'MOVE_3', x: 5, y: 0, orientation: 'NORTH', angle: '0deg', duration: 600 },
-        { instruction: 'BACK_UP', x: 5, y: 1, orientation: 'NORTH', angle: '0deg', duration: 600 },
+        { instruction: 'MOVE_1', x: 5, y: 4, orientation: 'NORTH', angle: '0deg', duration: 350 },
+        { instruction: 'MOVE_2', x: 5, y: 2, orientation: 'NORTH', angle: '0deg', duration: 525 },
+        { instruction: 'MOVE_3', x: 5, y: 0, orientation: 'NORTH', angle: '0deg', duration: 525 },
+        { instruction: 'BACK_UP', x: 5, y: 1, orientation: 'NORTH', angle: '0deg', duration: 350 },
         { instruction: 'TURN_LEFT', x: 5, y: 1, orientation: 'WEST', angle: '-90deg', duration: 300 },
       ],
     },
@@ -1232,10 +1234,10 @@ test('displays all basic cards and plays their results across two programs', asy
       indices: [5, 6, 0, 4, 1],
       steps: [
         { instruction: 'TURN_RIGHT', x: 5, y: 1, orientation: 'NORTH', angle: '0deg', duration: 300 },
-        { instruction: 'U_TURN', x: 5, y: 1, orientation: 'SOUTH', angle: '-180deg', duration: 300 },
-        { instruction: 'MOVE_1', x: 5, y: 2, orientation: 'SOUTH', angle: '-180deg', duration: 600 },
+        { instruction: 'U_TURN', x: 5, y: 1, orientation: 'SOUTH', angle: '-180deg', duration: 400 },
+        { instruction: 'MOVE_1', x: 5, y: 2, orientation: 'SOUTH', angle: '-180deg', duration: 350 },
         { instruction: 'TURN_LEFT', x: 5, y: 2, orientation: 'EAST', angle: '-270deg', duration: 300 },
-        { instruction: 'MOVE_2', x: 7, y: 2, orientation: 'EAST', angle: '-270deg', duration: 600 },
+        { instruction: 'MOVE_2', x: 7, y: 2, orientation: 'EAST', angle: '-270deg', duration: 525 },
       ],
     },
   ] as const
@@ -1260,7 +1262,8 @@ test('displays all basic cards and plays their results across two programs', asy
       position: { coordinate: { x: step.x, y: step.y }, orientation: step.orientation },
       pushedRobots: [], reboots: [],
     })) })
-    for (const step of round.steps) {
+    for (const [registerIndex, step] of round.steps.entries()) {
+      await playRegisterPreview(page, registerIndex)
       await expect(robot).toHaveAttribute('data-board-tile', `${step.x},${step.y}`)
       await expect.poll(() => robot.evaluate(element => (element as SVGElement).style.getPropertyValue('--board-piece-angle'))).toBe(step.angle)
       await expect(hand.first()).toBeDisabled()
