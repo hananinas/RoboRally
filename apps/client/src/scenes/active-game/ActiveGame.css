@@ -38,10 +38,25 @@
   padding-block: var(--ui-space-xs) var(--hud-panel-shadow-gutter);
 }
 
+.game-hud:has(.register-panel:not(.register-panel--executing)) {
+  justify-self: end;
+  inline-size: calc(max(var(--hud-panel-width), min(var(--hud-program-register-panel-width), 48vw)) + var(--hud-panel-shadow-gutter));
+  margin-inline-start: 0;
+}
+
 .game-hud__content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ui-space-md);
+}
+
+.game-hud__content > .panel {
   pointer-events: auto;
+}
+
+.game-hud__content > .player-panel {
+  justify-self: end;
+  inline-size: var(--hud-panel-width);
 }
 
 .game-overlay > .other-players {
@@ -75,17 +90,6 @@
   margin: 0;
   color: var(--hud-text);
   line-height: 1.4;
-}
-
-.game-status [role='alert'] {
-  margin-top: 0.5rem;
-  color: var(--hud-danger);
-}
-
-.game-status .programming-countdown {
-  margin-top: var(--ui-space-xs);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .player-panel__header {
@@ -206,13 +210,84 @@
 }
 
 /* Registers */
+.register-panel {
+  justify-self: end;
+  inline-size: max-content;
+  max-inline-size: 100%;
+}
+
+.register-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-sm);
+}
+
 .register-panel__heading {
   font-size: var(--hud-font-heading);
 }
 
-.registers {
+.register-panel__error,
+.card-choice .game-status [role='alert'] {
+  margin: var(--ui-space-sm) 0 0;
+  color: var(--hud-danger);
+}
+
+.register-panel--executing {
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  font-size: var(--hud-font-small);
+}
+
+.register-panel--executing .registers {
+  --register-width: var(--hud-register-width);
+  --register-icon: var(--hud-register-icon);
+
+  margin: 0;
+  padding: var(--ui-space-xs);
+}
+
+.register-panel__step {
+  color: var(--hud-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.programming-countdown {
+  --countdown-color: var(--hud-accent);
+
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(5, var(--hud-register-width));
+  place-items: center;
+  flex: none;
+  width: 2.875rem;
+  aspect-ratio: 1;
+  border: 1px solid var(--hud-border);
+  border-radius: 50%;
+  background: var(--hud-surface-inset);
+  color: var(--countdown-color);
+  box-shadow: inset 0 2px 3px #253746, 0 2px #253746;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.programming-countdown[data-urgent] {
+  --countdown-color: var(--hud-danger);
+}
+
+.programming-countdown::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: inherit;
+  background: conic-gradient(var(--countdown-color) var(--countdown-fill), var(--hud-surface-raised) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+}
+
+.registers {
+  --register-width: var(--hud-program-register-width);
+  --register-icon: var(--hud-hand-icon);
+
+  display: grid;
+  grid-template-columns: repeat(var(--hud-register-count), var(--register-width));
   gap: var(--ui-space-xs);
   justify-content: safe center;
   margin: 0.25rem 0 0;
@@ -227,10 +302,12 @@
 }
 
 .register-card {
+  --card-width: var(--register-width, var(--hud-register-width));
+
   position: relative;
   display: grid;
-  width: var(--hud-register-width);
-  height: var(--hud-register-height);
+  width: var(--card-width);
+  height: calc(var(--card-width) / (var(--hud-card-aspect-ratio)));
   place-items: center;
   border: 1px solid var(--hud-border);
   border-radius: var(--ui-control-radius);
@@ -248,6 +325,10 @@
   background-color: var(--hud-register-locked-surface);
 }
 
+.register-card[data-drop-target] {
+  box-shadow: inset 0 0 0 2px var(--hud-accent);
+}
+
 .register-card[data-active] {
   border-color: var(--hud-accent);
   box-shadow: 0 0 0 1px var(--hud-accent);
@@ -261,7 +342,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .register-card,
   .program-card--hand:disabled {
-    transition: opacity var(--hud-card-motion-duration) ease-out;
+    transition: opacity var(--hud-card-motion-duration) ease-out,
+      box-shadow var(--hud-card-motion-duration) var(--hud-card-motion-ease);
   }
 }
 
@@ -281,9 +363,17 @@
   pointer-events: none;
 }
 
+.register-panel__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-sm);
+  margin-top: var(--ui-space-sm);
+  color: var(--hud-text-muted);
+  font-size: var(--hud-font-small);
+}
+
 .register-panel__done {
-  display: block;
-  margin: var(--ui-space-sm) 0 0 auto;
   padding: var(--ui-space-sm) var(--ui-space-lg);
   border: 0;
   border-radius: var(--ui-control-radius);
@@ -332,7 +422,7 @@
 .programming-hand__slot {
   --fan-step: min(
     var(--hud-hand-width) - var(--ui-space-md),
-    (100cqw - var(--hud-hand-width) - 2rem) / var(--fan-intervals)
+    (100cqw - var(--hud-hand-width) - 2.5rem) / var(--fan-intervals)
   );
 
   position: absolute;
@@ -342,15 +432,8 @@
   transform-origin: center 85%;
   transition:
     transform var(--card-motion),
-    opacity var(--card-motion),
-    translate var(--card-motion) calc(var(--deal-index) * 25ms);
+    opacity var(--card-motion);
   pointer-events: auto;
-}
-
-@starting-style {
-  .programming-hand:not([data-retired]) .programming-hand__slot {
-    translate: 0 var(--hand-travel);
-  }
 }
 
 .programming-hand__slot[data-outside-fan] {
@@ -417,8 +500,9 @@
 }
 
 .program-card--register .program-card__icon {
-  width: min(var(--hud-register-icon), 72%);
-  height: var(--hud-register-icon);
+  width: min(var(--register-icon, var(--hud-register-icon)), 72%);
+  height: auto;
+  aspect-ratio: 1;
   object-fit: contain;
 }
 
@@ -442,12 +526,12 @@
 
 .program-card--register {
   padding: var(--ui-space-sm) 0 0;
-  width: var(--hud-register-width);
-  height: var(--hud-register-height);
   border-radius: var(--ui-control-radius);
 }
 
 .register-card > .program-card {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   padding-inline: 0;
@@ -470,11 +554,6 @@
 
 .dragged-card {
   --card-motion: var(--hud-card-motion-duration) var(--hud-card-motion-ease);
-
-  transition:
-    width var(--card-motion),
-    height var(--card-motion),
-    border-radius var(--card-motion);
 }
 
 .dragged-card,
@@ -502,9 +581,33 @@
   padding: var(--ui-space-sm);
 }
 
+.card-transfer {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.card-transfer__face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  appearance: none;
+  border-radius: inherit;
+}
 
 .dragged-card[data-moving='true'] {
+  translate:
+    calc(-50% + clamp(-12px, var(--register-snap-x), 12px))
+    calc(-50% + clamp(-12px, var(--register-snap-y), 12px));
+  transition: translate var(--card-motion), box-shadow var(--card-motion);
   animation: card-pickup var(--card-motion);
+}
+
+.dragged-card[data-register-target] {
+  box-shadow: var(--hud-hand-card-shadow), 0 0 0 2px var(--hud-accent);
 }
 
 @keyframes card-pickup {
@@ -518,11 +621,6 @@
 
 .dragged-card .program-card__icon {
   translate: 0 calc(-1 * var(--ui-space-sm));
-  transition: width var(--card-motion), height var(--card-motion), translate var(--card-motion);
-}
-
-.dragged-card.program-card--register .program-card__icon {
-  translate: none;
 }
 
 .dragged-card .program-card__label {
@@ -530,11 +628,6 @@
   position: absolute;
   inset: auto var(--ui-space-xs) var(--ui-space-sm);
   font-size: var(--hud-font-small);
-  transition: opacity var(--card-motion);
-}
-
-.dragged-card.program-card--register .program-card__label {
-  opacity: 0;
 }
 
 @container (width < 36rem) {
@@ -559,16 +652,15 @@
 
 @media (prefers-reduced-motion: reduce) {
   .dragged-card[data-moving='true'] {
+    translate: -50% -50%;
+    transition: none;
     animation: none;
   }
 
   .programming-hand,
   .programming-hand__slot,
   .programming-hand__slot > .program-card,
-  .register__card .program-card__icon,
-  .dragged-card,
-  .dragged-card .program-card__icon,
-  .dragged-card .program-card__label {
+  .register__card .program-card__icon {
     transition: none;
   }
 }
@@ -705,9 +797,8 @@
 
 @media (width <= 36rem) {
   .game {
-    --hud-register-height: 3.25rem;
+    --hud-opponent-column-width: 100vw;
     --hud-hand-width: 4.5rem;
-    --hud-hand-height: 4.75rem;
     --hud-hand-icon: 1.75rem;
   }
 

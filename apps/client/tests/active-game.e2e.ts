@@ -24,7 +24,47 @@ test('renders the programming interface', async ({ page }) => {
   await expect(hand.getByRole('button')).toHaveCount(9)
   await expect(controls.getByRole('button', { name: 'Done' })).toBeDisabled()
   await expect(page.getByText('Programming', { exact: true })).toBeVisible()
+  const register = controls.locator('.register__card').first()
+  const registerBox = await register.boundingBox()
+  if (!registerBox) throw new Error('Card positions are unavailable')
+  const handSize = await hand.getByRole('button').first().evaluate((card) => {
+    const { width, height } = getComputedStyle(card)
+    return { width: Number.parseFloat(width), height: Number.parseFloat(height) }
+  })
+  expect(handSize.width / handSize.height).toBeCloseTo(44 / 56, 3)
+  expect(registerBox.width).toBeCloseTo(handSize.width * 0.9, 1)
+  expect(registerBox.height).toBeCloseTo(handSize.height * 0.9, 1)
+  await expect(register).toHaveCSS('border-top-style', 'dashed')
+  await expect(register).toHaveCSS('border-color', 'rgb(140, 162, 179)')
+  expect(await controls.locator('.registers').evaluate((row) => row.scrollWidth)).toBe(
+    await controls.locator('.registers').evaluate((row) => row.clientWidth),
+  )
   await expect(controls.getByRole('heading', { name: 'Checkpoints', exact: true }).locator('..')).toContainText('0/0')
+})
+
+test('keeps the card-choice error colour and spacing', async ({ page, game }) => {
+  await page.clock.install()
+  await game.control({ type: 'joined-state', state: {
+    ...game.initial.state,
+    phase: 'EXECUTING',
+    pendingChoice: {
+      choiceId: 'test-choice',
+      playerId: PLAYER_ID,
+      registerIndex: 0,
+      instruction: 'SANDBOX_ROUTINE',
+      options: ['MOVE_1', 'MOVE_2'],
+    },
+  }, hand: game.initial.cards, programSubmitted: false })
+  await openGame(page)
+
+  const choice = page.locator('.card-choice')
+  await choice.getByRole('button', { name: 'Move 1', exact: true }).click()
+  await expect(choice.getByRole('status')).toHaveText('Sending choice…')
+  await page.clock.runFor(5000)
+  const alert = choice.getByRole('alert')
+  await expect(alert).toContainText('No acknowledgement')
+  await expect(alert).toHaveCSS('color', 'rgb(255, 208, 203)')
+  await expect(alert).toHaveCSS('margin-top', '8px')
 })
 
 for (const antenna of [
@@ -99,6 +139,12 @@ test('shows checkpoint counts from snapshots and broadcasts once queued playback
   } })
   await game.control({ type: 'round', actions: ROUND_ACTIONS, deferHand: true })
   await expect(page.getByRole('status')).toHaveText('Executing')
+  const activeSlot = page.locator('.register__card[data-active]')
+  await expect(activeSlot).toHaveCSS('border-color', 'rgb(243, 201, 77)')
+  const slot = await activeSlot.boundingBox()
+  if (!slot) throw new Error('Active register is not visible')
+  expect(slot.width).toBeCloseTo(44, 1)
+  expect(slot.height).toBeCloseTo(56, 1)
   await expect(checkpoints).toContainText('0/2')
   await game.control({ type: 'inject-environment', result: {
     gameId: GAME_ID, kind: 'CHECKPOINTS',
@@ -106,7 +152,7 @@ test('shows checkpoint counts from snapshots and broadcasts once queued playback
   } })
   await expect(checkpoints).toContainText('0/2')
   await expect(page.getByRole('button', { name: /remove from register/ })).toHaveCount(5)
-  await expect(page.getByRole('button', { name: 'Confirmed', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Confirmed', exact: true })).toBeHidden()
   await expect(page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()).toHaveAttribute('data-board-tile', '5,4')
   for (const action of ROUND_ACTIONS) {
     await expect(checkpoints).toContainText('0/2')
@@ -155,9 +201,9 @@ test('deals cards in sequence and slides the unused hand off screen after confir
 
   const hand = page.getByRole('region', { name: 'Programming hand' })
   const lastSlot = hand.getByRole('button').last().locator('..')
-  await expect(lastSlot).toHaveCSS('transition-delay', '0s, 0s, 0.2s')
   expect(await lastSlot.evaluate((slot) => slot.getAnimations().some((animation) =>
-    animation instanceof CSSTransition && animation.transitionProperty === 'translate',
+    animation.effect?.getTiming().delay === 200 &&
+    (animation.effect as KeyframeEffect).getKeyframes().some((frame) => 'translate' in frame),
   ))).toBe(true)
   await expect(lastSlot).toHaveCSS('translate', 'none')
 
@@ -224,12 +270,54 @@ test('closes the fan during a drag, reopens it on return, and commits the new or
   await expect(page.getByRole('button', { name: /remove from register/ })).toHaveCount(0)
 })
 
+test('uses visual hand positions for a second drag before the DOM order catches up', async ({ page }) => {
+  await openGame(page)
+
+  const hand = page.getByRole('region', { name: 'Programming hand' })
+  const cards = hand.getByRole('button')
+  await expect(cards.last().locator('..')).toHaveCSS('translate', 'none')
+  // Keep the original DOM order long enough to make both drags deterministically.
+  await page.addStyleTag({ content: `
+    .game { --hud-card-motion-duration: 4000ms; }
+    .programming-hand__slot { transition-duration: 0s; }
+  ` })
+
+  const first = cards.first()
+  const nextId = await cards.nth(6).getAttribute('data-card-id')
+  const next = hand.locator(`[data-card-id="${nextId}"]`)
+  const firstBox = (await first.boundingBox())!
+  const lastBox = (await cards.last().boundingBox())!
+  await page.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(lastBox.x + lastBox.width / 2, lastBox.y + lastBox.height / 2)
+  await page.mouse.up()
+
+  await expect(first).toHaveAccessibleName('Move 1')
+  await expect(first.locator('..')).toHaveCSS('z-index', '8')
+  await expect(next.locator('..')).toHaveCSS('z-index', '5')
+
+  const middleBox = (await cards.nth(5).boundingBox())!
+  const nextBox = (await next.boundingBox())!
+  const middleX = middleBox.x + middleBox.width / 2
+  const nextX = nextBox.x + nextBox.width / 2
+  await page.mouse.move(nextX, nextBox.y + nextBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(middleX + (nextX - middleX) / 4, middleBox.y + middleBox.height / 2)
+  await page.mouse.up()
+
+  await expect(next.locator('..')).toHaveCSS('z-index', '4')
+})
+
 test('animates clicked cards between the hand and a register', async ({ page }) => {
   await openGame(page)
 
   // Keep both transfers on screen long enough to inspect them and change hover.
   await page.addStyleTag({
-    content: '.game { --hud-card-motion-duration: 1000ms; } .programming-hand__slot > .program-card { transition-duration: 120ms; }',
+    content: `
+      .game { --hud-card-motion-duration: 1000ms; }
+      .programming-hand__slot { transition-duration: 150ms; }
+      .programming-hand__slot > .program-card { transition-duration: 120ms; }
+    `,
   })
 
   const hand = page.getByRole('region', { name: 'Programming hand' })
@@ -240,11 +328,23 @@ test('animates clicked cards between the hand and a register', async ({ page }) 
 
   await hand.getByRole('button', { name: 'Move 2', exact: true }).click()
   await expect(flight).toHaveClass(/program-card--register/)
+  const flyingLabel = flight.locator('.program-card__label')
+  await expect(flyingLabel).toBeVisible()
+  expect(await flyingLabel.evaluate((label) => {
+    const effect = label.getAnimations()[0]?.effect as KeyframeEffect | undefined
+    return effect?.getKeyframes().at(-1)?.opacity
+  })).toBe('0')
+  expect(await flight.locator('.program-card__icon').evaluate((icon) => {
+    const effect = icon.getAnimations()[0]?.effect as KeyframeEffect | undefined
+    const poses = effect?.getKeyframes()
+    return poses?.[0]?.top !== poses?.at(-1)?.top
+  })).toBe(true)
   expect(await easing()).toBe('cubic-bezier(0.24, 0.65, 0.4, 1)')
   await expect(flight).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Move 2, remove from register 1' }).click()
   await expect(flight).toHaveClass(/program-card--hand/)
+  await expect(flight.locator('.program-card__label')).toBeHidden()
   expect(await easing()).toBe('cubic-bezier(0.24, 0.65, 0.4, 1)')
 
   const returningCard = hand.getByRole('button', { name: 'Move 2', exact: true })
@@ -252,12 +352,18 @@ test('animates clicked cards between the hand and a register', async ({ page }) 
     const effect = card.getAnimations()[0]?.effect as KeyframeEffect
     return Number.parseFloat(String(effect.getKeyframes().at(-1)?.top))
   })
-  const restingY = await landingY()
+  const targetY = () => returningCard.evaluate((card) => {
+    const rect = card.getBoundingClientRect()
+    return rect.top + rect.height / 2
+  })
+  const landingError = async () => Math.abs(await landingY() - await targetY())
 
   await returningCard.hover()
-  await expect.poll(landingY).toBeLessThan(restingY - 6)
+  await expect(returningCard).toHaveCSS('translate', '0px -8px')
+  await expect.poll(landingError).toBeLessThan(2)
   await page.mouse.move(0, 0)
-  await expect.poll(landingY).toBeGreaterThan(restingY - 2)
+  await expect(returningCard).toHaveCSS('translate', 'none')
+  await expect.poll(landingError).toBeLessThan(2)
   await expect(flight).toHaveCount(0)
   await expect(returningCard).toBeVisible()
 })
@@ -331,11 +437,17 @@ test('drags a card into a register and ignores outside drops', async ({
     const { borderRadius, height, width } = getComputedStyle(element)
     return { borderRadius, height, width }
   }
-  const registerShape = await target.evaluate(shape)
   const handShape = await source.evaluate(shape)
 
-  await expect.poll(() => preview.evaluate(shape)).toEqual(registerShape)
+  await expect.poll(() => preview.evaluate(shape)).toEqual(handShape)
+  await page.mouse.move(targetBox.x + 8, targetBox.y + 8)
+  await expect(target).toHaveAttribute('data-drop-target', 'true')
+  await expect(preview).toHaveAttribute('data-register-target', 'true')
+  await expect.poll(() => preview.evaluate((card) =>
+    Number.parseFloat(getComputedStyle(card).getPropertyValue('--register-snap-x')),
+  )).toBeGreaterThan(0)
   await page.mouse.move(300, 200)
+  await expect(target).not.toHaveAttribute('data-drop-target', 'true')
   await expect.poll(() => preview.evaluate(shape)).toEqual(handShape)
   await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2)
   await page.mouse.up()
@@ -430,31 +542,49 @@ test('drags a card out of a register to remove it', async ({ page }) => {
   await expect(handCards.first()).toBeEnabled()
 })
 
-test('opens a moving gap for a register card and returns it to that gap', async ({ page }) => {
-  await openGame(page)
-  await fillProgram(page, [2])
+for (const position of ['earlier', 'later']) {
+  test(`returns a card to a moving gap ${position} in the hand without re-dealing`, async ({ page }) => {
+    await openGame(page)
+    await fillProgram(page, [2])
+    await page.addStyleTag({ content: '.game { --hud-card-motion-duration: 1000ms; }' })
 
-  const hand = page.getByRole('region', { name: 'Programming hand' })
-  const cards = hand.getByRole('button')
-  const source = page.getByRole('button', { name: 'Move 3, remove from register 1' })
-  await expect(cards.last().locator('..')).toHaveCSS('translate', 'none')
-  const first = await cards.first().boundingBox()
-  const last = await cards.last().boundingBox()
-  const register = await source.boundingBox()
-  if (!first || !last || !register) throw new Error('Card positions are unavailable')
+    const hand = page.getByRole('region', { name: 'Programming hand' })
+    const cards = hand.getByRole('button')
+    const source = page.getByRole('button', { name: 'Move 3, remove from register 1' })
+    await expect(cards.last().locator('..')).toHaveCSS('translate', 'none')
+    const first = await cards.first().boundingBox()
+    const last = await cards.last().boundingBox()
+    const register = await source.boundingBox()
+    if (!first || !last || !register) throw new Error('Card positions are unavailable')
 
-  const gap = dealtCards(page).nth(2).locator('..')
-  await page.mouse.move(register.x + register.width / 2, register.y + register.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(first.x + 20, first.y + first.height / 2)
-  await expect(gap).toHaveCSS('z-index', '0')
-  await page.mouse.move(last.x + last.width - 20, last.y + last.height / 2)
-  await expect(gap).toHaveCSS('z-index', '8')
-  await page.mouse.up()
+    const gap = dealtCards(page).nth(2).locator('..')
+    await page.mouse.move(register.x + register.width / 2, register.y + register.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(first.x + 20, first.y + first.height / 2)
+    await expect(gap).toHaveCSS('z-index', '0')
+    await page.mouse.move(last.x + last.width - 20, last.y + last.height / 2)
+    await expect(gap).toHaveCSS('z-index', '8')
+    if (position === 'earlier') {
+      await page.mouse.move(first.x + 20, first.y + first.height / 2)
+      await expect(gap).toHaveCSS('z-index', '0')
+    }
+    await page.mouse.up()
 
-  await expect(cards.last()).toHaveAccessibleName('Move 3')
-  await expect(source).toHaveCount(0)
-})
+    const flight = page.locator('.card-transfer')
+    await expect(flight).toHaveClass(/program-card--hand/)
+    expect(await gap.evaluate((slot) => slot.getAnimations().some((animation) =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'transform' && animation.playState === 'running',
+    ))).toBe(true)
+    expect(await hand.locator('.programming-hand__slot').evaluateAll((slots) => slots.some((slot) =>
+      slot.getAnimations().some((animation) =>
+        (animation.effect as KeyframeEffect).getKeyframes().some((frame) => 'translate' in frame),
+      ),
+    ))).toBe(false)
+    const destination = position === 'earlier' ? cards.first() : cards.last()
+    await expect(destination).toHaveAccessibleName('Move 3')
+    await expect(source).toHaveCount(0)
+  })
+}
 
 test('navigates the hand with h/l, wrapping around and skipping registered cards', async ({ page }) => {
   await openGame(page)
@@ -587,6 +717,16 @@ test('fits the fan below the edge-aligned HUD and keeps short HUDs scrollable', 
   }
 
   expect(await hand.evaluate((element) => element.scrollWidth)).toBe(480)
+  const registers = hud.locator('.registers')
+  expect(await registers.evaluate((row) => row.scrollWidth > row.clientWidth)).toBe(true)
+  const handCardSize = await hand.getByRole('button').first().evaluate((card) => {
+    const { width, height } = getComputedStyle(card)
+    return { width: Number.parseFloat(width), height: Number.parseFloat(height) }
+  })
+  const lastRegister = await registers.locator('.register__card').last().boundingBox()
+  if (!lastRegister) throw new Error('Last register is not available')
+  expect(lastRegister.width).toBeCloseTo(handCardSize.width * 0.9, 1)
+  expect(lastRegister.height).toBeCloseTo(handCardSize.height * 0.9, 1)
   await openGame(page, 700, 400)
   expect(await hud.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
 })
@@ -716,7 +856,7 @@ test('plays every burst result and starts the next program without refreshing st
     expect(await robot.evaluate((element, first) => element === first, original)).toBe(true)
     expect(await robot.evaluate((element) => (element as SVGElement).style.getPropertyValue('--board-piece-angle'))).toBe(angles[index])
     await expect(hand.first()).toBeDisabled()
-    await expect(page.getByRole('button', { name: 'Confirmed', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Confirmed', exact: true })).toBeHidden()
     await expect(page.getByText('Executing', { exact: true })).toBeVisible()
     if (index === 0) {
       // CSS transitions use the document timeline, not the mocked JS timer clock.
