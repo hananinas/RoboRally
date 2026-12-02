@@ -1,15 +1,8 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { GameSnapshot, PlayerSnapshot } from '@/domain/game/index'
-import { DATABASE_FILE_NAME, openDatabase } from '@/infra/database'
 import { createGameRepository, SCHEMA_VERSION, type GameRepository, type PlayerIdentity } from '@/infra/GameRepository'
-
-const MIGRATIONS_DIR = fileURLToPath(new URL('../../migrations', import.meta.url))
+import { createMigratedDatabase } from '../migratedDatabaseHelper.ts'
 
 function identityFor(playerId: string): PlayerIdentity {
   return { playerId, userId: `user-${playerId}`, username: `name-${playerId}` }
@@ -34,29 +27,19 @@ function snapshotOf(completedRounds: number, playerIds: readonly string[]): Game
 }
 
 describe('GameRepository', () => {
-  let dataDir: string
   let database: DatabaseSync
+  let closeDatabase: () => void
   let repository: GameRepository
 
   const red = identityFor('red')
   const blue = identityFor('blue')
 
   beforeEach(() => {
-    dataDir = mkdtempSync(resolve(tmpdir(), 'robo-rally-'))
-    execFileSync('dbmate', [
-      '--url', `sqlite:${resolve(dataDir, DATABASE_FILE_NAME)}`,
-      '--migrations-dir', MIGRATIONS_DIR,
-      '--no-dump-schema',
-      'up',
-    ], { stdio: 'pipe' })
-    database = openDatabase(dataDir)
+    ({ database, close: closeDatabase } = createMigratedDatabase())
     repository = createGameRepository(database)
   })
 
-  afterEach(() => {
-    database.close()
-    rmSync(dataDir, { recursive: true, force: true })
-  })
+  afterEach(() => closeDatabase())
 
   function gameRow() {
     return database.prepare('SELECT * FROM games WHERE id = ?').get('game-1')!

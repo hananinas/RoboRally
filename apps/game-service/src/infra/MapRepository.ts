@@ -1,0 +1,85 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { z } from 'zod'
+import { directionOf, type BoardLayout } from '@/domain/game/index'
+import { Integer } from '@/numbers'
+
+export type StoredMap = Readonly<{
+  id: string
+  name: string
+  icon: string
+  layout: BoardLayout
+  retiredAt: number | null
+}>
+
+export type MapRepository = Readonly<{
+  loadAll: () => readonly StoredMap[]
+}>
+
+const coordinateSchema = z.tuple([z.number().int(), z.number().int()])
+
+const directionSchema = z.enum(['NORTH', 'EAST', 'SOUTH', 'WEST']).transform(directionOf)
+
+// Strict, because the layouts are hand-authored: a mistyped optional key such as
+// "pit" would otherwise drop every pit on the board without complaint.
+const layoutSchema = z.strictObject({
+  width: z.number(),
+  height: z.number(),
+  antenna: z.strictObject({
+    x: z.number().int(),
+    y: z.number().int(),
+    angle: z.number(),
+  }).transform(({ x, y, angle }) => ({ x: Integer(x), y: Integer(y), angle })),
+  walls: z.array(z.strictObject({
+    at: coordinateSchema,
+    directions: z.array(directionSchema),
+  })),
+  checkpoints: z.array(coordinateSchema),
+  pits: z.array(coordinateSchema).optional(),
+  gears: z.array(z.strictObject({
+    at: coordinateSchema,
+    rotation: z.enum(['CLOCKWISE', 'COUNTERCLOCKWISE']),
+  })).optional(),
+  conveyors: z.array(z.strictObject({
+    at: coordinateSchema,
+    sprite: z.string(),
+    direction: directionSchema,
+  })).optional(),
+  startTiles: z.array(coordinateSchema),
+  rebootTiles: z.array(coordinateSchema),
+})
+
+type MapRow = Readonly<{
+  id: string
+  name: string
+  icon: string
+  layout: string
+  retired_at: number | null
+}>
+
+function parseLayout(id: string, stored: string): BoardLayout {
+  const parsed = layoutSchema.safeParse(JSON.parse(stored))
+  if (!parsed.success) {
+    throw new Error(`Map ${id} has an unreadable layout: ${parsed.error.message}`)
+  }
+  return parsed.data
+}
+
+export function createMapRepository(database: DatabaseSync): MapRepository {
+  // Every row, retired included: a game is rebuilt from the layout it was played
+  // on, which may since have been superseded.
+  const loadAllQuery = database.prepare(`
+    SELECT id, name, icon, layout, retired_at FROM maps
+  `)
+
+  return {
+    loadAll() {
+      return (loadAllQuery.all() as MapRow[]).map((row) => ({
+        id: row.id,
+        name: row.name,
+        icon: row.icon,
+        layout: parseLayout(row.id, row.layout),
+        retiredAt: row.retired_at,
+      }))
+    },
+  }
+}
