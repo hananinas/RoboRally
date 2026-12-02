@@ -96,31 +96,58 @@ export const orientationAngle: Record<Orientation, number> = {
 }
 
 // Plays each reboot the server reported, in order: the robot drives to where it fell, sinks
-// there, then appears on its reboot tile. A reboot keeps the robot's facing. Robots that
-// reboot later wait, with the acting robot allowed to approach the first robot it pushes.
+// there, then appears on its reboot tile. A reboot keeps the robot's facing. The acting
+// robot can approach a push or clear the reboot tile while waiting for its own reboot.
 export function playbackPhases(
   action: ResolvedRobotAction,
   startOf: (robotId: string) => Position | undefined,
 ): readonly PlaybackPhase[] {
-  const contact = stagedPushContact(action, startOf)
+  let actorPosition = stagedPushContact(action, startOf) ?? startOf(action.robotId)
   const phaseStartOf = (robotId: string) =>
-    robotId === action.robotId && contact ? contact : startOf(robotId)
+    robotId === action.robotId ? actorPosition : startOf(robotId)
   return action.reboots.flatMap(({ robotId, fellAt, landedAt }, index) => {
     const start = phaseStartOf(robotId)
     if (!start) return []
-    const waiting = action.reboots.slice(index + 1).flatMap((later) => {
+    const laterReboots = action.reboots.slice(index + 1)
+    const waiting = laterReboots.flatMap((later) => {
       const position = later.robotId === robotId ? undefined : phaseStartOf(later.robotId)
       return position ? [{ robotId: later.robotId, position }] : []
     })
+    const actorFollows = robotId !== action.robotId && laterReboots.some((later) =>
+      later.robotId === action.robotId && tilesBetween(later.fellAt, fellAt) === 0)
+    const clearedPosition = actorFollows && actorPosition
+      ? clearRespawnTile(actorPosition, fellAt, landedAt) : undefined
+    const waitingAfterFall = clearedPosition
+      ? waiting.map((robot) => robot.robotId === action.robotId ? { ...robot, position: clearedPosition } : robot)
+      : waiting
+    if (clearedPosition) actorPosition = clearedPosition
+
     const inPit = { coordinate: fellAt, orientation: start.orientation }
     const landed = { coordinate: landedAt, orientation: start.orientation }
     const tiles = tilesBetween(start.coordinate, fellAt)
     return [
       { kind: 'pit-enter', durationMs: tiles === 0 ? 0 : moveDuration(tiles), robotId, position: inPit, waiting },
-      { kind: 'pit-fall', durationMs: PIT_FALL_DURATION_MS, robotId, position: inPit, waiting },
-      { kind: 'pit-respawn', durationMs: PIT_RESPAWN_DURATION_MS, robotId, position: landed, waiting },
+      { kind: 'pit-fall', durationMs: PIT_FALL_DURATION_MS, robotId, position: inPit, waiting: waitingAfterFall },
+      { kind: 'pit-respawn', durationMs: PIT_RESPAWN_DURATION_MS, robotId, position: landed, waiting: waitingAfterFall },
     ]
   })
+}
+
+function clearRespawnTile(
+  actor: Position,
+  fellAt: Position['coordinate'],
+  landedAt: Position['coordinate'],
+): Position | undefined {
+  const { coordinate } = actor
+  if (tilesBetween(coordinate, landedAt) !== 0 || tilesBetween(coordinate, fellAt) <= 1) return
+  const directionX = Math.sign(fellAt.x - coordinate.x)
+  const directionY = Math.sign(fellAt.y - coordinate.y)
+  if (Math.abs(directionX) + Math.abs(directionY) !== 1) return
+  // The actor occupied the tile behind the pit after pushing the falling robot.
+  return {
+    ...actor,
+    coordinate: { x: fellAt.x - directionX, y: fellAt.y - directionY },
+  }
 }
 
 function stagedPushContact(
@@ -239,7 +266,7 @@ function timeMotion(
   // the approach to contact. Give those early tiles the same speed for the whole chain.
   const staggeredPush = !stagedApproach && actorTiles <= MAX_MOVE_TILES &&
     distances.some((tiles) => tiles > 0 && tiles < actorTiles)
-  let durationMs = phase ? 0 : NO_MOTION_DURATION_MS
+  let durationMs = phase?.kind === 'pit-enter' ? 0 : phase?.durationMs ?? NO_MOTION_DURATION_MS
   const robots = placed.map((robot, index): DisplayRobot => {
     const tiles = distances[index]
     const degrees = Math.abs(turnDelta(before[index].angle, robot.position.orientation))
@@ -331,9 +358,9 @@ function advance(state: RobotPlaybackState): RobotPlaybackState {
   const [, next, ...rest] = state.phases
   if (!next) return startNext(state)
   const placed = showPhase(state.robots, next)
-  const timing = next.kind === 'pit-enter'
-    ? timeMotion(state.robots, placed, undefined, next)
-    : { robots: placed.map((robot) => ({ ...robot, motion: undefined })), durationMs: next.durationMs }
+  const timing = next.kind === 'pit-respawn'
+    ? { robots: placed.map((robot) => ({ ...robot, motion: undefined })), durationMs: next.durationMs }
+    : timeMotion(state.robots, placed, undefined, next)
   return {
     ...state,
     phases: [next, ...rest],
