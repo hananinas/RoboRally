@@ -68,7 +68,7 @@ describe('public registers over Socket.IO', () => {
   }
 
   async function start(members: Client[]): Promise<GameInitialization[]> {
-    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapName: TEST_MAP_ID })
+    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapId: TEST_MAP_ID })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     const { lobbyId } = created.lobby
     for (const member of members.slice(1)) {

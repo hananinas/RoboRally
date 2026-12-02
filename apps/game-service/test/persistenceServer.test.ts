@@ -69,7 +69,7 @@ describe('a game played over Socket.IO', () => {
   async function startGame(): Promise<{ owner: Client; guest: Client; gameId: string }> {
     const owner = await connect('Bence')
     const guest = await connect('Dane')
-    const created = await owner.emitWithAck('lobby.create', { mapName: TEST_MAP_ID, name: 'Friday night' })
+    const created = await owner.emitWithAck('lobby.create', { mapId: TEST_MAP_ID, name: 'Friday night' })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     const joined = await guest.emitWithAck('lobby.join', { lobbyId: created.lobby.lobbyId })
     if (joined.outcome !== 'LOBBY_JOINED') throw new Error(joined.outcome)

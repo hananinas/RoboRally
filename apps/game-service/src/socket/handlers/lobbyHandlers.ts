@@ -72,7 +72,7 @@ export function handleCreateLobby(
   withValidatedRequest({
     socket, command: 'lobby.create', schema: createLobbyRequestSchema, payload, acknowledge,
     resolve: (user, data) => {
-      const map = context.catalog.get(data.mapName)
+      const map = context.catalog.get(data.mapId)
       return map
         ? ok({ user, map, name: data.name })
         : err({ outcome: 'INVALID_REQUEST' as const })

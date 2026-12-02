@@ -1,23 +1,25 @@
-import type { BoardMapSummary, LobbyState, LobbySummary } from '@robo-rally/game-events'
+import type { LobbyState, LobbySummary, MapSummary } from '@robo-rally/game-events'
 import { COLOR_PALETTE } from '@robo-rally/game-events'
 import { robotCatalog } from '@/domain/game/robotCatalog'
 import { Lobby } from '@/domain/lobby/Lobby'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import type { LobbySession } from '@/socket/LobbySession'
 
-export function presentBoardMaps(maps: readonly CatalogMap[]): readonly BoardMapSummary[] {
-  return maps.map((map) => ({
-    mapName: map.id,
-    name: map.name,
-    icon: map.icon,
-  }))
+function presentMap(map: CatalogMap): MapSummary {
+  return { id: map.id, name: map.name, icon: map.icon }
+}
+
+export function presentBoardMaps(maps: readonly CatalogMap[]): readonly MapSummary[] {
+  return maps.map(presentMap)
 }
 
 export function presentLobbySummary(lobby: Lobby, map: CatalogMap): LobbySummary {
   return {
-    lobbyId: lobby.lobbyId, name: lobby.name, mapName: map.id,
-    mapDisplayName: map.name, mapIcon: map.icon,
-    playerCount: lobby.size, maxPlayers: lobby.maxPlayers,
+    lobbyId: lobby.lobbyId,
+    name: lobby.name,
+    map: presentMap(map),
+    playerCount: lobby.size,
+    maxPlayers: lobby.maxPlayers,
   }
 }
 
