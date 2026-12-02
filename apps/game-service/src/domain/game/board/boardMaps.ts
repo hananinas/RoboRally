@@ -1,6 +1,4 @@
-import type { GearRotation } from '@robo-rally/game-events'
-import type { ConveyorLayout, ConveyorSpeed } from '@/domain/game/board/Tile'
-import type { Antenna } from '@/domain/game/board/Board'
+import type { BoardLayout } from '@/domain/game/board/BoardLayout'
 import { Direction } from '@/domain/game/spatial'
 import { Integer } from '@/numbers'
 
@@ -20,34 +18,9 @@ const TEST_MAP_SVG =
   '<text x="2" y="1.72" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="0.64" font-weight="700" letter-spacing="0.04">TEST</text>' +
   '</svg>'
 
-export type WallSpec = Readonly<{
-  at: readonly [x: number, y: number]
-  directions: readonly Direction[]
-}>
-
-export type ConveyorSpec = Readonly<{
-  at: readonly [x: number, y: number]
-  speed: ConveyorSpeed
-  layout: ConveyorLayout
-  direction: Direction
-}>
-
-export type GearSpec = Readonly<{ at: readonly [number, number]; rotation: GearRotation }>
-
-export type MapSpec = Readonly<{
+export type MapSpec = BoardLayout & Readonly<{
   name: string
   icon: string
-  width: number
-  height: number
-  antenna: Antenna
-  walls: readonly WallSpec[]
-  checkpoints: readonly (readonly [x: number, y: number])[]
-  pits?: readonly (readonly [x: number, y: number])[]
-  gears?: readonly GearSpec[]
-  conveyors?: readonly ConveyorSpec[]
-  startTiles: readonly (readonly [x: number, y: number])[]
-  // Four tiles where robots reappear after falling; see Game.rebootRobot.
-  rebootTiles: readonly (readonly [x: number, y: number])[]
 }>
 
 export const boardMaps = {

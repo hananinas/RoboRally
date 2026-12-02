@@ -26,6 +26,10 @@ export function orientationOf(direction: Direction): Orientation {
   return orientations[direction]
 }
 
+export function directionOf(orientation: Orientation): Direction {
+  return Direction[orientation]
+}
+
 export function neighbour(position: Position, direction: Direction): Position {
   switch (direction) {
     case Direction.NORTH:

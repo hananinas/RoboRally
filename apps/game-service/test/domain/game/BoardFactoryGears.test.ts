@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { boardMaps, type GearSpec } from '@/domain/game/board/boardMaps'
+import { boardMaps } from '@/domain/game/board/boardMaps'
+import type { GearSpec } from '@/domain/game/board/BoardLayout'
 import { Direction, GearTile, createBoard } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 
