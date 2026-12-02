@@ -29,7 +29,7 @@ export type ResolvedRobotAction = RobotActionResolved & Readonly<{
 export type PlaybackResult = ResolvedRobotAction | EnvironmentStepResolved
 
 type PlacedRobot = Readonly<{ robotId: string; position: Position }>
-// One step of one reboot. Only robotId shows the phase; waiting robots stand still without it.
+// One step of one reboot. Only robotId shows the phase. Waiting robots hold their listed positions.
 export type PlaybackPhase = Readonly<{
   kind: string
   durationMs: number
@@ -40,7 +40,7 @@ export type PlaybackPhase = Readonly<{
 export type DisplayRobot = Robot & Readonly<{
   angle: number
   phase?: string
-  motionDurationMs?: number
+  motion?: Readonly<{ durationMs: number; delayMs?: number; moveEasing?: string }>
 }>
 export type PlaybackAction = Readonly<{
   action: PlaybackResult
@@ -48,7 +48,10 @@ export type PlaybackAction = Readonly<{
   showRegister: boolean
 }>
 
-export const ROBOT_MOVE_DURATION_MS = 700
+const FIRST_TILE_DURATION_MS = 350
+const EXTRA_TILE_DURATION_MS = 175
+const MAX_MOVE_TILES = 3
+export const ROBOT_MOVE_DURATION_MS = FIRST_TILE_DURATION_MS + EXTRA_TILE_DURATION_MS * (MAX_MOVE_TILES - 1)
 export const ROBOT_TURN_DURATION_MS = 300
 export const PIT_FALL_DURATION_MS = 450
 export const PIT_RESPAWN_DURATION_MS = 900
@@ -58,28 +61,11 @@ const U_TURN_DURATION_MS = 400
 const REDUCED_MOTION_DURATION_MS = 200
 
 function moveDuration(tiles: number): number {
-  return Math.min(ROBOT_MOVE_DURATION_MS, 350 + 175 * (tiles - 1))
+  return Math.min(ROBOT_MOVE_DURATION_MS, FIRST_TILE_DURATION_MS + EXTRA_TILE_DURATION_MS * (tiles - 1))
 }
 
 function tilesBetween(from: Position['coordinate'], to: Position['coordinate']): number {
   return Math.abs(to.x - from.x) + Math.abs(to.y - from.y)
-}
-
-function robotActionDuration(
-  action: PlaybackResult,
-  robots: readonly DisplayRobot[],
-  phase?: PlaybackPhase,
-): number {
-  return robots.reduce((longest, { robotId, position }) => {
-    if (phase?.waiting.some((robot) => robot.robotId === robotId)) return longest
-    const target = phase?.robotId === robotId ? phase.position : affectedPosition(action, robotId)
-    if (!target) return longest
-    const tiles = tilesBetween(position.coordinate, target.coordinate)
-    if (tiles > 0) return Math.max(longest, moveDuration(tiles))
-    const degrees = Math.abs(turnDelta(orientationAngle[position.orientation], target.orientation))
-    if (degrees === 0) return longest
-    return Math.max(longest, degrees === 180 ? U_TURN_DURATION_MS : ROBOT_TURN_DURATION_MS)
-  }, phase?.durationMs ?? NO_MOTION_DURATION_MS)
 }
 
 export type RobotPlaybackState = Readonly<{
@@ -110,17 +96,20 @@ export const orientationAngle: Record<Orientation, number> = {
 }
 
 // Plays each reboot the server reported, in order: the robot drives to where it fell, sinks
-// there, then appears on its reboot tile. A reboot keeps the robot's facing. Only that robot
-// animates; robots that reboot later in the same action wait where they started.
+// there, then appears on its reboot tile. A reboot keeps the robot's facing. Robots that
+// reboot later wait, with the acting robot allowed to approach the first robot it pushes.
 export function playbackPhases(
   action: ResolvedRobotAction,
   startOf: (robotId: string) => Position | undefined,
 ): readonly PlaybackPhase[] {
+  const contact = stagedPushContact(action, startOf)
+  const phaseStartOf = (robotId: string) =>
+    robotId === action.robotId && contact ? contact : startOf(robotId)
   return action.reboots.flatMap(({ robotId, fellAt, landedAt }, index) => {
-    const start = startOf(robotId)
+    const start = phaseStartOf(robotId)
     if (!start) return []
     const waiting = action.reboots.slice(index + 1).flatMap((later) => {
-      const position = later.robotId === robotId ? undefined : startOf(later.robotId)
+      const position = later.robotId === robotId ? undefined : phaseStartOf(later.robotId)
       return position ? [{ robotId: later.robotId, position }] : []
     })
     const inPit = { coordinate: fellAt, orientation: start.orientation }
@@ -132,6 +121,40 @@ export function playbackPhases(
       { kind: 'pit-respawn', durationMs: PIT_RESPAWN_DURATION_MS, robotId, position: landed, waiting },
     ]
   })
+}
+
+function stagedPushContact(
+  action: ResolvedRobotAction,
+  startOf: (robotId: string) => Position | undefined,
+): Position | undefined {
+  const [firstReboot] = action.reboots
+  if (!firstReboot || firstReboot.robotId === action.robotId) return
+  const actorReboot = action.reboots.find(({ robotId }) => robotId === action.robotId)
+  if (!actorReboot || tilesBetween(firstReboot.fellAt, actorReboot.fellAt) !== 0) return
+
+  const actor = startOf(action.robotId)
+  const pushed = startOf(firstReboot.robotId)
+  if (!actor || !pushed) return
+  const { x, y } = actor.coordinate
+  const directionX = Math.sign(pushed.coordinate.x - x)
+  const directionY = Math.sign(pushed.coordinate.y - y)
+  if (Math.abs(directionX) + Math.abs(directionY) !== 1) return
+
+  const firstGap = tilesBetween(actor.coordinate, pushed.coordinate)
+  const gap = [...action.reboots, ...action.pushedRobots].reduce((nearest, { robotId }) => {
+    const position = startOf(robotId)
+    if (!position) return nearest
+    const offsetX = position.coordinate.x - x
+    const offsetY = position.coordinate.y - y
+    const distance = offsetX * directionX + offsetY * directionY
+    const inPath = offsetX * directionY === offsetY * directionX
+    return inPath && distance > 0 ? Math.min(nearest, distance) : nearest
+  }, firstGap)
+  if (gap === 1) return
+  return {
+    coordinate: { x: x + directionX * (gap - 1), y: y + directionY * (gap - 1) },
+    orientation: actor.orientation,
+  }
 }
 
 // Where the robot stands once every action already in playback has finished.
@@ -201,13 +224,57 @@ function applyAction(
   return phase ? showPhase(placed, phase) : placed
 }
 
+function timeMotion(
+  before: readonly DisplayRobot[],
+  placed: readonly DisplayRobot[],
+  actorId?: string,
+  phase?: PlaybackPhase,
+): Pick<RobotPlaybackState, 'robots' | 'durationMs'> {
+  const distances = placed.map(({ position }, index) =>
+    tilesBetween(before[index].position.coordinate, position.coordinate))
+  const actorTiles = distances[before.findIndex(({ robotId }) => robotId === actorId)] ?? 0
+  const actorDuration = actorTiles > 0 ? moveDuration(actorTiles) : 0
+  const stagedApproach = phase?.waiting.some(({ robotId }) => robotId === actorId)
+  // A push covers the remaining tiles together. The difference in travel distance is
+  // the approach to contact. Give those early tiles the same speed for the whole chain.
+  const staggeredPush = !stagedApproach && actorTiles <= MAX_MOVE_TILES &&
+    distances.some((tiles) => tiles > 0 && tiles < actorTiles)
+  let durationMs = phase ? 0 : NO_MOTION_DURATION_MS
+  const robots = placed.map((robot, index): DisplayRobot => {
+    const tiles = distances[index]
+    const degrees = Math.abs(turnDelta(before[index].angle, robot.position.orientation))
+    const duration = tiles > 0 ? moveDuration(tiles)
+      : degrees === 180 ? U_TURN_DURATION_MS : degrees > 0 ? ROBOT_TURN_DURATION_MS : 0
+    if (duration === 0) return robot.motion ? { ...robot, motion: undefined } : robot
+
+    const sharesPush = staggeredPush && tiles > 0 && tiles <= actorTiles
+    const delayMs = sharesPush ? actorDuration - duration
+      : stagedApproach && tiles > 0 && robot.robotId !== actorId ? actorDuration : 0
+    const moveEasing = sharesPush ? pushEasing(tiles, duration) : undefined
+    durationMs = Math.max(durationMs, delayMs + duration)
+    return { ...robot, motion: { durationMs: duration, delayMs, moveEasing } }
+  })
+  return { robots, durationMs }
+}
+
+function pushEasing(tiles: number, durationMs: number): string {
+  if (tiles === 1) return 'linear'
+  const earlyDistance = (tiles - 1) / tiles
+  const earlyTime = (durationMs - FIRST_TILE_DURATION_MS) / durationMs * 100
+  return `linear(0, ${earlyDistance} ${earlyTime}%, 1)`
+}
+
 function startAction(state: RobotPlaybackState, action: PlaybackResult): RobotPlaybackState {
+  const phase = state.phases[0]
   return {
     ...state,
     revealingRegister: false,
-    robots: applyAction(state.robots, action, state.phases[0]).map((robot) => ({
-      ...robot, motionDurationMs: state.durationMs,
-    })),
+    ...timeMotion(
+      state.robots,
+      applyAction(state.robots, action, phase),
+      'kind' in action ? undefined : action.robotId,
+      phase,
+    ),
   }
 }
 
@@ -224,28 +291,25 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
     const register = 'kind' in action || action.handVersion === undefined ||
       !state.robots.some((robot) => robot.robotId === action.robotId)
       ? null : { handVersion: action.handVersion, index: action.registerIndex }
-    const durationMs = robotActionDuration(action, state.robots, phases[0])
-    // A card with no motion already gets a short hold of its own.
-    const revealingRegister = showRegister && register !== null &&
-      (phases.length > 0 || durationMs > NO_MOTION_DURATION_MS) &&
-      (register.handVersion !== state.lastRegister?.handVersion || register.index !== state.lastRegister?.index)
-    const next = {
+    const next = startAction({
       ...state,
       pending: state.pending.slice(index + 1),
       active: action,
       phases,
-      revealingRegister,
       lastRegister: register ?? state.lastRegister,
-      durationMs,
       checkpoints,
-    }
+    }, action)
+    // A card with no motion already gets a short hold of its own.
+    const revealingRegister = showRegister && register !== null &&
+      (phases.length > 0 || next.durationMs > NO_MOTION_DURATION_MS) &&
+      (register.handVersion !== state.lastRegister?.handVersion || register.index !== state.lastRegister?.index)
     return revealingRegister
-      ? { ...next, robots: state.robots.map(clearPhase) }
-      : startAction(next, action)
+      ? { ...next, revealingRegister, robots: state.robots.map(clearPhase) }
+      : next
   }
   return {
     ...state,
-    robots: state.robots.map((robot) => ({ ...clearPhase(robot), motionDurationMs: undefined })),
+    robots: state.robots.map((robot) => ({ ...clearPhase(robot), motion: undefined })),
     pending: [],
     active: null,
     phases: [],
@@ -266,11 +330,14 @@ function advance(state: RobotPlaybackState): RobotPlaybackState {
   if (state.revealingRegister) return startAction(state, state.active)
   const [, next, ...rest] = state.phases
   if (!next) return startNext(state)
+  const placed = showPhase(state.robots, next)
+  const timing = next.kind === 'pit-enter'
+    ? timeMotion(state.robots, placed, undefined, next)
+    : { robots: placed.map((robot) => ({ ...robot, motion: undefined })), durationMs: next.durationMs }
   return {
     ...state,
     phases: [next, ...rest],
-    durationMs: next.durationMs,
-    robots: showPhase(state.robots, next).map((robot) => ({ ...robot, motionDurationMs: next.durationMs })),
+    ...timing,
   }
 }
 

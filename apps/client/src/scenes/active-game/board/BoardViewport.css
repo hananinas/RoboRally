@@ -69,8 +69,8 @@
 
 .board-piece--test-tank {
   transition:
-    left var(--tank-move-duration) var(--tank-move-easing),
-    top var(--tank-move-duration) var(--tank-move-easing),
+    left var(--tank-move-duration) var(--tank-move-easing) var(--tank-move-delay, 0s),
+    top var(--tank-move-duration) var(--tank-move-easing) var(--tank-move-delay, 0s),
     --board-piece-angle var(--tank-turn-duration) var(--tank-turn-easing);
 }
 
@@ -277,6 +277,7 @@
   .board-victory-glow,
   .board-piece[data-board-component='reboot3'][data-reboot-active] use {
     transition-duration: 0s;
+    transition-delay: 0s;
     animation: none;
   }
 
