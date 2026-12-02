@@ -143,10 +143,10 @@
 }
 
 .map-option img {
-  width: 96px;
-  height: 64px;
+  width: 180px;
+  height: 120px;
   border-radius: 4px;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .lobby--selected,

@@ -22,25 +22,31 @@ describe('MapRepository', () => {
       .run(id, 'Extra', 'icon', layout)
   }
 
-  it('loads the seeded maps with their display fields', () => {
-    const byName = Object.fromEntries(repository.loadAll().map((map) => [map.name, map]))
+  it('loads every seeded map in name order, with its display fields', () => {
+    const maps = repository.loadAll()
 
-    expect(Object.keys(byName)).toEqual(['Empty Map', 'Test Map'])
-    expect(byName['Empty Map'].id).toBe(EMPTY_MAP_ID)
-    expect(byName['Test Map'].id).toBe(TEST_MAP_ID)
-    for (const map of Object.values(byName)) {
-      expect(map.icon).toMatch(/^data:image\/svg\+xml;base64,/)
-      expect(map.retiredAt).toBeNull()
+    expect(maps.map((map) => map.name)).toEqual(maps.map((map) => map.name).toSorted())
+    expect(maps.map((map) => map.id)).toEqual(expect.arrayContaining([EMPTY_MAP_ID, TEST_MAP_ID]))
+    for (const map of maps) {
+      expect(map.name, map.id).not.toBe('')
+      expect(map.icon, map.name).toMatch(/^data:image\/svg\+xml;base64,/)
+      expect(map.retiredAt, map.name).toBeNull()
     }
   })
 
   // The seeded layouts are hand-transcribed into SQL, so the thing worth
   // asserting is that they rebuild the very same boards as the fixtures.
-  it('stores layouts that rebuild the boards the code defines', () => {
+  it('loads layouts that rebuild the boards the code defines', () => {
     const stored = Object.fromEntries(repository.loadAll().map((map) => [map.id, map.layout]))
 
     for (const [id, { layout }] of Object.entries(BOARD_LAYOUTS)) {
       expect(createBoard(stored[id])).toEqual(createBoard(layout))
+    }
+  })
+
+  it('loads a buildable layout for every seeded map', () => {
+    for (const map of repository.loadAll()) {
+      expect(() => createBoard(map.layout), map.name).not.toThrow()
     }
   })
 
