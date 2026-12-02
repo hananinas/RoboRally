@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { BoardMapName, GameId, GameSnapshot, PlayerId } from '@/domain/game/index'
+import type { GameId, GameSnapshot, PlayerId } from '@/domain/game/index'
 
 export const SCHEMA_VERSION = 1
 
@@ -18,14 +18,14 @@ export type GameRepository = Readonly<{
   saveRound: (
     gameId: GameId,
     name: string,
-    mapName: BoardMapName,
+    mapId: string,
     snapshot: GameSnapshot,
     identities: readonly PlayerIdentity[],
   ) => void
   saveFinished: (
     gameId: GameId,
     name: string,
-    mapName: BoardMapName,
+    mapId: string,
     snapshot: GameSnapshot,
     identities: readonly PlayerIdentity[],
     winnerPlayerId: PlayerId,
@@ -41,8 +41,8 @@ function serializeState(snapshot: GameSnapshot, identities: readonly PlayerIdent
 
 export function createGameRepository(database: DatabaseSync): GameRepository {
   const saveStateQuery = database.prepare(`
-    INSERT INTO games (id, name, map_name, status, created_at, updated_at, round_count, schema_version, state)
-    VALUES ($gameId, $name, $mapName, 'in_progress', $now, $now, $roundCount, $schemaVersion, $state)
+    INSERT INTO games (id, name, map_id, status, created_at, updated_at, round_count, schema_version, state)
+    VALUES ($gameId, $name, $mapId, 'in_progress', $now, $now, $roundCount, $schemaVersion, $state)
     ON CONFLICT (id) DO UPDATE SET
       updated_at = excluded.updated_at,
       round_count = excluded.round_count,
@@ -76,14 +76,14 @@ export function createGameRepository(database: DatabaseSync): GameRepository {
   function saveState(
     gameId: GameId,
     name: string,
-    mapName: BoardMapName,
+    mapId: string,
     snapshot: GameSnapshot,
     identities: readonly PlayerIdentity[],
   ): void {
     saveStateQuery.run({
       gameId,
       name,
-      mapName,
+      mapId,
       now: Date.now(),
       roundCount: snapshot.completedRounds,
       schemaVersion: SCHEMA_VERSION,
@@ -95,13 +95,13 @@ export function createGameRepository(database: DatabaseSync): GameRepository {
   }
 
   return {
-    saveRound(gameId, name, mapName, snapshot, identities) {
-      inTransaction(() => saveState(gameId, name, mapName, snapshot, identities))
+    saveRound(gameId, name, mapId, snapshot, identities) {
+      inTransaction(() => saveState(gameId, name, mapId, snapshot, identities))
     },
 
-    saveFinished(gameId, name, mapName, snapshot, identities, winnerPlayerId) {
+    saveFinished(gameId, name, mapId, snapshot, identities, winnerPlayerId) {
       inTransaction(() => {
-        saveState(gameId, name, mapName, snapshot, identities)
+        saveState(gameId, name, mapId, snapshot, identities)
         saveOutcomeQuery.run({ gameId, winnerPlayerId, status: 'finished', now: Date.now() })
       })
     },

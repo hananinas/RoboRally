@@ -47,14 +47,14 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
       { "at": [11, 8], "rotation": "COUNTERCLOCKWISE" }
     ],
     "conveyors": [
-      { "at": [4, 7], "sprite": "conveyor-1-from-right", "direction": "EAST" },
-      { "at": [5, 7], "sprite": "conveyor-1-straight", "direction": "EAST" },
-      { "at": [6, 7], "sprite": "conveyor-1-from-right", "direction": "SOUTH" },
-      { "at": [6, 8], "sprite": "conveyor-1-straight", "direction": "SOUTH" },
-      { "at": [6, 9], "sprite": "conveyor-1-from-right", "direction": "WEST" },
-      { "at": [5, 9], "sprite": "conveyor-1-straight", "direction": "WEST" },
-      { "at": [4, 9], "sprite": "conveyor-1-from-right", "direction": "NORTH" },
-      { "at": [4, 8], "sprite": "conveyor-1-straight", "direction": "NORTH" }
+      { "at": [4, 7], "speed": 1, "layout": "from-right", "direction": "EAST" },
+      { "at": [5, 7], "speed": 1, "layout": "straight", "direction": "EAST" },
+      { "at": [6, 7], "speed": 1, "layout": "from-right", "direction": "SOUTH" },
+      { "at": [6, 8], "speed": 1, "layout": "straight", "direction": "SOUTH" },
+      { "at": [6, 9], "speed": 1, "layout": "from-right", "direction": "WEST" },
+      { "at": [5, 9], "speed": 1, "layout": "straight", "direction": "WEST" },
+      { "at": [4, 9], "speed": 1, "layout": "from-right", "direction": "NORTH" },
+      { "at": [4, 8], "speed": 1, "layout": "straight", "direction": "NORTH" }
     ],
     "rebootTiles": [[13, 2], [2, 6], [10, 10], [2, 13]],
     "checkpoints": [[10, 6], [8, 9]],

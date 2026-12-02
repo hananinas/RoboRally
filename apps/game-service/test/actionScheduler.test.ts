@@ -7,6 +7,7 @@ import { createSessionStore } from '@/auth/sessionStore'
 import { Integer } from '@/numbers'
 import { createTestBoard, createTestGame, createTestPlayer, createTestRobot, instructionsOf } from './fixtures.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
+import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
 
 describe('activation scheduler', () => {
   let io: GameSocketServer
@@ -40,6 +41,7 @@ describe('activation scheduler', () => {
       createServer(),
       createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 }),
       createFakeGameRepository(),
+      createFakeMapCatalog(),
     )
     const broadcast = vi.spyOn(io.of('/').adapter, 'broadcast')
     onRoundConcluded = vi.fn()

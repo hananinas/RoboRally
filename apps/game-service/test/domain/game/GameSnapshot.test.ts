@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DECK_INSTRUCTIONS, HAND_SIZE, createGame, type PlayerSnapshot } from '@/domain/game/index'
+import { DECK_INSTRUCTIONS, HAND_SIZE, createBoard, createGame, type PlayerSnapshot } from '@/domain/game/index'
+import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { resolveRobotAction } from '../../activationTestHelper.ts'
 import { addTestPlayer } from '../../fixtures.ts'
 
@@ -9,7 +10,7 @@ function heldCardIds(player: PlayerSnapshot): Set<string> {
 
 describe('Game.snapshot', () => {
   it('holds the same cards after a round as when they were dealt', () => {
-    const game = createGame('empty-map', 'Snapshot game')
+    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Snapshot game')
     const red = addTestPlayer(game, 'red')
     const blue = addTestPlayer(game, 'blue')
 
@@ -32,7 +33,7 @@ describe('Game.snapshot', () => {
   })
 
   it('refuses to describe a game while cards sit in registers', () => {
-    const game = createGame('empty-map', 'Snapshot game')
+    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Snapshot game')
     const red = addTestPlayer(game, 'red')
     addTestPlayer(game, 'blue')
 

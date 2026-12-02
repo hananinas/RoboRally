@@ -1,9 +1,7 @@
 import { Board } from '@/domain/game/board/Board'
-import { boardMaps, type BoardMapName } from '@/domain/game/board/boardMaps'
 import type { BoardLayout } from '@/domain/game/board/BoardLayout'
 import type { Direction } from '@/domain/game/spatial'
 import { EmptyTile, PitTile, ConveyorTile, GearTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
-export type { BoardMapName } from '@/domain/game/board/boardMaps'
 
 export function createBoard(layout: BoardLayout): Board {
   const { width, height, walls, checkpoints, antenna, rebootTiles, pits = [], conveyors = [], gears = [], startTiles } = layout
@@ -92,10 +90,3 @@ export function createBoard(layout: BoardLayout): Board {
 
   return new Board(boardTiles, antenna)
 }
-
-// One board per map, shared by every game on it: anything a game changes about a
-// space belongs to the game, not here. Building at import also fails a malformed
-// map at startup rather than on lobby.start.
-export const boards: Readonly<Record<BoardMapName, Board>> = Object.freeze(
-  Object.fromEntries(Object.entries(boardMaps).map(([name, spec]) => [name, createBoard(spec)])),
-) as Readonly<Record<BoardMapName, Board>>

@@ -6,6 +6,8 @@ import { createSessionStore } from '@/auth/sessionStore'
 import { createOidcClient } from '@/infra/oidcClient'
 import { openDatabase } from '@/infra/database'
 import { createGameRepository } from '@/infra/GameRepository'
+import { createMapRepository } from '@/infra/MapRepository'
+import { createMapCatalog } from '@/maps/MapCatalog'
 import { logError } from '@/logger'
 
 process.on('uncaughtExceptionMonitor', (error, origin) => {
@@ -30,7 +32,12 @@ httpServer.on('request', (req, res) => {
 })
 
 const database = openDatabase(config.gameDataDir)
-const io = createGameSocketServer(httpServer, sessionStore, createGameRepository(database))
+const io = createGameSocketServer(
+  httpServer,
+  sessionStore,
+  createGameRepository(database),
+  createMapCatalog(createMapRepository(database)),
+)
 
 httpServer.listen(config.port, host, () => {
   console.log(`Game Service listening at http://${host}:${config.port}`)

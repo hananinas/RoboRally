@@ -59,6 +59,10 @@ export class Board {
     return this.checkpointTotal
   }
 
+  get maxPlayers(): number {
+    return this.startTiles.length
+  }
+
   private contains(position: Position): boolean {
     return (
       position.x >= 0 &&

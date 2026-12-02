@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard } from '@/domain/game/index'
-import { boardMaps } from '@/domain/game/board/boardMaps'
 import type { MapRepository, StoredMap } from '@/infra/MapRepository'
 import { createMapCatalog } from '@/maps/MapCatalog'
+import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../fixtures/boardLayouts.ts'
 
 function storedMap(overrides: Partial<StoredMap> = {}): StoredMap {
   return {
     id: 'map-1',
     name: 'Test Map',
     icon: 'data:image/svg+xml;base64,aaa',
-    layout: boardMaps['test-map'],
+    layout: TEST_MAP_LAYOUT,
     retiredAt: null,
     ...overrides,
   }
@@ -23,12 +23,20 @@ describe('MapCatalog', () => {
   it('builds a board for every stored map', () => {
     const catalog = createMapCatalog(repositoryOf(
       storedMap(),
-      storedMap({ id: 'map-2', name: 'Empty Map', layout: boardMaps['empty-map'] }),
+      storedMap({ id: 'map-2', name: 'Empty Map', layout: EMPTY_MAP_LAYOUT }),
     ))
 
     expect(catalog.all().map((map) => map.name)).toEqual(['Test Map', 'Empty Map'])
-    expect(catalog.get('map-1')!.board).toEqual(createBoard(boardMaps['test-map']))
-    expect(catalog.get('map-2')!.board).toEqual(createBoard(boardMaps['empty-map']))
+    expect(catalog.get('map-1')!.board).toEqual(createBoard(TEST_MAP_LAYOUT))
+    expect(catalog.get('map-2')!.board).toEqual(createBoard(EMPTY_MAP_LAYOUT))
+  })
+
+  // Every game on a map plays on one shared board, so the catalog must hand out
+  // the same instance rather than rebuilding per lookup.
+  it('hands out one board per map', () => {
+    const catalog = createMapCatalog(repositoryOf(storedMap()))
+
+    expect(catalog.get('map-1')!.board).toBe(catalog.get('map-1')!.board)
   })
 
   it('has nothing for an id it does not hold', () => {
@@ -50,7 +58,7 @@ describe('MapCatalog', () => {
   })
 
   it('names the map it could not build', () => {
-    const offBoard = { ...boardMaps['test-map'], checkpoints: [[99, 99]] as const }
+    const offBoard = { ...TEST_MAP_LAYOUT, checkpoints: [[99, 99]] as const }
 
     expect(() => createMapCatalog(repositoryOf(storedMap({ layout: offBoard }))))
       .toThrow('Map "Test Map" (map-1) has an invalid layout')

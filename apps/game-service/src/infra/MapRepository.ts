@@ -41,7 +41,11 @@ const layoutSchema = z.strictObject({
   })).optional(),
   conveyors: z.array(z.strictObject({
     at: coordinateSchema,
-    sprite: z.string(),
+    speed: z.union([z.literal(1), z.literal(2)]),
+    layout: z.enum([
+      'straight', 'from-left', 'from-right', 'left-right',
+      'straight-left', 'straight-right', 'three-way',
+    ]),
     direction: directionSchema,
   })).optional(),
   startTiles: z.array(coordinateSchema),

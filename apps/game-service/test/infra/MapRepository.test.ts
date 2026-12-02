@@ -1,8 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createBoard } from '@/domain/game/index'
-import { boardMaps } from '@/domain/game/board/boardMaps'
 import { createMapRepository, type MapRepository } from '@/infra/MapRepository'
+import { BOARD_LAYOUTS, EMPTY_MAP_ID, TEST_MAP_ID, TEST_MAP_LAYOUT } from '../fixtures/boardLayouts.ts'
 import { createMigratedDatabase } from '../migratedDatabaseHelper.ts'
 
 describe('MapRepository', () => {
@@ -25,29 +25,30 @@ describe('MapRepository', () => {
   it('loads the seeded maps with their display fields', () => {
     const byName = Object.fromEntries(repository.loadAll().map((map) => [map.name, map]))
 
-    expect(Object.keys(byName).sort()).toEqual(['Empty Map', 'Test Map'])
+    expect(Object.keys(byName)).toEqual(['Empty Map', 'Test Map'])
+    expect(byName['Empty Map'].id).toBe(EMPTY_MAP_ID)
+    expect(byName['Test Map'].id).toBe(TEST_MAP_ID)
     for (const map of Object.values(byName)) {
-      expect(map.id).toMatch(/^[0-9a-f-]{36}$/)
       expect(map.icon).toMatch(/^data:image\/svg\+xml;base64,/)
       expect(map.retiredAt).toBeNull()
     }
   })
 
-  // The seeded layouts are transcribed from boardMaps by hand into SQL, so the
-  // thing worth asserting is that they rebuild the very same boards.
+  // The seeded layouts are hand-transcribed into SQL, so the thing worth
+  // asserting is that they rebuild the very same boards as the fixtures.
   it('stores layouts that rebuild the boards the code defines', () => {
-    const stored = Object.fromEntries(repository.loadAll().map((map) => [map.name, map.layout]))
+    const stored = Object.fromEntries(repository.loadAll().map((map) => [map.id, map.layout]))
 
-    for (const spec of Object.values(boardMaps)) {
-      expect(createBoard(stored[spec.name])).toEqual(createBoard(spec))
+    for (const [id, { layout }] of Object.entries(BOARD_LAYOUTS)) {
+      expect(createBoard(stored[id])).toEqual(createBoard(layout))
     }
   })
 
   it('reads directions back as directions rather than stored names', () => {
-    const testMap = repository.loadAll().find((map) => map.name === 'Test Map')!
+    const testMap = repository.loadAll().find((map) => map.id === TEST_MAP_ID)!
 
-    expect(testMap.layout.walls).toEqual(boardMaps['test-map'].walls)
-    expect(testMap.layout.conveyors).toEqual(boardMaps['test-map'].conveyors)
+    expect(testMap.layout.walls).toEqual(TEST_MAP_LAYOUT.walls)
+    expect(testMap.layout.conveyors).toEqual(TEST_MAP_LAYOUT.conveyors)
   })
 
   it('rejects a layout whose shape is wrong', () => {

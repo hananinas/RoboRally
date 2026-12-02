@@ -1,7 +1,7 @@
 import type { GameInitialization, PublicGameState, User, VoteAction, Winner } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
 import type { GameSocket, GameSocketServer } from '@/socket/gameServer'
-import type { ActivationProgress, AddPlayerError, BoardMapName, Game, Player, PlayerId } from '@/domain/game/index'
+import type { ActivationProgress, AddPlayerError, Game, Player, PlayerId } from '@/domain/game/index'
 import type { LobbyMember } from '@/domain/lobby/Lobby'
 import type { GameRepository } from '@/infra/GameRepository'
 import {
@@ -39,13 +39,13 @@ export class GameSession {
   private readonly recorder: GameRecorder
   private declaredWinner: Winner | null = null
 
-  constructor(io: GameSocketServer, game: Game, repository: GameRepository, mapName: BoardMapName) {
+  constructor(io: GameSocketServer, game: Game, repository: GameRepository, mapId: string) {
     this.io = io
     this.game = game
     this.publicRoom = `game:${game.id}:public`
 
     this.recorder = createGameRecorder({
-      repository, game, mapName, seats: () => this.seats.values(),
+      repository, game, mapId, seats: () => this.seats.values(),
     })
     this.actionScheduler = createActionScheduler({
       io, game, publicRoom: this.publicRoom,
