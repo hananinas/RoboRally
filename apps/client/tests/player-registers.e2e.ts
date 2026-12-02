@@ -1,5 +1,5 @@
 import type { RobotActionResolved } from '@robo-rally/game-events'
-import { GAME_ID } from './game-fixture-data.ts'
+import { GAME_ID, ROUND_ACTIONS } from './game-fixture-data.ts'
 import { ADA_ID, ADA_OCCUPANCY, NOOR_ID, REGISTER_ROBOT_IDS, createRegisterState, executionPlayers } from './player-registers-fixtures.ts'
 import { expect, openGame, test } from './game-fixture.ts'
 import { reconnect } from './browserClient.ts'
@@ -160,6 +160,42 @@ test('reveals each register during playback and clears the panel when the new ha
   await expect(ada.locator('.other-player__status')).toHaveText('3/5 programmed')
   await game.control({ type: 'submitted', submission: { gameId: GAME_ID, playerId: ADA_ID } })
   await expect(ada.locator('.other-player__status')).toHaveText('Ready')
+})
+
+test('filled activation registers match opponent cards just above the mobile breakpoint', async ({ page, game }) => {
+  const state = createRegisterState()
+  await game.control({ type: 'joined-state', state: {
+    ...state,
+    paused: false,
+    players: state.players.map((player) => player.playerId === ADA_ID
+      ? { ...executionPlayers[0], connected: true }
+      : { ...player, connected: true }),
+  }, hand: game.initial.cards, programSubmitted: false })
+  await openGame(page, 577, 740)
+
+  const hand = page.getByRole('region', { name: 'Programming hand' })
+  await hand.getByRole('button', { name: 'Move 1', exact: true }).first().click()
+  await game.control({ type: 'round', actions: [ROUND_ACTIONS[0]], deferHand: true })
+
+  const ada = page.getByRole('group', { name: /^Ada,/ })
+  await ada.focus()
+  const local = page.locator('.register-panel--executing .register__card').first()
+  const opponent = ada.locator('.other-player__slot').first()
+  await expect(local.locator('.program-card__icon')).toBeVisible()
+  await expect(opponent.locator('.program-card__icon')).toBeVisible()
+  const { width, height } = (await opponent.boundingBox())!
+  expect(await local.boundingBox()).toMatchObject({ width, height })
+  expect(width / height).toBeCloseTo(11 / 14, 2)
+
+  for (const card of [local, opponent]) {
+    const bounds = (await card.boundingBox())!
+    const icon = (await card.locator('.program-card__icon').boundingBox())!
+    expect(icon.width).toBeCloseTo(icon.height, 1)
+    expect(icon.x).toBeGreaterThanOrEqual(bounds.x)
+    expect(icon.x + icon.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+    expect(icon.y).toBeGreaterThanOrEqual(bounds.y)
+    expect(icon.y + icon.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+  }
 })
 
 test('expanded registers fit a narrow active scene and reconnect replaces the public snapshot', async ({ page, game }) => {

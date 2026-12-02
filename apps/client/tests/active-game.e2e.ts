@@ -42,6 +42,31 @@ test('renders the programming interface', async ({ page }) => {
   await expect(controls.getByRole('heading', { name: 'Checkpoints', exact: true }).locator('..')).toContainText('0/0')
 })
 
+test('keeps the card-choice error colour and spacing', async ({ page, game }) => {
+  await page.clock.install()
+  await game.control({ type: 'joined-state', state: {
+    ...game.initial.state,
+    phase: 'EXECUTING',
+    pendingChoice: {
+      choiceId: 'test-choice',
+      playerId: PLAYER_ID,
+      registerIndex: 0,
+      instruction: 'SANDBOX_ROUTINE',
+      options: ['MOVE_1', 'MOVE_2'],
+    },
+  }, hand: game.initial.cards, programSubmitted: false })
+  await openGame(page)
+
+  const choice = page.locator('.card-choice')
+  await choice.getByRole('button', { name: 'Move 1', exact: true }).click()
+  await expect(choice.getByRole('status')).toHaveText('Sending choice…')
+  await page.clock.runFor(5000)
+  const alert = choice.getByRole('alert')
+  await expect(alert).toContainText('No acknowledgement')
+  await expect(alert).toHaveCSS('color', 'rgb(255, 208, 203)')
+  await expect(alert).toHaveCSS('margin-top', '8px')
+})
+
 for (const antenna of [
   { x: 5, y: 0, angle: Math.PI / 2 },
   { x: 3, y: 2, angle: 0 },
@@ -243,6 +268,44 @@ test('closes the fan during a drag, reopens it on return, and commits the new or
   await expect(cards.first()).toHaveAccessibleName('Move 2')
   await expect(cards.last()).toHaveAccessibleName('Move 1')
   await expect(page.getByRole('button', { name: /remove from register/ })).toHaveCount(0)
+})
+
+test('uses visual hand positions for a second drag before the DOM order catches up', async ({ page }) => {
+  await openGame(page)
+
+  const hand = page.getByRole('region', { name: 'Programming hand' })
+  const cards = hand.getByRole('button')
+  await expect(cards.last().locator('..')).toHaveCSS('translate', 'none')
+  // Keep the original DOM order long enough to make both drags deterministically.
+  await page.addStyleTag({ content: `
+    .game { --hud-card-motion-duration: 4000ms; }
+    .programming-hand__slot { transition-duration: 0s; }
+  ` })
+
+  const first = cards.first()
+  const nextId = await cards.nth(6).getAttribute('data-card-id')
+  const next = hand.locator(`[data-card-id="${nextId}"]`)
+  const firstBox = (await first.boundingBox())!
+  const lastBox = (await cards.last().boundingBox())!
+  await page.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(lastBox.x + lastBox.width / 2, lastBox.y + lastBox.height / 2)
+  await page.mouse.up()
+
+  await expect(first).toHaveAccessibleName('Move 1')
+  await expect(first.locator('..')).toHaveCSS('z-index', '8')
+  await expect(next.locator('..')).toHaveCSS('z-index', '5')
+
+  const middleBox = (await cards.nth(5).boundingBox())!
+  const nextBox = (await next.boundingBox())!
+  const middleX = middleBox.x + middleBox.width / 2
+  const nextX = nextBox.x + nextBox.width / 2
+  await page.mouse.move(nextX, nextBox.y + nextBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(middleX + (nextX - middleX) / 4, middleBox.y + middleBox.height / 2)
+  await page.mouse.up()
+
+  await expect(next.locator('..')).toHaveCSS('z-index', '4')
 })
 
 test('animates clicked cards between the hand and a register', async ({ page }) => {

@@ -227,7 +227,8 @@
   font-size: var(--hud-font-heading);
 }
 
-.register-panel__error {
+.register-panel__error,
+.card-choice .game-status [role='alert'] {
   margin: var(--ui-space-sm) 0 0;
   color: var(--hud-danger);
 }
@@ -301,10 +302,12 @@
 }
 
 .register-card {
+  --card-width: var(--register-width, var(--hud-register-width));
+
   position: relative;
   display: grid;
-  width: var(--register-width, var(--hud-register-width));
-  aspect-ratio: var(--hud-card-aspect-ratio);
+  width: var(--card-width);
+  height: calc(var(--card-width) / (var(--hud-card-aspect-ratio)));
   place-items: center;
   border: 1px solid var(--hud-border);
   border-radius: var(--ui-control-radius);
@@ -498,7 +501,8 @@
 
 .program-card--register .program-card__icon {
   width: min(var(--register-icon, var(--hud-register-icon)), 72%);
-  height: var(--register-icon, var(--hud-register-icon));
+  height: auto;
+  aspect-ratio: 1;
   object-fit: contain;
 }
 
@@ -522,12 +526,12 @@
 
 .program-card--register {
   padding: var(--ui-space-sm) 0 0;
-  width: var(--hud-register-width);
-  height: var(--hud-register-height);
   border-radius: var(--ui-control-radius);
 }
 
 .register-card > .program-card {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   padding-inline: 0;

@@ -36,7 +36,6 @@
       (var(--hud-register-count) - 1) * var(--ui-space-xs)) / var(--hud-register-count),
     2.75rem
   );
-  --hud-register-height: calc(var(--hud-register-width) / (var(--hud-card-aspect-ratio)));
   --hud-register-icon: 1.5rem;
   --hud-hand-width: 5rem;
   --hud-hand-height: calc(var(--hud-hand-width) / (var(--hud-card-aspect-ratio)));

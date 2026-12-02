@@ -35,6 +35,8 @@ function measureDropZone(hand: HTMLElement, fromRegister: boolean) {
   const bounds = hand.getBoundingClientRect()
   const slots = [...hand.querySelectorAll('.programming-hand__slot:not([aria-hidden])')]
     .map((slot) => slot.getBoundingClientRect())
+    // The fan can move before its DOM order is updated.
+    .sort((a, b) => (a.left + a.right) - (b.left + b.right))
   const centers = slots.map((slot) => (slot.left + slot.right) / 2)
 
   return {
