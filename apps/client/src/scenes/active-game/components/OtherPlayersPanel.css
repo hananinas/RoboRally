@@ -111,9 +111,8 @@
 }
 
 .other-player__slot {
-  flex: 1 1 0;
+  flex: 0 0 var(--hud-register-width);
   min-width: 0;
-  max-width: var(--hud-register-width);
 }
 
 .other-player__slot-label {

@@ -80,6 +80,8 @@ export type GamePhase = 'PROGRAMMING' | 'EXECUTING'
 
 export type Antenna = Readonly<Coordinate & { angle: number }>
 
+export const PROGRAMMING_DURATION_MS = 30_000
+
 export type ProgrammingTimer =
   | Readonly<{ status: 'IDLE' | 'CLOSED' }>
   | Readonly<{ status: 'RUNNING'; deadline: number }>

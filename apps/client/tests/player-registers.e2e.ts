@@ -133,6 +133,7 @@ test('reveals each register during playback and clears the panel when the new ha
   await expect(ada.locator('.other-player__slot-label')).toHaveText(['Move 1', 'Turn Right', 'Filled', 'Filled', 'Filled'])
   const publicCards = ada.locator('.other-player__slot')
   const localSlot = page.locator('.register__card').first()
+  await expect(publicCards.first()).toHaveCSS('width', await localSlot.evaluate((slot) => getComputedStyle(slot).width))
   await expect(publicCards.first()).toHaveCSS('height', await localSlot.evaluate((slot) => getComputedStyle(slot).height))
   await expect(publicCards.first()).toHaveCSS('border-radius', await localSlot.evaluate((slot) => getComputedStyle(slot).borderRadius))
   const moveOneIcon = await page.getByRole('button', { name: 'Move 1', exact: true }).first().locator('img').getAttribute('src')
@@ -178,4 +179,12 @@ test('expanded registers fit a narrow active scene and reconnect replaces the pu
   await ada.focus()
   await expect(ada.locator('.other-player__slot-label')).toHaveText(['Move 1', 'Turn Right', 'Move 2', 'Filled', 'Filled'])
   await expect(ada.locator('.other-player__status')).toHaveText('Waiting')
+  const opponentSize = await ada.locator('.other-player__slot').first().evaluate((slot) => {
+    const { width, height } = getComputedStyle(slot)
+    return { width, height }
+  })
+  const localSlot = page.locator('.register__card').first()
+  await expect(localSlot).toHaveCSS('width', opponentSize.width)
+  await expect(localSlot).toHaveCSS('height', opponentSize.height)
+  expect(Number.parseFloat(opponentSize.width) / Number.parseFloat(opponentSize.height)).toBeCloseTo(44 / 56, 3)
 })
