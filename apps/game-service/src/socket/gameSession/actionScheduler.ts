@@ -26,6 +26,7 @@ export function createActionScheduler(
   let announcedChoiceId: string | null = null
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
+  let awaitingUpgrade = false
 
   function announceHands(): void {
     for (const player of game.players) {
@@ -44,7 +45,15 @@ export function createActionScheduler(
   function announceProgress(result: { roundConcluded: boolean }): void {
     announceChoice(game.pendingChoice)
     announceWinnerIfConcluded()
-    if (result.roundConcluded) announceHands()
+    if (result.roundConcluded) {
+      awaitingUpgrade = true
+      io.to(publicRoom).emit('upgrade.started', { gameId: game.id })
+    }
+    // New hands are dealt once every player has finished the upgrade phase.
+    if (awaitingUpgrade && game.requirePhase('programming').isOk()) {
+      awaitingUpgrade = false
+      announceHands()
+    }
   }
 
   function scheduleNextAction(): void {

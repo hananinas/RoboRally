@@ -1,4 +1,4 @@
-import { resolveRobotAction } from '../../activationTestHelper.js'
+import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
 import { Card, Deck, Direction, EmptyTile, Player, Robot } from '@/domain/game/index.ts'
 import type { Antenna, Position } from '@/domain/game/index.ts'
@@ -127,7 +127,7 @@ describe('Game multiplayer activation', () => {
     const { roundConcluded } = game.removePlayer(players[0].id)
 
     expect(roundConcluded).toBe(true)
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.lastActivePhase).toBe('upgrade')
     expect(game.currentRegister).toBe(0)
     expect(game.players).toEqual([])
   })
@@ -167,10 +167,12 @@ describe('Game multiplayer activation', () => {
               ? { kind: 'revealed', instruction: programs[players.indexOf(player)][index].instruction }
               : { kind: 'hidden' }))
           expect(game.currentRegister).toBe(registerFinished ? (registerIndex + 1) % 5 : registerIndex)
-          expect(game.lastActivePhase).toBe(roundFinished ? 'programming' : 'activation')
+          expect(game.lastActivePhase).toBe(roundFinished ? 'upgrade' : 'activation')
         }
       }
 
+      expect(game.lastActivePhase).toBe('upgrade')
+      completeUpgrade(game)
       for (const player of players) {
         expect(player.registers.slots).toEqual([null, null, null, null, null])
         expect(player.hand).toHaveLength(deck.length)

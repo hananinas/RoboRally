@@ -19,7 +19,12 @@ import type {
   Tile,
   UpdateRegisters,
   UpdateRegistersResult,
+  UpgradeDone,
+  UpgradeDoneResult,
+  UpgradeStarted,
+  EmptyRequest,
 } from '../src/index.js'
+import { emptyRequestSchema } from '../src/index.js'
 
 describe('game event payload types', () => {
   it('keeps tile coordinates separate from oriented robot positions', () => {
@@ -103,5 +108,30 @@ describe('game event payload types', () => {
       | 'INTERNAL_ERROR'
     >()
     expectTypeOf<RobotActionResolved['playerId']>().toEqualTypeOf<PlayerId>()
+  })
+
+  it('types the upgrade phase command, acknowledgement, and public events', () => {
+    expectTypeOf<PublicGameState['phase']>().toEqualTypeOf<'PROGRAMMING' | 'EXECUTING' | 'UPGRADE'>()
+    expectTypeOf<PlayerState['upgradeDone']>().toEqualTypeOf<boolean>()
+    expectTypeOf<ClientToServerEvents['upgrade.done']>().toEqualTypeOf<
+      (payload: EmptyRequest, acknowledge: (result: UpgradeDoneResult) => void) => void
+    >()
+    expectTypeOf<ServerToClientEvents['upgrade.started']>().toEqualTypeOf<(payload: UpgradeStarted) => void>()
+    expectTypeOf<ServerToClientEvents['upgrade.done']>().toEqualTypeOf<(payload: UpgradeDone) => void>()
+    expectTypeOf<UpgradeDone>().toEqualTypeOf<Readonly<{ gameId: string; playerId: PlayerId }>>()
+    expectTypeOf<UpgradeDoneResult['outcome']>().toEqualTypeOf<
+      | 'ACCEPTED'
+      | 'INVALID_REQUEST'
+      | 'NOT_A_MEMBER'
+      | 'GAME_PAUSED'
+      | 'GAME_ABORTED'
+      | 'GAME_FINISHED'
+      | 'PLAYER_NOT_IN_GAME'
+      | 'WRONG_PHASE'
+      | 'ALREADY_DONE'
+      | 'INTERNAL_ERROR'
+    >()
+    expect(emptyRequestSchema.safeParse({}).success).toBe(true)
+    expect(emptyRequestSchema.safeParse({ playerId: 'p1' }).success).toBe(false)
   })
 })

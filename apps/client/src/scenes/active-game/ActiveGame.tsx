@@ -11,6 +11,8 @@ import OtherPlayersPanel from './components/OtherPlayersPanel.tsx'
 import useGameKeybinds from './components/useGameKeybinds.ts'
 import { 
   canProgram, 
+  canFinishUpgrade,
+  isUpgrading,
   registersAreFilled, 
   getOtherPlayers,
   getFinalStandings,
@@ -22,6 +24,7 @@ import LeaveGameButton from './components/LeaveGameButton.tsx'
 import VoteControl from './components/VoteControl.tsx'
 import GameOverBanner from './components/GameOverBanner.tsx'
 import FinalStandings from './components/FinalStandings.tsx'
+import UpgradePanel from './components/UpgradePanel.tsx'
 
 
 function isGameOver(state: ClientGameState): boolean {
@@ -41,6 +44,10 @@ function getGameStatus(state: ClientGameState): string {
     return state.pendingChoice.playerId === state.assignment.playerId ? 'Choose an action' : `Waiting for ${name} to choose`
   }
   if (state.playback.active || state.phase === 'EXECUTING') return 'Executing'
+  if (state.phase === 'UPGRADE') {
+    const done = state.players.find((player) => player.playerId === state.assignment?.playerId)?.upgradeDone
+    return done || state.upgradeRequest === 'pending' ? 'Waiting for players…' : 'Press Done to continue'
+  }
   if (state.phase === 'PROGRAMMING') {
     if (!state.handReady) return 'Waiting for cards…'
     if (state.submission === 'accepted') return 'Program accepted · Waiting for other players'
@@ -90,6 +97,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
     card && publicRegisters?.[index]?.status === 'REVEALED' && index !== activeRegister ? [card.id] : [],
   ))
   const gameOver = isGameOver(state) && state.connected
+  const upgrading = isUpgrading(state)
   const robotColour = state.playback.robots.find((robot) => robot.robotId === state.assignment?.robotId)?.colour
   const winnerRobotId = state.players.find((candidate) => candidate.playerId === state.winner?.playerId)?.robotId
   const winnerRobot = state.playback.robots.find((robot) => robot.robotId === winnerRobotId)
@@ -141,7 +149,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               onSettings={onSettings}
             />
             {/* Once the race is over there is nothing left to program. */}
-            {!gameOver && (
+            {!gameOver && !upgrading && (
               <RegisterPanel
                 registers={displayedRegisters}
                 activeRegister={activeRegister}
@@ -156,6 +164,15 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
                 awaitingSubmitConfirm={awaitingSubmitConfirm}
                 cardDrag={cardDrag}
                 onConfirm={submit}
+              />
+            )}
+
+            {upgrading && (
+              <UpgradePanel
+                status={status}
+                error={state.error}
+                disabled={leaving || !canFinishUpgrade(state)}
+                onDone={game.finishUpgrade}
               />
             )}
 
@@ -184,7 +201,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             paused={state.paused || !state.connected}
           />
         )}
-        {hasHand && !gameOver && (
+        {hasHand && !gameOver && !upgrading && (
           <ProgrammingHand
             key={state.handVersion}
             cards={hand}

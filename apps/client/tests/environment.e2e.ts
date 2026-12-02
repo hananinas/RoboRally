@@ -174,7 +174,7 @@ test('keeps a queued environment result when the active robot leaves', async ({ 
   await page.clock.install()
   await setCheckpointState(game, {
     players: [...game.initial.state.players, {
-      playerId: OTHER_PLAYER_ID, username: 'Other', connected: true, programSubmitted: false, registers: game.initial.state.players[0].registers, lastCheckpoint: 0,
+      playerId: OTHER_PLAYER_ID, username: 'Other', connected: true, programSubmitted: false, upgradeDone: false, registers: game.initial.state.players[0].registers, lastCheckpoint: 0,
     }],
   })
   await openGame(page)

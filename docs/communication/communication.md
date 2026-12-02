@@ -102,14 +102,15 @@ Source: [figures/lobby-lifecycle.mmd](figures/lobby-lifecycle.mmd)
 
 ## Game has started
 ### Game lifecycle
-A game is always in one lifecycle state: `active`, `paused`, `aborted`, or `finished`. While the game is `active` it can be in one of these phases: `programming` or `activation`. A phase only exists while the game is active. Pausing does not clear the current phase, it is remembered and restored once the game resumes.
+A game is always in one lifecycle state: `active`, `paused`, `aborted`, or `finished`. While the game is `active` it can be in one of these phases: `programming`, `activation`, or `upgrade`. A phase only exists while the game is active. Pausing does not clear the current phase, it is remembered and restored once the game resumes.
 
 The diagram below shows every state and every transition between them:
 
 ![Game lifecycle](game-lifecycle-statemachine.svg)
 
 - **`programming` → `activation`**, once every player has submitted their program. See [Programming](#programming).
-- **`activation` → `programming`**, once all five registers have resolved and no robot has won. See [Dealing the next hand](#dealing-the-next-hand).
+- **`activation` → `upgrade`**, once the round's registers have resolved and no robot has won. See [Upgrade phase](#upgrade-phase).
+- **`upgrade` → `programming`**, once every player has finished the upgrade phase. See [Dealing the next hand](#dealing-the-next-hand).
 - **`active` → `finished`**, when a robot completes the final checkpoint. See [Winning](#winning).
 - **`active` → `paused`**, when a player disconnects. See [Pausing on disconnection](#pausing-on-disconnection).
 - **`paused` → `active`**, once all remaining players are connected. This can happen when the last disconnected player reconnects or when a vote removes them from the game. See [Restoring the connections](#restoring-the-connections).
@@ -317,9 +318,32 @@ If the service hits a failure it cannot recover from, the game moves straight to
 
 The server broadcasts this to the [public room](#rooms) with `game.aborted {gameId}`. See [Errors and rejections](#errors-and-rejections) for the full payload.
 
+### Upgrade phase
+The upgrade phase sits between a finished round and the next programming round. When the round ends, the service broadcasts:
+
+`upgrade.started {gameId}`
+
+to the [public room](#rooms). The round's programs are discarded and every player's registers are reset to five EMPTY slots, so players hold no hand during this phase.
+
+Each player finishes the phase by sending:
+
+`upgrade.done {}`
+
+The player comes from the authenticated connection. A successful request receives:
+
+`ACCEPTED`
+
+The server then emits:
+
+`upgrade.done {gameId, playerId}`
+
+to the [public room](#rooms). `PlayerState.upgradeDone` carries the same flag in snapshots, so reconnecting players see who is done. A repeated request receives `ALREADY_DONE`, and a request outside the upgrade phase receives `WRONG_PHASE`.
+
+The client shows the upgrade screen with a Done button once queued resolved actions from the round have finished playing.
+
 ### Dealing the next hand
 
-After all five registers have been resolved, the service deals each player a private hand for the next programming round. This is the `activation` → `programming` transition.
+Once every player has sent `upgrade.done`, the service deals each player a private hand for the next programming round. This is the `upgrade` → `programming` transition. A player leaving or being removed during the upgrade phase can also complete it.
 
 Each player receives:
 
@@ -327,11 +351,9 @@ Each player receives:
 
 through the player's [private room](#rooms).
 
-A new hand may arrive while the client is still playing animations from the previous activation. The client stores the new hand immediately and enables programming after queued resolved actions have finished playing. If another player starts the shared timer first, the client finishes that playback immediately so the hand becomes available.
+The new hand opens the next programming round, so the client resets every player's registers to five EMPTY slots and clears every `upgradeDone` flag when its own hand arrives. A player who reconnects after that point gets the reset registers from `membership.get`.
 
-The new hand also opens the next programming round, so the client resets every player's registers to five EMPTY slots when its own hand arrives. A player who reconnects after that point gets the reset registers from `membership.get`.
-
-The service sends each private hand before broadcasting `program.timerChanged` with `IDLE` for the new round. If the next round timer starts while a client is still playing the previous round, the client finishes queued actions immediately and makes the new hand available.
+The service sends each private hand before broadcasting `program.timerChanged` with `IDLE` for the new round.
 
 ### Game sequence
 

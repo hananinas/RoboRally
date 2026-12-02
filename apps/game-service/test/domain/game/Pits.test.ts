@@ -1,4 +1,4 @@
-import { resolveRobotAction } from '../../activationTestHelper.js'
+import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.js'
 import { Integer } from '@/numbers'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
@@ -58,6 +58,8 @@ describe('pit entry and rebooting', () => {
     })
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(0), y: Integer(2) })
     expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(player.hand).toHaveLength(Object.values(cards).length)
     expect(game.lastActivePhase).toBe('programming')
     expect(game.currentRegister).toBe(0)
@@ -111,6 +113,8 @@ describe('pit entry and rebooting', () => {
     })
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(0), y: Integer(2) })
     expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(player.hand).toHaveLength(Object.values(c).length)
     expect(player.hand).toEqual(expect.arrayContaining(Object.values(c)))
     expect(game.lastActivePhase).toBe('programming')
@@ -127,7 +131,7 @@ describe('pit entry and rebooting', () => {
     expect(result.roundConcluded).toBe(true)
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(0), y: Integer(1) })
     expect(player.registers.slots).toEqual([null, null, null, null, null])
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.lastActivePhase).toBe('upgrade')
   })
 
   it('reboots on the reboot tile closest to the pit', () => {
@@ -262,6 +266,8 @@ describe('reboot cancels the rest of the round', () => {
     expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: { kind: 'CHECKPOINTS', roundConcluded: true } })
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(1), y: Integer(0) })
     expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(player.hand).toEqual(expect.arrayContaining(deck))
     expect(game.lastActivePhase).toBe('programming')
     expect(game.currentRegister).toBe(0)
@@ -300,7 +306,7 @@ describe('reboot cancels the rest of the round', () => {
     expect(game.getRobotPosition(other.id)).toEqual({ x: Integer(4), y: Integer(3) })
     expect(fallerPlayer.registers.slots).toEqual([null, null, null, null, null])
     expect(otherPlayer.registers.slots).toEqual([null, null, null, null, null])
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.lastActivePhase).toBe('upgrade')
   })
 
   it('lets the rebooted robot act normally once the next round starts', () => {
@@ -308,6 +314,8 @@ describe('reboot cancels the rest of the round', () => {
     game.submitProgram(player.id, deck.map((card) => card.id))._unsafeUnwrap()
     resolveRobotAction(game)
     expect(resolveRobotAction(game).roundConcluded).toBe(true)
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(game.lastActivePhase).toBe('programming')
     const nextProgram = player.hand.map((card) => card.id)
     game.submitProgram(player.id, nextProgram)._unsafeUnwrap()

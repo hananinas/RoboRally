@@ -24,6 +24,9 @@ import type {
   PendingCardChoice,
   VoteProposal,
   VotesChanged,
+  UpgradeDone,
+  UpgradeDoneResult,
+  UpgradeStarted,
 } from '@robo-rally/game-events'
 import { type BoardRenderModel } from './board/boardModel.ts'
 import { createBoardFromSnapshot } from './board/boardFromSnapshot.ts'
@@ -43,6 +46,7 @@ export type Player = {
   connected: boolean
   robotId: string | null
   programSubmitted: boolean
+  upgradeDone: boolean
   registers: PublicRegisters
 }
 
@@ -77,6 +81,7 @@ export type ClientGameState = {
   handReady: boolean
   pendingHand: (CardsDealt & { program?: ProgramFinalized['cards'] }) | null
   submission: 'idle' | 'pending' | 'accepted' | 'uncertain'
+  upgradeRequest: 'idle' | 'pending'
   aborted: boolean
   winner: Winner | null
   error: string | null
@@ -114,6 +119,11 @@ export type GameStateEvent =
   | { type: 'submission-unknown'; handVersion: number }
   | { type: 'program-finalized'; payload: ProgramFinalized }
   | { type: 'timer-changed'; payload: ProgramTimerChanged }
+  | { type: 'upgrade-started'; payload: UpgradeStarted }
+  | { type: 'upgrade-done'; payload: UpgradeDone }
+  | { type: 'upgrade-submit' }
+  // A null result means the acknowledgement never arrived.
+  | { type: 'upgrade-result'; result: UpgradeDoneResult | null }
 
 export const USER_ALREADY_IN_GAME_MESSAGE =
   'This username is already participating from another connection.'
@@ -153,6 +163,7 @@ export function createClientGameState(): ClientGameState {
     handReady: false,
     pendingHand: null,
     submission: 'idle',
+    upgradeRequest: 'idle',
     aborted: false,
     winner:null,
     error: null,
@@ -171,6 +182,19 @@ export function canProgram(state: ClientGameState): boolean {
     state.hand.length > 0 &&
     !state.playback.active &&
     state.submission === 'idle'
+}
+
+// The upgrade screen appears once the previous round has finished playing.
+export function isUpgrading(state: ClientGameState): boolean {
+  return state.phase === 'UPGRADE' && !state.playback.active && state.winner === null && !state.aborted
+}
+
+export function canFinishUpgrade(state: ClientGameState): boolean {
+  return state.connected &&
+    !state.paused &&
+    isUpgrading(state) &&
+    state.upgradeRequest === 'idle' &&
+    state.players.find((player) => player.playerId === state.assignment?.playerId)?.upgradeDone === false
 }
 
 
@@ -372,6 +396,46 @@ export function gameStateReducer(
         players: state.players.map((player) => player.playerId === playerId ? { ...player, programSubmitted: true } : player),
       }
     }
+    case 'upgrade-started':
+      if (event.payload.gameId !== state.assignment?.gameId) return state
+      return {
+        ...state,
+        phase: 'UPGRADE',
+        handReady: false,
+        upgradeRequest: 'idle',
+        players: state.players.map((player) => ({ ...player, upgradeDone: false })),
+      }
+    case 'upgrade-done': {
+      const { gameId, playerId } = event.payload
+      if (gameId !== state.assignment?.gameId || state.phase !== 'UPGRADE' ||
+          !state.players.some((player) => player.playerId === playerId)) return state
+      return {
+        ...state,
+        players: state.players.map((player) => player.playerId === playerId ? { ...player, upgradeDone: true } : player),
+      }
+    }
+    case 'upgrade-submit':
+      return canFinishUpgrade(state) ? { ...state, upgradeRequest: 'pending', error: null } : state
+    case 'upgrade-result': {
+      if (state.upgradeRequest !== 'pending') return state
+      const outcome = event.result?.outcome
+      if (outcome === 'ACCEPTED' || outcome === 'ALREADY_DONE') {
+        return {
+          ...state,
+          upgradeRequest: 'idle',
+          error: null,
+          players: state.players.map((player) =>
+            player.playerId === state.assignment?.playerId ? { ...player, upgradeDone: true } : player),
+        }
+      }
+      return {
+        ...state,
+        upgradeRequest: 'idle',
+        error: outcome === undefined ? 'No acknowledgement. Press Done again.'
+          : outcome === 'GAME_PAUSED' ? 'Game paused. Press Done again once every player has reconnected.'
+            : 'Could not finish the upgrade phase. Try again.',
+      }
+    }
     case 'votes-changed':
       if (event.payload.gameId !== state.assignment?.gameId) return state
       return { ...state, proposals: event.payload.proposals }
@@ -412,6 +476,7 @@ export function gameStateReducer(
         ...state,
         connected: false,
         connectionGeneration: state.connectionGeneration + 1,
+        upgradeRequest: 'idle',
         error: 'Connection lost. Reconnecting… Your program was not resent.',
       }
     case 'reconnected':
@@ -465,6 +530,7 @@ export function gameStateReducer(
           playerId: player.playerId, username: player.username, connected: player.connected,
           robotId: snapshot.robots.find((robot) => robot.playerId === player.playerId)?.robotId ?? null,
           programSubmitted: player.programSubmitted,
+          upgradeDone: player.upgradeDone,
           registers: player.registers,
         })),
         playback: createRobotPlaybackState(snapshot.robots, snapshot.players),
@@ -483,6 +549,7 @@ export function gameStateReducer(
         players: state.players.map((player) => ({
           ...player,
           programSubmitted: false,
+          upgradeDone: false,
           registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }],
         })),
       }))
