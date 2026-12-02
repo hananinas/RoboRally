@@ -68,7 +68,7 @@ export function createMapRepository(database: DatabaseSync): MapRepository {
   // Every row, retired included: a game is rebuilt from the layout it was played
   // on, which may since have been superseded.
   const loadAllQuery = database.prepare(`
-    SELECT id, name, icon, layout, retired_at FROM maps
+    SELECT id, name, icon, layout, retired_at FROM maps ORDER BY name
   `)
 
   return {
