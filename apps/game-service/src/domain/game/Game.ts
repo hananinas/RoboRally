@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/Board'
-import { effects, type ChooseCardAction, type Instruction, type PendingCardChoice, type ResolvedInstruction, type RobotSpriteId } from '@robo-rally/game-events'
+import { effects, type SubmitDecisions, type Instruction, type DecisionGroup, type ResolvedInstruction, type RobotSpriteId } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
@@ -100,7 +100,7 @@ export class Game {
   private readonly deck: readonly Instruction[]
   private readonly lifecycle = new GameLifecycle('programming')
   private registerIndex = 0
-  private choice: (PendingCardChoice & { selected?: ResolvedInstruction }) | null = null
+  private choice: { group: DecisionGroup; answers?: ReadonlyMap<string, string> } | null = null
   private environmentStepIndex: number | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
@@ -136,8 +136,8 @@ export class Game {
     return this.registerIndex
   }
 
-  get pendingChoice(): PendingCardChoice | null {
-    return this.choice?.selected === undefined ? this.choice : null
+  get pendingDecisions(): DecisionGroup | null {
+    return this.choice?.answers === undefined ? this.choice?.group ?? null : null
   }
 
   get players(): readonly Player[] {
@@ -188,7 +188,7 @@ export class Game {
   registerViewsFor(player: Player): readonly RegisterView[] {
     return player.registers.publicView(
       this.registerIndex,
-      this.activatedRobotIds.has(player.robot.id) || this.choice?.playerId === player.id,
+      this.activatedRobotIds.has(player.robot.id) || this.choice?.group.playerId === player.id,
     )
   }
 
@@ -223,7 +223,7 @@ export class Game {
     this.submittedPlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
-    if (this.choice?.playerId === playerId) this.choice = null
+    if (this.choice?.group.playerId === playerId) this.choice = null
     const { roundConcluded } = this.recheckActivationPhase()
     this.recheckProgrammingPhase()
     return { roundConcluded }
@@ -411,7 +411,7 @@ export class Game {
     if (
       (instruction === 'SANDBOX_ROUTINE'
         || instruction === 'WEASEL_ROUTINE')
-      && this.choice?.selected === undefined
+      && this.choice?.answers === undefined
     ) {
       throw new Error('An interactive card requires a choice before execution')
     }
@@ -440,9 +440,9 @@ export class Game {
     return { registerIndex, action, pushedRobots, reboots, roundConcluded }
   }
 
-  prepareNextChoice(): PendingCardChoice | null {
+  prepareNextDecisions(): DecisionGroup | null {
     if (this.hasPendingEnvironment || this.requirePhase('activation').isErr()) return null
-    if (this.choice) return this.pendingChoice
+    if (this.choice) return this.pendingDecisions
 
     const player = this.nextPlayerByPriority()
     if (!player) return null
@@ -451,41 +451,35 @@ export class Game {
     const instruction = this.instructionForRegister(player, card, this.registerIndex)
     if (instruction !== 'SANDBOX_ROUTINE' && instruction !== 'WEASEL_ROUTINE') return null
 
-    this.choice = {
-      choiceId: randomUUID(),
+    const group: DecisionGroup = {
+      id: randomUUID(),
       playerId: player.id,
-      registerIndex: this.registerIndex,
-      instruction,
-      cardInstruction: card.instruction,
-      options: instruction === 'SANDBOX_ROUTINE'
-        ? Object.keys(effects) as ResolvedInstruction[]
-        : ['TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
+      decisions: [{
+        id: randomUUID(),
+        kind: 'card',
+        registerIndex: this.registerIndex,
+        instruction,
+        options: instruction === 'SANDBOX_ROUTINE'
+          ? Object.keys(effects) as ResolvedInstruction[]
+          : ['TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
+      }],
     }
-
-    return this.choice
+    this.choice = { group }
+    return group
   }
 
-  chooseCardAction(
-    playerId: PlayerId,
-    payload: ChooseCardAction,
-  ): Result<void, PhaseError | 'INVALID_CHOICE'> {
+  submitDecisions(playerId: PlayerId, payload: SubmitDecisions): Result<void, PhaseError | 'INVALID_DECISIONS'> {
     return this.requirePhase('activation').andThen(() => {
-      const choice = this.pendingChoice
+      const group = this.pendingDecisions
+      if (!group || group.playerId !== playerId || group.id !== payload.groupId
+        || payload.answers.length !== group.decisions.length) return err('INVALID_DECISIONS')
 
-      if (
-        !choice
-        || choice.playerId !== playerId
-        || choice.choiceId !== payload.choiceId
-        || !choice.options.includes(payload.instruction)
-      ) {
-        return err('INVALID_CHOICE')
+      const answers = new Map(payload.answers.map(({ decisionId, option }) => [decisionId, option]))
+      if (group.decisions.some((decision) => !decision.options.some((option) => option === answers.get(decision.id)))) {
+        return err('INVALID_DECISIONS')
       }
 
-      this.choice = {
-        ...choice,
-        selected: payload.instruction,
-      }
-
+      this.choice = { group, answers }
       return ok(undefined)
     })
   }
@@ -566,9 +560,12 @@ export class Game {
         resolved = 'MOVE_3'
         break
       case 'SANDBOX_ROUTINE':
-      case 'WEASEL_ROUTINE':
-        resolved = this.choice?.selected
+      case 'WEASEL_ROUTINE': {
+        const card = this.choice?.group.decisions[0]
+        const answer = card && this.choice?.answers?.get(card.id)
+        resolved = card?.options.find((option) => option === answer)
         break
+      }
       default:
         resolved = instruction
     }

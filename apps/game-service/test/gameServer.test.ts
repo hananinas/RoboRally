@@ -144,37 +144,48 @@ describe('started game membership over Socket.IO', () => {
     expect((await getSnapshot(first)).programSubmitted).toBe(true)
     expect((await getSnapshot(second)).hand).toEqual(other.hand)
   })
-  it('restores a pending card choice to its owner and resumes activation after a valid answer', async () => {
+  it.each(['SANDBOX_ROUTINE', 'WEASEL_ROUTINE'] as const)('restores a %s decision and resumes activation once', async (routine) => {
     stageNextGame({
-      startTiles: [[2, 2]],
-      deck: ['SANDBOX_ROUTINE', 'AGAIN', 'TURN_LEFT', 'TURN_LEFT', 'TURN_LEFT'],
+      startTiles: [[2, 2], [0, 2]],
+      deck: [routine, 'AGAIN', 'TURN_LEFT', 'TURN_LEFT', 'TURN_LEFT', 'TURN_LEFT'],
     })
-    const { members: [first], initializations: [initial] } = await startGame(['First'])
+    const { members: [first, observer], initializations: [initial, other] } = await startGame(['First', 'Observer'])
     const outsider = await connect('Outside')
-    const announced = new Promise<Parameters<ServerToClientEvents['card.choiceChanged']>[0]>((resolve) =>
-      first.once('card.choiceChanged', resolve),
+    const waiting = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) =>
+      observer.once('game.decisionsChanged', resolve),
+    )
+    const announced = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) =>
+      first.once('game.decisionsChanged', resolve),
     )
     expect(await first.emitWithAck('program.submit', submission(initial))).toEqual({ outcome: 'ACCEPTED' })
-    const { choice } = await announced
-    expect(choice).toMatchObject({ playerId: initial.assignment.playerId, registerIndex: 0 })
-    const answer = { choiceId: choice!.choiceId, instruction: 'TURN_RIGHT' } as const
-    expect(await outsider.emitWithAck('card.choose', answer)).toEqual({ outcome: 'NOT_A_MEMBER' })
-    expect(await raw(first, 'card.choose', { ...answer, instruction: 'AGAIN' })).toEqual({ outcome: 'INVALID_REQUEST' })
+    const observerCards = other.hand.filter(({ instruction }) => instruction !== routine)
+    expect(await observer.emitWithAck('program.submit', submitProgramSchema.parse({
+      cardIds: observerCards.map(({ id }) => id),
+    }))).toEqual({ outcome: 'ACCEPTED' })
+    const { decisionGroup } = await announced
+    expect(await waiting).toEqual({ gameId: initial.assignment.gameId, decisionPlayerId: initial.assignment.playerId })
+    expect((await getSnapshot(observer)).decisionGroup).toBeUndefined()
+    expect(decisionGroup).toMatchObject({ playerId: initial.assignment.playerId, decisions: [{ registerIndex: 0 }] })
+    const answer = { groupId: decisionGroup!.id, answers: [{ decisionId: decisionGroup!.decisions[0].id, option: 'TURN_RIGHT' }] }
+    expect(await outsider.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'NOT_A_MEMBER' })
+    expect(await observer.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'INVALID_DECISIONS' })
+    expect(await first.emitWithAck('game.submitDecisions', { ...answer, answers: [] })).toEqual({ outcome: 'INVALID_DECISIONS' })
+    expect(await first.emitWithAck('game.submitDecisions', { ...answer, answers: [{ ...answer.answers[0], option: 'AGAIN' }] })).toEqual({ outcome: 'INVALID_DECISIONS' })
 
     await disconnect(first)
     const returning = await connect('First')
-    expect((await getSnapshot(returning)).state.pendingChoice).toEqual(choice)
+    expect((await getSnapshot(returning)).decisionGroup).toEqual(decisionGroup)
     const acted = new Promise<RobotActionResolved>((resolve) => returning.once('robot.actionResolved', resolve))
-    const repeat = new Promise<Parameters<ServerToClientEvents['card.choiceChanged']>[0]>((resolve) => {
-      returning.on('card.choiceChanged', (event) => {
-        if (event.choice) resolve(event)
+    const repeat = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) => {
+      returning.on('game.decisionsChanged', (event) => {
+        if (event.decisionGroup) resolve(event)
       })
     })
-    expect(await returning.emitWithAck('card.choose', answer)).toEqual({ outcome: 'ACCEPTED' })
+    expect(await returning.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'ACCEPTED' })
     expect(await acted).toMatchObject({ resolvedInstruction: 'TURN_RIGHT', registerIndex: 0 })
-    const { choice: next } = await repeat
-    expect(next).toMatchObject({ instruction: 'SANDBOX_ROUTINE', cardInstruction: 'AGAIN', registerIndex: 1 })
-    expect(await returning.emitWithAck('card.choose', answer)).toEqual({ outcome: 'INVALID_CHOICE' })
+    const { decisionGroup: next } = await repeat
+    expect(next?.decisions[0]).toMatchObject({ instruction: routine, registerIndex: 1 })
+    expect(await returning.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'INVALID_DECISIONS' })
   })
 
   it('revokes room access and frees occupancy when a member explicitly leaves', async () => {

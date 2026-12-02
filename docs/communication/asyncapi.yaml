@@ -36,8 +36,8 @@ channels:
         $ref: '#/components/messages/Vote'
       submitProgram:
         $ref: '#/components/messages/SubmitProgram'
-      chooseCardAction:
-        $ref: '#/components/messages/ChooseCardAction'
+      submitDecisions:
+        $ref: '#/components/messages/SubmitDecisions'
       updateRegisters:
         $ref: '#/components/messages/UpdateRegisters'
       getClock:
@@ -133,12 +133,12 @@ channels:
       result:
         $ref: '#/components/messages/UpdateRegistersResult'
 
-  cardChoiceReplies:
+  decisionReplies:
     address: null
-    description: Delivered through the acknowledgement of card.choose.
+    description: Delivered through the acknowledgement of game.submitDecisions.
     messages:
       result:
-        $ref: '#/components/messages/CardChoiceResult'
+        $ref: '#/components/messages/DecisionResult'
 
   player:
     address: 'game:{gameId}:player:{playerId}'
@@ -167,8 +167,8 @@ channels:
         $ref: '#/components/messages/ProgramSubmitted'
       programTimerChanged:
         $ref: '#/components/messages/ProgramTimerChanged'
-      cardChoiceChanged:
-        $ref: '#/components/messages/CardChoiceChanged'
+      decisionsChanged:
+        $ref: '#/components/messages/DecisionsChanged'
       robotActionResolved:
         $ref: '#/components/messages/RobotActionResolved'
       environmentStepResolved:
@@ -377,17 +377,17 @@ operations:
       x-socketio:
         acknowledgement: true
 
-  handleCardChoice:
+  handleSubmitDecisions:
     action: receive
     channel:
       $ref: '#/channels/commands'
     messages:
-      - $ref: '#/channels/commands/messages/chooseCardAction'
+      - $ref: '#/channels/commands/messages/submitDecisions'
     reply:
       channel:
-        $ref: '#/channels/cardChoiceReplies'
+        $ref: '#/channels/decisionReplies'
       messages:
-        - $ref: '#/channels/cardChoiceReplies/messages/result'
+        - $ref: '#/channels/decisionReplies/messages/result'
       x-socketio:
         acknowledgement: true
 
@@ -881,28 +881,34 @@ components:
               - id: 00000000-0000-4000-8000-000000000111
                 instruction: BACK_UP
 
-    ChooseCardAction:
-      name: card.choose
-      description: >-
-        The authenticated owner answers the current pending decision. The unique
-        choiceId prevents duplicate and late submissions from executing another action.
+    SubmitDecisions:
+      name: game.submitDecisions
+      description: The authenticated chooser submits one answer for every decision in the active group.
       payload:
         type: object
         additionalProperties: false
-        required: [choiceId, instruction]
+        required: [groupId, answers]
         properties:
-          choiceId:
+          groupId:
             type: string
             format: uuid
-          instruction:
-            $ref: '#/components/schemas/ResolvedInstruction'
+          answers:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [decisionId, option]
+              properties:
+                decisionId:
+                  type: string
+                  format: uuid
+                option:
+                  type: string
+                  minLength: 1
 
-    CardChoiceResult:
-      name: card.chooseResult
-      description: >-
-        Socket.IO acknowledgement. ACCEPTED stores the selection for execution.
-        INVALID_CHOICE rejects a wrong owner, stale ID, unavailable action or duplicate.
-        After a missing acknowledgement, use membership.get to restore the current decision.
+    DecisionResult:
+      name: game.submitDecisionsResult
+      description: Socket.IO acknowledgement. All answers are validated before the group is accepted.
       payload:
         type: object
         additionalProperties: false
@@ -910,23 +916,23 @@ components:
         properties:
           outcome:
             type: string
-            enum: [ACCEPTED, INVALID_REQUEST, NOT_A_MEMBER, INVALID_CHOICE, GAME_PAUSED, GAME_ABORTED, GAME_FINISHED, WRONG_PHASE, INTERNAL_ERROR]
+            enum: [ACCEPTED, INVALID_REQUEST, NOT_A_MEMBER, INVALID_DECISIONS, GAME_PAUSED, GAME_ABORTED, GAME_FINISHED, WRONG_PHASE, INTERNAL_ERROR]
 
-    CardChoiceChanged:
-      name: card.choiceChanged
-      description: >-
-        Public event announcing the current interactive card and choices. A null
-        choice clears the pending decision before its resolved action is broadcast.
+    DecisionsChanged:
+      name: game.decisionsChanged
+      description: Announces who the game is waiting for. Only the chooser receives the decision group.
       payload:
         type: object
-        required: [gameId, choice]
+        required: [gameId, decisionPlayerId]
         properties:
           gameId:
             $ref: '#/components/schemas/GameId'
-          choice:
+          decisionPlayerId:
             oneOf:
-              - $ref: '#/components/schemas/PendingCardChoice'
+              - $ref: '#/components/schemas/PlayerId'
               - type: 'null'
+          decisionGroup:
+            $ref: '#/components/schemas/DecisionGroup'
 
     ProgramTimerChanged:
       name: program.timerChanged
@@ -1594,6 +1600,8 @@ components:
             - JOINED
         assignment:
           $ref: "#/components/schemas/PlayerAssignment"
+        decisionGroup:
+          $ref: '#/components/schemas/DecisionGroup'
         state:
           $ref: "#/components/schemas/PublicGameState"
         hand:
@@ -1804,10 +1812,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PlayerState"
-        pendingChoice:
+        decisionPlayerId:
           oneOf:
             - type: 'null'
-            - $ref: '#/components/schemas/PendingCardChoice'
+            - $ref: '#/components/schemas/PlayerId'
         proposals:
           $ref: '#/components/schemas/OpenProposals'
         paused:
@@ -1981,15 +1989,31 @@ components:
       type: string
       enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN]
 
-    PendingCardChoice:
+    DecisionGroup:
       type: object
-      required: [choiceId, playerId, registerIndex, instruction, options]
+      required: [id, playerId, decisions]
       properties:
-        choiceId:
+        id:
           type: string
           format: uuid
         playerId:
           $ref: '#/components/schemas/PlayerId'
+        decisions:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/CardDecision'
+
+    CardDecision:
+      type: object
+      required: [id, kind, registerIndex, instruction, options]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          const: card
         registerIndex:
           type: integer
           minimum: 0
@@ -1997,9 +2021,6 @@ components:
         instruction:
           type: string
           enum: [SANDBOX_ROUTINE, WEASEL_ROUTINE]
-        cardInstruction:
-          description: The card in the current register, which can be a repeat card.
-          $ref: '#/components/schemas/Instruction'
         options:
           type: array
           items:

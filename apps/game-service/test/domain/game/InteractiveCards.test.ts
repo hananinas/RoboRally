@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Instruction } from '@robo-rally/game-events'
+import type { DecisionGroup, Instruction } from '@robo-rally/game-events'
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
-import { Direction } from '@/domain/game/index'
+import { Direction, type Game } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement } from '../../fixtures.ts'
 import { resolveRobotAction } from '../../activationTestHelper.js'
@@ -30,6 +30,13 @@ function setup(instructions: Instruction[]) {
   return { game, player }
 }
 
+function answer(game: Game, playerId: string, group: DecisionGroup, option: string) {
+  return game.submitDecisions(playerId, {
+    groupId: group.id,
+    answers: [{ decisionId: group.decisions[0].id, option }],
+  })
+}
+
 describe('Sandbox Routine', () => {
   it('offers all standard programming instructions', () => {
     const { game, player } = setup([
@@ -37,12 +44,12 @@ describe('Sandbox Routine', () => {
       'MOVE_1', 'MOVE_1', 'MOVE_1', 'MOVE_1',
     ])
 
-    const choice = game.prepareNextChoice()
+    const choice = game.prepareNextDecisions()
 
     expect(choice?.playerId).toBe(player.id)
-    expect(choice?.registerIndex).toBe(0)
-    expect(choice?.options).toHaveLength(7)
-    expect(choice?.options).toEqual(expect.arrayContaining([
+    expect(choice?.decisions[0].registerIndex).toBe(0)
+    expect(choice?.decisions[0].options).toHaveLength(7)
+    expect(choice?.decisions[0].options).toEqual(expect.arrayContaining([
       'MOVE_1',
       'MOVE_2',
       'MOVE_3',
@@ -60,18 +67,15 @@ it('executes the selected movement instruction', () => {
     'MOVE_1', 'MOVE_1', 'MOVE_1', 'MOVE_1',
   ])
 
-  const choice = game.prepareNextChoice()!
+  const choice = game.prepareNextDecisions()!
 
-  game.chooseCardAction(player.id, {
-    choiceId: choice.choiceId,
-    instruction: 'MOVE_2',
-  })._unsafeUnwrap()
+  answer(game, player.id, choice, 'MOVE_2')._unsafeUnwrap()
 
   const { action } = resolveRobotAction(game)
 
   expect(action.resolvedInstruction).toBe('MOVE_2')
   expect(action.position.x).toBe(2)
-  expect(game.pendingChoice).toBeNull()
+  expect(game.pendingDecisions).toBeNull()
 })
 
 describe('Weasel Routine', () => {
@@ -81,9 +85,9 @@ describe('Weasel Routine', () => {
       'MOVE_1', 'MOVE_1', 'MOVE_1', 'MOVE_1',
     ])
 
-    const choice = game.prepareNextChoice()
+    const choice = game.prepareNextDecisions()
 
-    expect(choice?.options).toEqual([
+    expect(choice?.decisions[0].options).toEqual([
       'TURN_LEFT',
       'TURN_RIGHT',
       'U_TURN',
@@ -97,12 +101,9 @@ it('executes the selected rotation instruction', () => {
     'MOVE_1', 'MOVE_1', 'MOVE_1', 'MOVE_1',
   ])
 
-  const choice = game.prepareNextChoice()!
+  const choice = game.prepareNextDecisions()!
 
-  game.chooseCardAction(player.id, {
-    choiceId: choice.choiceId,
-    instruction: 'TURN_LEFT',
-  })._unsafeUnwrap()
+  answer(game, player.id, choice, 'TURN_LEFT')._unsafeUnwrap()
 
   const { action } = resolveRobotAction(game)
 
@@ -119,15 +120,12 @@ describe('Interactive card validation', () => {
       'MOVE_1', 'MOVE_1', 'MOVE_1', 'MOVE_1',
     ])
 
-    const choice = game.prepareNextChoice()!
+    const choice = game.prepareNextDecisions()!
 
-    const result = game.chooseCardAction(player.id, {
-      choiceId: choice.choiceId,
-      instruction: 'MOVE_3',
-    })
+    const result = answer(game, player.id, choice, 'MOVE_3')
 
     expect(result.isErr()).toBe(true)
-    expect(game.pendingChoice).not.toBeNull()
+    expect(game.pendingDecisions).not.toBeNull()
   })
 })
 
@@ -137,13 +135,13 @@ it('prevents execution until an action is selected', () => {
     'MOVE_1', 'MOVE_1', 'MOVE_1', 'MOVE_1',
   ])
 
-  game.prepareNextChoice()
+  game.prepareNextDecisions()
 
   expect(() => game.executeNextAction()).toThrow(
     'An interactive card requires a choice before execution',
   )
 
-  expect(game.pendingChoice).not.toBeNull()
+  expect(game.pendingDecisions).not.toBeNull()
 })
 
 it.each([
@@ -152,16 +150,16 @@ it.each([
 ] as const)('asks for a fresh choice when %s is repeated by %s', (routine, repeat) => {
   const { game, player } = setup([routine, repeat, 'MOVE_1', 'MOVE_1', 'MOVE_1'])
 
-  const first = game.prepareNextChoice()!
-  game.chooseCardAction(player.id, { choiceId: first.choiceId, instruction: 'TURN_LEFT' })._unsafeUnwrap()
+  const first = game.prepareNextDecisions()!
+  answer(game, player.id, first, 'TURN_LEFT')._unsafeUnwrap()
   expect(game.executeNextAction().action.resolvedInstruction).toBe('TURN_LEFT')
-  expect(game.prepareNextChoice()).toBeNull()
+  expect(game.prepareNextDecisions()).toBeNull()
   while (game.hasPendingEnvironment) game.executeNextStep()
 
-  const second = game.prepareNextChoice()!
-  expect(second).toMatchObject({ registerIndex: 1, instruction: routine, cardInstruction: repeat })
-  expect(second.choiceId).not.toBe(first.choiceId)
+  const second = game.prepareNextDecisions()!
+  expect(second.decisions[0]).toMatchObject({ registerIndex: 1, instruction: routine })
+  expect(second.id).not.toBe(first.id)
   expect(game.registerViewsFor(player)[1]).toEqual({ kind: 'revealed', instruction: repeat })
-  game.chooseCardAction(player.id, { choiceId: second.choiceId, instruction: 'TURN_RIGHT' })._unsafeUnwrap()
+  answer(game, player.id, second, 'TURN_RIGHT')._unsafeUnwrap()
   expect(resolveRobotAction(game).action.resolvedInstruction).toBe('TURN_RIGHT')
 })

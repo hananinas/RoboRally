@@ -111,7 +111,7 @@ export type PublicGameState = Readonly<{
   gameId: GameId
   serverTime: number
   programmingTimer: ProgrammingTimer
-  pendingChoice?: PendingCardChoice | null
+  decisionPlayerId?: PlayerId | null
   checkpointCount: number
   antenna: Antenna
   board: Board
@@ -251,31 +251,38 @@ export type RegistersChanged = Readonly<{
   ]
 }>
 
-export type PendingCardChoice = Readonly<{
-  choiceId: string
-  playerId: PlayerId
+export type CardDecision = Readonly<{
+  id: string
+  kind: 'card'
   registerIndex: number
   instruction: Extract<Instruction, 'SANDBOX_ROUTINE' | 'WEASEL_ROUTINE'>
-  cardInstruction?: Instruction
   options: readonly ResolvedInstruction[]
 }>
 
-export type CardChoiceChanged = Readonly<{
+export type DecisionGroup = Readonly<{
+  id: string
+  playerId: PlayerId
+  decisions: readonly [CardDecision, ...CardDecision[]]
+}>
+
+export type DecisionsChanged = Readonly<{
   gameId: GameId
-  choice: PendingCardChoice | null
+  decisionPlayerId: PlayerId | null
+  decisionGroup?: DecisionGroup
 }>
 
-export type ChooseCardAction = Readonly<{
-  choiceId: string
-  instruction: ResolvedInstruction
+export type SubmitDecisions = Readonly<{
+  groupId: string
+  answers: readonly Readonly<{ decisionId: string; option: string }>[]
 }>
 
-export type CardChoiceResult = Readonly<{
-  outcome: 'ACCEPTED' | 'INVALID_REQUEST' | 'NOT_A_MEMBER' | 'INVALID_CHOICE' | 'GAME_PAUSED' | 'GAME_ABORTED' | 'GAME_FINISHED' | 'WRONG_PHASE' | 'INTERNAL_ERROR'
+export type DecisionResult = Readonly<{
+  outcome: 'ACCEPTED' | 'INVALID_REQUEST' | 'NOT_A_MEMBER' | 'INVALID_DECISIONS' | 'GAME_PAUSED' | 'GAME_ABORTED' | 'GAME_FINISHED' | 'WRONG_PHASE' | 'INTERNAL_ERROR'
 }>
 export type GameInitialization = Readonly<{
   outcome: 'JOINED'
   assignment: PlayerAssignment
+  decisionGroup?: DecisionGroup
   state: PublicGameState
   hand: readonly Card[]
   program: PrivateProgram

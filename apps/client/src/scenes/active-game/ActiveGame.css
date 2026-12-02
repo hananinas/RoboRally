@@ -523,9 +523,40 @@
 }
 
 
-/* Card choice inside console */
-.card-choice .game-status {
-  margin-top: var(--ui-space-sm);
+.interaction-console__controls,
+.interaction-console__pages {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-sm);
+}
+
+.interaction-console__controls {
+  justify-content: space-between;
+}
+
+.interaction-console__controls > button {
+  margin: 0;
+}
+
+.interaction-console__pages button {
+  min-width: 2rem;
+  min-height: 2rem;
+}
+
+.interaction-console__dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--hud-text-muted);
+}
+
+.interaction-console__dot[data-decided='true'] {
+  background: var(--hud-accent);
+}
+
+.interaction-console__dot[aria-current] {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
 }
 
 .card-choice__actions {
@@ -544,7 +575,7 @@
   cursor: default;
 }
 
-.card-choice__actions .program-card:enabled:is(:hover, :focus-visible) {
+.card-choice__actions .program-card:is([aria-pressed='true'], :enabled:hover, :focus-visible) {
   border-color: var(--hud-accent);
 }
 

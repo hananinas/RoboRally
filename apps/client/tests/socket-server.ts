@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type {
   Card,
-  CardChoiceChanged,
-  ChooseCardAction,
+  DecisionGroup,
+  SubmitDecisions,
   ClientToServerEvents,
   LobbyState,
   ProgramResultAcknowledgement,
@@ -35,7 +35,8 @@ type Fixture = {
   cards: readonly Card[]
   state: PublicGameState
   submissions: SubmitProgram[]
-  choices: ChooseCardAction[]
+  choices: SubmitDecisions[]
+  decisionGroup?: DecisionGroup
   registerDelivery?: 'normal' | 'drop' | 'save-without-ack'
   registerUpdates: UpdateRegisters[]
   program: PrivateProgram
@@ -103,9 +104,12 @@ function snapshot(fixture: Fixture): FixtureSnapshot {
   }
 }
 
-function setCardChoice(fixture: Fixture, choice: CardChoiceChanged['choice']) {
-  fixture.state = { ...fixture.state, pendingChoice: choice, phase: 'EXECUTING' }
-  for (const socket of fixture.sockets) socket.emit('card.choiceChanged', { gameId: GAME_ID, choice })
+function setDecisionGroup(fixture: Fixture, group?: DecisionGroup) {
+  fixture.decisionGroup = group
+  const decisionPlayerId = group?.playerId ?? null
+  fixture.state = { ...fixture.state, decisionPlayerId, phase: 'EXECUTING' }
+  const decisionGroup = group?.playerId === PLAYER_ID ? group : undefined
+  for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup })
 }
 
 function timerChanged(fixture: Fixture, timer: ProgrammingTimer, serverTime = Date.now()) {
@@ -151,8 +155,8 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
       }
       for (const socket of fixture.sockets) socket.emit('game.playerLeft', control.player)
       break
-    case 'card-choice':
-      setCardChoice(fixture, control.choice)
+    case 'decision-group':
+      setDecisionGroup(fixture, control.group)
       break
     case 'connection-changed':
       for (const socket of fixture.sockets) socket.emit('game.playerConnectionChanged', control.payload)
@@ -336,6 +340,7 @@ io.on('connection', (socket) => {
   const initialization = () => ({
     outcome: 'JOINED' as const,
     assignment: { gameId: GAME_ID, playerId: PLAYER_ID, robotId: ROBOT_ID },
+    ...(fixture.decisionGroup?.playerId === PLAYER_ID && { decisionGroup: fixture.decisionGroup }),
     state: { ...fixture.state, serverTime: Date.now() }, hand: fixture.cards, program: fixture.program, programSubmitted: fixture.programSubmitted,
   })
   const mapIcons: Record<string, string> = {
@@ -470,15 +475,18 @@ io.on('connection', (socket) => {
     }
   })
 
-  socket.on('card.choose', (payload, acknowledge) => {
-    const choice = fixture.state.pendingChoice
-    if (!choice || choice.playerId !== PLAYER_ID || choice.choiceId !== payload.choiceId || !choice.options.includes(payload.instruction)) {
-      acknowledge({ outcome: 'INVALID_CHOICE' })
+  socket.on('game.submitDecisions', (payload, acknowledge) => {
+    const group = fixture.decisionGroup
+    if (!group || group.playerId !== PLAYER_ID || group.id !== payload.groupId
+      || payload.answers.length !== group.decisions.length
+      || !group.decisions.every(({ id, options }) => options.some((option) =>
+        payload.answers.some((answer) => answer.decisionId === id && answer.option === option)))) {
+      acknowledge({ outcome: 'INVALID_DECISIONS' })
       return
     }
     fixture.choices.push(payload)
     acknowledge({ outcome: 'ACCEPTED' })
-    setCardChoice(fixture, null)
+    setDecisionGroup(fixture)
   })
 
   socket.on('disconnect', () => {
