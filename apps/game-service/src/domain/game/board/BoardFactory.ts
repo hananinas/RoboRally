@@ -44,7 +44,10 @@ function occupy(
 }
 
 export function createBoard(layout: BoardLayout): Board {
-  const { area, walls, checkpoints, antenna, rebootTiles, pits = [], conveyors = [], gears = [], startTiles } = layout
+  const {
+    area, walls, checkpoints, antenna, rebootTiles, pits = [], conveyors = [], gears = [], startTiles,
+    pushPanels = [], boardLasers = [], energySpaces = [],
+  } = layout
   const { width, height } = boundingBox(area)
   const covered = coveredCells(area, width, height)
   const requireOnBoard = (what: string, [x, y]: Coordinate): void => {
@@ -88,6 +91,12 @@ export function createBoard(layout: BoardLayout): Board {
   startTiles.forEach((at, index) => {
     occupy(grid, 'Starting tile', at, (tile) => new StartTile(index + 1, tile.walls))
   })
+
+  // No rule builds a tile for these yet, but a course still has to place them
+  // somewhere real.
+  for (const { at } of pushPanels) requireOnBoard('Push panel', at)
+  for (const { at } of boardLasers) requireOnBoard('Board laser', at)
+  for (const at of energySpaces) requireOnBoard('Energy space', at)
 
   return new Board(grid, antenna)
 }

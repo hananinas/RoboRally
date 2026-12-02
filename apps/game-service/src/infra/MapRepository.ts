@@ -54,9 +54,23 @@ const layoutSchema = z.strictObject({
       'straight-left', 'straight-right', 'three-way',
     ]),
     direction: directionSchema,
+    entersFrom: z.array(directionSchema).optional(),
   })).optional(),
   startTiles: z.array(coordinateSchema),
   rebootTiles: z.array(coordinateSchema),
+  pushPanels: z.array(z.strictObject({
+    at: coordinateSchema,
+    direction: directionSchema,
+    activeRegisters: z.array(z.union([
+      z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5),
+    ])).min(1),
+  })).optional(),
+  boardLasers: z.array(z.strictObject({
+    at: coordinateSchema,
+    direction: directionSchema,
+    beams: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  })).optional(),
+  energySpaces: z.array(coordinateSchema).optional(),
 })
 
 type MapRow = Readonly<{

@@ -21,9 +21,22 @@ export type ConveyorSpec = Readonly<{
   speed: ConveyorSpeed
   layout: ConveyorLayout
   direction: Direction
+  entersFrom?: readonly Direction[]
 }>
 
 export type GearSpec = Readonly<{ at: readonly [number, number]; rotation: GearRotation }>
+
+export type PushPanelSpec = Readonly<{
+  at: readonly [x: number, y: number]
+  direction: Direction
+  activeRegisters: readonly (1 | 2 | 3 | 4 | 5)[]
+}>
+
+export type BoardLaserSpec = Readonly<{
+  at: readonly [x: number, y: number]
+  direction: Direction
+  beams: 1 | 2 | 3
+}>
 
 export type BoardLayout = Readonly<{
   // The board's area, and so its size. Cells of the bounding box that no
@@ -37,4 +50,8 @@ export type BoardLayout = Readonly<{
   conveyors?: readonly ConveyorSpec[]
   startTiles: readonly (readonly [x: number, y: number])[]
   rebootTiles: readonly (readonly [x: number, y: number])[]
+  // Recorded so a course is transcribed once; no rule reads them yet.
+  pushPanels?: readonly PushPanelSpec[]
+  boardLasers?: readonly BoardLaserSpec[]
+  energySpaces?: readonly (readonly [x: number, y: number])[]
 }>
