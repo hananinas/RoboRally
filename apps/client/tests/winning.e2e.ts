@@ -32,7 +32,11 @@ test('announces the winner on the board to every player and lets them leave', as
     await program(page, rounds[0])
     await program(other, otherPrograms[0])
     for (const client of [page, other]) {
-      await expect(gameStatus(client)).toHaveText('Programming', { timeout: 15000 })
+      await expect(gameStatus(client)).toHaveText('Press Done to continue', { timeout: 15000 })
+      await client.getByRole('button', { name: 'Done', exact: true }).click()
+    }
+    for (const client of [page, other]) {
+      await expect(gameStatus(client)).toHaveText('Programming')
     }
 
     await program(page, rounds[1])

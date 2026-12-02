@@ -486,7 +486,8 @@
 }
 
 /* Choice panel */
-.card-choice .game-status {
+.card-choice .game-status,
+.upgrade-panel .game-status {
   margin-top: var(--ui-space-sm);
 }
 

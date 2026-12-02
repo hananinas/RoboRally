@@ -177,6 +177,10 @@ export class GameSession {
     if (!this.closeTimerIfRoundConcluded()) this.programmingTimer.start()
   }
 
+  noteUpgradeDone(): void {
+    this.actionScheduler.announceProgress({ roundConcluded: false })
+  }
+
   private closeTimerIfRoundConcluded(): boolean {
     const concluded = this.game.requirePhase('activation').isOk() ||
       (this.game.paused && this.game.lastActivePhase === 'activation')

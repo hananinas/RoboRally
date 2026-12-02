@@ -17,6 +17,9 @@ import type {
   RegistersChanged,
   UpdateRegisters,
   UpdateRegistersResult,
+  UpgradeDone,
+  UpgradeDoneResult,
+  UpgradeStarted,
 } from './payloads.js'
 import type { SubmitProgram } from './submitProgram.js'
 import type { Vote, VoteResult, VotesChanged } from './vote.js'
@@ -39,6 +42,7 @@ export interface ClientToServerEvents {
     payload: SubmitProgram,
     acknowledge: ProgramResultAcknowledgement,
   ) => void
+  'upgrade.done': (payload: EmptyRequest, acknowledge: (result: UpgradeDoneResult) => void) => void
   'card.choose': (payload: import('./payloads.js').ChooseCardAction, acknowledge: (result: import('./payloads.js').CardChoiceResult,) => void,) => void
 }
 
@@ -52,6 +56,8 @@ export interface ServerToClientEvents {
   'cards.dealt': (payload: CardsDealt) => void
   'program.submitted': (payload: ProgramSubmitted) => void
   'program.finalized': (payload: ProgramFinalized) => void
+  'upgrade.started': (payload: UpgradeStarted) => void
+  'upgrade.done': (payload: UpgradeDone) => void
   'program.timerChanged': (payload: ProgramTimerChanged) => void
   'environment.stepResolved': (payload: EnvironmentStepResolved) => void
   'robot.actionResolved': (payload: RobotActionResolved) => void

@@ -6,6 +6,7 @@ import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServ
 import { createSessionStore } from '@/auth/sessionStore'
 import { Integer } from '@/numbers'
 import { createTestBoard, createTestGame, createTestPlayer, createTestRobot, instructionsOf } from './fixtures.ts'
+import { completeUpgrade } from './activationTestHelper.ts'
 
 describe('activation scheduler', () => {
   let io: GameSocketServer
@@ -67,14 +68,20 @@ describe('activation scheduler', () => {
     vi.runAllTimers()
     expect(events().map((event) => event.name)).toEqual([
       'robot.actionResolved', 'environment.stepResolved',
-      ...Array.from({ length: 4 }, () => 'robot.actionResolved'), 'cards.dealt',
+      ...Array.from({ length: 4 }, () => 'robot.actionResolved'), 'upgrade.started',
     ])
     expect(events().filter((event) => event.name === 'environment.stepResolved').map((event) => event.payload.kind))
       .toEqual(['CHECKPOINTS'])
+    expect(events().at(-1)?.rooms).toEqual(['public'])
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
+    scheduler.announceProgress({ roundConcluded: false })
+    expect(events().at(-1)?.name).toBe('cards.dealt')
     expect(events().at(-1)?.rooms).toEqual(['private:player'])
     scheduler.scheduleNextAction()
+    scheduler.announceProgress({ roundConcluded: false })
     vi.runAllTimers()
-    expect(events()).toHaveLength(7)
+    expect(events()).toHaveLength(8)
   })
 
   it('broadcasts gear changes before the next action and deals after the last register', () => {
@@ -83,11 +90,15 @@ describe('activation scheduler', () => {
     vi.runAllTimers()
     expect(events().map(({ name }) => name)).toEqual([
       ...Array.from({ length: 5 }, () => ['robot.actionResolved', 'environment.stepResolved']).flat(),
-      'cards.dealt',
+      'upgrade.started',
     ])
     expect(events().filter(({ name }) => name === 'environment.stepResolved').map(({ payload }) => payload.kind))
       .toEqual(Array.from({ length: 5 }, () => 'GEARS'))
     expect(player.robot.direction).toBe(Direction.NORTH)
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
+    scheduler.announceProgress({ roundConcluded: false })
+    expect(events().at(-1)?.name).toBe('cards.dealt')
     expect(game.lastActivePhase).toBe('programming')
   })
 

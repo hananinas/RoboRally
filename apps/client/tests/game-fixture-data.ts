@@ -31,7 +31,7 @@ export function createPublicState(): PublicGameState {
     gameId: GAME_ID,
     serverTime: 0,
     programmingTimer: { status: 'IDLE' },
-    players: [{ playerId: PLAYER_ID, lastCheckpoint: 0, username: 'Player 1', programSubmitted: false, connected: true, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] }],
+    players: [{ playerId: PLAYER_ID, lastCheckpoint: 0, username: 'Player 1', programSubmitted: false, upgradeDone: false, connected: true, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] }],
     phase: 'PROGRAMMING',
     paused: false,
     aborted: false,

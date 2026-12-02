@@ -1,4 +1,4 @@
-import { resolveRobotAction } from '../../activationTestHelper.ts'
+import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.ts'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card, Direction, EmptyTile, type Position } from '@/domain/game/index'
@@ -45,6 +45,8 @@ describe('board-edge falls', () => {
     expect(result.action.position).toEqual(reboot)
     expect(game.getRobotPosition(robot.id)).toEqual(reboot)
     expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(player.hand).toEqual(expect.arrayContaining([...program]))
     expect(game.lastActivePhase).toBe('programming')
     expect(game.currentRegister).toBe(0)
@@ -85,6 +87,8 @@ describe('board-edge falls', () => {
     expect(game.getRobotPosition(robot.id)).toEqual(reboot)
     expect(robot.direction).toBe(direction)
     expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(player.hand).toHaveLength(program.length)
     expect(player.hand).toEqual(expect.arrayContaining([...program]))
     expect(player.lastCheckpoint).toBe(0)
@@ -109,7 +113,7 @@ describe('board-edge falls', () => {
     expect(game.getRobotPosition(robot.id)).toEqual(reboot)
     expect(robot.direction).toBe(Direction.WEST)
     expect(player.registers.slots).toEqual([null, null, null, null, null])
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.lastActivePhase).toBe('upgrade')
     expect(() => game.executeNextAction()).toThrow()
   })
 })

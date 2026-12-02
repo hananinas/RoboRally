@@ -70,6 +70,8 @@ export type SubmitProgramError =
 
 export type UpdateRegistersError = SubmitProgramError
 
+export type UpgradeDoneError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'ALREADY_DONE'
+
 export type CompletedProgram = Readonly<{
   playerId: PlayerId
   cards: readonly Card[]
@@ -103,6 +105,7 @@ export class Game {
   private choice: (PendingCardChoice & { selected?: ResolvedInstruction }) | null = null
   private environmentStepIndex: number | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
+  private readonly upgradeDonePlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
   private readonly cancelledRobotIds = new Set<RobotId>()
   // Reboots recorded while the current action resolves.
@@ -167,6 +170,7 @@ export class Game {
   resume(): Result<{ roundConcluded: boolean }, ResumeError> {
     return this.lifecycle.resume().map(() => {
       this.recheckProgrammingPhase()
+      this.recheckUpgradePhase()
       return this.recheckActivationPhase()
     })
   }
@@ -174,11 +178,16 @@ export class Game {
   abort(): Result<void, AbortError> {
     return this.lifecycle.abort().map(() => {
       this.choice = null
+      this.upgradeDonePlayerIds.clear()
     })
   }
 
   hasSubmittedProgram(playerId: PlayerId): boolean {
     return this.submittedPlayerIds.has(playerId)
+  }
+
+  hasMarkedUpgradeDone(playerId: PlayerId): boolean {
+    return this.upgradeDonePlayerIds.has(playerId)
   }
 
   getRobotPosition(robotId: RobotId): Position {
@@ -221,11 +230,13 @@ export class Game {
     const player = removed.value
     this.robotPlacements.remove(player.robot.id)
     this.submittedPlayerIds.delete(playerId)
+    this.upgradeDonePlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
     if (this.choice?.playerId === playerId) this.choice = null
     const { roundConcluded } = this.recheckActivationPhase()
     this.recheckProgrammingPhase()
+    this.recheckUpgradePhase()
     return { roundConcluded }
   }
 
@@ -314,6 +325,28 @@ export class Game {
       this.players.every((player) => this.submittedPlayerIds.has(player.id))
     ) {
       this.startActivationPhase()
+    }
+  }
+
+  markUpgradeDone(playerId: PlayerId): Result<void, UpgradeDoneError> {
+    return this.requirePhase('upgrade')
+      .andThen(() => this.roster.getPlayer(playerId))
+      .andThen((player) => this.upgradeDonePlayerIds.has(player.id) ? err('ALREADY_DONE' as const) : ok(player))
+      .map((player) => {
+        this.upgradeDonePlayerIds.add(player.id)
+        this.recheckUpgradePhase()
+      })
+  }
+
+  private recheckUpgradePhase(): void {
+    if (
+      this.requirePhase('upgrade').isOk() &&
+      this.players.length > 0 &&
+      this.players.every((player) => this.upgradeDonePlayerIds.has(player.id))
+    ) {
+      this.dealNewHands()
+      this.upgradeDonePlayerIds.clear()
+      this.lifecycle.enterProgramming()
     }
   }
 
@@ -630,8 +663,10 @@ export class Game {
 
   private finishRound(): void {
     this.discardPrograms()
+    // Played cards are already discarded; the slots stay empty until the next programming phase.
+    for (const player of this.players) player.resetRegisters()
     this.registerIndex = 0
-    this.dealNewHands()
-    this.lifecycle.enterProgramming()
+    this.upgradeDonePlayerIds.clear()
+    this.lifecycle.enterUpgrade()
   }
 }

@@ -15,6 +15,8 @@ import type {
   CardChoiceChanged,
   ResolvedInstruction,
   VotesChanged,
+  UpgradeDone,
+  UpgradeStarted,
 } from '@robo-rally/game-events'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -26,6 +28,7 @@ import {
   createClientGameState,
   createSubmission,
   canProgram,
+  canFinishUpgrade,
   gameStateReducer,
   type GameStateEvent,
 } from './gameState.ts'
@@ -151,6 +154,8 @@ export default function useGameConnection(socket: GameSocket) {
     const handleRegistersChanged = (payload: RegistersChanged) => receive({ type: 'registers-changed', payload })
     const handleProgramSubmitted = (payload: ProgramSubmitted) => receive({ type: 'program-submitted', payload })
     const handleChoiceChanged = (payload: CardChoiceChanged) => receive({ type: 'choice-changed', payload })
+    const handleUpgradeStarted = (payload: UpgradeStarted) => receive({ type: 'upgrade-started', payload })
+    const handleUpgradeDone = (payload: UpgradeDone) => receive({ type: 'upgrade-done', payload })
 
     socket.on('disconnect', handleDisconnect)
     socket.on('connect', handleConnect)
@@ -168,6 +173,8 @@ export default function useGameConnection(socket: GameSocket) {
     socket.on('game.registersChanged', handleRegistersChanged)
     socket.on('program.submitted', handleProgramSubmitted)
     socket.on('card.choiceChanged', handleChoiceChanged)
+    socket.on('upgrade.started', handleUpgradeStarted)
+    socket.on('upgrade.done', handleUpgradeDone)
     return () => {
       generation.current += 1
       socket.off('disconnect', handleDisconnect)
@@ -186,6 +193,8 @@ export default function useGameConnection(socket: GameSocket) {
       socket.off('game.registersChanged', handleRegistersChanged)
       socket.off('program.submitted', handleProgramSubmitted)
       socket.off('card.choiceChanged', handleChoiceChanged)
+      socket.off('upgrade.started', handleUpgradeStarted)
+      socket.off('upgrade.done', handleUpgradeDone)
     }
   }, [dispatch, socket, needsReconciliation])
 
@@ -229,6 +238,16 @@ export default function useGameConnection(socket: GameSocket) {
       },
     )
   }, [dispatch, socket])
+
+  const finishUpgrade = useCallback(() => {
+    if (!socket.connected || !canFinishUpgrade(current.current)) return
+    const requestGeneration = generation.current
+    dispatch({ type: 'upgrade-submit' })
+    socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emit('upgrade.done', {}, (error, result) => {
+      if (!socket.connected || generation.current !== requestGeneration) return
+      dispatch({ type: 'upgrade-result', result: error ? null : result })
+    })
+  }, [dispatch, socket])
   
    const vote = useCallback(async (proposalId: string): Promise<boolean> => {
     if (!socket.connected) return false
@@ -241,5 +260,5 @@ export default function useGameConnection(socket: GameSocket) {
     }
   }, [socket])
 
-  return { state, localDeadline, dispatch, submit, vote, chooseAction, initialize, needsReconciliation }
+  return { state, localDeadline, dispatch, submit, vote, chooseAction, finishUpgrade, initialize, needsReconciliation }
 }
