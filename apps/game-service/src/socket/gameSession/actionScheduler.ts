@@ -47,8 +47,12 @@ export function createActionScheduler(
     const chooser = game.players.find(({ id }) => id === decisionGroup.playerId)!
     const room = playerRoom(chooser.id)
     io.to(publicRoom).emit('game.registersChanged', presentRegistersChanged(game, chooser))
+    // A broadcast can disconnect an expired session and trigger a vote that removes the chooser.
+    if (game.pendingDecisions !== decisionGroup) return
     io.to(publicRoom).except(room).emit('game.decisionsChanged', update)
-    io.to(room).emit('game.decisionsChanged', { ...update, decisionGroup })
+    if (game.pendingDecisions === decisionGroup) {
+      io.to(room).emit('game.decisionsChanged', { ...update, decisionGroup })
+    }
   }
 
   function announceProgress(result: { roundConcluded: boolean }): void {

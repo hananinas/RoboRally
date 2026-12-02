@@ -712,9 +712,7 @@ test('plays every burst result and starts the next program without refreshing st
   const registered = page.getByRole('button', { name: /remove from register/ })
   await expect(registered).toHaveCount(5)
   await expect(hand).toHaveCount(4)
-  await expect(interactionConsole).toBeInViewport()
-  await expect(interactionConsole).toHaveText(/No interaction requested/)
-  await expect(interactionConsole.getByRole('button')).toHaveCount(0)
+  await expect(interactionConsole).toHaveCount(0)
 
   const angles = ['0deg', '0deg', '-90deg', '-90deg', '-180deg']
   for (const [index, action] of ROUND_ACTIONS.entries()) {
@@ -797,7 +795,7 @@ test('pages through Sandbox and Weasel decisions and submits both with Done', as
   await expect(panel.getByRole('navigation', { name: 'Decision pages' })).toHaveCount(0)
   await expect(panel.getByRole('button', { name: 'Turn Right' })).toBeVisible()
 
-  await game.control({ type: 'decision-group', group })
+  await game.control({ type: 'decision-group', group, rejectFirstReply: true })
   const title = panel.getByRole('heading', { name: 'Sandbox Routine · Register 1' })
   await expect(title).toBeVisible()
   expect(await title.evaluate((heading) => {
@@ -834,10 +832,21 @@ test('pages through Sandbox and Weasel decisions and submits both with Done', as
   await expect(done).toBeEnabled()
   await panel.getByRole('button', { name: 'Previous decision' }).click()
   await expect(move).toHaveAttribute('aria-pressed', 'true')
-  await panel.getByRole('button', { name: 'Move 2', exact: true }).click()
+  const revised = panel.getByRole('button', { name: 'Move 2', exact: true })
+  await revised.click()
   await done.click()
+  await expect(panel.getByRole('alert')).toContainText('Answers rejected')
+  await expect(revised).toHaveAttribute('aria-pressed', 'true')
+  await expect(done).toBeEnabled()
+  expect((await game.snapshot()).choices).toEqual([])
 
-  await expect(panel).toContainText('No interaction requested.')
+  await page.setViewportSize({ width: 320, height: 260 })
+  await expect(done).toBeInViewport({ ratio: 1 })
+  await expect(panel.getByRole('button', { name: 'Next decision' })).toBeInViewport({ ratio: 1 })
+  const body = panel.locator('.interaction-console__body')
+  await expect.poll(() => body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
+  await done.click()
+  await expect(panel).toHaveCount(0)
   expect((await game.snapshot()).choices).toEqual([{
     groupId: group.id,
     answers: [{ decisionId: sandbox.id, option: 'MOVE_2' }, { decisionId: weasel.id, option: 'TURN_RIGHT' }],

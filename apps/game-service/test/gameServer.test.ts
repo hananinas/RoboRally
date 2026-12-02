@@ -186,6 +186,11 @@ describe('started game membership over Socket.IO', () => {
     const { decisionGroup: next } = await repeat
     expect(next?.decisions[0]).toMatchObject({ instruction: routine, registerIndex: 1 })
     expect(await returning.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'INVALID_DECISIONS' })
+
+    const nextHand = new Promise((resolve) => observer.once('cards.dealt', resolve))
+    expect(await returning.emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
+    await nextHand
+    expect((await getSnapshot(observer)).state).toMatchObject({ decisionPlayerId: null, phase: 'PROGRAMMING' })
   })
 
   it('revokes room access and frees occupancy when a member explicitly leaves', async () => {

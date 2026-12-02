@@ -36,10 +36,6 @@ function getGameStatus(state: ClientGameState): string {
     const names = state.players.filter((player) => !player.connected).map((player) => player.username)
     return names.length > 0 ? `Game paused · Waiting for ${names.join(', ')}` : 'Game paused'
   }
-  if (state.decisionPlayerId && !state.playback.active) {
-    const name = state.players.find((player) => player.playerId === state.decisionPlayerId)?.username ?? 'player'
-    return state.decisionPlayerId === state.assignment.playerId ? 'Choose an action' : `Waiting for ${name} to choose`
-  }
   if (state.playback.active || state.phase === 'EXECUTING') return 'Executing'
   if (state.phase === 'PROGRAMMING') {
     if (!state.handReady) return 'Waiting for cards…'
@@ -73,12 +69,10 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const handleUndo = () => dispatch({ type: 'undo' })
   const handleRedo = () => dispatch({ type: 'redo' })
   const hasHand = state.handVersion > 0
-  const executing = state.phase === 'EXECUTING' || Boolean(state.playback.active)
-  const showInteractionConsole = executing && !state.aborted && !isGameOver(state)
+  const showInteractionConsole = state.decisionPlayerId !== null && !state.playback.active && !state.aborted && state.winner === null
   const handRetired = !state.handReady || state.phase !== 'PROGRAMMING' ||
     state.programmingTimer.status === 'CLOSED' || state.submission === 'accepted'
   const status = getGameStatus(state)
-  const showDecisions = !state.playback.active && state.winner === null
   const disconnectedNames = state.players.filter((player) => !player.connected).map((player) => player.username)
   const { active } = state.playback
   const activeCard = active && !('kind' in active) ? active : null
@@ -191,10 +185,10 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
         )}
         {showInteractionConsole && (
           <PlayerInteractionConsole
-            group={showDecisions ? state.decisionGroup : null}
-            waiting={showDecisions && state.decisionPlayerId !== null ? status : null}
+            group={state.decisionGroup}
+            waitingFor={state.players.find(({ playerId }) => playerId === state.decisionPlayerId)?.username ?? 'another player'}
             disabled={leaving || state.paused || !state.connected}
-            submitting={state.choosing}
+            submitting={state.submittingDecisions}
             error={state.error}
             onDone={game.submitDecisions}
           />

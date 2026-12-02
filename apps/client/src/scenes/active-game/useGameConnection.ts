@@ -209,10 +209,10 @@ export default function useGameConnection(socket: GameSocket) {
   const submitDecisions = useCallback((submission: SubmitDecisions) => {
     const currentState = current.current
     const group = currentState.decisionGroup
-    if (!socket.connected || group?.id !== submission.groupId || currentState.choosing) return
+    if (!socket.connected || group?.id !== submission.groupId || currentState.submittingDecisions) return
 
     const requestGeneration = generation.current
-    dispatch({ type: 'choosing' })
+    dispatch({ type: 'submitting-decisions' })
     socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emit(
       'game.submitDecisions',
       submission,

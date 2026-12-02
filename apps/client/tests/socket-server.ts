@@ -37,6 +37,7 @@ type Fixture = {
   submissions: SubmitProgram[]
   choices: SubmitDecisions[]
   decisionGroup?: DecisionGroup
+  rejectDecisionReply?: boolean
   registerDelivery?: 'normal' | 'drop' | 'save-without-ack'
   registerUpdates: UpdateRegisters[]
   program: PrivateProgram
@@ -156,6 +157,7 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
       for (const socket of fixture.sockets) socket.emit('game.playerLeft', control.player)
       break
     case 'decision-group':
+      fixture.rejectDecisionReply = control.rejectFirstReply
       setDecisionGroup(fixture, control.group)
       break
     case 'connection-changed':
@@ -481,6 +483,11 @@ io.on('connection', (socket) => {
       || payload.answers.length !== group.decisions.length
       || !group.decisions.every(({ id, options }) => options.some((option) =>
         payload.answers.some((answer) => answer.decisionId === id && answer.option === option)))) {
+      acknowledge({ outcome: 'INVALID_DECISIONS' })
+      return
+    }
+    if (fixture.rejectDecisionReply) {
+      fixture.rejectDecisionReply = false
       acknowledge({ outcome: 'INVALID_DECISIONS' })
       return
     }

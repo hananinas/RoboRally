@@ -59,7 +59,7 @@ export type ClientGameState = {
   phase: GamePhase | null
   decisionGroup: DecisionGroup | null
   decisionPlayerId: PlayerId | null
-  choosing: boolean
+  submittingDecisions: boolean
   programmingTimer: ProgrammingTimer
   paused: boolean
   proposals: readonly VoteProposal[]
@@ -92,7 +92,7 @@ export type GameStateEvent =
   | { type: 'registers-changed'; payload: RegistersChanged }
   | { type: 'program-submitted'; payload: ProgramSubmitted }
   | { type: 'decisions-changed'; payload: DecisionsChanged }
-  | { type: 'choosing'}
+  | { type: 'submitting-decisions'}
   | { type: 'disconnected' }
   | { type: 'reconnected' }
   | { type: 'connect-error'; message: string }
@@ -149,7 +149,7 @@ export function createClientGameState(): ClientGameState {
     registersFuture: [],
     decisionGroup: null,
     decisionPlayerId: null,
-    choosing: false,
+    submittingDecisions: false,
     playbackProgram: null,
     handVersion: 0,
     handReady: false,
@@ -315,7 +315,7 @@ export function gameStateReducer(
         ...next,
         decisionGroup: decisionGroup ?? null,
         decisionPlayerId,
-        choosing: false,
+        submittingDecisions: false,
         error: null,
         ...(decisionPlayerId && {
           phase: 'EXECUTING' as const,
@@ -325,14 +325,14 @@ export function gameStateReducer(
       }
     }
 
-    case 'choosing':
+    case 'submitting-decisions':
       return {
         ...state,
-        choosing: true,
+        submittingDecisions: true,
         error: null,
       }
     case 'error':
-      return { ...state, choosing: false, error: event.message }
+      return { ...state, submittingDecisions: false, error: event.message }
     case 'registers-changed': {
       const { gameId, playerId, registers } = event.payload
       if (gameId !== state.assignment?.gameId ||
@@ -390,7 +390,7 @@ export function gameStateReducer(
       return {
         ...state,
         connected: false,
-        choosing: false,
+        submittingDecisions: false,
         connectionGeneration: state.connectionGeneration + 1,
         error: 'Connection lost. Reconnecting… Your program was not resent.',
       }
