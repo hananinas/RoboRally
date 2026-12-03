@@ -44,7 +44,9 @@ describe('MapRepository', () => {
 
     for (const map of repository.loadAll()) {
       const svg = Buffer.from(map.icon.split(',')[1], 'base64').toString()
-      const used = new Set([...svg.matchAll(/(?:fill|stroke)="([^"]+)"/g)].map(([, value]) => value))
+      const used = new Set([...svg.matchAll(/(?:fill|stroke)="([^"]+)"/g)]
+        .map(([, value]) => value)
+        .filter((value) => value !== 'none'))
       for (const colour of used) expect(palette, `${map.name} uses ${colour}`).toContain(colour)
       expect(used.size, map.name).toBeGreaterThan(1)
     }

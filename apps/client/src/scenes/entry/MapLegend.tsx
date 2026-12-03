@@ -13,7 +13,14 @@ function Swatch({ children }: { children: ReactNode }) {
   )
 }
 
-const beltArrow = <polygon points="11.84,8 7.04,11.04 7.04,4.96" fill="var(--map-belt-arrow)" />
+const beltCell = <rect x="0.96" y="0.96" width="14.08" height="14.08" fill="var(--map-belt-track)" />
+
+const chevron = (points: string, stroke: string) => (
+  <polyline
+    points={points} fill="none" stroke={stroke}
+    strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
+  />
+)
 
 const ENTRIES: readonly { label: string; mark: ReactNode }[] = [
   {
@@ -23,15 +30,16 @@ const ENTRIES: readonly { label: string; mark: ReactNode }[] = [
   {
     label: 'Express belt, moves two',
     mark: <>
-      <rect x="0.96" y="0.96" width="14.08" height="14.08" fill="var(--map-express)" />
-      {beltArrow}
+      {beltCell}
+      {chevron('9.44,5.6 11.2,8 9.44,10.4', 'var(--map-express)')}
+      {chevron('6.88,5.6 8.64,8 6.88,10.4', 'var(--map-express)')}
     </>,
   },
   {
     label: 'Belt, moves one',
     mark: <>
-      <rect x="0.96" y="0.96" width="14.08" height="14.08" fill="var(--map-belt)" />
-      {beltArrow}
+      {beltCell}
+      {chevron('8.16,5.6 9.92,8 8.16,10.4', 'var(--map-belt)')}
     </>,
   },
   {

@@ -18,23 +18,23 @@ const REGISTERS_UNREAD = [1, 2, 3, 4, 5]
 const CLOCKWISE = ['NORTH', 'EAST', 'SOUTH', 'WEST']
 const left = (direction) => CLOCKWISE[(CLOCKWISE.indexOf(direction) + 3) % 4]
 
-// Sprite names say which side of the robot's travel a belt is entered from.
+// Layout names say which side of the robot's travel a belt is entered from.
 const side = (direction, from) => (from === left(direction) ? 'left' : 'right')
 
 const straight = (at, direction, speed) => ({
-  at, sprite: `conveyor-${speed}-straight`, speed, direction,
+  at, speed, layout: 'straight', direction,
 })
 
 // A belt that turns, entered from one side only.
 const corner = (at, direction, from, speed) => ({
-  at, sprite: `conveyor-${speed}-from-${side(direction, from)}`, speed, direction,
+  at, speed, layout: `from-${side(direction, from)}`, direction,
 })
 
 // A belt that runs straight through a cell another belt joins from the side.
 const junction = (at, direction, from, speed) => ({
   at,
-  sprite: `conveyor-${speed}-straight-${side(direction, from)}`,
   speed,
+  layout: `straight-${side(direction, from)}`,
   direction,
   entersFrom: [from],
 })

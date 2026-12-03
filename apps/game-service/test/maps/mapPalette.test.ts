@@ -27,10 +27,20 @@ const styledColour = (selector: string, property: string): string | undefined =>
   new RegExp(`\\.${selector}\\s*\\{[^}]*?\\b${property}:\\s*([^;]+);`, 's')
     .exec(viewport)?.[1].toLowerCase().trim()
 
+const elementById = (sheet: string, id: string): string =>
+  new RegExp(`<(?:symbol|path|g)[^>]*id="${id}"[^>]*/>`).exec(sheet)?.[0]
+  ?? new RegExp(`<(symbol|g)[^>]*id="${id}"[\\s\\S]*?</\\1>`).exec(sheet)?.[0]
+  ?? ''
+
+// A composite conveyor symbol only <use>s its parts, so its colours live one
+// level down: in the shared track, and in the entry and exit marks that carry
+// the belt's speed.
 const conveyorStrokes = (symbolId: string): readonly string[] => {
   const sheet = read(`${BOARD}assets/conveyors.hbls`)
-  const symbol = new RegExp(`<symbol[^>]*id="${symbolId}"[\\s\\S]*?</symbol>`).exec(sheet)?.[0] ?? ''
-  return [...symbol.matchAll(/stroke="([^"]+)"/g)].map(([, value]) => value.toLowerCase())
+  const symbol = elementById(sheet, symbolId)
+  const used = [...symbol.matchAll(/href="#([^"]+)"/g)].map(([, id]) => elementById(sheet, id))
+  return [symbol, ...used].flatMap((part) =>
+    [...part.matchAll(/stroke="([^"]+)"/g)].map(([, value]) => value.toLowerCase()))
 }
 
 const spriteFills = (sheet: string): readonly string[] =>
@@ -40,7 +50,7 @@ const spriteFills = (sheet: string): readonly string[] =>
 describe('the map icon palette', () => {
   it('names a colour for every mark an icon draws', () => {
     expect(Object.keys(palette).toSorted()).toEqual([
-      'antenna', 'belt', 'belt-arrow', 'checkpoint', 'checkpoint-number', 'express',
+      'antenna', 'belt', 'belt-track', 'checkpoint', 'checkpoint-number', 'express',
       'floor', 'gear', 'gear-left', 'gear-right', 'pit', 'reboot', 'start', 'wall',
     ])
   })
@@ -66,7 +76,7 @@ describe('the map icon palette', () => {
   it.each([
     ['express', 'conveyor-2-straight'],
     ['belt', 'conveyor-1-straight'],
-    ['belt-arrow', 'conveyor-1-straight'],
+    ['belt-track', 'conveyor-1-straight'],
   ])('takes the %s colour off a conveyor sprite', (mark, symbolId) => {
     expect(conveyorStrokes(symbolId)).toContain(palette[mark])
   })

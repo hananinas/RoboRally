@@ -31,7 +31,7 @@ const REBOOT = colour('reboot')
 const GEAR = colour('gear')
 const ANTENNA = colour('antenna')
 const START = colour('start')
-const BELT_ARROW = colour('belt-arrow')
+const BELT_TRACK = colour('belt-track')
 const GEAR_CLOCKWISE = colour('gear-right')
 const GEAR_COUNTERCLOCKWISE = colour('gear-left')
 
@@ -65,9 +65,16 @@ function arrowhead(cx, cy, [dx, dy], ahead, behind, halfWidth, fill) {
   return `<polygon points="${points.join(' ')}" fill="${fill}"/>`
 }
 
-// Which way the belt runs, as a triangle down the middle of its cell.
-const beltArrow = ([x, y], direction) =>
-  arrowhead(x + 0.5, y + 0.5, VECTOR[direction], 0.24, 0.06, 0.19, BELT_ARROW)
+function beltChevrons([x, y], direction, speed) {
+  const [dx, dy] = VECTOR[direction]
+  const point = (along, across) =>
+    `${x + 0.5 + dx * along - dy * across},${y + 0.5 + dy * along + dx * across}`
+  const chevron = (tip) =>
+    `<polyline points="${point(tip - 0.11, -0.15)} ${point(tip, 0)} ${point(tip - 0.11, 0.15)}"`
+    + ` fill="none" stroke="${speed === 2 ? EXPRESS : SLOW}" stroke-width="0.1"`
+    + ` stroke-linecap="round" stroke-linejoin="round"/>`
+  return speed === 2 ? chevron(0.2) + chevron(0.04) : chevron(0.12)
+}
 
 // A steel ring, so a gear is told from the other dots by its shape rather than
 // only its colour, with one coloured arrowhead riding it for the way it turns.
@@ -101,8 +108,8 @@ export function mapIcon(layout) {
     ...(layout.pits ?? []).map(([x, y]) => rect(x, y, 1, 1, PIT)),
     ...layout.startTiles.map((at) => square(at, START_INSET, START)),
     ...(layout.conveyors ?? []).flatMap(({ at, speed, direction }) => [
-      square(at, BELT_INSET, speed === 2 ? EXPRESS : SLOW),
-      beltArrow(at, direction),
+      square(at, BELT_INSET, BELT_TRACK),
+      beltChevrons(at, direction, speed),
     ]),
     ...(layout.gears ?? []).map(({ at, rotation }) => gear(at, rotation)),
     ...layout.rebootTiles.map((at) => dot(at, 0.44, REBOOT)),

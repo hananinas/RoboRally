@@ -33,7 +33,7 @@ function placeElement(element, turns, board, [dx, dy]) {
   }
   if (Array.isArray(element)) return put(element)
 
-  // Sprite names and gear rotations are relative to the robot, so they turn
+  // Belt layouts and gear rotations are relative to the robot, so they turn
   // with the board and need no adjusting. Directions are absolute.
   const turned = { ...element, at: put(element.at) }
   if (turned.direction !== undefined) turned.direction = turnDirection(turned.direction, turns)
