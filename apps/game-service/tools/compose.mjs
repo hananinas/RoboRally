@@ -4,8 +4,14 @@
 import { BOARDS } from './boards.mjs'
 
 // Every element list a board may carry, each holding things with an `at`.
-const PLACED = ['walls', 'conveyors', 'pits', 'gears', 'startTiles', 'rebootTiles',
+const PLACED = ['walls', 'conveyors', 'pits', 'gears', 'startTiles',
   'pushPanels', 'boardLasers', 'energySpaces']
+
+// "Board lasers that pass through a Checkpoint are active. All other Board
+// Elements under a Checkpoint are not active" - the same holds for the reboot
+// token. Walls are on a space's edges rather than the space, and the rules say
+// to place the token so they stay visible, so they are not covered either.
+const COVERABLE = ['conveyors', 'pits', 'gears', 'pushPanels', 'energySpaces']
 
 const CLOCKWISE = ['NORTH', 'EAST', 'SOUTH', 'WEST']
 const turnDirection = (direction, turns) => CLOCKWISE[(CLOCKWISE.indexOf(direction) + turns) % 4]
@@ -40,8 +46,9 @@ function placeElement(element, turns, board, [dx, dy]) {
   return turned
 }
 
-export function compose({ boards, checkpoints }) {
-  const layout = { area: [], walls: [], checkpoints }
+export function compose({ boards, checkpoints, rebootTiles }) {
+  if (rebootTiles === undefined) throw new Error('A course places its own reboot tokens')
+  const layout = { area: [], walls: [], checkpoints, rebootTiles }
 
   for (const [name, at, degrees = 0] of boards) {
     const board = BOARDS[name]
@@ -70,6 +77,16 @@ export function compose({ boards, checkpoints }) {
   }
 
   if (layout.antenna === undefined) throw new Error('A course needs a start board')
+
+  const tokens = new Set([...checkpoints, ...rebootTiles].map(([x, y]) => `${x},${y}`))
+  for (const key of COVERABLE) {
+    if (layout[key] === undefined) continue
+    layout[key] = layout[key].filter((element) => {
+      const [x, y] = Array.isArray(element) ? element : element.at
+      return !tokens.has(`${x},${y}`)
+    })
+  }
+
   return layout
 }
 

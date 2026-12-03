@@ -14,11 +14,49 @@ export const COURSES = {
     id: 'd16dc2b7-82db-4c0d-8523-2ae1d668a90b',
     boards: [['Start A', [0, 0]], ['5B', [3, 0]]],
     checkpoints: [[12, 3]],
+    rebootTiles: [[7, 3]],
   },
   'Corridor Blitz': {
     id: '0d3f9e5c-5a41-4c7e-9b2a-6f8d1c4e7a05',
     boards: [['Start A', [0, 0]], ['2B', [3, 0]]],
     checkpoints: [[8, 1], [9, 8]],
+    rebootTiles: [[3, 5]],
+  },
+  'Dodge This': {
+    id: '1ab58d1e-7516-4c09-9f42-9adb5d545ef5',
+    boards: [['Start A', [0, 0]], ['4A', [3, 0]]],
+    checkpoints: [[8, 6], [12, 9], [8, 3]],
+    rebootTiles: [[4, 9]],
+  },
+  // A plus: 3A above 1A down the middle, with the start board and 4A standing
+  // out either side at half height. The first course that is not a rectangle,
+  // and the first with a reboot token on each of its gameboards.
+  'Undertow': {
+    id: 'd1003110-c8c4-41da-a095-a624f85073d0',
+    boards: [['3A', [3, 0]], ['Start B', [0, 5]], ['1A', [3, 10], 90], ['4A', [13, 5], 90]],
+    checkpoints: [[8, 1], [22, 8], [8, 16], [5, 11], [20, 13]],
+    rebootTiles: [[4, 2], [3, 16], [17, 14]],
+  },
+  // Its reboot token sits on the start board, though the course prints no rule
+  // saying so, unlike the others that do it.
+  'Lost Bearings': {
+    id: 'c6640235-f7aa-481a-8118-b34d6221d496',
+    boards: [['Start A', [0, 0]], ['1A', [3, 0]]],
+    checkpoints: [[11, 4], [4, 5], [8, 2], [8, 7]],
+    rebootTiles: [[0, 0]],
+  },
+  // Every checkpoint sits on the wall a board laser fires from.
+  'Extra Crispy': {
+    id: '5a1ce568-60d6-4d6d-9fc1-ae54bb834c99',
+    boards: [['Start A', [0, 0]], ['4A', [3, 0], 90]],
+    checkpoints: [[10, 2], [5, 7], [10, 7], [5, 2]],
+    rebootTiles: [[0, 0]],
+  },
+  'Burnout': {
+    id: 'e46980c2-d9f0-4ef8-b02b-42ce83aa29da',
+    boards: [['Start B', [0, 0]], ['2B', [3, 0], 90]],
+    checkpoints: [[11, 5], [3, 0], [12, 9]],
+    rebootTiles: [[0, 6]],
   },
 }
 
