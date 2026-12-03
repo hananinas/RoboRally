@@ -95,7 +95,7 @@ describe('conveyor activation', () => {
     expect(game.executeNextStep().type).toBe('reboot')
     const group = game.pendingDecisions!
     expect(group.decisions[0]).toMatchObject({ robotId: robot.id, fellAt: at(2, 1) })
-    expect(game.robotSnapshot(robot).position).toEqual(at(1, 1))
+    expect(game.robotSnapshot(robot).position).toEqual(at(2, 1))
     submitRebootFacing(game, group.playerId, 'WEST')._unsafeUnwrap()
     expect(pass(game)).toMatchObject({
       reboots: [{ robotId: robot.id, fellAt: at(2, 1), landedAt: at(0, 2), direction: WEST }],
@@ -139,6 +139,29 @@ describe('conveyor activation', () => {
     expect(playRobotAction(game).action.robotId).toBe(other.id)
     resolveEnvironment(game)
     expect(game.getRobotPosition(robot.id)).toEqual(at(1, 1))
+  })
+
+  it('exposes conveyor arrivals before clearing a robot that just reached the pad', () => {
+    const { game, robots: [faller, blocker] } = startRegister([
+      [new EmptyTile(), new EmptyTile(), new EmptyTile()],
+      [new ConveyorTile(2, 'straight', SOUTH), blueEast(), new PitTile()],
+      [new EmptyTile(), new EmptyTile(), new EmptyTile()],
+    ], [{ x: 1 }, { x: 0 }], EAST)
+    playRobotAction(game)
+    playRobotAction(game)
+
+    expect(game.executeNextStep()).toMatchObject({
+      type: 'reboot',
+      startedAction: { kind: 'CONVEYORS', robots: [
+        { robotId: faller.id, position: at(2, 1) },
+        { robotId: blocker.id, position: at(0, 2) },
+      ] },
+    })
+    expect(game.robotSnapshot(blocker).position).toEqual(at(0, 2))
+    expect(submitRebootFacing(game)._unsafeUnwrap()?.clearance).toMatchObject({
+      robotId: blocker.id, from: at(0, 2), to: at(1, 2),
+    })
+    expect(game.robotSnapshot(blocker).position).toEqual(at(1, 2))
   })
 
   it('publishes the blocker displacement even if the conveyor reboot chooser leaves', () => {

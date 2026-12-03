@@ -1,7 +1,7 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
 import type { ActivationProgress, Game, PlayerId } from '@/domain/game/index'
-import type { NextActionResult, RebootResult } from '@/domain/game/Game'
-import { presentCardsDealt, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
+import type { RebootResult, StartedAction } from '@/domain/game/Game'
+import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
 import type { GameSocketServer } from '@/socket/gameServer'
 import { logError } from '@/logger'
 
@@ -41,7 +41,7 @@ export function createActionScheduler(
   }
 
   function announceDecisions(
-    decisionGroup: DecisionGroup | null, completed?: RebootResult, startedAction?: NextActionResult,
+    decisionGroup: DecisionGroup | null, completed?: RebootResult, startedAction?: StartedAction,
   ): void {
     const groupId = decisionGroup?.id ?? null
     if (groupId === announcedGroupId) return
@@ -51,7 +51,9 @@ export function createActionScheduler(
     const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
     const update = {
       gameId: game.id, decisionPlayerId: decisionGroup?.playerId ?? null, rebootDecision,
-      ...(startedAction ? { startedAction: presentRobotActionResolved(game.id, startedAction) } : {}),
+      ...(startedAction ? { startedAction: 'kind' in startedAction
+        ? presentConveyorStep(game.id, startedAction)
+        : presentRobotActionResolved(game.id, startedAction) } : {}),
       ...(completed ? { completedReboot: presentRebootEffect(completed) } : {}),
     }
     if (!decisionGroup) {
@@ -69,7 +71,7 @@ export function createActionScheduler(
     }
   }
 
-  function announceProgress(progress: ActivationProgress, startedAction?: NextActionResult): void {
+  function announceProgress(progress: ActivationProgress, startedAction?: StartedAction): void {
     announceDecisions(game.pendingDecisions, undefined, startedAction)
     if (progress.declaredWinner !== null) onWinnerDeclared(progress.declaredWinner)
     if (progress.roundConcluded) {

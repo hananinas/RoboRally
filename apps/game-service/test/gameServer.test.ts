@@ -629,7 +629,7 @@ describe('started game membership over Socket.IO', () => {
       game.players[1].robot.turn(3) // NORTH -> EAST
       const starts: RobotActionResolved[] = []
       sockets[0].on('game.decisionsChanged', ({ startedAction }) => {
-        if (startedAction) starts.push(startedAction)
+        if (startedAction && !('kind' in startedAction)) starts.push(startedAction)
       })
       const actions: RobotActionResolved[][] = members.map(() => [])
       members.forEach(({ client, joined }, index) => {

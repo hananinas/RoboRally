@@ -49,7 +49,7 @@ type StagedReboot = { group: DecisionGroup; result: RebootResult }
 
 type PendingRebootAction = {
   step: ResolvedActivationStep
-  startedAction?: NextActionResult
+  startedAction?: StartedAction
   before: ReadonlyMap<RobotId, Readonly<{ position: Position; direction: Direction }>>
   reboots: StagedReboot[]
 }
@@ -85,12 +85,13 @@ type AppliedEnvironmentChanges =
 type EnvironmentProgress = { stepIndex: number; rebooted?: Set<RobotId> }
 
 export type EnvironmentStepResult = AppliedEnvironmentChanges & ActivationProgress
+export type StartedAction = NextActionResult | Extract<EnvironmentStepResult, { kind: 'CONVEYORS' }>
 
 type ResolvedActivationStep =
   | Readonly<{ type: 'robot'; result: NextActionResult }>
   | Readonly<{ type: 'environment'; result: EnvironmentStepResult }>
 
-export type ActivationStep = ResolvedActivationStep | Readonly<{ type: 'reboot'; result: ActivationProgress; startedAction?: NextActionResult }>
+export type ActivationStep = ResolvedActivationStep | Readonly<{ type: 'reboot'; result: ActivationProgress; startedAction?: StartedAction }>
 
 export type AddPlayerError = 'NO_SPAWN_AVAILABLE'
 
@@ -248,8 +249,9 @@ export class Game {
     if (landed?.robotId === robot.id) return { position: landed.landedAt, direction: landed.direction! }
     if (landed?.clearance) return { position: landed.clearance.to, direction: landed.clearance.direction }
     const started = pending?.startedAction
-    const visible = started?.action.robotId === robot.id ? started.action
-      : started?.pushedRobots.find(({ robotId }) => robotId === robot.id)
+    const visible = started && ('kind' in started
+      ? started.robots.find(({ robotId }) => robotId === robot.id)
+      : started.action.robotId === robot.id ? started.action : started.pushedRobots.find(({ robotId }) => robotId === robot.id))
     if (visible) return { position: visible.position, direction: visible.direction }
     return pending?.before.get(robot.id) ?? { position: this.getRobotPosition(robot.id), direction: robot.direction }
   }
@@ -439,7 +441,10 @@ export class Game {
     environment.stepIndex++
     const progress = environment.stepIndex === environmentSteps.length
       ? this.concludeRegister() : NO_PROGRESS
-    return this.stageReboots({ type: 'environment', result: { ...applied, ...progress } }, before)
+    return this.stageReboots(
+      { type: 'environment', result: { ...applied, ...progress } }, before,
+      changes.kind === 'CONVEYORS' ? changes : undefined,
+    )
   }
 
   private applyConveyors(changes: ConveyorChanges, environment: EnvironmentProgress) {
@@ -468,17 +473,20 @@ export class Game {
   }
 
   private stageReboots(
-    step: ResolvedActivationStep, before: PendingRebootAction['before'], beforeFall?: Position,
+    step: ResolvedActivationStep, before: PendingRebootAction['before'], movement?: Position | ConveyorChanges,
   ): ActivationStep {
     const reboots = 'reboots' in step.result ? step.result.reboots : []
     if (!reboots.length) return step
     const first = reboots[0]
     const facing = before.get(first.robotId)?.direction
-    const startedAction = step.type === 'robot' && beforeFall ? {
-      ...step.result, action: { ...step.result.action, position: beforeFall }, reboots: [],
-      pushedRobots: first.robotId !== step.result.action.robotId && facing !== undefined
-        ? [{ robotId: first.robotId, position: first.fellAt, direction: facing }] : [],
-    } : undefined
+    // Conveyor arrivals are the positions before reboot placement and pad clearance.
+    const startedAction: StartedAction | undefined = movement && ('kind' in movement
+      ? { ...movement, reboots: [], ...NO_PROGRESS }
+      : step.type === 'robot' ? {
+        ...step.result, action: { ...step.result.action, position: movement }, reboots: [],
+        pushedRobots: first.robotId !== step.result.action.robotId && facing !== undefined
+          ? [{ robotId: first.robotId, position: first.fellAt, direction: facing }] : [],
+      } : undefined)
     this.pendingRebootAction = {
       step, before, startedAction,
       reboots: reboots.map((result) => {

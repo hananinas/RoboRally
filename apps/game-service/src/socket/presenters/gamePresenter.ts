@@ -39,6 +39,7 @@ import {
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import type { EnvironmentStepResult, RebootResult } from '@/domain/game/Game'
+import type { EnvironmentRobotState } from '@/domain/game/environment'
 import { ConveyorTile, GearTile, RebootTile } from '@/domain/game/Tile'
 
 const phases: Record<GamePhase, GamePhasePayload> = {
@@ -254,14 +255,23 @@ export function presentRebootEffect({ robotId, fellAt, landedAt, direction, clea
   }
 }
 
+function presentEnvironmentRobot({ robotId, position, direction }: EnvironmentRobotState) {
+  return { robotId, position: presentPosition(position, direction) }
+}
+
+export function presentConveyorStep(
+  gameId: GameId, result: Extract<EnvironmentStepResult, { kind: 'CONVEYORS' }>,
+): Extract<EnvironmentStepResolved, { kind: 'CONVEYORS' }> {
+  return {
+    gameId, kind: result.kind, robots: result.robots.map(presentEnvironmentRobot),
+    reboots: result.reboots.map(presentRebootEffect), ...rebootPlaybackStatus(result.reboots),
+  }
+}
+
 export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
-  const robots = result.robots.map(({ robotId, position, direction }) => ({
-    robotId,
-    position: presentPosition(position, direction),
-  }))
   return kind === 'CONVEYORS'
-    ? { gameId, kind, robots, reboots: result.reboots.map(presentRebootEffect), ...rebootPlaybackStatus(result.reboots) }
-    : { gameId, kind, robots }
+    ? presentConveyorStep(gameId, result)
+    : { gameId, kind, robots: result.robots.map(presentEnvironmentRobot) }
 }

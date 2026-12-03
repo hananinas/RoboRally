@@ -337,9 +337,9 @@ export function gameStateReducer(
           playbackProgram: ready.playback.active ? ready.playbackProgram : ready.registers,
         }),
       }
-      if (startedAction) next = gameStateReducer(next, {
-        type: 'action', action: startedAction, reducedMotion: event.reducedMotion,
-      })
+      if (startedAction) next = gameStateReducer(next, 'kind' in startedAction
+        ? { type: 'environment', result: startedAction, reducedMotion: event.reducedMotion }
+        : { type: 'action', action: startedAction, reducedMotion: event.reducedMotion })
       if (completedReboot) {
         const robot = state.playback.robots.find(({ robotId }) => robotId === completedReboot.robotId)
         const orientation = completedReboot.orientation ?? robot?.position.orientation

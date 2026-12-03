@@ -938,8 +938,10 @@ components:
           completedReboot:
             $ref: '#/components/schemas/RebootEffect'
           startedAction:
-            description: Play the acting robot's movement and reveal its card before the first fall.
-            $ref: '#/components/messages/RobotActionResolved/payload'
+            description: Play the card movement or simultaneous conveyor arrivals before the first fall.
+            oneOf:
+              - $ref: '#/components/messages/RobotActionResolved/payload'
+              - $ref: '#/components/schemas/ConveyorsResolved'
 
     ProgramTimerChanged:
       name: program.timerChanged

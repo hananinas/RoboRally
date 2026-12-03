@@ -3,8 +3,8 @@ import { createServer } from 'node:http'
 import type {
   Card,
   DecisionGroup,
+  DecisionsChanged,
   RebootEffect,
-  RobotActionResolved,
   SubmitDecisions,
   ClientToServerEvents,
   LobbyState,
@@ -109,7 +109,7 @@ function snapshot(fixture: Fixture): FixtureSnapshot {
 }
 
 function setDecisionGroup(
-  fixture: Fixture, group?: DecisionGroup, completedReboot?: RebootEffect, startedAction?: RobotActionResolved,
+  fixture: Fixture, group?: DecisionGroup, completedReboot?: RebootEffect, startedAction?: DecisionsChanged['startedAction'],
 ) {
   fixture.decisionGroup = group
   const decisionPlayerId = group?.playerId ?? null

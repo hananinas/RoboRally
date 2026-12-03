@@ -298,7 +298,7 @@ export type DecisionsChanged = Readonly<{
   decisionGroup?: DecisionGroup
   rebootDecision?: RebootDecision
   completedReboot?: RebootEffect
-  startedAction?: RobotActionResolved
+  startedAction?: RobotActionResolved | Extract<EnvironmentStepResolved, { kind: 'CONVEYORS' }>
 }>
 
 export type SubmitDecisions = Readonly<{
