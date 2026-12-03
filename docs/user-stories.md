@@ -136,7 +136,7 @@ These stories were moved to V3, including the remaining work on partially implem
 
 As a player, I want conveyor belts and robot pushing to affect robot positions consistently, so that I can predict how my robot interacts with the board and other players.
 
-Robot pushing is implemented; a robot can push only one robot at a time, and a step is blocked when another robot is behind the pushed one. Conveyor movement is still missing.
+A robot can push one robot at a time. A step is blocked when another robot occupies the square behind the pushed robot. Blue belts move robots up to two squares, then green belts move robots up to one square.
 
 #### V2-03 - Interactive commands
 
@@ -157,7 +157,7 @@ As a player, I want to resume a saved game after a server restart, so that I can
 
 As a player, I want to see robot movements, rotations, and board effects animated, so that I can more easily follow what happens during each register.
 
-Robot movement, rotation, and pushing are animated; conveyor and other board-effect animations are still missing.
+Robot movement, turns, pushing, conveyor passes, and reboots are animated. Push-panel and laser animations remain pending.
 
 
 ## V3
@@ -166,28 +166,39 @@ Robot movement, rotation, and pushing are animated; conveyor and other board-eff
 
 As a player, I want gears to rotate my robot at the appropriate point during activation, so that I can account for board-driven changes in direction when programming my robot.
 
-### V3-04 - Add boards without programming (`feat/move-maps-to-db`)
-
-As a game maintainer, I want to add new boards through board definitions without changing application code, so that I can expand the available courses without programming each board.
-
 ### V3-11 - Choose my robot and colour
 
 As a player, I want to choose an available robot figure and colour before the game starts, so that I can personalise my robot and recognise it on the board.
 
-### V3-19 - Ride working conveyors (`feature/conveyor-activation`)
+### V3-19 - Ride working conveyors
 
 As a player, I want conveyor belts to move my robot predictably so that I can plan a route that uses them.
 
 
 ## V4
 
-### V4-02 - Choose the number of players
+### V4-02 - Choose the lobby size
 
-As a player, I want to set the minimum and maximum number of players when creating a game, so that I can control the size of the game and when it is ready to start.
+As a host, I want to set a target player count within the board's capacity so that I can start the race when the intended number of players has joined.
 
-### V4-03 - See game statuses
+### V4-03 - Find a race to join or resume
 
-As a user, I want to see whether each available game is open, started, or finished, so that I can understand its status before deciding which game to join or view.
+As a signed-in player, I want to distinguish open lobbies from my unfinished races so that I can join a new race or return to one I was already playing.
+
+### V4-04 - Add boards without programming
+
+As a game maintainer, I want to add new boards through board definitions without changing application code, so that I can expand the available courses without programming each board.
+
+### V4-10 - Draw cards when programming times out
+
+As a player, I want empty registers to be filled from my own programming deck when the programming timer expires, so that an unfinished program follows the same deck rules as the rest of the game.
+
+### V4-11 - Resume a saved race after a restart
+
+As a player, I want to resume my unfinished race from the last completed round after the server restarts so that my group can continue playing.
+
+
+## Deferred beyond V4
 
 ### V4-05 - Resolve SPAM damage
 
@@ -209,21 +220,9 @@ As a player, I want to collect energy cubes from energy fields and see my curren
 
 As a player, I want board elements marked for specific registers to activate only on those registers, so that I can time my robot's movements around their effects.
 
-### V4-10 - Draw cards when programming times out
-
-As a player, I want empty registers to be filled from my own programming deck when the programming timer expires, so that an unfinished program follows the same deck rules as the rest of the game.
-
-### V4-11 - Resume a saved race after a restart
-
-As a player, I want to resume my unfinished race from the last completed round after the server restarts so that my group can continue playing.
-
 ### V4-12 - Limit game visibility
 
 As a player, I want to restrict who can discover and join a game I create, so that I can organise a game with my intended participants.
-
-### V4-13 - Watch a game
-
-As a user, I want to view the public state of a game I am allowed to watch, so that I can follow the race without accessing players' private hands or unrevealed commands.
 
 ### V4-14 - Delete my account
 
@@ -240,7 +239,3 @@ As a player, I want to spend collected energy on supported permanent and tempora
 ### V4-17 - Create custom boards
 
 As a player, I want to create and save boards in a visual editor, so that I can design my own courses and use them in games.
-
-### V4-18 - Review finished games
-
-As a user, I want to view the final state and replay the actions of a finished game I am allowed to access, so that I can revisit the race and learn from previous decisions.
