@@ -262,8 +262,22 @@
 .map-picker .map-options {
   min-height: 0;
   flex: 1;
+  grid-auto-rows: max-content;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* Too short to frame a whole card: let the page scroll instead of leaving a
+   sliver of one. */
+@media (max-height: 840px) {
+  .entry-layout:has(.map-picker) {
+    max-height: none;
+  }
+
+  .map-picker .map-options {
+    flex: none;
+    overflow-y: visible;
+  }
 }
 
 .entry-layout--wide {
