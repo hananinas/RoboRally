@@ -136,11 +136,18 @@ These stories were moved to V3, including the remaining work on partially implem
 
 As a player, I want conveyor belts and robot pushing to affect robot positions consistently, so that I can predict how my robot interacts with the board and other players.
 
-Robot pushing is implemented; a robot can push only one robot at a time, and a step is blocked when another robot is behind the pushed one. Conveyor movement is still missing.
+A robot can push one robot at a time. A step is blocked when another robot occupies the square behind the pushed robot. Blue belts move robots up to two squares, then green belts move robots up to one square.
 
 #### V2-03 - Interactive commands
 
 As a player, I want to choose the effect of interactive commands during activation, so that I can make decisions that influence my robot's actions.
+
+Supported scope: Sandbox Routine and Weasel Routine offer their allowed movement/turn
+choices below the filled registers. Activation waits for the owner, validates their
+choice, resolves it once, and continues in the normal priority order. Reconnection restores
+the outstanding decision. Speed Routine and Repeat Routine resolve automatically.
+Energy Routine and SPAM Folder are deferred. See [Cards](game_model_UML.md#special-programming-cards)
+and [Interactive card choices](communication/communication.md#interactive-card-choices).
 
 #### V2-06 - Resume a saved game
 
@@ -150,7 +157,7 @@ As a player, I want to resume a saved game after a server restart, so that I can
 
 As a player, I want to see robot movements, rotations, and board effects animated, so that I can more easily follow what happens during each register.
 
-Robot movement, rotation, and pushing are animated; conveyor and other board-effect animations are still missing.
+Robot movement, turns, pushing, conveyor passes, and reboots are animated. Push-panel and laser animations remain pending.
 
 
 ## V3

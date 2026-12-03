@@ -21,7 +21,7 @@ describe('robot ownership', () => {
     PIT: { tile: new PitTile(), canOccupy: false},
     GEAR: { tile: new GearTile('CLOCKWISE'), canOccupy: true },
     LASER: { tile: new LaserTile(Direction.EAST, 3), canOccupy: true },
-    CONVEYOR: { tile: new ConveyorTile('conveyor-1-straight', Direction.NORTH), canOccupy: true },
+    CONVEYOR: { tile: new ConveyorTile(1, 'straight', Direction.NORTH), canOccupy: true },
     REBOOT: { tile: new RebootTile(), canOccupy: true },
     START: { tile: new StartTile(1), canOccupy: true },
   }
@@ -235,6 +235,49 @@ describe('antenna obstacle', () => {
     expect(robotPlacements.nearestFreePosition(board.antenna)).toEqual({ x: 1, y: 0 })
     robotPlacements.place('alpha', { x: Integer(1), y: Integer(0) })
     expect(robotPlacements.nearestFreePosition(board.antenna)).toBeUndefined()
+  })
+})
+
+describe('simultaneous movement', () => {
+  it('allows following into a vacated square and leaves falls for entry effects', () => {
+    const board = createTestBoard([
+      [new EmptyTile(), new EmptyTile(), new PitTile()],
+      [new EmptyTile(), new EmptyTile(), new EmptyTile()],
+    ], { ...antenna, y: Integer(1) }, { x: Integer(1), y: Integer(1) })
+    const placements = new RobotPlacements(board)
+    placements.place('alpha', { x: Integer(0), y: Integer(0) })
+    placements.place('beta', { x: Integer(1), y: Integer(0) })
+    placements.place('gamma', { x: Integer(2), y: Integer(1) })
+
+    placements.moveSimultaneously(['alpha', 'beta', 'gamma'].map((robotId) => ({
+      robotId, travelDirection: Direction.EAST,
+    })))
+
+    expect(placements.positionOf('alpha')).toEqual({ x: 1, y: 0 })
+    expect(placements.positionOf('beta')).toEqual({ x: 2, y: 0 })
+    expect(placements.positionOf('gamma')).toEqual({ x: 3, y: 1 })
+  })
+
+  it.each([
+    ['duplicate mover', [['beta', Direction.EAST], ['beta', Direction.WEST]]],
+    ['duplicate destination', [['beta', Direction.EAST], ['gamma', Direction.WEST]]],
+    ['stationary occupant', [['alpha', Direction.SOUTH]]],
+    ['unknown robot', [['missing', Direction.EAST]]],
+    ['wall', [['alpha', Direction.EAST]]],
+    ['antenna', [['alpha', Direction.WEST]]],
+  ] as const)('rejects a batch with a %s before writing any move', (_reason, moves) => {
+    const tiles = createEmptyTileGrid(4, 3)
+    tiles[0][2] = new EmptyTile([Direction.WEST])
+    const placements = new RobotPlacements(createTestBoard(tiles, antenna, rebootTile))
+    const origins = [['alpha', 1, 0], ['beta', 1, 1], ['gamma', 3, 1], ['first', 0, 2]] as const
+    for (const [robotId, x, y] of origins) placements.place(robotId, { x: Integer(x), y: Integer(y) })
+
+    expect(() => placements.moveSimultaneously([
+      { robotId: 'first', travelDirection: Direction.WEST },
+      ...moves.map(([robotId, travelDirection]) => ({ robotId, travelDirection })),
+    ])).toThrow()
+
+    for (const [robotId, x, y] of origins) expect(placements.positionOf(robotId)).toEqual({ x, y })
   })
 })
 

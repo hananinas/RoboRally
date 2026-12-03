@@ -1,5 +1,5 @@
 import type { LaserBeam, LaserStrength } from '@robo-rally/game-events'
-import { type Direction, type Position, neighbour, opposite } from '@/domain/game/spatial'
+import { type Direction, type Position, neighbour, opposite, samePosition } from '@/domain/game/spatial'
 import type { RobotId } from '@/domain/game/ids'
 import { allowsPlacement, LaserTile, StartTile, type Tile } from '@/domain/game/Tile'
 import { Integer } from '@/numbers'
@@ -94,7 +94,7 @@ export class Board {
   }
 
   private isAntenna(position: Position): boolean {
-    return position.x === this.antenna.x && position.y === this.antenna.y
+    return samePosition(position, this.antenna)
   }
 
   // A wall on either side of the boundary blocks it.
@@ -117,8 +117,7 @@ export class Board {
   ): BeamTrace {
     let position = origin
     for (let cells = 0; ; cells += 1) {
-      const robot = robots.find((candidate) =>
-        candidate.position.x === position.x && candidate.position.y === position.y)
+      const robot = robots.find((candidate) => samePosition(candidate.position, position))
       if (robot) return { cells, end: 'ROBOT', robotId: robot.robotId }
       if (this.isAntenna(position)) return { cells, end: 'ANTENNA' }
 

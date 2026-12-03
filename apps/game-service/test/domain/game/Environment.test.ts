@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Card, Deck, Direction, EmptyTile, LaserTile, type Tile } from '@/domain/game/index'
 import { Integer } from '@/numbers'
+import { resolveEnvironment } from '../../activationTestHelper.ts'
 import { createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
 
 function createGame(count = 2, lasers = false) {
@@ -31,18 +32,19 @@ describe('environment execution', () => {
       return steps
     }
 
-    expect(kinds(true)).toEqual(['GEARS', 'LASERS', 'CHECKPOINTS'])
-    expect(kinds(false)).toEqual(['GEARS', 'CHECKPOINTS'])
+    const conveyors = ['CONVEYORS', 'CONVEYORS', 'CONVEYORS']
+    expect(kinds(true)).toEqual([...conveyors, 'GEARS', 'LASERS', 'CHECKPOINTS'])
+    expect(kinds(false)).toEqual([...conveyors, 'GEARS', 'CHECKPOINTS'])
   })
 
   it('reports each laser beam with where it ends', () => {
     const { game, players } = createGame(2, true)
     for (const _player of players) game.executeNextStep()
-    game.executeNextStep()
+    for (let step = 0; step < 4; step++) game.executeNextStep()
     expect(game.executeNextStep()).toEqual({
       type: 'environment',
       result: {
-        kind: 'LASERS', roundConcluded: false,
+        kind: 'LASERS', roundConcluded: false, declaredWinner: null,
         beams: [{
           origin: { x: 4, y: 2 }, direction: Direction.WEST, strength: 3,
           cells: 4, end: 'EDGE',
@@ -71,9 +73,15 @@ describe('environment execution', () => {
         expect(game.hasPendingEnvironment).toBe(true)
         if (roundNumber === 1 && registerIndex === 0) expect(players[0].lastCheckpoint).toBe(0)
         expect(() => game.executeNextAction()).toThrow()
+        for (let pass = 0; pass < 3; pass++) {
+          expect(game.executeNextStep()).toEqual({
+            type: 'environment', result: { kind: 'CONVEYORS', robots: [], reboots: [], roundConcluded: false, declaredWinner: null },
+          })
+          expect(game.currentRegister).toBe(registerIndex)
+        }
         expect(game.executeNextStep()).toEqual({
           type: 'environment', result: {
-            kind: 'GEARS', roundConcluded: false,
+            kind: 'GEARS', roundConcluded: false, declaredWinner: null,
             robots: [],
           },
         })
@@ -84,7 +92,7 @@ describe('environment execution', () => {
         expect(() => game.executeNextAction()).toThrow()
         expect(game.executeNextStep()).toEqual({
           type: 'environment', result: {
-            kind: 'CHECKPOINTS', roundConcluded: registerIndex === 4,
+            kind: 'CHECKPOINTS', roundConcluded: registerIndex === 4, declaredWinner: null,
             checkpointProgress: roundNumber === 1 && registerIndex === 0
               ? [{ playerId: players[0].id, lastCheckpoint: 1 }] : [],
           },
@@ -136,10 +144,8 @@ describe('environment execution', () => {
     expect(game.hasPendingEnvironment).toBe(pending)
     game.executeNextStep()
     expect(game.currentRegister).toBe(0)
-    const step = game.executeNextStep()
-    expect(step.type).toBe('environment')
-    if (step.type !== 'environment' || step.result.kind !== 'CHECKPOINTS') throw new Error('Expected checkpoint step')
-    expect(step.result.checkpointProgress).toEqual([{ playerId: players[0].id, lastCheckpoint: 1 }])
+    resolveEnvironment(game)
+    expect(players[0].lastCheckpoint).toBe(1)
     expect(game.currentRegister).toBe(1)
   })
 
@@ -153,7 +159,7 @@ describe('environment execution', () => {
     expect(players[0].lastCheckpoint).toBe(0)
     game.executeNextStep()
     expect(players[0].lastCheckpoint).toBe(0)
-    game.executeNextStep()
+    resolveEnvironment(game)
     expect(players[0].lastCheckpoint).toBe(1)
   })
 

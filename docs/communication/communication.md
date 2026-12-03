@@ -254,6 +254,24 @@ The event includes final positions after reboots: `position` for the acting robo
 
 Drive the fall animation from each `reboots` entry, and animate only the robot in that entry. A robot can appear in `reboots` without being in `pushedRobots`: a pushed robot that reboots onto the tile it started from has not changed position. When one instruction reboots several robots, play them one after another in list order. A robot whose reboot comes later waits where it started and stays visible until its turn. A reboot keeps the robot's facing.
 
+#### Player decisions
+
+Sandbox Routine and Weasel Routine open a decision group when they activate, including
+when played through Again or Repeat Routine. The service supports one decision per
+activation and waits for that player's answer.
+The player receives `game.decisionsChanged` with the ordered `decisionGroup` and its legal
+options. Other members receive the same event with only `gameId` and `decisionPlayerId`.
+A null `decisionPlayerId` clears the pending status.
+
+Done sends `game.submitDecisions {groupId, answers}`, with one `{decisionId, option}` per
+decision. The service validates the full submission against the active group and its owner
+before accepting it. Stale or duplicate submissions cannot advance activation again.
+The resolved action still uses `robot.actionResolved` for playback.
+
+On reconnect, `membership.get` restores the group in the chooser's private initialization.
+Disconnecting preserves the group and pauses the game. Leaving clears the departing
+player's group so play can continue.
+
 #### Activation ordering
 
 The antenna is located at the top centre of the board and faces south.
@@ -386,6 +404,13 @@ If an unexpected service failure makes gameplay unrecoverable, members receive `
 After all robots execute their cards, the server resolves the implemented board
 effects in rulebook order. Each step uses the board state left by the previous
 step and applies its changes together. The client plays the results in server order.
+
+The conveyor passes run blue, blue, then green. Each pass with movement emits
+one `environment.stepResolved` event of kind `CONVEYORS`, with final robot poses
+and any reboots. For simultaneous falls, the server assigns reboot destinations
+by the fall squares in board reading order. A robot rebooted by a belt sits out
+the remaining conveyor passes in that register and loses its remaining program
+for the round.
 
 `Robot actions → Board effects → Next register or hand`
 

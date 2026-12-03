@@ -1,6 +1,9 @@
 import type { CreateLobbyRequest, EmptyRequest, LobbyRequest, RobotSelectionRequest, LobbyState, LobbyListResult, LobbyJoinResult, LobbyLeaveResult, LobbyStartResult, RobotSelectionResult, MembershipResult } from './lobby.js'
 import type {
   CardsDealt,
+  DecisionResult,
+  DecisionsChanged,
+  SubmitDecisions,
   ClockResult,
   GameAborted,
   GameWon,
@@ -39,6 +42,7 @@ export interface ClientToServerEvents {
     payload: SubmitProgram,
     acknowledge: ProgramResultAcknowledgement,
   ) => void
+  'game.submitDecisions': (payload: SubmitDecisions, acknowledge: (result: DecisionResult) => void) => void
 }
 
 export interface ServerToClientEvents {
@@ -56,4 +60,5 @@ export interface ServerToClientEvents {
   'robot.actionResolved': (payload: RobotActionResolved) => void
   'game.aborted': (payload: GameAborted) => void
   'game.won': (payload: GameWon) => void
+  'game.decisionsChanged': (payload: DecisionsChanged) => void
 }

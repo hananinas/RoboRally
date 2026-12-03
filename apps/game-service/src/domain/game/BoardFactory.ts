@@ -51,7 +51,7 @@ export function createBoard(spec: MapSpec): Board {
     boardTiles[y][x] = new LaserTile(direction, strength, tile.walls)
   }
 
-  for (const { at: [x, y], sprite, direction } of conveyors) {
+  for (const { at: [x, y], speed, layout, direction } of conveyors) {
     const tile = boardTiles[y]?.[x]
 
     if (!(tile instanceof EmptyTile)) {
@@ -61,7 +61,8 @@ export function createBoard(spec: MapSpec): Board {
     }
 
     boardTiles[y][x] = new ConveyorTile(
-      sprite,
+      speed,
+      layout,
       direction,
       tile.walls,
       tile.checkpointNumber,

@@ -57,7 +57,7 @@ test('plays every register of two consecutive programs through the real Game Ser
     for (const [index, name] of clicked.entries()) {
       await test.step(`round ${round}, register ${index + 1}: ${name}`, async () => {
         await expect(page.getByRole('status')).toHaveText('Executing')
-        await expect(page.getByRole('button', { name: 'Confirmed', exact: true })).toBeDisabled()
+        await expect(page.getByRole('button', { name: 'Confirmed', exact: true })).toBeHidden()
         await expect(registered).toHaveCount(5)
         for (const card of await hand.all()) await expect(card).toBeDisabled()
         for (const card of await registered.all()) await expect(card).toBeDisabled()

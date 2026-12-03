@@ -84,6 +84,8 @@ export type GamePhase = 'PROGRAMMING' | 'EXECUTING'
 
 export type Antenna = Readonly<Coordinate & { angle: number }>
 
+export const PROGRAMMING_DURATION_MS = 30_000
+
 export type ProgrammingTimer =
   | Readonly<{ status: 'IDLE' | 'CLOSED' }>
   | Readonly<{ status: 'RUNNING'; deadline: number }>
@@ -118,6 +120,12 @@ export type EnvironmentStepResolved = Readonly<{
     }>
   | Readonly<{ kind: 'LASERS'; beams: readonly LaserBeam[]; robots?: never; checkpointProgress?: never }>
   | Readonly<{
+      kind: 'CONVEYORS'
+      robots: readonly Pick<Robot, 'robotId' | 'position'>[]
+      reboots: readonly RebootEffect[]
+      checkpointProgress?: never
+    }>
+  | Readonly<{
       kind: 'CHECKPOINTS'
       checkpointProgress: readonly Pick<PlayerState, 'playerId' | 'lastCheckpoint'>[]
       robots?: never
@@ -130,6 +138,7 @@ export type PublicGameState = Readonly<{
   gameId: GameId
   serverTime: number
   programmingTimer: ProgrammingTimer
+  decisionPlayerId?: PlayerId | null
   checkpointCount: number
   antenna: Antenna
   board: Board
@@ -269,9 +278,38 @@ export type RegistersChanged = Readonly<{
   ]
 }>
 
+export type CardDecision = Readonly<{
+  id: string
+  kind: 'card'
+  registerIndex: number
+  instruction: Extract<Instruction, 'SANDBOX_ROUTINE' | 'WEASEL_ROUTINE'>
+  options: readonly ResolvedInstruction[]
+}>
+
+export type DecisionGroup = Readonly<{
+  id: string
+  playerId: PlayerId
+  decisions: readonly [CardDecision, ...CardDecision[]]
+}>
+
+export type DecisionsChanged = Readonly<{
+  gameId: GameId
+  decisionPlayerId: PlayerId | null
+  decisionGroup?: DecisionGroup
+}>
+
+export type SubmitDecisions = Readonly<{
+  groupId: string
+  answers: readonly Readonly<{ decisionId: string; option: string }>[]
+}>
+
+export type DecisionResult = Readonly<{
+  outcome: 'ACCEPTED' | 'INVALID_REQUEST' | 'NOT_A_MEMBER' | 'INVALID_DECISIONS' | 'GAME_PAUSED' | 'GAME_ABORTED' | 'GAME_FINISHED' | 'WRONG_PHASE' | 'INTERNAL_ERROR'
+}>
 export type GameInitialization = Readonly<{
   outcome: 'JOINED'
   assignment: PlayerAssignment
+  decisionGroup?: DecisionGroup
   state: PublicGameState
   hand: readonly Card[]
   program: PrivateProgram

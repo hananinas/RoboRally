@@ -36,6 +36,8 @@ channels:
         $ref: '#/components/messages/Vote'
       submitProgram:
         $ref: '#/components/messages/SubmitProgram'
+      submitDecisions:
+        $ref: '#/components/messages/SubmitDecisions'
       updateRegisters:
         $ref: '#/components/messages/UpdateRegisters'
       getClock:
@@ -131,6 +133,13 @@ channels:
       result:
         $ref: '#/components/messages/UpdateRegistersResult'
 
+  decisionReplies:
+    address: null
+    description: Delivered through the acknowledgement of game.submitDecisions.
+    messages:
+      result:
+        $ref: '#/components/messages/DecisionResult'
+
   player:
     address: 'game:{gameId}:player:{playerId}'
     parameters:
@@ -158,6 +167,8 @@ channels:
         $ref: '#/components/messages/ProgramSubmitted'
       programTimerChanged:
         $ref: '#/components/messages/ProgramTimerChanged'
+      decisionsChanged:
+        $ref: '#/components/messages/DecisionsChanged'
       robotActionResolved:
         $ref: '#/components/messages/RobotActionResolved'
       environmentStepResolved:
@@ -363,6 +374,20 @@ operations:
         $ref: '#/channels/clockReplies'
       messages:
         - $ref: '#/channels/clockReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
+  handleSubmitDecisions:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/submitDecisions'
+    reply:
+      channel:
+        $ref: '#/channels/decisionReplies'
+      messages:
+        - $ref: '#/channels/decisionReplies/messages/result'
       x-socketio:
         acknowledgement: true
 
@@ -856,6 +881,59 @@ components:
               - id: 00000000-0000-4000-8000-000000000111
                 instruction: BACK_UP
 
+    SubmitDecisions:
+      name: game.submitDecisions
+      description: The authenticated chooser submits one answer. The service supports one decision per activation.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [groupId, answers]
+        properties:
+          groupId:
+            type: string
+            format: uuid
+          answers:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [decisionId, option]
+              properties:
+                decisionId:
+                  type: string
+                  format: uuid
+                option:
+                  type: string
+                  minLength: 1
+
+    DecisionResult:
+      name: game.submitDecisionsResult
+      description: Socket.IO acknowledgement. All answers are validated before the group is accepted.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [outcome]
+        properties:
+          outcome:
+            type: string
+            enum: [ACCEPTED, INVALID_REQUEST, NOT_A_MEMBER, INVALID_DECISIONS, GAME_PAUSED, GAME_ABORTED, GAME_FINISHED, WRONG_PHASE, INTERNAL_ERROR]
+
+    DecisionsChanged:
+      name: game.decisionsChanged
+      description: Announces who the game is waiting for. Only the chooser receives the decision group.
+      payload:
+        type: object
+        required: [gameId, decisionPlayerId]
+        properties:
+          gameId:
+            $ref: '#/components/schemas/GameId'
+          decisionPlayerId:
+            oneOf:
+              - $ref: '#/components/schemas/PlayerId'
+              - type: 'null'
+          decisionGroup:
+            $ref: '#/components/schemas/DecisionGroup'
+
     ProgramTimerChanged:
       name: program.timerChanged
       description: >-
@@ -909,9 +987,9 @@ components:
           instruction:
             $ref: "#/components/schemas/Instruction"
           resolvedInstruction:
-            description: What the register actually did. Differs from instruction for AGAIN, which repeats the previous register's resolved instruction. Null when AGAIN had nothing to repeat.
+            description: Concrete movement or rotation selected or repeated by the card; null when a repeat has nothing to repeat.
             oneOf:
-              - $ref: "#/components/schemas/Instruction"
+              - $ref: "#/components/schemas/ResolvedInstruction"
               - type: 'null'
           position:
             $ref: "#/components/schemas/Position"
@@ -992,10 +1070,10 @@ components:
       name: environment.stepResolved
       description: >-
         Reports changed robots, checkpoint progress or fired laser beams. Apply
-        changes together after the register's robot actions. Gears and checkpoints
-        steps without changes produce no event. A LASERS step is sent on boards
-        that have lasers and lists every beam with the cells it crosses and what
-        stops it; clients only draw the beams while the step plays.
+        changes together after the register's robot actions, in event order. Steps
+        without changes produce no event. A LASERS step is sent on boards that have
+        lasers and lists every beam with the cells it crosses and what stops it;
+        clients only draw the beams while the step plays.
       payload:
         $ref: '#/components/schemas/EnvironmentStepResolved'
       examples:
@@ -1525,6 +1603,8 @@ components:
             - JOINED
         assignment:
           $ref: "#/components/schemas/PlayerAssignment"
+        decisionGroup:
+          $ref: '#/components/schemas/DecisionGroup'
         state:
           $ref: "#/components/schemas/PublicGameState"
         hand:
@@ -1735,6 +1815,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PlayerState"
+        decisionPlayerId:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/PlayerId'
         proposals:
           $ref: '#/components/schemas/OpenProposals'
         paused:
@@ -1810,9 +1894,27 @@ components:
 
     EnvironmentStepResolved:
       oneOf:
+        - $ref: '#/components/schemas/ConveyorsResolved'
         - $ref: '#/components/schemas/GearsResolved'
         - $ref: '#/components/schemas/LasersResolved'
         - $ref: '#/components/schemas/CheckpointsResolved'
+
+    ConveyorsResolved:
+      type: object
+      additionalProperties: false
+      description: One conveyor pass, with reboots in destination assignment order.
+      required: [gameId, kind, robots, reboots]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        kind:
+          const: CONVEYORS
+        robots:
+          $ref: '#/components/schemas/EnvironmentRobotPositions'
+        reboots:
+          type: array
+          items:
+            $ref: '#/components/schemas/RebootEffect'
 
     GearsResolved:
       type: object
@@ -1824,17 +1926,20 @@ components:
         kind:
           const: GEARS
         robots:
-          type: array
-          description: Final positions of changed robots. Apply together; each robotId appears at most once.
-          items:
-            type: object
-            additionalProperties: false
-            required: [ robotId, position ]
-            properties:
-              robotId:
-                $ref: '#/components/schemas/RobotId'
-              position:
-                $ref: '#/components/schemas/Position'
+          $ref: '#/components/schemas/EnvironmentRobotPositions'
+
+    EnvironmentRobotPositions:
+      type: array
+      description: Final poses, including any reboot destinations. Each robotId appears at most once.
+      items:
+        type: object
+        additionalProperties: false
+        required: [ robotId, position ]
+        properties:
+          robotId:
+            $ref: '#/components/schemas/RobotId'
+          position:
+            $ref: '#/components/schemas/Position'
 
     LasersResolved:
       type: object
@@ -1951,9 +2056,50 @@ components:
       type: string
       format: uuid
 
+    ResolvedInstruction:
+      type: string
+      enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN]
+
+    DecisionGroup:
+      type: object
+      required: [id, playerId, decisions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        playerId:
+          $ref: '#/components/schemas/PlayerId'
+        decisions:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/CardDecision'
+
+    CardDecision:
+      type: object
+      required: [id, kind, registerIndex, instruction, options]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          const: card
+        registerIndex:
+          type: integer
+          minimum: 0
+          maximum: 4
+        instruction:
+          type: string
+          enum: [SANDBOX_ROUTINE, WEASEL_ROUTINE]
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResolvedInstruction'
+
     Instruction:
       type: string
-      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, AGAIN ]
+      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE ]
 
     Card:
       type: object
@@ -1985,7 +2131,7 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        One robot rebooting during an instruction. The robot keeps its facing
+        One robot rebooting during movement. The robot keeps its facing
         direction.
       required: [ robotId, fellAt, landedAt ]
       properties:

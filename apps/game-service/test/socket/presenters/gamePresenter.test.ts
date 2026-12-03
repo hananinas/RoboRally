@@ -36,7 +36,7 @@ function createGameWithPlayer() {
 describe('game presenter', () => {
   it('presents environment results without a card or domain directions', () => {
     const resolved = presentEnvironmentStepResolved('game', {
-      roundConcluded: true, kind: 'GEARS',
+      roundConcluded: true, declaredWinner: null, kind: 'GEARS',
       robots: [
         { robotId: 'robot', position: { x: Integer(2), y: Integer(3) }, direction: Direction.WEST },
         { robotId: 'other', position: { x: Integer(4), y: Integer(5) }, direction: Direction.EAST },
@@ -54,7 +54,7 @@ describe('game presenter', () => {
 
   it('presents laser beams with orientations and the robot they hit', () => {
     const resolved = presentEnvironmentStepResolved('game', {
-      roundConcluded: false, kind: 'LASERS',
+      roundConcluded: false, declaredWinner: null, kind: 'LASERS',
       beams: [
         {
           origin: { x: Integer(4), y: Integer(2) }, direction: Direction.WEST, strength: 3,
@@ -75,13 +75,13 @@ describe('game presenter', () => {
 
   it('serializes pushed robots and reboots, in order, alongside the acting robot', () => {
     const { game, player } = createGameWithPlayer()
-    const resolvedInstruction = player.hand[0].instruction === 'AGAIN' ? undefined : player.hand[0].instruction
+    const card = new Card('move-1', 'MOVE_1')
     const resolved = presentRobotActionResolved(game, {
       registerIndex: 0,
       action: {
         robotId: player.robot.id,
-        card: player.hand[0],
-        resolvedInstruction,
+        card,
+        resolvedInstruction: 'MOVE_1',
         position: { x: Integer(2), y: Integer(3) },
         direction: Direction.EAST,
       },
@@ -94,6 +94,7 @@ describe('game presenter', () => {
         { robotId: player.robot.id, fellAt: { x: Integer(2), y: Integer(4) }, landedAt: { x: Integer(2), y: Integer(3) } },
       ],
       roundConcluded: false,
+      declaredWinner: null,
     })
 
     expect(resolved.pushedRobots).toEqual([
@@ -269,7 +270,9 @@ describe('game presenter', () => {
       direction: Direction.SOUTH,
     }
 
-    const resolved = presentRobotActionResolved(game, { registerIndex: 4, action, pushedRobots: [], reboots: [], roundConcluded: false })
+    const resolved = presentRobotActionResolved(game, {
+      registerIndex: 4, action, pushedRobots: [], reboots: [], roundConcluded: false, declaredWinner: null,
+    })
 
     expectTypeOf(resolved).toEqualTypeOf<RobotActionResolved>()
     expect(resolved).toEqual({

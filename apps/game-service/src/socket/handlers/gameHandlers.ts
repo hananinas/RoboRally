@@ -2,6 +2,8 @@ import {
   emptyRequestSchema,
   submitProgramSchema,
   updateRegistersSchema,
+  type DecisionResult,
+  type SubmitDecisions,
   voteSchema,
   type EmptyRequest,
   type LeaveResult,
@@ -14,6 +16,7 @@ import {
   type VoteResult,
 } from '@robo-rally/game-events'
 import { err, ok } from 'neverthrow'
+import { z } from 'zod'
 import { withValidatedRequest } from '@/socket/utilities/withValidatedRequest'
 import type { GameSocket, SocketContext } from '@/socket/gameServer'
 import { publishProgramFinalized } from '@/socket/gameSession/programFinalization'
@@ -107,6 +110,30 @@ export function handleUpdateRegisters(
       if (result.isErr()) return ack({ outcome: result.error })
       ack({ outcome: 'ACCEPTED' })
       gameSession.io.to(gameSession.publicRoom).emit('game.registersChanged', presentRegistersChanged(gameSession.game, player))
+    },
+  })
+}
+
+const submitDecisionsSchema = z.strictObject({
+  groupId: z.uuid(),
+  answers: z.array(z.strictObject({ decisionId: z.uuid(), option: z.string().min(1) })),
+})
+
+export function handleSubmitDecisions(
+  context: SocketContext,
+  socket: GameSocket,
+  payload: SubmitDecisions,
+  acknowledge: (result: DecisionResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'game.submitDecisions', schema: submitDecisionsSchema, payload, acknowledge,
+    resolve: (user, choice) => resolveActiveMember(context, socket, user)
+      .map((member) => ({ ...member, choice })),
+    run: ({ gameSession, player, choice }, ack) => {
+      const result = gameSession.game.submitDecisions(player.id, choice)
+      if (result.isErr()) return ack({ outcome: result.error })
+      ack({ outcome: 'ACCEPTED' })
+      gameSession.actionScheduler.scheduleNextAction()
     },
   })
 }
