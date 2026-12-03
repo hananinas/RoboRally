@@ -1,3 +1,4 @@
+import type { LaserBeam } from '@robo-rally/game-events'
 import type { CSSProperties } from 'react'
 import {
   BOARD_COMPONENTS,
@@ -7,7 +8,7 @@ import {
 } from '../board/boardConfig.ts'
 import { tileCentre } from '../board/boardMath.ts'
 import type { BoardRenderModel } from '../board/boardModel.ts'
-import { beamReach, laserAngle, type LaserBeam } from '../board/laserBeam.ts'
+import { beamReach, laserAngle } from '../board/laserBeam.ts'
 
 type PieceStyle = CSSProperties & Readonly<{ '--board-piece-angle': string }>
 
@@ -17,7 +18,7 @@ export default function LaserBeamPiece({ board, beam }: Readonly<{
 }>) {
   const { size, startX, thickness, glowBlur, glowInset } = LASER_BEAM
   const centres = LASER_BEAM.centres[beam.strength]
-  const centre = tileCentre(beam, board, BOARD_CONFIG)
+  const centre = tileCentre(beam.origin, board, BOARD_CONFIG)
   const width = BOARD_CONFIG.tile * BOARD_COMPONENTS.laser1.width
   const endX = size / 2 + beamReach(beam, BOARD_CONFIG) / (width / size)
   const height = LASER_BEAM.layer / BOARD_CONFIG.parallaxReferenceLayer
@@ -27,7 +28,7 @@ export default function LaserBeamPiece({ board, beam }: Readonly<{
     (BOARD_RECIPES.laser.stackBaseLayer ?? LASER_BEAM.layer) /
       BOARD_CONFIG.parallaxReferenceLayer,
   )
-  const id = `laser-beam-${beam.x}-${beam.y}`
+  const id = `laser-beam-${beam.origin.x}-${beam.origin.y}`
   const margin = glowBlur * 3
   const top = centres[0] - margin
   const style: PieceStyle = {
@@ -46,7 +47,7 @@ export default function LaserBeamPiece({ board, beam }: Readonly<{
       data-board-laser-beam={beam.end}
       data-board-laser-cells={beam.cells}
       data-board-lift-height={liftHeight}
-      data-board-tile={`${beam.x},${beam.y}`}
+      data-board-tile={`${beam.origin.x},${beam.origin.y}`}
       preserveAspectRatio="xMidYMid meet"
       style={style}
       viewBox={`0 0 ${size} ${size}`}

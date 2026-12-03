@@ -94,6 +94,20 @@ export type ProgramTimerChanged = Readonly<{
   timer: ProgrammingTimer
 }>
 
+// What a board laser's beam reaches when it fires. A beam leaves its laser's
+// cell and stops at the first robot or the priority antenna in its path, at the
+// first wall, or at the edge of the board.
+export type LaserBeam = Readonly<{
+  origin: Coordinate
+  orientation: Orientation
+  strength: LaserStrength
+  // Cells the beam crosses beyond the laser's own cell
+  cells: number
+  end: 'WALL' | 'EDGE' | 'ROBOT' | 'ANTENNA'
+  // The robot the beam hits; present only when end is ROBOT
+  robotId?: RobotId
+}>
+
 export type EnvironmentStepResolved = Readonly<{
   gameId: GameId
 }> & (
@@ -102,7 +116,7 @@ export type EnvironmentStepResolved = Readonly<{
       robots: readonly Pick<Robot, 'robotId' | 'position'>[]
       checkpointProgress?: never
     }>
-  | Readonly<{ kind: 'LASERS'; robots?: never; checkpointProgress?: never }>
+  | Readonly<{ kind: 'LASERS'; beams: readonly LaserBeam[]; robots?: never; checkpointProgress?: never }>
   | Readonly<{
       kind: 'CHECKPOINTS'
       checkpointProgress: readonly Pick<PlayerState, 'playerId' | 'lastCheckpoint'>[]

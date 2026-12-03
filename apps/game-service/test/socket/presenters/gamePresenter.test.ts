@@ -52,9 +52,25 @@ describe('game presenter', () => {
     })
   })
 
-  it('presents a laser step as only its game and kind', () => {
-    expect(presentEnvironmentStepResolved('game', { roundConcluded: false, kind: 'LASERS' }))
-      .toEqual({ gameId: 'game', kind: 'LASERS' })
+  it('presents laser beams with orientations and the robot they hit', () => {
+    const resolved = presentEnvironmentStepResolved('game', {
+      roundConcluded: false, kind: 'LASERS',
+      beams: [
+        {
+          origin: { x: Integer(4), y: Integer(2) }, direction: Direction.WEST, strength: 3,
+          cells: 2, end: 'ROBOT', robotId: 'robot',
+        },
+        { origin: { x: Integer(0), y: Integer(0) }, direction: Direction.SOUTH, strength: 1, cells: 5, end: 'EDGE' },
+      ],
+    })
+    expectTypeOf(resolved).toEqualTypeOf<EnvironmentStepResolved>()
+    expect(resolved).toEqual({
+      gameId: 'game', kind: 'LASERS',
+      beams: [
+        { origin: { x: 4, y: 2 }, orientation: 'WEST', strength: 3, cells: 2, end: 'ROBOT', robotId: 'robot' },
+        { origin: { x: 0, y: 0 }, orientation: 'SOUTH', strength: 1, cells: 5, end: 'EDGE' },
+      ],
+    })
   })
 
   it('serializes pushed robots and reboots, in order, alongside the acting robot', () => {

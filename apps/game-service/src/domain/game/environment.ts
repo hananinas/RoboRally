@@ -50,9 +50,17 @@ export function calculateGears(snapshot: EnvironmentSnapshot) {
   }
 }
 
-// Lasers only light up for now; the client draws the beams from the board state.
-export function calculateLasers() {
-  return { kind: 'LASERS' as const }
+// Every board laser fires; each beam reports where it ends and what it hits.
+export function calculateLasers(snapshot: EnvironmentSnapshot, board: Board) {
+  return {
+    kind: 'LASERS' as const,
+    beams: board.lasers.map(({ position, direction, strength }) => ({
+      origin: position,
+      direction,
+      strength,
+      ...board.traceBeam(position, direction, snapshot),
+    })),
+  }
 }
 
 export function calculateCheckpoints(snapshot: EnvironmentSnapshot) {
@@ -69,7 +77,7 @@ export const environmentSteps = [calculateGears, calculateLasers, calculateCheck
 
 // Boards without lasers skip the laser step.
 export function environmentStepsFor(board: Board): readonly (typeof environmentSteps)[number][] {
-  return board.hasLasers ? environmentSteps : environmentSteps.filter((step) => step !== calculateLasers)
+  return board.lasers.length > 0 ? environmentSteps : environmentSteps.filter((step) => step !== calculateLasers)
 }
 
 export type EnvironmentChanges = ReturnType<(typeof environmentSteps)[number]>

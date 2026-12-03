@@ -328,7 +328,7 @@ export class Game {
     if (index === null) return { type: 'robot', result: this.executeNextAction() }
 
     const steps = environmentStepsFor(this.board)
-    const changes = steps[index](captureEnvironmentSnapshot(this.board, this.robotPlacements, this.roster.players))
+    const changes = steps[index](captureEnvironmentSnapshot(this.board, this.robotPlacements, this.roster.players), this.board)
     if (changes.kind === 'GEARS') {
       for (const { robotId, direction } of changes.robots) {
         const robot = this.roster.requireOwner(robotId).robot

@@ -381,7 +381,7 @@ describe('reboot playback', () => {
   })
 
   it('shows a laser step for a full move, then settles', () => {
-    const lasers = { gameId: 'demo', kind: 'LASERS' } as const
+    const lasers = { gameId: 'demo', kind: 'LASERS', beams: [] } as const
     const state = robotPlaybackReducer(createRobotPlaybackState(DEMO_ROBOTS), { type: 'enqueue', action: lasers })
     expect(state.active).toEqual(lasers)
     expect(robotActionDuration(lasers, false)).toBe(ROBOT_MOVE_DURATION_MS)

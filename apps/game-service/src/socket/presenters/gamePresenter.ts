@@ -252,7 +252,17 @@ export function presentRobotActionResolved(
 export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
-  if (kind === 'LASERS') return { gameId, kind }
+  if (kind === 'LASERS') {
+    return {
+      gameId, kind,
+      beams: result.beams.map(({ origin, direction, strength, cells, end, robotId }) => ({
+        origin: { x: origin.x, y: origin.y },
+        orientation: orientations[direction],
+        strength, cells, end,
+        ...(robotId === undefined ? {} : { robotId }),
+      })),
+    }
+  }
   return {
     gameId, kind,
     robots: result.robots.map(({ robotId, position, direction }) => ({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Board, Direction, EmptyTile, PitTile, RebootTile, StartTile } from '@/domain/game/index.ts'
+import { Board, Direction, EmptyTile, LaserTile, PitTile, RebootTile, StartTile, type Tile } from '@/domain/game/index.ts'
 import { Integer } from '@/numbers'
 import { createEmptyTileGrid, createTestBoard, gridWithRebootTiles } from '../../fixtures.ts'
 
@@ -153,5 +153,76 @@ describe('Tile and Board layout', () => {
     ]) {
       expect(board.getTile(position)).toBeUndefined()
     }
+  })
+})
+
+describe('Board lasers', () => {
+  const at = (x: number, y: number) => ({ x: Integer(x), y: Integer(y) })
+
+  it('lists its lasers in reading order and freezes them', () => {
+    const tiles = createEmptyTileGrid(3, 2)
+    tiles[1][0] = new LaserTile(Direction.EAST, 1)
+    tiles[0][2] = new LaserTile(Direction.SOUTH, 2)
+    const board = createTestBoard(tiles, antenna, at(1, 1))
+
+    expect(board.lasers).toEqual([
+      { position: at(2, 0), direction: Direction.SOUTH, strength: 2 },
+      { position: at(0, 1), direction: Direction.EAST, strength: 1 },
+    ])
+    expect(Object.isFrozen(board.lasers)).toBe(true)
+    expect(() => Object.assign(board.lasers[0].position, { x: 1 })).toThrow()
+    expect(createTestBoard(createEmptyTileGrid(3, 2), antenna, at(1, 1)).lasers).toEqual([])
+  })
+
+  // Row of five cells: reboot tile at x=0, antenna at x=4.
+  function row(configure: (tiles: Tile[][]) => void = () => {}): Board {
+    const tiles = createEmptyTileGrid(5, 1)
+    configure(tiles)
+    return createTestBoard(tiles, { x: Integer(4), y: Integer(0), angle: 0 }, at(0, 0))
+  }
+
+  it('runs to the edge when nothing is in the way', () => {
+    const board = createTestBoard(createEmptyTileGrid(4, 4), { x: Integer(3), y: Integer(3), angle: 0 }, at(0, 0))
+    expect(board.traceBeam(at(1, 1), Direction.WEST, [])).toEqual({ cells: 1, end: 'EDGE' })
+    expect(board.traceBeam(at(1, 1), Direction.NORTH, [])).toEqual({ cells: 1, end: 'EDGE' })
+    expect(board.traceBeam(at(1, 1), Direction.EAST, [])).toEqual({ cells: 2, end: 'EDGE' })
+    expect(board.traceBeam(at(1, 1), Direction.SOUTH, [])).toEqual({ cells: 2, end: 'EDGE' })
+  })
+
+  it('stops at a wall on the near or far side of a cell boundary', () => {
+    const near = row((tiles) => { tiles[0][2] = new EmptyTile([Direction.EAST]) })
+    const far = row((tiles) => { tiles[0][3] = new EmptyTile([Direction.WEST]) })
+    for (const board of [near, far]) {
+      expect(board.traceBeam(at(1, 0), Direction.EAST, [])).toEqual({ cells: 1, end: 'WALL' })
+    }
+  })
+
+  it('is blocked by a wall in its own cell and ignores walls alongside it', () => {
+    const own = row((tiles) => { tiles[0][1] = new EmptyTile([Direction.EAST]) })
+    expect(own.traceBeam(at(1, 0), Direction.EAST, [])).toEqual({ cells: 0, end: 'WALL' })
+    const alongside = row((tiles) => { tiles[0][2] = new EmptyTile([Direction.NORTH, Direction.SOUTH]) })
+    expect(alongside.traceBeam(at(1, 0), Direction.EAST, [])).toEqual({ cells: 3, end: 'ANTENNA' })
+  })
+
+  it('hits the first robot, including one on the laser tile', () => {
+    const board = row()
+    const robots = [
+      { robotId: 'far', position: at(3, 0) },
+      { robotId: 'near', position: at(2, 0) },
+    ]
+    expect(board.traceBeam(at(1, 0), Direction.EAST, robots)).toEqual({ cells: 1, end: 'ROBOT', robotId: 'near' })
+    expect(board.traceBeam(at(2, 0), Direction.EAST, robots)).toEqual({ cells: 0, end: 'ROBOT', robotId: 'near' })
+  })
+
+  it('prefers a robot over a wall in the same cell but not over a wall before it', () => {
+    const board = row((tiles) => { tiles[0][2] = new EmptyTile([Direction.EAST]) })
+    expect(board.traceBeam(at(1, 0), Direction.EAST, [{ robotId: 'robot', position: at(2, 0) }]))
+      .toEqual({ cells: 1, end: 'ROBOT', robotId: 'robot' })
+    expect(board.traceBeam(at(1, 0), Direction.EAST, [{ robotId: 'robot', position: at(3, 0) }]))
+      .toEqual({ cells: 1, end: 'WALL' })
+  })
+
+  it('stops at the priority antenna', () => {
+    expect(row().traceBeam(at(1, 0), Direction.EAST, [])).toEqual({ cells: 3, end: 'ANTENNA' })
   })
 })

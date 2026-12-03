@@ -35,6 +35,22 @@ describe('environment execution', () => {
     expect(kinds(false)).toEqual(['GEARS', 'CHECKPOINTS'])
   })
 
+  it('reports each laser beam with where it ends', () => {
+    const { game, players } = createGame(2, true)
+    for (const _player of players) game.executeNextStep()
+    game.executeNextStep()
+    expect(game.executeNextStep()).toEqual({
+      type: 'environment',
+      result: {
+        kind: 'LASERS', roundConcluded: false,
+        beams: [{
+          origin: { x: 4, y: 2 }, direction: Direction.WEST, strength: 3,
+          cells: 4, end: 'EDGE',
+        }],
+      },
+    })
+  })
+
   it('finishes environment steps before advancing each register across two rounds', () => {
     const { game, players, cards } = createGame()
     for (let roundNumber = 1; roundNumber <= 2; roundNumber++) {
