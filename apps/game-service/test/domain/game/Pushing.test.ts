@@ -198,7 +198,7 @@ describe('robot pushing', () => {
     expect(game.executeNextAction().action.robotId).toBe(robots[0].id)
 
     // Step 1 pushes robots[1] into the hazard; step 2 takes robots[0] in after it.
-    expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual([position(0, 4), reboot])
+    expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual([reboot, position(reboot.x + 1, reboot.y)])
     expect(robots.map((robot) => robot.direction)).toEqual([Direction.EAST, Direction.NORTH])
   })
 

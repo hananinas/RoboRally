@@ -220,6 +220,7 @@ export class GameSession {
 
     this.seats.unbind(seat.user.userId)
     this.game.pause()
+    this.actionScheduler.scheduleNextAction()
     const change = this.setVoteProposals('KICK_DISCONNECTED_PLAYER', this.disconnectProposals())
     const disconnected = presentPlayerConnectionChanged(this.game, seat.player, false)
     return {

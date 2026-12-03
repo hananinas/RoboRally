@@ -20,7 +20,8 @@ function createGame(options: {
   tiles[0][4] = new EmptyTile([], 1)
   tiles[2][0] = new EmptyTile([], 2)
   tiles[0][2] = new EmptyTile([], 3)
-  const board = createTestBoard(tiles, { x: Integer(4), y: Integer(1), angle: Math.PI / 2 }, { x: Integer(3), y: Integer(2) }, [{ x: Integer(2), y: Integer(1) }])
+  const board = createTestBoard(tiles, { x: Integer(4), y: Integer(1), angle: Math.PI / 2 },
+    { x: Integer(3), y: Integer(2), clearanceDirection: Direction.SOUTH }, [{ x: Integer(2), y: Integer(1) }])
   const pit = { x: Integer(1), y: Integer(1) }
   const reboot = { x: Integer(3), y: Integer(2) }
   const program = [

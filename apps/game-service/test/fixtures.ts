@@ -71,10 +71,12 @@ export function createEmptyTileGrid(width: number, height: number): Tile[][] {
   return Array.from({ length: height }, () => Array.from({ length: width }, () => new EmptyTile()))
 }
 
-export function gridWithRebootTiles(tiles: readonly (readonly Tile[])[], ...positions: Position[]): Tile[][] {
+type TestRebootTile = Position & { clearanceDirection?: Direction }
+
+export function gridWithRebootTiles(tiles: readonly (readonly Tile[])[], ...positions: TestRebootTile[]): Tile[][] {
   const grid = tiles.map((row) => [...row])
-  for (const { x, y } of positions) {
-    grid[y][x] = new RebootTile(grid[y][x].walls)
+  for (const { x, y, clearanceDirection } of positions) {
+    grid[y][x] = new RebootTile(grid[y][x].walls, clearanceDirection)
   }
   return grid
 }
@@ -90,7 +92,7 @@ export function gridWithStartTiles(tiles: readonly (readonly Tile[])[], ...posit
 export function createTestBoard(
   tiles: readonly (readonly Tile[])[],
   antenna: Antenna,
-  rebootTiles: Position | readonly Position[],
+  rebootTiles: TestRebootTile | readonly TestRebootTile[],
   startTiles: readonly Position[] = [],
 ): Board {
   const reboots = [rebootTiles].flat()

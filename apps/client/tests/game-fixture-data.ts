@@ -14,6 +14,8 @@ import type {
   PublicGameState,
   RegistersChanged,
   RobotActionResolved,
+  RebootChoiceChanged,
+  SubmitRebootFacing,
   SubmitProgram,
   UpdateRegisters,
 } from '@robo-rally/game-events'
@@ -83,6 +85,7 @@ export type FixtureControl =
   | { type: 'decision-group'; group: DecisionGroup; rejectFirstReply?: boolean; dropReply?: boolean }
   | { type: 'connection-changed'; payload: PlayerConnectionChanged }
   | { type: 'registers-changed'; payload: RegistersChanged }
+  | { type: 'reboot-choice'; payload: RebootChoiceChanged }
   | { type: 'submission'; outcome: ProgramResultOutcome; deferred: boolean }
   | { type: 'acknowledge'; outcome: ProgramResultOutcome }
   | { type: 'disconnect' }
@@ -107,6 +110,7 @@ export type FixtureSnapshot = {
   state: PublicGameState
   submissions: readonly SubmitProgram[]
   choices: readonly SubmitDecisions[]
+  rebootFacings: readonly SubmitRebootFacing[]
   registerUpdates: readonly UpdateRegisters[]
   entryRequests: readonly (
     | { event: 'membership.get' | 'lobby.start'; socketId: string; payload: Record<string, never> }

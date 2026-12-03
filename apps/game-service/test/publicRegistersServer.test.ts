@@ -65,8 +65,8 @@ describe('public registers over Socket.IO', () => {
     return client
   }
 
-  async function start(members: Client[]): Promise<GameInitialization[]> {
-    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapName: 'test-map' })
+  async function start(members: Client[], mapName: 'test-map' | 'empty-map' = 'test-map'): Promise<GameInitialization[]> {
+    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapName })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     const { lobbyId } = created.lobby
     for (const member of members.slice(1)) {
@@ -291,7 +291,7 @@ describe('public registers over Socket.IO', () => {
       scheduler = createScheduler(deps)
       return scheduler
     })
-    const [a, b] = await start([first, second])
+    const [a, b] = await start([first, second], 'empty-map')
     for (const [index, client] of [first, second].entries()) {
       expect(await raw(client, update([a, b][index], full))).toEqual({ outcome: 'ACCEPTED' })
     }

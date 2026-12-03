@@ -60,8 +60,9 @@ export type Tile = Readonly<{
   checkpointNumber?: number
 }> & (
   | Readonly<{
-      type: 'EMPTY' | 'PIT' | 'REBOOT' | 'START'
+      type: 'EMPTY' | 'PIT' | 'START'
     }>
+  | Readonly<{ type: 'REBOOT'; clearanceDirection?: Orientation }>
   | Readonly<{ type: 'GEAR'; rotation: GearRotation }>
   | Readonly<{
     type: 'CONVEYOR'
@@ -104,6 +105,7 @@ export type EnvironmentStepResolved = Readonly<{
       kind: 'CONVEYORS'
       robots: readonly Pick<Robot, 'robotId' | 'position'>[]
       reboots: readonly RebootEffect[]
+      rebootsStaged?: true
       checkpointProgress?: never
     }>
   | Readonly<{
@@ -120,6 +122,7 @@ export type PublicGameState = Readonly<{
   serverTime: number
   programmingTimer: ProgrammingTimer
   decisionPlayerId?: PlayerId | null
+  rebootChoice?: RebootChoice
   checkpointCount: number
   antenna: Antenna
   board: Board
@@ -199,6 +202,28 @@ export type RebootEffect = Readonly<{
   robotId: RobotId
   fellAt: Coordinate
   landedAt: Coordinate
+  orientation?: Orientation
+  clearance?: Readonly<{ robotId: RobotId; from: Position; to: Position }>
+}>
+
+export type RebootChoice = Readonly<{
+  id: string
+  playerId: PlayerId
+  robotId: RobotId
+  registerIndex: number
+  orientation: Orientation
+  fellAt: Coordinate
+  landedAt: Coordinate
+}>
+
+export type RebootChoiceChanged = Readonly<{
+  gameId: GameId
+  choice: RebootChoice | null
+  completed?: RebootEffect
+}>
+
+export type RebootFacingResult = Readonly<{
+  outcome: 'ACCEPTED' | 'CHOICE_UNAVAILABLE' | 'GAME_PAUSED' | 'NOT_A_MEMBER' | 'INVALID_REQUEST' | 'INTERNAL_ERROR'
 }>
 
 export type RobotActionResolved = Readonly<{
@@ -213,6 +238,8 @@ export type RobotActionResolved = Readonly<{
   pushedRobots: readonly Pick<Robot, 'robotId' | 'position'>[]
   // Every reboot the action caused, in order.
   reboots: readonly RebootEffect[]
+  // The fall and landing arrived through game.rebootChoiceChanged.
+  rebootsStaged?: true
 }>
 
 export type PublicRegisterStatus = 'EMPTY' | 'HIDDEN' | 'REVEALED'

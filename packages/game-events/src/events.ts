@@ -13,6 +13,8 @@ import type {
   ProgramFinalized,
   ProgramTimerChanged,
   RobotActionResolved,
+  RebootChoiceChanged,
+  RebootFacingResult,
   EnvironmentStepResolved,
   PlayerLeft,
   PlayerConnectionChanged,
@@ -23,6 +25,7 @@ import type {
 } from './payloads.js'
 import type { SubmitProgram } from './submitProgram.js'
 import type { Vote, VoteResult, VotesChanged } from './vote.js'
+import type { RebootChoiceReady, SubmitRebootFacing } from './rebootFacing.js'
 
 export type ProgramResultAcknowledgement = (result: ProgramResult) => void
 
@@ -38,6 +41,8 @@ export interface ClientToServerEvents {
   'game.vote': (payload: Vote, acknowledge: (result: VoteResult) => void) => void
   'game.leave': (payload: EmptyRequest, acknowledge: (result: LeaveResult) => void) => void
   'game.updateRegisters': (payload: UpdateRegisters, acknowledge: (result: UpdateRegistersResult) => void) => void
+  'game.chooseRebootFacing': (payload: SubmitRebootFacing, acknowledge: (result: RebootFacingResult) => void) => void
+  'game.rebootChoiceReady': (payload: RebootChoiceReady, acknowledge: (result: RebootFacingResult) => void) => void
   'program.submit': (
     payload: SubmitProgram,
     acknowledge: ProgramResultAcknowledgement,
@@ -58,6 +63,7 @@ export interface ServerToClientEvents {
   'program.timerChanged': (payload: ProgramTimerChanged) => void
   'environment.stepResolved': (payload: EnvironmentStepResolved) => void
   'robot.actionResolved': (payload: RobotActionResolved) => void
+  'game.rebootChoiceChanged': (payload: RebootChoiceChanged) => void
   'game.aborted': (payload: GameAborted) => void
   'game.won': (payload: GameWon) => void
   'game.decisionsChanged': (payload: DecisionsChanged) => void

@@ -7,6 +7,8 @@ import type {
   EnvironmentStepResolved,
   RegistersChanged,
   RobotActionResolved,
+  RebootChoiceChanged,
+  SubmitRebootFacing,
   PlayerLeft,
   RegisterCardIds,
   ProgramFinalized,
@@ -27,12 +29,20 @@ import {
   createSubmission,
   canProgram,
   gameStateReducer,
+  visibleRebootChoice,
+  type ClientGameState,
   type GameStateEvent,
 } from './gameState.ts'
 
 const registerEditEvents = new Set<GameStateEvent['type']>([
   'place', 'remove', 'move', 'clear', 'undo', 'redo',
 ])
+
+function actionableRebootChoiceId(state: ClientGameState): string | undefined {
+  if (!state.connected || state.paused || state.aborted) return
+  const choice = visibleRebootChoice(state)
+  return choice && choice.playerId === state.assignment?.playerId ? choice.id : undefined
+}
 
 export default function useGameConnection(socket: GameSocket) {
   const [state, setState] = useState(createClientGameState)
@@ -112,7 +122,7 @@ export default function useGameConnection(socket: GameSocket) {
   const initialize = useCallback((result: GameInitialization) => {
     generation.current += 1
     uncertainRegisters.current = false
-    dispatch({ type: 'joined', result })
+    dispatch({ type: 'joined', result, reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches })
   }, [dispatch])
 
   useEffect(() => {
@@ -136,6 +146,9 @@ export default function useGameConnection(socket: GameSocket) {
     const handleCardsDealt = (hand: CardsDealt) => receive({ type: 'dealt', hand })
     const handleProgramFinalized = (payload: ProgramFinalized) => receive({ type: 'program-finalized', payload })
     const handleTimerChanged = (payload: ProgramTimerChanged) => receive({ type: 'timer-changed', payload })
+    const handleRebootChoice = (payload: RebootChoiceChanged) => receive({
+      type: 'reboot-choice', payload, reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    })
     const handleActionResolved = (action: RobotActionResolved) => receive({
       type: 'action',
       action,
@@ -164,6 +177,7 @@ export default function useGameConnection(socket: GameSocket) {
     socket.on('program.timerChanged', handleTimerChanged)
     socket.on('robot.actionResolved', handleActionResolved)
     socket.on('game.votesChanged', handleVotesChanged)
+    socket.on('game.rebootChoiceChanged', handleRebootChoice)
     socket.on('game.playerLeft', handlePlayerLeft)
     socket.on('game.playerConnectionChanged', handlePlayerConnectionChanged)
     socket.on('game.aborted', handleAborted)
@@ -182,6 +196,7 @@ export default function useGameConnection(socket: GameSocket) {
       socket.off('program.timerChanged', handleTimerChanged)
       socket.off('robot.actionResolved', handleActionResolved)
       socket.off('game.votesChanged', handleVotesChanged)
+      socket.off('game.rebootChoiceChanged', handleRebootChoice)
       socket.off('game.playerLeft', handlePlayerLeft)
       socket.off('game.playerConnectionChanged', handlePlayerConnectionChanged)
       socket.off('game.aborted', handleAborted)
@@ -194,6 +209,13 @@ export default function useGameConnection(socket: GameSocket) {
   }, [dispatch, socket, needsReconciliation])
 
   useRobotPlaybackTimer(state.playback, dispatch)
+
+  const readyChoiceId = actionableRebootChoiceId(state)
+  useEffect(() => {
+    if (readyChoiceId && socket.connected) {
+      socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emit('game.rebootChoiceReady', { choiceId: readyChoiceId }, () => {})
+    }
+  }, [readyChoiceId, socket])
 
   const submit = useCallback(() => {
     const payload = createSubmission(current.current)
@@ -245,5 +267,11 @@ export default function useGameConnection(socket: GameSocket) {
     }
   }, [socket])
 
-  return { state, localDeadline, dispatch, submit, vote, submitDecisions, initialize, needsReconciliation }
+  async function chooseRebootFacing(payload: SubmitRebootFacing): Promise<boolean> {
+    if (!socket.connected || actionableRebootChoiceId(current.current) !== payload.choiceId) return false
+    const result = await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.chooseRebootFacing', payload)
+    return result.outcome === 'ACCEPTED'
+  }
+
+  return { state, localDeadline, dispatch, submit, vote, submitDecisions, initialize, needsReconciliation, chooseRebootFacing }
 }

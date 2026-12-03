@@ -18,6 +18,8 @@ export function resolveEnvironment(game: Game): boolean {
 function resolveEnvironmentProgress(game: Game): ActivationProgress {
   let progress: ActivationProgress = { roundConcluded: false, declaredWinner: null }
   while (game.hasPendingEnvironment) {
+    const choice = game.rebootChoice
+    if (choice) game.chooseRebootFacing(choice.playerId, choice.id, choice.direction)._unsafeUnwrap()
     const { roundConcluded, declaredWinner } = game.executeNextStep().result
     progress = {
       roundConcluded: roundConcluded || progress.roundConcluded,

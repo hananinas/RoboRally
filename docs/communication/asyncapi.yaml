@@ -40,6 +40,10 @@ channels:
         $ref: '#/components/messages/SubmitDecisions'
       updateRegisters:
         $ref: '#/components/messages/UpdateRegisters'
+      chooseRebootFacing:
+        $ref: '#/components/messages/ChooseRebootFacing'
+      rebootChoiceReady:
+        $ref: '#/components/messages/RebootChoiceReady'
       getClock:
         $ref: '#/components/messages/ClockGet'
 
@@ -140,6 +144,13 @@ channels:
       result:
         $ref: '#/components/messages/DecisionResult'
 
+  rebootFacingReplies:
+    address: null
+    description: Delivered through the acknowledgement of game.chooseRebootFacing or game.rebootChoiceReady.
+    messages:
+      result:
+        $ref: '#/components/messages/RebootFacingResult'
+
   player:
     address: 'game:{gameId}:player:{playerId}'
     parameters:
@@ -171,6 +182,8 @@ channels:
         $ref: '#/components/messages/DecisionsChanged'
       robotActionResolved:
         $ref: '#/components/messages/RobotActionResolved'
+      rebootChoiceChanged:
+        $ref: '#/components/messages/RebootChoiceChanged'
       environmentStepResolved:
         $ref: '#/components/messages/EnvironmentStepResolved'
       registersChanged:
@@ -194,6 +207,41 @@ channels:
         $ref: '#/components/messages/ClockResult'
 
 operations:
+  handleRebootChoiceReady:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/rebootChoiceReady'
+    reply:
+      channel:
+        $ref: '#/channels/rebootFacingReplies'
+      messages:
+        - $ref: '#/channels/rebootFacingReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
+  handleChooseRebootFacing:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/chooseRebootFacing'
+    reply:
+      channel:
+        $ref: '#/channels/rebootFacingReplies'
+      messages:
+        - $ref: '#/channels/rebootFacingReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
+  broadcastRebootChoice:
+    action: send
+    channel:
+      $ref: '#/channels/public'
+    messages:
+      - $ref: '#/channels/public/messages/rebootChoiceChanged'
+
   handleLeaveGame:
     action: receive
     channel:
@@ -965,6 +1013,54 @@ components:
             timer:
               status: CLOSED
 
+    RebootChoiceReady:
+      name: game.rebootChoiceReady
+      description: Starts the decision timer after the owner's client finishes the fall animation.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [choiceId]
+        properties:
+          choiceId:
+            type: string
+            format: uuid
+    ChooseRebootFacing:
+      name: game.chooseRebootFacing
+      description: Sets the orientation for the current reboot. Only the robot's owner can answer.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [choiceId, orientation]
+        properties:
+          choiceId:
+            type: string
+            format: uuid
+          orientation:
+            $ref: '#/components/schemas/Orientation'
+    RebootFacingResult:
+      name: game.chooseRebootFacingResult
+      payload:
+        type: object
+        required: [outcome]
+        properties:
+          outcome:
+            enum: [ACCEPTED, CHOICE_UNAVAILABLE, GAME_PAUSED, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR]
+    RebootChoiceChanged:
+      name: game.rebootChoiceChanged
+      description: Play the completed landing first, then the pending choice's fall. Null clears the choice.
+      payload:
+        type: object
+        required: [gameId, choice]
+        properties:
+          gameId:
+            $ref: '#/components/schemas/GameId'
+          choice:
+            oneOf:
+              - $ref: '#/components/schemas/RebootChoice'
+              - type: 'null'
+          completed:
+            $ref: '#/components/schemas/RebootEffect'
+
     RobotActionResolved:
       name: robot.actionResolved
       payload:
@@ -995,7 +1091,7 @@ components:
             $ref: "#/components/schemas/Position"
           pushedRobots:
             type: array
-            description: Final states of other robots displaced by this instruction, after all movement steps and reboots. Empty when no other robot changed position.
+            description: Final states of other robots whose position or facing changed after movement and reboots.
             items:
               type: object
               required: [robotId, position]
@@ -1010,11 +1106,13 @@ components:
               Every reboot this instruction caused, in the order it happened, for the
               acting robot and pushed robots alike. Use it to show each fall before
               the robot appears on its reboot tile. Empty when no robot rebooted.
-              position and pushedRobots still give the final states. A reboot keeps
-              the robot's facing. A pushed robot that reboots onto the tile it started
-              from is not in pushedRobots, so only this list shows that it fell.
+              position and pushedRobots give the final states. Each reboot supplies
+              its landing orientation and any movement used to clear the pad.
             items:
               $ref: "#/components/schemas/RebootEffect"
+          rebootsStaged:
+            const: true
+            description: Reboot animations were sent through game.rebootChoiceChanged.
           gameId:
             $ref: "#/components/schemas/GameId"
           registerIndex:
@@ -1796,6 +1894,8 @@ components:
           $ref: '#/components/schemas/ServerTime'
         programmingTimer:
           $ref: '#/components/schemas/ProgrammingTimer'
+        rebootChoice:
+          $ref: '#/components/schemas/RebootChoice'
         gameId:
           $ref: "#/components/schemas/GameId"
         board:
@@ -1911,6 +2011,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RebootEffect'
+        rebootsStaged:
+          const: true
+          description: Reboot animations were sent through game.rebootChoiceChanged.
 
     GearsResolved:
       type: object
@@ -2077,12 +2180,32 @@ components:
           type: integer
           minimum: 0
 
+    RebootChoice:
+      type: object
+      required: [id, playerId, robotId, registerIndex, orientation, fellAt, landedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        playerId:
+          $ref: '#/components/schemas/PlayerId'
+        robotId:
+          $ref: '#/components/schemas/RobotId'
+        registerIndex:
+          type: integer
+          minimum: 0
+          maximum: 4
+        orientation:
+          $ref: '#/components/schemas/Orientation'
+        fellAt:
+          $ref: '#/components/schemas/RebootEffect/properties/fellAt'
+        landedAt:
+          $ref: '#/components/schemas/Coordinate'
+
     RebootEffect:
       type: object
       additionalProperties: false
-      description: >-
-        One robot rebooting during movement. The robot keeps its facing
-        direction.
+      description: One robot rebooting during an instruction.
       required: [ robotId, fellAt, landedAt ]
       properties:
         robotId:
@@ -2102,6 +2225,18 @@ components:
               minimum: -1
         landedAt:
           $ref: "#/components/schemas/Coordinate"
+        orientation:
+          $ref: '#/components/schemas/Orientation'
+        clearance:
+          type: object
+          required: [robotId, from, to]
+          properties:
+            robotId:
+              $ref: '#/components/schemas/RobotId'
+            from:
+              $ref: '#/components/schemas/Position'
+            to:
+              $ref: '#/components/schemas/Position'
 
     Position:
       type: object
@@ -2156,8 +2291,9 @@ components:
             PIT triggers an immediate server-side reboot on entry during movement,
             discarding the remaining steps of that instruction. Walls can block entry.
             REBOOT is a reboot tile: a robot that falls into a pit or off the board
-            reappears on the free REBOOT tile closest to where it fell. Robots can
-            stand on and move across it like an EMPTY tile.
+            reappears on the nearest empty or clearable REBOOT tile. A blocking
+            robot can move one square along clearanceDirection into a safe, empty space.
+            Robots can stand on and move across it like an EMPTY tile.
             START marks a position where a robot spawns when the game begins; it
             behaves like an EMPTY tile for the rest of the game, and the number of
             START tiles is the map's player capacity.
@@ -2177,6 +2313,8 @@ components:
           type: string
         direction:
           $ref: '#/components/schemas/Orientation'
+        clearanceDirection:
+          $ref: '#/components/schemas/Orientation'
         rotation:
           enum: [ CLOCKWISE, COUNTERCLOCKWISE ]
       allOf:
@@ -2195,6 +2333,12 @@ components:
                 const: CONVEYOR
           then:
             required: [ sprite, direction ]
+        - if:
+            properties:
+              type:
+                const: REBOOT
+          then:
+            required: [ clearanceDirection ]
     Antenna:
       type: object
       additionalProperties: false

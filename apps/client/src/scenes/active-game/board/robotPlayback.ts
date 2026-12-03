@@ -7,6 +7,7 @@ import type {
   Position,
   RobotSpriteId,
   RobotActionResolved,
+  RebootEffect,
 } from '@robo-rally/game-events'
 import { useCallback, useEffect, useReducer } from 'react'
 import type { BoardRenderModel } from './boardModel.ts'
@@ -26,7 +27,15 @@ export type ResolvedRobotAction = RobotActionResolved & Readonly<{
   program?: readonly (Card | null)[]
   publicRegisters?: ReadonlyMap<PlayerId, PublicRegisters>
 }>
-export type PlaybackResult = ResolvedRobotAction | EnvironmentStepResolved
+type RebootAnimation = Readonly<{
+  kind: 'REBOOT'
+  robotId: string
+  position: Position
+}> & (
+  | Readonly<{ stage: 'fall' }>
+  | Readonly<{ stage: 'landing'; clearance?: RebootEffect['clearance'] }>
+)
+export type PlaybackResult = ResolvedRobotAction | EnvironmentStepResolved | RebootAnimation
 
 type PlacedRobot = Readonly<{ robotId: string; position: Position }>
 // Robots in the same phase animate together. Waiting robots hold their listed positions.
@@ -113,6 +122,7 @@ export function playbackPhases(
   action: ResolvedRobotAction | Extract<EnvironmentStepResolved, { kind: 'CONVEYORS' }>,
   startOf: (robotId: string) => Position | undefined,
 ): readonly PlaybackPhase[] {
+  if (action.rebootsStaged) return []
   if ('kind' in action) {
     const arrivals = action.reboots.flatMap(({ robotId, fellAt, landedAt }) => {
       const start = startOf(robotId)
@@ -208,6 +218,24 @@ function stagedPushContact(
   }
 }
 
+function stagedRebootPhases(action: RebootAnimation, from: Position): readonly PlaybackPhase[] {
+  const { position, robotId } = action
+  const landed = [{ robotId, position }]
+  if (action.stage === 'fall') {
+    const fall = { kind: 'pit-fall', durationMs: PIT_FALL_DURATION_MS, robots: landed, waiting: [] }
+    return tilesBetween(from.coordinate, position.coordinate) === 0 ? [fall] : [
+      { ...fall, kind: 'pit-enter', durationMs: moveDuration(tilesBetween(from.coordinate, position.coordinate)) }, fall,
+    ]
+  }
+  const respawn = { kind: 'pit-respawn', durationMs: PIT_RESPAWN_DURATION_MS, robots: landed, waiting: [] }
+  if (!action.clearance) return [respawn]
+  return [{
+    kind: 'pit-clearance', durationMs: ROBOT_MOVE_DURATION_MS,
+    robots: [{ robotId, position: from }],
+    waiting: [{ robotId: action.clearance.robotId, position: action.clearance.to }],
+  }, respawn]
+}
+
 // Where the robot stands once every action already in playback has finished.
 function settledPosition(state: RobotPlaybackState, robotId: string): Position | undefined {
   for (const { action } of [...state.pending].reverse()) {
@@ -238,7 +266,12 @@ export function createRobotPlaybackState(
 }
 
 function affectedPosition(action: PlaybackResult, robotId: string): Position | undefined {
-  if ('kind' in action) return action.robots?.find((robot) => robot.robotId === robotId)?.position
+  if ('kind' in action) {
+    if (action.kind !== 'REBOOT') return action.robots?.find((robot) => robot.robotId === robotId)?.position
+    if (action.robotId === robotId) return action.position
+    if (action.stage === 'landing' && action.clearance?.robotId === robotId) return action.clearance.to
+    return undefined
+  }
   return robotId === action.robotId ? action.position
     : action.pushedRobots.find((pushed) => pushed.robotId === robotId)?.position
 }
@@ -252,7 +285,7 @@ function placeRobot(robot: DisplayRobot, position: Position): DisplayRobot {
 }
 
 function clearPhase(robot: DisplayRobot): DisplayRobot {
-  return robot.phase === undefined ? robot : { ...robot, phase: undefined }
+  return robot.phase === undefined || robot.phase === 'pit-waiting' ? robot : { ...robot, phase: undefined }
 }
 
 function hasPhaseRobot(phase: PlaybackPhase, robots: readonly DisplayRobot[]): boolean {
@@ -273,9 +306,11 @@ function applyAction(
   action: PlaybackResult,
   phase?: PlaybackPhase,
 ): readonly DisplayRobot[] {
-  const placed = robots.map(clearPhase).map((robot) => {
+  const placed = robots.map((robot) => {
     const position = affectedPosition(action, robot.robotId)
-    return position === undefined ? robot : placeRobot(robot, position)
+    if (position === undefined) return clearPhase(robot)
+    const waiting = !phase && 'kind' in action && action.kind === 'REBOOT' && action.stage === 'fall'
+    return placeRobot({ ...robot, phase: waiting ? 'pit-waiting' : undefined }, position)
   })
   return phase ? showPhase(placed, phase) : placed
 }
@@ -327,16 +362,11 @@ function pushEasing(tiles: number, durationMs: number): string {
 
 function startAction(state: RobotPlaybackState, action: PlaybackResult): RobotPlaybackState {
   const phase = state.phases[0]
-  return {
-    ...state,
-    revealingRegister: false,
-    ...timeMotion(
-      state.robots,
-      applyAction(state.robots, action, phase),
-      phase,
-      action,
-    ),
-  }
+  const placed = applyAction(state.robots, action, phase)
+  const timing = phase?.kind === 'pit-respawn'
+    ? { robots: placed.map((robot) => ({ ...robot, motion: undefined })), durationMs: phase.durationMs }
+    : timeMotion(state.robots, placed, phase, action)
+  return { ...state, revealingRegister: false, ...timing }
 }
 
 function startNext(state: RobotPlaybackState): RobotPlaybackState {
@@ -350,7 +380,7 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
     }
     const livePhases = phases.filter((phase) => hasPhaseRobot(phase, state.robots))
     if (livePhases.length === 0 && !state.robots.some(({ robotId }) => affectedPosition(action, robotId))) continue
-    const register = 'kind' in action || action.handVersion === undefined ||
+    const register = 'kind' in action || action.rebootsStaged || action.handVersion === undefined ||
       !state.robots.some((robot) => robot.robotId === action.robotId)
       ? null : { handVersion: action.handVersion, index: action.registerIndex }
     const next = startAction({
@@ -392,7 +422,7 @@ function advance(state: RobotPlaybackState): RobotPlaybackState {
   if (state.revealingRegister) return startAction(state, state.active)
   const phases = state.phases.slice(1).filter((phase) => hasPhaseRobot(phase, state.robots))
   const [next] = phases
-  if (!next) return startNext(state)
+  if (!next) return 'kind' in state.active && state.active.kind === 'REBOOT' ? complete(state) : startNext(state)
   const placed = showPhase(state.robots, next)
   const timing = next.kind === 'pit-respawn'
     ? { robots: placed.map((robot) => ({ ...robot, motion: undefined })), durationMs: next.durationMs }
@@ -427,12 +457,15 @@ export function robotPlaybackReducer(
   if (event.type === 'advance') return advance(state)
 
   const action = event.action
+  const start = 'kind' in action && action.kind === 'REBOOT'
+    ? settledPosition(state, action.robotId) : undefined
   const entry: PlaybackAction = {
     action,
     showRegister: Boolean(event.board),
     // Without a board on screen (or with reduced motion) the action jumps to its result.
-    phases: event.board && 'reboots' in action
-      ? playbackPhases(action, (robotId) => settledPosition(state, robotId)) : [],
+    phases: !event.board ? [] : 'reboots' in action
+      ? playbackPhases(action, (robotId) => settledPosition(state, robotId))
+      : 'kind' in action && action.kind === 'REBOOT' && start ? stagedRebootPhases(action, start) : [],
   }
   const queued = { ...state, pending: [...state.pending, entry] }
   return state.active ? queued : startNext(queued)

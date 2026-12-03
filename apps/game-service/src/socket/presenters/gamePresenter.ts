@@ -18,6 +18,8 @@ import type {
   User,
   Winner,
   RobotActionResolved,
+  RebootChoice,
+  RebootEffect,
   PlayerState,
   Tile as TilePayload,
 } from '@robo-rally/game-events'
@@ -37,8 +39,12 @@ import {
   type Registers,
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import type { EnvironmentStepResult } from '@/domain/game/Game'
-import { ConveyorTile, GearTile } from '@/domain/game/Tile'
+import type { EnvironmentStepResult, RebootFacingChoice, RebootResult } from '@/domain/game/Game'
+import { ConveyorTile, GearTile, RebootTile } from '@/domain/game/Tile'
+
+export function presentRebootChoice({ direction, ...choice }: RebootFacingChoice): RebootChoice {
+  return { ...choice, orientation: orientationOf(direction) }
+}
 
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',
@@ -100,8 +106,9 @@ function presentTile(game: Game, x: number, y: number): TilePayload {
   }
 
   if (tile instanceof GearTile) return { ...common, type: tile.kind, rotation: tile.rotation }
+  if (tile instanceof RebootTile) return { ...common, type: tile.kind, clearanceDirection: orientationOf(tile.clearanceDirection) }
 
-  if (tile.kind === 'EMPTY' || tile.kind === 'PIT' || tile.kind === 'REBOOT' || tile.kind === 'START') {
+  if (tile.kind === 'EMPTY' || tile.kind === 'PIT' || tile.kind === 'START') {
     return {
       ...common,
       type: tile.kind,
@@ -136,6 +143,7 @@ export function presentPublicGameState(
   const tiles = Array.from({ length: game.board.height }, (_, y) =>
     Array.from({ length: game.board.width }, (_, x) => presentTile(game, x, y)),
   ).flat()
+  const choice = game.rebootChoice
 
   return {
     gameId: game.id,
@@ -143,6 +151,7 @@ export function presentPublicGameState(
     programmingTimer,
     decisionPlayerId: game.pendingDecisions?.playerId ?? null,
     proposals,
+    ...(choice ? { rebootChoice: presentRebootChoice(choice) } : {}),
     checkpointCount: game.board.checkpointCount,
     players: [...seats].map(({ user, player, connectionId }) =>
       presentPlayerState(game, player, user.username, connectionId !== null)),
@@ -152,13 +161,16 @@ export function presentPublicGameState(
       height: game.board.height,
       tiles,
     },
-    robots: game.players.map((player) => ({
-      robotId: player.robot.id,
-      playerId: player.id,
-      robotSpriteId: player.robot.robotSpriteId,
-      colour: player.robot.colour,
-      position: presentPosition(game.getRobotPosition(player.robot.id), player.robot.direction),
-    })),
+    robots: game.players.map((player) => {
+      const { position, direction } = game.robotSnapshot(player.robot)
+      return {
+        robotId: player.robot.id,
+        playerId: player.id,
+        robotSpriteId: player.robot.robotSpriteId,
+        colour: player.robot.colour,
+        position: presentPosition(position, direction),
+      }
+    }),
     phase: phases[game.lastActivePhase],
     paused: game.paused,
     aborted: game.aborted,
@@ -209,17 +221,16 @@ export function presentProgramFinalized(
 }
 
 export function presentRobotActionResolved(
-  game: Game,
+  gameId: GameId,
   result: NextActionResult,
+  rebootChoicesResolved = false,
 ): RobotActionResolved {
-  const { action, registerIndex } = result
-  const player = game.players.find((candidate) => candidate.robot.id === action.robotId)
-  if (!player) throw new Error(`Missing owner for robot ${action.robotId}`)
+  const { action, registerIndex, playerId } = result
   return {
-    gameId: game.id,
+    gameId,
     registerIndex,
     robotId: action.robotId,
-    playerId: player.id,
+    playerId,
     instruction: action.card.instruction,
     resolvedInstruction: action.resolvedInstruction ?? null,
     position: presentPosition(action.position, action.direction),
@@ -227,20 +238,31 @@ export function presentRobotActionResolved(
       robotId: robot.robotId,
       position: presentPosition(robot.position, robot.direction),
     })),
-    reboots: result.reboots.map(({ robotId, fellAt, landedAt }) => ({
-      robotId,
-      fellAt: { x: fellAt.x, y: fellAt.y },
-      landedAt: { x: landedAt.x, y: landedAt.y },
-    })),
+    reboots: result.reboots.map(presentRebootEffect),
+    ...(rebootChoicesResolved ? { rebootsStaged: true as const } : {}),
   }
 }
 
-export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
+export function presentRebootEffect({ robotId, fellAt, landedAt, direction, clearance }: RebootResult): RebootEffect {
+  return {
+    robotId, fellAt, landedAt,
+    ...(direction === undefined ? {} : { orientation: orientationOf(direction) }),
+    ...(clearance ? { clearance: {
+      robotId: clearance.robotId,
+      from: presentPosition(clearance.from, clearance.direction),
+      to: presentPosition(clearance.to, clearance.direction),
+    } } : {}),
+  }
+}
+
+export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult, rebootChoicesResolved = false): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
   const robots = result.robots.map(({ robotId, position, direction }) => ({
     robotId,
     position: presentPosition(position, direction),
   }))
-  return kind === 'CONVEYORS' ? { gameId, kind, robots, reboots: result.reboots } : { gameId, kind, robots }
+  return kind === 'CONVEYORS'
+    ? { gameId, kind, robots, reboots: result.reboots.map(presentRebootEffect), ...(rebootChoicesResolved ? { rebootsStaged: true as const } : {}) }
+    : { gameId, kind, robots }
 }

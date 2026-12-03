@@ -13,7 +13,7 @@ function startRegister(
   tiles: Tile[][],
   starts: readonly { x: number; y?: number; direction?: Direction; instruction?: Instruction }[],
 ) {
-  const board = createTestBoard(tiles, { ...at(0, 0), angle: 0 }, at(0, tiles.length - 1))
+  const board = createTestBoard(tiles, { ...at(0, 0), angle: 0 }, { ...at(0, tiles.length - 1), clearanceDirection: WEST })
   const programs = starts.map(({ x, y = 1, direction = EAST, instruction = 'AGAIN' }, playerIndex) => {
     const cards = Array.from({ length: 5 }, (_, i) => new Card(`card-${playerIndex}-${i}`, instruction))
     return { cards, placement: createTestPlacement(at(x, y), { direction, deck: new Deck(cards) }) }
@@ -26,7 +26,12 @@ function startRegister(
 }
 
 function pass(game: Game) {
-  const step = game.executeNextStep()
+  let step = game.executeNextStep()
+  while (step.type === 'reboot' && game.rebootChoice) {
+    const { id, playerId, direction } = game.rebootChoice
+    game.chooseRebootFacing(playerId, id, direction)._unsafeUnwrap()
+    step = game.executeNextStep()
+  }
   if (step.type !== 'environment' || step.result.kind !== 'CONVEYORS') throw new Error('Expected conveyor pass')
   return step.result
 }
@@ -79,7 +84,7 @@ describe('conveyor activation', () => {
     } })
   })
 
-  it('reports a reboot triggered by pass two at the same time as that pass', () => {
+  it('waits for a facing choice when the second conveyor pass causes a reboot', () => {
     const { game, robots: [robot] } = startRegister([
       [new EmptyTile(), new EmptyTile(), new EmptyTile()],
       [blueEast(), blueEast(), new PitTile()],
@@ -87,9 +92,14 @@ describe('conveyor activation', () => {
     ], [{ x: 0 }])
     game.executeNextAction()
     expect(pass(game).robots[0].position).toEqual(at(1, 1))
+    expect(game.executeNextStep().type).toBe('reboot')
+    const choice = game.rebootChoice!
+    expect(choice).toMatchObject({ robotId: robot.id, fellAt: at(2, 1), landedAt: at(0, 2) })
+    expect(game.robotSnapshot(robot).position).toEqual(at(1, 1))
+    game.chooseRebootFacing(choice.playerId, choice.id, WEST)._unsafeUnwrap()
     expect(pass(game)).toMatchObject({
-      reboots: [{ robotId: robot.id, fellAt: at(2, 1), landedAt: at(0, 2) }],
-      robots: [{ robotId: robot.id, position: at(0, 2), direction: EAST }],
+      reboots: [{ robotId: robot.id, fellAt: at(2, 1), landedAt: at(0, 2), direction: WEST }],
+      robots: [{ robotId: robot.id, position: at(0, 2), direction: WEST }],
     })
     expect(pass(game).robots).toEqual([])
     expect(resolveEnvironment(game)).toBe(true)
@@ -107,7 +117,7 @@ describe('conveyor activation', () => {
     ], reverse ? starts.reverse() : starts)
     for (const _robot of robots) game.executeNextAction()
     const [left, right] = reverse ? [...robots].reverse() : robots
-    expect(pass(game).reboots).toEqual([
+    expect(pass(game).reboots).toMatchObject([
       { robotId: left.id, fellAt: at(0, 2), landedAt: at(0, 3) },
       { robotId: right.id, fellAt: at(2, 2), landedAt: at(1, 3) },
     ])
@@ -121,7 +131,7 @@ describe('conveyor activation', () => {
     ], [{ x: 1, y: 0 }, { x: 0, y: 2 }])
     game.executeNextAction()
     game.executeNextAction()
-    expect(pass(game).reboots).toEqual([{ robotId: robot.id, fellAt: at(2, 0), landedAt: at(0, 1) }])
+    expect(pass(game).reboots).toMatchObject([{ robotId: robot.id, fellAt: at(2, 0), landedAt: at(0, 1) }])
     expect(pass(game).robots).toEqual([])
     expect(pass(game).robots).toEqual([])
     expect(game.getRobotPosition(robot.id)).toEqual(at(0, 1))

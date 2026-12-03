@@ -125,6 +125,32 @@ describe('robot playback', () => {
     expect(state.robots.find((robot) => robot.robotId === 'red')?.angle).toBe(-180)
   })
 
+  it('uses a single quarter turn between west and north in either direction', () => {
+    const south = { ...steps[0].position, orientation: 'SOUTH' as const }
+    let state = createRobotPlaybackState([
+      { ...DEMO_ROBOTS.find((robot) => robot.robotId === 'red')!, position: south },
+    ])
+    const turns = [
+      { instruction: 'TURN_RIGHT', orientation: 'WEST', angle: 270 },
+      { instruction: 'TURN_RIGHT', orientation: 'NORTH', angle: 360 },
+      { instruction: 'TURN_LEFT', orientation: 'WEST', angle: 270 },
+    ] as const
+
+    for (const { instruction, orientation, angle } of turns) {
+      state = robotPlaybackReducer(state, {
+        type: 'enqueue',
+        action: {
+          ...steps[0],
+          instruction,
+          resolvedInstruction: instruction,
+          position: { ...south, orientation },
+        },
+      })
+      expect(state.robots[0]).toMatchObject({ angle, position: { orientation } })
+      state = robotPlaybackReducer(state, { type: 'complete' })
+    }
+  })
+
   it('plays different robots sharing a register without collapsing either action', () => {
     let state = createRobotPlaybackState(DEMO_ROBOTS)
     const blue = { ...steps[0], robotId: 'blue', position: { coordinate: { x: 8, y: 7 }, orientation: 'WEST' as const } }

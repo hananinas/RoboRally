@@ -12,7 +12,8 @@ import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
 import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
 import { RobotPlacements } from '@/domain/game/RobotPlacements'
 import { Roster } from '@/domain/game/Roster'
-import { Direction, opposite, samePosition, type Position } from '@/domain/game/spatial'
+import { Direction, neighbour, opposite, samePosition, type Position } from '@/domain/game/spatial'
+import { RebootTile } from '@/domain/game/Tile'
 import { PositiveInteger, UnsignedInteger } from '@/numbers'
 import {
   GameLifecycle,
@@ -38,7 +39,28 @@ export type RebootResult = Readonly<{
   robotId: RobotId
   fellAt: Position
   landedAt: Position
+  direction?: Direction
+  clearance?: Readonly<{ robotId: RobotId; from: Position; to: Position; direction: Direction }>
 }>
+
+export type RebootFacingChoice = Readonly<{
+  id: string
+  playerId: PlayerId
+  robotId: RobotId
+  registerIndex: number
+  direction: Direction
+  fellAt: Position
+  landedAt: Position
+}>
+
+type PendingRebootAction = {
+  step: ResolvedActivationStep
+  registerIndex: number
+  before: ReadonlyMap<RobotId, Readonly<{ position: Position; direction: Direction }>>
+  landed: Map<RobotId, Readonly<{ position: Position; direction: Direction }>>
+  choices: { id: string; playerId: PlayerId; index: number }[]
+  reboots: RebootResult[]
+}
 
 // What an activation step changed about the game as a whole. declaredWinner is
 // set by the one step that wins the game, so callers act on it without polling.
@@ -50,6 +72,7 @@ export type ActivationProgress = Readonly<{
 const NO_PROGRESS: ActivationProgress = Object.freeze({ roundConcluded: false, declaredWinner: null })
 
 export type NextActionResult = ActivationProgress & Readonly<{
+  playerId: PlayerId
   registerIndex: number
   action: RobotActionResult
   pushedRobots: readonly Readonly<{
@@ -70,9 +93,12 @@ type EnvironmentProgress = { stepIndex: number; rebooted?: Set<RobotId> }
 
 export type EnvironmentStepResult = AppliedEnvironmentChanges & ActivationProgress
 
-export type ActivationStep =
+type ResolvedActivationStep = (
   | Readonly<{ type: 'robot'; result: NextActionResult }>
   | Readonly<{ type: 'environment'; result: EnvironmentStepResult }>
+) & Readonly<{ rebootChoicesResolved?: true }>
+
+export type ActivationStep = ResolvedActivationStep | Readonly<{ type: 'reboot'; result: ActivationProgress }>
 
 export type AddPlayerError = 'NO_SPAWN_AVAILABLE'
 
@@ -120,6 +146,7 @@ export class Game {
   #completedRounds = 0
   private decisionState: { group: ActivationDecisionGroup; answer?: ResolvedInstruction } | null = null
   private environment: EnvironmentProgress | null = null
+  private pendingRebootAction: PendingRebootAction | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
   private readonly cancelledRobotIds = new Set<RobotId>()
@@ -205,6 +232,7 @@ export class Game {
   abort(): Result<void, AbortError> {
     return this.lifecycle.abort().map(() => {
       this.decisionState = null
+      this.pendingRebootAction = null
     })
   }
 
@@ -216,9 +244,15 @@ export class Game {
     return this.robotPlacements.positionOf(robotId)
   }
 
+  robotSnapshot(robot: Robot): { position: Position; direction: Direction } {
+    return this.pendingRebootAction?.landed.get(robot.id) ?? this.pendingRebootAction?.before.get(robot.id) ??
+      { position: this.robotPlacements.positionOf(robot.id), direction: robot.direction }
+  }
+
   registerViewsFor(player: Player): readonly RegisterView[] {
     return player.registers.publicView(
       this.registerIndex,
+      (this.pendingRebootAction?.step.type !== 'robot' || this.pendingRebootAction.step.result.playerId !== player.id) &&
       this.activatedRobotIds.has(player.robot.id) || this.decisionState?.group.playerId === player.id,
     )
   }
@@ -255,6 +289,10 @@ export class Game {
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
     if (this.decisionState?.group.playerId === playerId) this.decisionState = null
+    if (this.pendingRebootAction) {
+      this.pendingRebootAction.choices = this.pendingRebootAction.choices.filter((choice) => choice.playerId !== playerId)
+      if (this.roster.players.length === 0) this.pendingRebootAction = null
+    }
     const progress = this.recheckActivationPhase()
     this.recheckProgrammingPhase()
     return progress
@@ -366,8 +404,10 @@ export class Game {
 
   executeNextStep(): ActivationStep {
     if (this.requirePhase('activation').isErr()) throw new Error('Game is not executing')
+    if (this.pendingRebootAction) return this.continueRebootAction(this.pendingRebootAction)
+    const before = new Map(this.roster.players.map(({ robot }) => [robot.id, this.robotSnapshot(robot)]))
     const environment = this.environment
-    if (environment === null) return { type: 'robot', result: this.executeNextAction() }
+    if (environment === null) return this.stageReboots({ type: 'robot', result: this.executeNextAction() }, before)
 
     const snapshot = captureEnvironmentSnapshot(this.board, this.robotPlacements, this.roster.players)
     const changes = environmentSteps[environment.stepIndex](snapshot, this.board, environment.rebooted)
@@ -389,7 +429,7 @@ export class Game {
     environment.stepIndex++
     const progress = environment.stepIndex === environmentSteps.length
       ? this.concludeRegister() : NO_PROGRESS
-    return { type: 'environment', result: { ...applied, ...progress } }
+    return this.stageReboots({ type: 'environment', result: { ...applied, ...progress } }, before)
   }
 
   private applyConveyors(changes: ConveyorChanges, environment: EnvironmentProgress) {
@@ -413,6 +453,92 @@ export class Game {
         robotId, direction, position: this.robotPlacements.positionOf(robotId),
       })),
       reboots,
+    }
+  }
+
+  private stageReboots(step: ResolvedActivationStep, before: PendingRebootAction['before']): ActivationStep {
+    const reboots = 'reboots' in step.result ? step.result.reboots : []
+    if (!reboots.length) return step
+    this.pendingRebootAction = {
+      step, registerIndex: this.registerIndex, before, landed: new Map(), reboots: [...reboots],
+      choices: reboots.map(({ robotId }, index) => ({
+        id: randomUUID(), playerId: this.roster.requireOwner(robotId).id, index,
+      })),
+    }
+    return { type: 'reboot', result: NO_PROGRESS }
+  }
+
+  get rebootChoice(): RebootFacingChoice | null {
+    const pending = this.pendingRebootAction
+    const choice = pending?.choices[0]
+    if (!pending || !choice) return null
+    const { robotId, fellAt, landedAt } = pending.reboots[choice.index]
+    return {
+      id: choice.id, playerId: choice.playerId, robotId, fellAt, landedAt,
+      registerIndex: pending.registerIndex,
+      direction: this.roster.requirePlayer(choice.playerId).robot.direction,
+    }
+  }
+
+  chooseRebootFacing(
+    playerId: PlayerId, choiceId: string, direction: Direction,
+  ): Result<RebootResult, 'CHOICE_UNAVAILABLE' | 'GAME_PAUSED'> {
+    const phase = this.requirePhase('activation')
+    if (phase.isErr()) return err(phase.error === 'GAME_PAUSED' ? 'GAME_PAUSED' : 'CHOICE_UNAVAILABLE')
+    const pending = this.pendingRebootAction
+    const choice = pending?.choices[0]
+    if (!pending || choice?.id !== choiceId || choice.playerId !== playerId) return err('CHOICE_UNAVAILABLE')
+    const robot = this.roster.requirePlayer(playerId).robot
+    robot.turn(direction - robot.direction)
+    const reboot = pending.reboots[choice.index]
+    const clearance = reboot.clearance && {
+      ...reboot.clearance,
+      direction: pending.landed.get(reboot.clearance.robotId)?.direction ?? reboot.clearance.direction,
+    }
+    if (clearance) pending.landed.set(clearance.robotId, { position: clearance.to, direction: clearance.direction })
+    pending.landed.set(robot.id, { position: reboot.landedAt, direction })
+    const completed = { ...reboot, direction, ...(clearance ? { clearance } : {}) }
+    pending.reboots[choice.index] = completed
+    pending.choices.shift()
+    return ok(completed)
+  }
+
+  private continueRebootAction(pending: PendingRebootAction): ActivationStep {
+    if (pending.choices.length > 0) return { type: 'reboot', result: NO_PROGRESS }
+    this.pendingRebootAction = null
+    const { step } = pending
+    const robots = new Map(this.players.map(({ robot }) => [robot.id, robot]))
+    const reboots = pending.reboots.filter(({ robotId }) => robots.has(robotId))
+    if (step.type === 'environment') {
+      if (step.result.kind !== 'CONVEYORS') return step
+      return {
+        type: 'environment', rebootChoicesResolved: true,
+        result: {
+          ...step.result, reboots,
+          robots: step.result.robots.flatMap((state) => {
+            const robot = robots.get(state.robotId)
+            return robot ? [{ ...state, direction: robot.direction }] : []
+          }),
+        },
+      }
+    }
+    const { action, pushedRobots } = step.result
+    const affected = new Map(pushedRobots.map((robot) => [robot.robotId, robot]))
+    for (const { robotId } of reboots) {
+      const robot = robots.get(robotId)!
+      if (robotId !== action.robotId &&
+          (affected.has(robotId) || pending.before.get(robotId)?.direction !== robot.direction)) {
+        affected.set(robotId, { robotId, position: this.robotPlacements.positionOf(robotId), direction: robot.direction })
+      }
+    }
+    return {
+      type: 'robot', rebootChoicesResolved: true,
+      result: {
+        ...step.result,
+        action: { ...action, direction: robots.get(action.robotId)?.direction ?? action.direction },
+        pushedRobots: [...affected.values()].filter(({ robotId }) => robots.has(robotId)),
+        reboots,
+      },
     }
   }
 
@@ -468,7 +594,7 @@ export class Game {
   }
 
   executeNextAction(): NextActionResult {
-    if (this.hasPendingEnvironment || this.requirePhase('activation').isErr()) {
+    if (this.pendingRebootAction || this.hasPendingEnvironment || this.requirePhase('activation').isErr()) {
       throw new Error('Robot actions can only execute during activation')
     }
 
@@ -506,11 +632,11 @@ export class Game {
     })
 
     const progress = this.recheckActivationPhase()
-    return { registerIndex, action, pushedRobots, reboots, ...progress }
+    return { playerId: player.id, registerIndex, action, pushedRobots, reboots, ...progress }
   }
 
   prepareNextDecisions(): DecisionGroup | null {
-    if (this.hasPendingEnvironment || this.requirePhase('activation').isErr()) return null
+    if (this.pendingRebootAction || this.hasPendingEnvironment || this.requirePhase('activation').isErr()) return null
     if (this.decisionState) return this.pendingDecisions
 
     const player = this.nextPlayerByPriority()
@@ -669,16 +795,37 @@ export class Game {
   private rebootRobot(robot: Robot, fellAt: Position): RebootResult {
     const distance = (tile: Position) => Math.abs(tile.x - fellAt.x) + Math.abs(tile.y - fellAt.y)
     const closestFirst = [...this.board.rebootTiles].sort((a, b) => distance(a) - distance(b))
-    const destination = closestFirst.find((tile) => this.robotPlacements.occupantAt(tile) === undefined)
-      ?? this.robotPlacements.nearestFreePosition(closestFirst[0])
+    let destination: Position | undefined
+    let clearance: RebootResult['clearance']
+    for (const position of closestFirst) {
+      const blockerId = this.robotPlacements.occupantAt(position)
+      if (blockerId === undefined) {
+        destination = position
+        break
+      }
+      const tile = this.board.getTile(position)
+      if (!(tile instanceof RebootTile)) continue
+      const to = neighbour(position, tile.clearanceDirection)
+      if (this.board.blocksMovementFrom(position, tile.clearanceDirection) ||
+          !this.board.allowsPlacement(to) || this.robotPlacements.occupantAt(to) !== undefined) continue
+      const blocker = this.roster.requireOwner(blockerId).robot
+      clearance = { robotId: blockerId, from: position, to, direction: blocker.direction }
+      destination = position
+      break
+    }
+    destination ??= this.robotPlacements.nearestFreePosition(closestFirst[0])
     if (destination === undefined) throw new Error('No safe reboot destination is available')
+    if (clearance) this.robotPlacements.relocate(clearance.robotId, clearance.to)
     this.robotPlacements.relocate(robot.id, destination)
     // TODO: Add two SPAM cards.
     this.cancelledRobotIds.add(robot.id)
     const player = this.roster.requireOwner(robot.id)
     player.discardProgram()
     player.resetRegisters()
-    return { robotId: robot.id, fellAt: { ...fellAt }, landedAt: { ...destination } }
+    return {
+      robotId: robot.id, fellAt: { ...fellAt }, landedAt: { ...destination },
+      ...(clearance ? { clearance } : {}),
+    }
   }
 
   private finishRegister(): void {
