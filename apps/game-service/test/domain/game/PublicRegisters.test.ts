@@ -1,4 +1,4 @@
-import { resolveRobotAction } from '../../activationTestHelper.js'
+import { playRobotAction, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
 import type { Game, UpdateRegistersError } from '@/domain/game/Game'
 import type { Player } from '@/domain/game/Player'
@@ -164,11 +164,12 @@ describe('public register lifecycle', () => {
     ])
     expect(game.lastActivePhase).toBe('activation')
 
-    const second = game.executeNextAction()
+    const second = playRobotAction(game)
     expect(second.reboots).toEqual([{
       robotId: player.robot.id,
       fellAt: { x: 2, y: -1 },
       landedAt: { x: 0, y: 2 },
+      direction: player.robot.direction,
     }])
     expect(game.registerViewsFor(player)).toEqual(empty)
     while (game.hasPendingEnvironment) game.executeNextStep()

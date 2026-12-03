@@ -298,6 +298,7 @@ export type DecisionsChanged = Readonly<{
   decisionGroup?: DecisionGroup
   rebootDecision?: RebootDecision
   completedReboot?: RebootEffect
+  startedAction?: RobotActionResolved
 }>
 
 export type SubmitDecisions = Readonly<{

@@ -937,6 +937,9 @@ components:
             $ref: '#/components/schemas/RebootDecision'
           completedReboot:
             $ref: '#/components/schemas/RebootEffect'
+          startedAction:
+            description: Play the acting robot's movement and reveal its card before the first fall.
+            $ref: '#/components/messages/RobotActionResolved/payload'
 
     ProgramTimerChanged:
       name: program.timerChanged

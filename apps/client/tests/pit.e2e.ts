@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, openGame, playRegisterPreview, test } from './game-fixture.ts'
-import { GAME_ID, OTHER_ROBOT_ID, PLAYER_ID, ROBOT_ID, type FixtureControl, type FixtureSnapshot } from './game-fixture-data.ts'
+import { GAME_ID, OTHER_PLAYER_ID, OTHER_ROBOT_ID, PLAYER_ID, ROBOT_ID, type FixtureControl, type FixtureSnapshot } from './game-fixture-data.ts'
 
 const ROUND = [
   {
@@ -39,6 +39,9 @@ async function openPitBoard(page: Page, game: Game, pit = { x: 5, y: 3 }, otherR
   await page.clock.install()
   const state = {
     ...game.initial.state,
+    players: [...game.initial.state.players, {
+      ...game.initial.state.players[0], playerId: OTHER_PLAYER_ID, username: 'Pusher',
+    }],
     board: {
       ...game.initial.state.board,
       tiles: game.initial.state.board.tiles.map((tile) => {
@@ -91,6 +94,34 @@ async function expectStill(tank: Locator) {
   const [start, midway] = await drawnAt(tank)
   expect(midway).toBe(start)
 }
+
+test('plays the pushing card and movement before the pushed robot falls', async ({ page, game }) => {
+  await openPitBoard(page, game, { x: 5, y: 4 }, { x: 5, y: 6 })
+  const pusher = page.locator(`[data-robot-id="${OTHER_ROBOT_ID}"]`).first()
+  const faller = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
+  const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+  const id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  await game.control({
+    type: 'decision-group',
+    group: { id, playerId: PLAYER_ID, decisions: [{
+      id, kind: 'reboot', robotId: ROBOT_ID, registerIndex: 0,
+      orientation: 'NORTH', options: ['NORTH', 'EAST', 'SOUTH', 'WEST'], fellAt: { x: 5, y: 4 },
+    }] },
+    startedAction: { ...ROUND[0], robotId: OTHER_ROBOT_ID, playerId: OTHER_PLAYER_ID,
+      position: { coordinate: { x: 5, y: 5 }, orientation: 'NORTH' },
+      pushedRobots: [{ robotId: ROBOT_ID, position: { coordinate: { x: 5, y: 4 }, orientation: 'NORTH' } }] },
+  })
+  await expect(page.getByRole('group', { name: /Pusher.*Register 1: Move 1.*executing/i })).toBeVisible()
+  await expect(pusher).toHaveAttribute('data-board-tile', '5,5')
+  await expectDriving(pusher)
+  await expect(faller).toHaveAttribute('data-board-tile', '5,4')
+  await expectDriving(faller)
+  await expect(panel).toHaveCount(0)
+  await page.clock.runFor(600)
+  await expect(faller).toHaveAttribute('data-playback-phase', 'pit-fall')
+  await page.clock.runFor(450)
+  await expect(panel.getByRole('heading')).toHaveText('Reboot · Register 1')
+})
 
 test('opens the choice after the fall, then clears the pad and plays the respawn once', async ({ page, game }) => {
   const pad = { x: 1, y: 9 }

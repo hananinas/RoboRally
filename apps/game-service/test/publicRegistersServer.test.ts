@@ -298,10 +298,10 @@ describe('public registers over Socket.IO', () => {
     await snapshot(first)
     await snapshot(second)
     const game = currentGame()
-    const execute = game.executeNextAction.bind(game)
-    vi.spyOn(game, 'executeNextAction').mockImplementation(() => {
+    const execute = game.executeNextStep.bind(game)
+    vi.spyOn(game, 'executeNextStep').mockImplementation(() => {
       const result = execute()
-      if (game.lastActivePhase === 'activation') game.pause()
+      if (result.type === 'robot' && game.lastActivePhase === 'activation') game.pause()
       return result
     })
     const submit = game.submitProgram.bind(game)
@@ -453,8 +453,8 @@ describe('public registers over Socket.IO', () => {
     const returning = await connect('B')
     await snapshot(returning)
     const game = currentGame()
-    const execute = game.executeNextAction.bind(game)
-    vi.spyOn(game, 'executeNextAction').mockImplementation(() => {
+    const execute = game.executeNextStep.bind(game)
+    vi.spyOn(game, 'executeNextStep').mockImplementation(() => {
       const result = execute()
       game.pause()
       return result
@@ -499,14 +499,16 @@ describe('public registers over Socket.IO', () => {
     await raw(first, update(joined[0], full))
     await raw(second, update(joined[1], full))
     const game = currentGame()
-    const execute = game.executeNextAction.bind(game)
+    const execute = game.executeNextStep.bind(game)
     let count = 0
     let lastActor = ''
-    vi.spyOn(game, 'executeNextAction').mockImplementation(() => {
+    vi.spyOn(game, 'executeNextStep').mockImplementation(() => {
       const result = execute()
-      count++
-      lastActor = game.players.find((player) => player.robot.id === result.action.robotId)!.id
-      if (count === 9) game.pause()
+      if (result.type === 'robot') {
+        count++
+        lastActor = result.result.playerId
+        if (count === 9) game.pause()
+      }
       return result
     })
     const ninth = new Promise<void>((resolve) => first.on('robot.actionResolved', () => {

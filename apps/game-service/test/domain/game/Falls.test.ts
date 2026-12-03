@@ -90,7 +90,7 @@ describe('board-edge falls', () => {
     expect(player.lastCheckpoint).toBe(0)
     expect(game.currentRegister).toBe(0)
     expect(game.lastActivePhase).toBe('programming')
-    expect(() => game.executeNextAction()).toThrow()
+    expect(() => game.executeNextStep()).toThrow()
   })
 
   it('can reboot onto the only safe square after vacating it', () => {
@@ -110,6 +110,6 @@ describe('board-edge falls', () => {
     expect(robot.direction).toBe(Direction.WEST)
     expect(player.registers.slots).toEqual([null, null, null, null, null])
     expect(game.lastActivePhase).toBe('programming')
-    expect(() => game.executeNextAction()).toThrow()
+    expect(() => game.executeNextStep()).toThrow()
   })
 })

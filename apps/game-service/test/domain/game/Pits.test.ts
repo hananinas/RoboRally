@@ -114,7 +114,7 @@ describe('pit entry and rebooting', () => {
     expect(player.hand).toHaveLength(Object.values(c).length)
     expect(player.hand).toEqual(expect.arrayContaining(Object.values(c)))
     expect(game.lastActivePhase).toBe('programming')
-    expect(() => game.executeNextAction()).toThrow()
+    expect(() => game.executeNextStep()).toThrow()
   })
 
   it('keeps its facing when rebooting onto the tile it vacated', () => {
@@ -272,7 +272,7 @@ describe('reboot cancels the rest of the round', () => {
     expect(player.hand).toEqual(expect.arrayContaining(deck))
     expect(game.lastActivePhase).toBe('programming')
     expect(game.currentRegister).toBe(0)
-    expect(() => game.executeNextAction()).toThrow()
+    expect(() => game.executeNextStep()).toThrow()
   })
 
   it('still resolves every remaining register for the other robots after one reboots', () => {
@@ -344,7 +344,7 @@ describe('reboots reported in action results', () => {
     const result = resolveRobotAction(game)
 
     expect(result.action.position).toEqual({ x: 13, y: 2 })
-    expect(result.reboots).toEqual([{ robotId: 'robot', fellAt: { x: 13, y: 4 }, landedAt: { x: 13, y: 2 } }])
+    expect(result.reboots).toEqual([{ robotId: 'robot', fellAt: { x: 13, y: 4 }, landedAt: { x: 13, y: 2 }, direction: Direction.SOUTH }])
   })
 
   it('reports the square just outside the board when a robot drives off the edge', () => {
@@ -353,7 +353,7 @@ describe('reboots reported in action results', () => {
     game.submitProgram(player.id, programLeadingWith(Object.values(c), 'MOVE_1').map((card) => card.id))._unsafeUnwrap()
 
     expect(resolveRobotAction(game).reboots).toEqual([
-      { robotId: robot.id, fellAt: { x: -1, y: 1 }, landedAt: { x: 0, y: 2 } },
+      { robotId: robot.id, fellAt: { x: -1, y: 1 }, landedAt: { x: 0, y: 2 }, direction: Direction.WEST },
     ])
   })
 
@@ -437,8 +437,8 @@ describe('reboots reported in action results', () => {
     expect(result.action.position).toEqual({ x: 4, y: 2 })
     expect(result.pushedRobots).toEqual([])
     expect(result.reboots).toEqual([
-      { robotId: 'pushed', fellAt: { x: 3, y: 1 }, landedAt: { x: 1, y: 1 } },
-      { robotId: 'pusher', fellAt: { x: 3, y: 1 }, landedAt: { x: 4, y: 2 } },
+      { robotId: 'pushed', fellAt: { x: 3, y: 1 }, landedAt: { x: 1, y: 1 }, direction: Direction.NORTH },
+      { robotId: 'pusher', fellAt: { x: 3, y: 1 }, landedAt: { x: 4, y: 2 }, direction: Direction.EAST },
     ])
   })
 

@@ -78,7 +78,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const status = getGameStatus(state, showInteractionConsole ? decisionStatus : null)
   const disconnectedNames = state.players.filter((player) => !player.connected).map((player) => player.username)
   const { active } = state.playback
-  const activeCard = active && !('kind' in active) ? active : null
+  const activeCard = active && !('kind' in active) && !active.rebootsStaged ? active : null
   const lastCheckpoint = state.assignment ? state.playback.checkpoints.get(state.assignment.playerId) ?? 0 : 0
   const player = state.players.find((candidate) => candidate.playerId === state.assignment?.playerId)
   const displayedRegisters = state.playbackProgram ?? state.registers
@@ -171,7 +171,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             checkpointCount={state.checkpointCount}
             phase={state.playback.active ? 'EXECUTING' : state.phase}
             activeAction={activeCard}
-            queuedActions={state.playback.pending.flatMap(({ action }) => 'kind' in action ? [] : [action])}
+            queuedActions={state.playback.pending.flatMap(({ action }) => 'kind' in action || action.rebootsStaged ? [] : [action])}
             paused={state.paused || !state.connected}
           />
         )}

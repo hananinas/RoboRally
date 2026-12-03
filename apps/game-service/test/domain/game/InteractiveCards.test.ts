@@ -5,7 +5,7 @@ import { Deck } from '@/domain/game/Deck'
 import { Direction, type Game } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement } from '../../fixtures.ts'
-import { resolveRobotAction } from '../../activationTestHelper.js'
+import { playRobotAction, resolveRobotAction } from '../../activationTestHelper.js'
 
 function setup(instructions: Instruction[]) {
   const position = { x: Integer(0), y: Integer(0) }
@@ -152,7 +152,7 @@ it('prevents execution until an action is selected', () => {
 
   game.prepareNextDecisions()
 
-  expect(() => game.executeNextAction()).toThrow(
+  expect(() => game.executeNextStep()).toThrow(
     'An interactive card requires a choice before execution',
   )
 
@@ -167,7 +167,7 @@ it.each([
 
   const first = game.prepareNextDecisions()!
   answer(game, player.id, first, 'TURN_LEFT')._unsafeUnwrap()
-  expect(game.executeNextAction().action.resolvedInstruction).toBe('TURN_LEFT')
+  expect(playRobotAction(game).action.resolvedInstruction).toBe('TURN_LEFT')
   expect(game.prepareNextDecisions()).toBeNull()
   while (game.hasPendingEnvironment) game.executeNextStep()
 

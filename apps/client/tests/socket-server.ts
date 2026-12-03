@@ -4,6 +4,7 @@ import type {
   Card,
   DecisionGroup,
   RebootEffect,
+  RobotActionResolved,
   SubmitDecisions,
   ClientToServerEvents,
   LobbyState,
@@ -107,14 +108,16 @@ function snapshot(fixture: Fixture): FixtureSnapshot {
   }
 }
 
-function setDecisionGroup(fixture: Fixture, group?: DecisionGroup, completedReboot?: RebootEffect) {
+function setDecisionGroup(
+  fixture: Fixture, group?: DecisionGroup, completedReboot?: RebootEffect, startedAction?: RobotActionResolved,
+) {
   fixture.decisionGroup = group
   const decisionPlayerId = group?.playerId ?? null
   const decision = group?.decisions[0]
   const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
   fixture.state = { ...fixture.state, decisionPlayerId, rebootDecision, phase: 'EXECUTING' }
   const decisionGroup = group?.playerId === PLAYER_ID ? group : undefined
-  for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup, rebootDecision, completedReboot })
+  for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup, rebootDecision, completedReboot, startedAction })
 }
 
 function timerChanged(fixture: Fixture, timer: ProgrammingTimer, serverTime = Date.now()) {
@@ -163,7 +166,7 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
     case 'decision-group':
       fixture.rejectDecisionReply = control.rejectFirstReply
       fixture.dropDecisionReply = control.dropReply
-      setDecisionGroup(fixture, control.group, control.completedReboot)
+      setDecisionGroup(fixture, control.group, control.completedReboot, control.startedAction)
       break
     case 'connection-changed':
       for (const socket of fixture.sockets) socket.emit('game.playerConnectionChanged', control.payload)

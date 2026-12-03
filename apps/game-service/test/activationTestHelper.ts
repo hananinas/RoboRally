@@ -1,9 +1,19 @@
 import type { Orientation } from '@robo-rally/game-events'
 import type { ActivationProgress, Game, NextActionResult } from '@/domain/game/index'
 
+export function playRobotAction(game: Game): NextActionResult {
+  let step = game.executeNextStep()
+  while (step.type === 'reboot') {
+    submitRebootFacing(game)._unsafeUnwrap()
+    step = game.executeNextStep()
+  }
+  if (step.type !== 'robot') throw new Error('Expected robot action')
+  return step.result
+}
+
 // Resolve register-end steps after the last robot's card.
 export function resolveRobotAction(game: Game): NextActionResult {
-  const result = game.executeNextAction()
+  const result = playRobotAction(game)
   const environment = resolveEnvironmentProgress(game)
   return {
     ...result,

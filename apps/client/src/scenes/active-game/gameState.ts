@@ -322,7 +322,7 @@ export function gameStateReducer(
         return state
       }
 
-      const { decisionGroup, decisionPlayerId, rebootDecision, completedReboot } = event.payload
+      const { decisionGroup, decisionPlayerId, rebootDecision, completedReboot, startedAction } = event.payload
       const ready = decisionPlayerId ? adoptPendingHand(state) : state
       let next: ClientGameState = {
         ...ready,
@@ -337,6 +337,9 @@ export function gameStateReducer(
           playbackProgram: ready.playback.active ? ready.playbackProgram : ready.registers,
         }),
       }
+      if (startedAction) next = gameStateReducer(next, {
+        type: 'action', action: startedAction, reducedMotion: event.reducedMotion,
+      })
       if (completedReboot) {
         const robot = state.playback.robots.find(({ robotId }) => robotId === completedReboot.robotId)
         const orientation = completedReboot.orientation ?? robot?.position.orientation

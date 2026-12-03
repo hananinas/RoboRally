@@ -233,7 +233,7 @@ export function presentRobotActionResolved(
       position: presentPosition(robot.position, robot.direction),
     })),
     reboots: result.reboots.map(presentRebootEffect),
-    ...rebootPlaybackStatus(result.reboots),
+    ...(result.rebootsStaged ? { rebootsStaged: result.rebootsStaged } : {}),
   }
 }
 

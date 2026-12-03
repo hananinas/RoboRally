@@ -1,6 +1,6 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
 import type { ActivationProgress, Game, PlayerId } from '@/domain/game/index'
-import type { RebootResult } from '@/domain/game/Game'
+import type { NextActionResult, RebootResult } from '@/domain/game/Game'
 import { presentCardsDealt, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
 import type { GameSocketServer } from '@/socket/gameServer'
 import { logError } from '@/logger'
@@ -40,7 +40,9 @@ export function createActionScheduler(
     onProgrammingStarted()
   }
 
-  function announceDecisions(decisionGroup: DecisionGroup | null, completed?: RebootResult): void {
+  function announceDecisions(
+    decisionGroup: DecisionGroup | null, completed?: RebootResult, startedAction?: NextActionResult,
+  ): void {
     const groupId = decisionGroup?.id ?? null
     if (groupId === announcedGroupId) return
     announcedGroupId = groupId
@@ -49,6 +51,7 @@ export function createActionScheduler(
     const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
     const update = {
       gameId: game.id, decisionPlayerId: decisionGroup?.playerId ?? null, rebootDecision,
+      ...(startedAction ? { startedAction: presentRobotActionResolved(game.id, startedAction) } : {}),
       ...(completed ? { completedReboot: presentRebootEffect(completed) } : {}),
     }
     if (!decisionGroup) {
@@ -66,8 +69,8 @@ export function createActionScheduler(
     }
   }
 
-  function announceProgress(progress: ActivationProgress): void {
-    announceDecisions(game.pendingDecisions)
+  function announceProgress(progress: ActivationProgress, startedAction?: NextActionResult): void {
+    announceDecisions(game.pendingDecisions, undefined, startedAction)
     if (progress.declaredWinner !== null) onWinnerDeclared(progress.declaredWinner)
     if (progress.roundConcluded) {
       announceHands()
@@ -95,7 +98,7 @@ export function createActionScheduler(
           const changed = result.kind === 'CHECKPOINTS' ? result.checkpointProgress.length > 0 : result.robots.length > 0
           if (changed) io.to(publicRoom).emit('environment.stepResolved', result)
         }
-        announceProgress(step.result)
+        announceProgress(step.result, step.type === 'reboot' ? step.startedAction : undefined)
         scheduleNextAction()
       } catch (error) {
         logError('Failed to execute next activation step', error, {

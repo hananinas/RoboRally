@@ -332,7 +332,7 @@ describe('started game membership over Socket.IO', () => {
     const ctx = contexts.mock.results.at(-1)!.value as gameSessionModule.GameSession
     for (const player of game.players) game.submitProgram(player.id, player.hand.slice(0, 5).map((card) => card.id))
     for (let action = 0; action < 9; action++) resolveRobotAction(game)
-    const execute = vi.spyOn(game, 'executeNextAction')
+    const execute = vi.spyOn(game, 'executeNextStep')
     const actions: unknown[] = []
     second.on('robot.actionResolved', (payload) => actions.push(payload))
 
@@ -347,7 +347,7 @@ describe('started game membership over Socket.IO', () => {
     const hand = new Promise((resolve) => second.once('cards.dealt', resolve))
     await getSnapshot(await connect('First'))
     await hand
-    expect(execute).toHaveBeenCalledOnce()
+    expect(execute.mock.results.filter(({ value }) => value?.type === 'robot')).toHaveLength(1)
     expect(actions).toHaveLength(1)
     expect(game.lastActivePhase).toBe('programming')
     expect(game.paused).toBe(false)
@@ -551,7 +551,7 @@ describe('started game membership over Socket.IO', () => {
     const game = currentGame()
 
     const aborted = new Promise((resolve) => first.once('game.aborted', resolve))
-    vi.spyOn(game, 'executeNextAction').mockImplementationOnce(() => { throw new Error('boom') })
+    vi.spyOn(game, 'executeNextStep').mockImplementationOnce(() => { throw new Error('boom') })
     await first.timeout(1000).emitWithAck('program.submit', submission(initial))
     await second.timeout(1000).emitWithAck('program.submit', submission(other))
     await aborted
@@ -627,6 +627,10 @@ describe('started game membership over Socket.IO', () => {
       const robotIds = members.map(({ joined }) => joined.assignment.robotId)
       game.players[0].robot.turn(2) // NORTH -> SOUTH, facing the pit
       game.players[1].robot.turn(3) // NORTH -> EAST
+      const starts: RobotActionResolved[] = []
+      sockets[0].on('game.decisionsChanged', ({ startedAction }) => {
+        if (startedAction) starts.push(startedAction)
+      })
       const actions: RobotActionResolved[][] = members.map(() => [])
       members.forEach(({ client, joined }, index) => {
         keepRebootFacing(client, joined)
@@ -638,6 +642,10 @@ describe('started game membership over Socket.IO', () => {
       }
       await Promise.all(hands)
 
+      expect(starts[0]).toMatchObject({
+        robotId: robotIds[0], instruction: 'MOVE_1', registerIndex: 0, reboots: [],
+        position: { coordinate: { x: 15, y: 8 }, orientation: 'SOUTH' },
+      })
       expect(actions[0][0]).toEqual({
         gameId: game.id, registerIndex: 0, robotId: robotIds[0], instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1',
         playerId: initializations[0].assignment.playerId,
