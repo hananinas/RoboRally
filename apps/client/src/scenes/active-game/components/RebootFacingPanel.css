@@ -2,10 +2,8 @@
   grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
 }
 
-.interaction-console__error {
-  margin: 0;
-  color: var(--hud-danger);
-  text-align: center;
+.interaction-console__body.reboot-facing__body {
+  padding: 0;
 }
 
 .reboot-facing {

@@ -171,8 +171,6 @@ channels:
         $ref: '#/components/messages/DecisionsChanged'
       robotActionResolved:
         $ref: '#/components/messages/RobotActionResolved'
-      rebootChoiceChanged:
-        $ref: '#/components/messages/RebootChoiceChanged'
       environmentStepResolved:
         $ref: '#/components/messages/EnvironmentStepResolved'
       registersChanged:
@@ -196,13 +194,6 @@ channels:
         $ref: '#/components/messages/ClockResult'
 
 operations:
-  broadcastRebootChoice:
-    action: send
-    channel:
-      $ref: '#/channels/public'
-    messages:
-      - $ref: '#/channels/public/messages/rebootChoiceChanged'
-
   handleLeaveGame:
     action: receive
     channel:
@@ -942,6 +933,10 @@ components:
               - type: 'null'
           decisionGroup:
             $ref: '#/components/schemas/DecisionGroup'
+          rebootDecision:
+            $ref: '#/components/schemas/RebootDecision'
+          completedReboot:
+            $ref: '#/components/schemas/RebootEffect'
 
     ProgramTimerChanged:
       name: program.timerChanged
@@ -973,23 +968,6 @@ components:
             serverTime: 1794052830000
             timer:
               status: CLOSED
-
-    RebootChoiceChanged:
-      name: game.rebootChoiceChanged
-      summary: Submit facing through game.submitDecisions using the choice ID for both IDs and a cardinal orientation as the option.
-      description: Play the completed landing first, then the pending choice's fall. Null clears the choice.
-      payload:
-        type: object
-        required: [gameId, choice]
-        properties:
-          gameId:
-            $ref: '#/components/schemas/GameId'
-          choice:
-            oneOf:
-              - $ref: '#/components/schemas/RebootChoice'
-              - type: 'null'
-          completed:
-            $ref: '#/components/schemas/RebootEffect'
 
     RobotActionResolved:
       name: robot.actionResolved
@@ -1042,7 +1020,7 @@ components:
               $ref: "#/components/schemas/RebootEffect"
           rebootsStaged:
             const: true
-            description: Reboot animations were sent through game.rebootChoiceChanged.
+            description: Reboot animations were sent through game.decisionsChanged.
           gameId:
             $ref: "#/components/schemas/GameId"
           registerIndex:
@@ -1824,8 +1802,8 @@ components:
           $ref: '#/components/schemas/ServerTime'
         programmingTimer:
           $ref: '#/components/schemas/ProgrammingTimer'
-        rebootChoice:
-          $ref: '#/components/schemas/RebootChoice'
+        rebootDecision:
+          $ref: '#/components/schemas/RebootDecision'
         gameId:
           $ref: "#/components/schemas/GameId"
         board:
@@ -1943,7 +1921,7 @@ components:
             $ref: '#/components/schemas/RebootEffect'
         rebootsStaged:
           const: true
-          description: Reboot animations were sent through game.rebootChoiceChanged.
+          description: Reboot animations were sent through game.decisionsChanged.
 
     GearsResolved:
       type: object
@@ -2056,7 +2034,9 @@ components:
           type: array
           minItems: 1
           items:
-            $ref: '#/components/schemas/CardDecision'
+            oneOf:
+              - $ref: '#/components/schemas/CardDecision'
+              - $ref: '#/components/schemas/RebootDecision'
 
     CardDecision:
       type: object
@@ -2110,15 +2090,15 @@ components:
           type: integer
           minimum: 0
 
-    RebootChoice:
+    RebootDecision:
       type: object
-      required: [id, playerId, robotId, registerIndex, orientation, fellAt, landedAt]
+      required: [id, kind, robotId, registerIndex, orientation, options, fellAt]
       properties:
         id:
           type: string
           format: uuid
-        playerId:
-          $ref: '#/components/schemas/PlayerId'
+        kind:
+          const: reboot
         robotId:
           $ref: '#/components/schemas/RobotId'
         registerIndex:
@@ -2127,10 +2107,12 @@ components:
           maximum: 4
         orientation:
           $ref: '#/components/schemas/Orientation'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/Orientation'
         fellAt:
           $ref: '#/components/schemas/RebootEffect/properties/fellAt'
-        landedAt:
-          $ref: '#/components/schemas/Coordinate'
 
     RebootEffect:
       type: object

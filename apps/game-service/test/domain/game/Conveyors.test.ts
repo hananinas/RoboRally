@@ -2,7 +2,7 @@ import type { Instruction } from '@robo-rally/game-events'
 import { describe, expect, it } from 'vitest'
 import { Card, ConveyorTile, Deck, Direction, EmptyTile, GearTile, PitTile, type Game, type Tile } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import { resolveEnvironment } from '../../activationTestHelper.ts'
+import { resolveEnvironment, submitRebootFacing } from '../../activationTestHelper.ts'
 import { createTestBoard, createTestGame, createTestPlacement } from '../../fixtures.ts'
 
 const { NORTH, EAST, SOUTH, WEST } = Direction
@@ -27,9 +27,8 @@ function startRegister(
 
 function pass(game: Game) {
   let step = game.executeNextStep()
-  while (step.type === 'reboot' && game.rebootChoice) {
-    const { id, playerId, direction } = game.rebootChoice
-    game.chooseRebootFacing(playerId, id, direction)._unsafeUnwrap()
+  while (step.type === 'reboot') {
+    submitRebootFacing(game)._unsafeUnwrap()
     step = game.executeNextStep()
   }
   if (step.type !== 'environment' || step.result.kind !== 'CONVEYORS') throw new Error('Expected conveyor pass')
@@ -93,10 +92,10 @@ describe('conveyor activation', () => {
     game.executeNextAction()
     expect(pass(game).robots[0].position).toEqual(at(1, 1))
     expect(game.executeNextStep().type).toBe('reboot')
-    const choice = game.rebootChoice!
-    expect(choice).toMatchObject({ robotId: robot.id, fellAt: at(2, 1), landedAt: at(0, 2) })
+    const group = game.pendingDecisions!
+    expect(group.decisions[0]).toMatchObject({ robotId: robot.id, fellAt: at(2, 1) })
     expect(game.robotSnapshot(robot).position).toEqual(at(1, 1))
-    game.chooseRebootFacing(choice.playerId, choice.id, WEST)._unsafeUnwrap()
+    submitRebootFacing(game, group.playerId, 'WEST')._unsafeUnwrap()
     expect(pass(game)).toMatchObject({
       reboots: [{ robotId: robot.id, fellAt: at(2, 1), landedAt: at(0, 2), direction: WEST }],
       robots: [{ robotId: robot.id, position: at(0, 2), direction: WEST }],

@@ -248,11 +248,11 @@ Movement resolves one square at a time. Entering a pit or leaving the board star
 
 Each map has four `REBOOT` tiles. Their `clearanceDirection` is shown as a small rounded triangle on the outgoing edge. The server tries pads from nearest to farthest, with ties in reading order. An occupied pad is usable if its blocker can move one square along the triangle into an empty, safe space without crossing a wall. The blocker keeps its facing. If no pad is usable, the server picks the nearest free safe tile to the closest pad.
 
-Activation waits for each rebooting robot's owner in fall order. The public `game.rebootChoiceChanged` event carries any completed reboot for landing playback, followed by the next choice or `null`. Clients play the new choice's fall first and open the picker once the robot has sunk. A reconnect snapshot includes any active choice. The owner confirms through `game.submitDecisions`, using the choice ID as both the group and decision ID and a cardinal orientation as the answer.
+Activation waits for each rebooting robot's owner in fall order. The existing `game.decisionsChanged` event includes public fall and landing data for playback. The chooser receives a reboot decision in their decision group, which is also restored on reconnect. After the fall finishes, the chooser confirms a cardinal orientation through `game.submitDecisions`.
 
 The final `robot.actionResolved` event includes `position` for the acting robot and `pushedRobots` for any other robots whose position or facing changed. Its `reboots` list records each reboot in fall order and gives the robot, `fellAt` (a pit or a square just off the board), and `landedAt` (the reboot destination). A robot can cross the same pad it lands on. On Test Map, `MOVE_3` south from (13,1) crosses (13,2), falls at (13,4), and lands back at (13,2).
 
-When the final action has `rebootsStaged`, its reboot entries are the report of motion already sent through `game.rebootChoiceChanged`. Apply its final states when the action plays. For each landing, animate any blocker from `clearance.from` to `clearance.to` before the rebooting robot appears with the reported `orientation`. A pushed robot that lands on its original tile and keeps its facing can appear only in `reboots`.
+When the final action has `rebootsStaged`, its reboot entries are the report of motion already sent through `game.decisionsChanged`. Apply its final states when the action plays. For each landing, animate any blocker from `clearance.from` to `clearance.to` before the rebooting robot appears with the reported `orientation`. A pushed robot that lands on its original tile and keeps its facing can appear only in `reboots`.
 
 #### Player decisions
 

@@ -101,14 +101,14 @@ test('opens the choice after the fall, then clears the pad and plays the respawn
   const to = { coordinate: { x: 2, y: 9 }, orientation: 'NORTH' } as const
   const panel = page.getByRole('region', { name: 'Player Interaction Console' })
   const choice = {
-    id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', playerId: PLAYER_ID, robotId: ROBOT_ID,
-    orientation: 'NORTH', registerIndex: 1, fellAt: { x: 5, y: 3 }, landedAt: pad,
+    id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', kind: 'reboot', options: ['NORTH', 'EAST', 'SOUTH', 'WEST'], robotId: ROBOT_ID,
+    orientation: 'NORTH', registerIndex: 1, fellAt: { x: 5, y: 3 },
   } as const
   const completed = {
     robotId: choice.robotId, fellAt: choice.fellAt, landedAt: pad, orientation: 'WEST',
     clearance: { robotId: OTHER_ROBOT_ID, from, to },
   } as const
-  await game.control({ type: 'reboot-choice', payload: { gameId: GAME_ID, choice } })
+  await game.control({ type: 'decision-group', group: { id: choice.id, playerId: PLAYER_ID, decisions: [choice] } })
   await expect(tank).toHaveAttribute('data-playback-phase', 'pit-enter')
   await expect(panel).toHaveCount(0)
   await expect(blocker).toHaveAttribute('data-board-tile', '1,9')
@@ -131,7 +131,7 @@ test('opens the choice after the fall, then clears the pad and plays the respawn
   await left.click()
   await panel.getByRole('button', { name: 'Done' }).click()
   expect((await game.snapshot()).choices).toEqual([{ groupId: choice.id, answers: [{ decisionId: choice.id, option: 'WEST' }] }])
-  await game.control({ type: 'reboot-choice', payload: { gameId: GAME_ID, choice: null, completed } })
+  await game.control({ type: 'decision-group', completedReboot: completed })
   await game.control({ type: 'round', actions: [{
     ...ROUND[1], rebootsStaged: true,
     position: { coordinate: pad, orientation: 'WEST' },

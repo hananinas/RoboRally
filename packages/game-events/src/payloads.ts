@@ -122,7 +122,7 @@ export type PublicGameState = Readonly<{
   serverTime: number
   programmingTimer: ProgrammingTimer
   decisionPlayerId?: PlayerId | null
-  rebootChoice?: RebootChoice
+  rebootDecision?: RebootDecision
   checkpointCount: number
   antenna: Antenna
   board: Board
@@ -206,20 +206,14 @@ export type RebootEffect = Readonly<{
   clearance?: Readonly<{ robotId: RobotId; from: Position; to: Position }>
 }>
 
-export type RebootChoice = Readonly<{
+export type RebootDecision = Readonly<{
   id: string
-  playerId: PlayerId
+  kind: 'reboot'
   robotId: RobotId
   registerIndex: number
   orientation: Orientation
+  options: readonly Orientation[]
   fellAt: Coordinate
-  landedAt: Coordinate
-}>
-
-export type RebootChoiceChanged = Readonly<{
-  gameId: GameId
-  choice: RebootChoice | null
-  completed?: RebootEffect
 }>
 
 export type RobotActionResolved = Readonly<{
@@ -234,7 +228,7 @@ export type RobotActionResolved = Readonly<{
   pushedRobots: readonly Pick<Robot, 'robotId' | 'position'>[]
   // Every reboot the action caused, in order.
   reboots: readonly RebootEffect[]
-  // The fall and landing arrived through game.rebootChoiceChanged.
+  // The fall and landing arrived through game.decisionsChanged.
   rebootsStaged?: true
 }>
 
@@ -290,16 +284,20 @@ export type CardDecision = Readonly<{
   options: readonly ResolvedInstruction[]
 }>
 
+type Decision = CardDecision | RebootDecision
+
 export type DecisionGroup = Readonly<{
   id: string
   playerId: PlayerId
-  decisions: readonly [CardDecision, ...CardDecision[]]
+  decisions: readonly [Decision, ...Decision[]]
 }>
 
 export type DecisionsChanged = Readonly<{
   gameId: GameId
   decisionPlayerId: PlayerId | null
   decisionGroup?: DecisionGroup
+  rebootDecision?: RebootDecision
+  completedReboot?: RebootEffect
 }>
 
 export type SubmitDecisions = Readonly<{

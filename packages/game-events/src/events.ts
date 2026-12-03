@@ -13,7 +13,6 @@ import type {
   ProgramFinalized,
   ProgramTimerChanged,
   RobotActionResolved,
-  RebootChoiceChanged,
   EnvironmentStepResolved,
   PlayerLeft,
   PlayerConnectionChanged,
@@ -59,7 +58,6 @@ export interface ServerToClientEvents {
   'program.timerChanged': (payload: ProgramTimerChanged) => void
   'environment.stepResolved': (payload: EnvironmentStepResolved) => void
   'robot.actionResolved': (payload: RobotActionResolved) => void
-  'game.rebootChoiceChanged': (payload: RebootChoiceChanged) => void
   'game.aborted': (payload: GameAborted) => void
   'game.won': (payload: GameWon) => void
   'game.decisionsChanged': (payload: DecisionsChanged) => void

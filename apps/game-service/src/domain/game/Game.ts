@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/Board'
-import { effects, type CardDecision, type DecisionGroup, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
+import { effects, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
@@ -12,7 +12,7 @@ import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
 import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
 import { RobotPlacements } from '@/domain/game/RobotPlacements'
 import { Roster } from '@/domain/game/Roster'
-import { Direction, neighbour, opposite, samePosition, type Position } from '@/domain/game/spatial'
+import { Direction, neighbour, opposite, orientationOf, samePosition, type Position } from '@/domain/game/spatial'
 import { RebootTile } from '@/domain/game/Tile'
 import { PositiveInteger, UnsignedInteger } from '@/numbers'
 import {
@@ -43,22 +43,11 @@ export type RebootResult = Readonly<{
   clearance?: Readonly<{ robotId: RobotId; from: Position; to: Position; direction: Direction }>
 }>
 
-export type RebootFacingChoice = Readonly<{
-  id: string
-  playerId: PlayerId
-  robotId: RobotId
-  registerIndex: number
-  direction: Direction
-  fellAt: Position
-  landedAt: Position
-}>
-
 type PendingRebootAction = {
   step: ResolvedActivationStep
-  registerIndex: number
   before: ReadonlyMap<RobotId, Readonly<{ position: Position; direction: Direction }>>
   landed: Map<RobotId, Readonly<{ position: Position; direction: Direction }>>
-  choices: { id: string; playerId: PlayerId; index: number }[]
+  choices: { group: DecisionGroup; index: number }[]
   reboots: RebootResult[]
 }
 
@@ -194,8 +183,9 @@ export class Game {
     }
   }
 
-  get pendingDecisions(): ActivationDecisionGroup | null {
-    return this.decisionState?.answer === undefined ? this.decisionState?.group ?? null : null
+  get pendingDecisions(): DecisionGroup | null {
+    return this.pendingRebootAction?.choices[0]?.group ??
+      (this.decisionState?.answer === undefined ? this.decisionState?.group ?? null : null)
   }
 
   get players(): readonly Player[] {
@@ -290,7 +280,7 @@ export class Game {
     this.cancelledRobotIds.delete(player.robot.id)
     if (this.decisionState?.group.playerId === playerId) this.decisionState = null
     if (this.pendingRebootAction) {
-      this.pendingRebootAction.choices = this.pendingRebootAction.choices.filter((choice) => choice.playerId !== playerId)
+      this.pendingRebootAction.choices = this.pendingRebootAction.choices.filter((choice) => choice.group.playerId !== playerId)
       if (this.roster.players.length === 0) this.pendingRebootAction = null
     }
     const progress = this.recheckActivationPhase()
@@ -460,37 +450,25 @@ export class Game {
     const reboots = 'reboots' in step.result ? step.result.reboots : []
     if (!reboots.length) return step
     this.pendingRebootAction = {
-      step, registerIndex: this.registerIndex, before, landed: new Map(), reboots: [...reboots],
-      choices: reboots.map(({ robotId }, index) => ({
-        id: randomUUID(), playerId: this.roster.requireOwner(robotId).id, index,
-      })),
+      step, before, landed: new Map(), reboots: [...reboots],
+      choices: reboots.map(({ robotId, fellAt }, index) => {
+        const { id: playerId, robot } = this.roster.requireOwner(robotId)
+        const decision: RebootDecision = {
+          id: randomUUID(), kind: 'reboot', registerIndex: this.registerIndex, robotId, fellAt,
+          orientation: orientationOf(robot.direction), options: ['NORTH', 'EAST', 'SOUTH', 'WEST'],
+        }
+        return { index, group: { id: decision.id, playerId, decisions: [decision] } }
+      }),
     }
     return { type: 'reboot', result: NO_PROGRESS }
   }
 
-  get rebootChoice(): RebootFacingChoice | null {
-    const pending = this.pendingRebootAction
-    const choice = pending?.choices[0]
-    if (!pending || !choice) return null
-    const { robotId, fellAt, landedAt } = pending.reboots[choice.index]
-    return {
-      id: choice.id, playerId: choice.playerId, robotId, fellAt, landedAt,
-      registerIndex: pending.registerIndex,
-      direction: this.roster.requirePlayer(choice.playerId).robot.direction,
-    }
-  }
-
-  chooseRebootFacing(
-    playerId: PlayerId, choiceId: string, direction: Direction,
-  ): Result<RebootResult, PhaseError | 'INVALID_DECISIONS'> {
-    const phase = this.requirePhase('activation')
-    if (phase.isErr()) return err(phase.error)
-    const pending = this.pendingRebootAction
-    const choice = pending?.choices[0]
-    if (!pending || choice?.id !== choiceId || choice.playerId !== playerId) return err('INVALID_DECISIONS')
+  private finishReboot(playerId: PlayerId, direction: Direction): RebootResult {
+    const pending = this.pendingRebootAction!
+    const { index } = pending.choices.shift()!
     const robot = this.roster.requirePlayer(playerId).robot
     robot.turn(direction - robot.direction)
-    const reboot = pending.reboots[choice.index]
+    const reboot = pending.reboots[index]
     const clearance = reboot.clearance && {
       ...reboot.clearance,
       direction: pending.landed.get(reboot.clearance.robotId)?.direction ?? reboot.clearance.direction,
@@ -498,9 +476,8 @@ export class Game {
     if (clearance) pending.landed.set(clearance.robotId, { position: clearance.to, direction: clearance.direction })
     pending.landed.set(robot.id, { position: reboot.landedAt, direction })
     const completed = { ...reboot, direction, ...(clearance ? { clearance } : {}) }
-    pending.reboots[choice.index] = completed
-    pending.choices.shift()
-    return ok(completed)
+    pending.reboots[index] = completed
+    return completed
   }
 
   private continueRebootAction(pending: PendingRebootAction): ActivationStep {
@@ -636,8 +613,9 @@ export class Game {
   }
 
   prepareNextDecisions(): DecisionGroup | null {
-    if (this.pendingRebootAction || this.hasPendingEnvironment || this.requirePhase('activation').isErr()) return null
-    if (this.decisionState) return this.pendingDecisions
+    if (this.requirePhase('activation').isErr()) return null
+    if (this.pendingRebootAction || this.decisionState) return this.pendingDecisions
+    if (this.hasPendingEnvironment) return null
 
     const player = this.nextPlayerByPriority()
     if (!player) return null
@@ -667,23 +645,19 @@ export class Game {
     return this.requirePhase('activation').andThen(() => {
       const [submission] = payload.answers
       if (payload.answers.length !== 1) return err('INVALID_DECISIONS')
-      if (this.rebootChoice) {
-        const { decisionId, option } = submission
-        if (decisionId !== payload.groupId ||
-            (option !== 'NORTH' && option !== 'EAST' && option !== 'SOUTH' && option !== 'WEST')) {
-          return err('INVALID_DECISIONS')
-        }
-        return this.chooseRebootFacing(playerId, decisionId, Direction[option])
-      }
       const group = this.pendingDecisions
       if (!group || group.playerId !== playerId || group.id !== payload.groupId) return err('INVALID_DECISIONS')
 
       const [decision] = group.decisions
       if (submission.decisionId !== decision.id) return err('INVALID_DECISIONS')
+      if (decision.kind === 'reboot') {
+        const facing = decision.options.find((option) => option === submission.option)
+        return facing === undefined ? err('INVALID_DECISIONS') : ok(this.finishReboot(playerId, Direction[facing]))
+      }
       const answer = decision.options.find((option) => option === submission.option)
       if (answer === undefined) return err('INVALID_DECISIONS')
 
-      this.decisionState = { group, answer }
+      this.decisionState = { group: this.decisionState!.group, answer }
       return ok(undefined)
     })
   }

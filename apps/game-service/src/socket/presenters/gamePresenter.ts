@@ -18,7 +18,6 @@ import type {
   User,
   Winner,
   RobotActionResolved,
-  RebootChoice,
   RebootEffect,
   PlayerState,
   Tile as TilePayload,
@@ -39,12 +38,8 @@ import {
   type Registers,
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import type { EnvironmentStepResult, RebootFacingChoice, RebootResult } from '@/domain/game/Game'
+import type { EnvironmentStepResult, RebootResult } from '@/domain/game/Game'
 import { ConveyorTile, GearTile, RebootTile } from '@/domain/game/Tile'
-
-export function presentRebootChoice({ direction, ...choice }: RebootFacingChoice): RebootChoice {
-  return { ...choice, orientation: orientationOf(direction) }
-}
 
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',
@@ -143,7 +138,7 @@ export function presentPublicGameState(
   const tiles = Array.from({ length: game.board.height }, (_, y) =>
     Array.from({ length: game.board.width }, (_, x) => presentTile(game, x, y)),
   ).flat()
-  const choice = game.rebootChoice
+  const decision = game.pendingDecisions?.decisions[0]
 
   return {
     gameId: game.id,
@@ -151,7 +146,7 @@ export function presentPublicGameState(
     programmingTimer,
     decisionPlayerId: game.pendingDecisions?.playerId ?? null,
     proposals,
-    ...(choice ? { rebootChoice: presentRebootChoice(choice) } : {}),
+    ...(decision?.kind === 'reboot' ? { rebootDecision: decision } : {}),
     checkpointCount: game.board.checkpointCount,
     players: [...seats].map(({ user, player, connectionId }) =>
       presentPlayerState(game, player, user.username, connectionId !== null)),

@@ -1,7 +1,7 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
 import type { ActivationProgress, Game, PlayerId } from '@/domain/game/index'
 import type { RebootResult } from '@/domain/game/Game'
-import { presentCardsDealt, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootChoice, presentRebootEffect, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
+import { presentCardsDealt, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
 import type { GameSocketServer } from '@/socket/gameServer'
 import { logError } from '@/logger'
 
@@ -31,7 +31,6 @@ export function createActionScheduler(
 ): ActionScheduler {
   let announcedGroupId: string | null = null
   let scheduledAction: NodeJS.Immediate | undefined
-  let announcedRebootId: string | undefined
   let closed = false
 
   function announceHands(): void {
@@ -41,19 +40,24 @@ export function createActionScheduler(
     onProgrammingStarted()
   }
 
-  function announceDecisions(decisionGroup: DecisionGroup | null): void {
+  function announceDecisions(decisionGroup: DecisionGroup | null, completed?: RebootResult): void {
     const groupId = decisionGroup?.id ?? null
     if (groupId === announcedGroupId) return
     announcedGroupId = groupId
 
-    const update = { gameId: game.id, decisionPlayerId: decisionGroup?.playerId ?? null }
+    const decision = decisionGroup?.decisions[0]
+    const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
+    const update = {
+      gameId: game.id, decisionPlayerId: decisionGroup?.playerId ?? null, rebootDecision,
+      ...(completed ? { completedReboot: presentRebootEffect(completed) } : {}),
+    }
     if (!decisionGroup) {
       io.to(publicRoom).emit('game.decisionsChanged', update)
       return
     }
     const chooser = game.players.find(({ id }) => id === decisionGroup.playerId)!
     const room = playerRoom(chooser.id)
-    io.to(publicRoom).emit('game.registersChanged', presentRegistersChanged(game, chooser))
+    if (!rebootDecision) io.to(publicRoom).emit('game.registersChanged', presentRegistersChanged(game, chooser))
     // A broadcast can disconnect an expired session and trigger a vote that removes the chooser.
     if (game.pendingDecisions !== decisionGroup) return
     io.to(publicRoom).except(room).emit('game.decisionsChanged', update)
@@ -73,16 +77,8 @@ export function createActionScheduler(
 
   function scheduleNextAction(completed?: RebootResult): void {
     if (closed) return
-    const choice = game.rebootChoice
-    if (choice?.id !== announcedRebootId) {
-      announcedRebootId = choice?.id
-      io.to(publicRoom).emit('game.rebootChoiceChanged', {
-        gameId: game.id,
-        choice: choice && presentRebootChoice(choice),
-        ...(completed ? { completed: presentRebootEffect(completed) } : {}),
-      })
-    }
-    if (closed || game.rebootChoice || game.requirePhase('activation').isErr() || scheduledAction) return
+    if (completed) announceDecisions(game.pendingDecisions, completed)
+    if (closed || game.requirePhase('activation').isErr() || scheduledAction) return
     scheduledAction = setImmediate(() => {
       scheduledAction = undefined
       if (closed || game.requirePhase('activation').isErr()) return

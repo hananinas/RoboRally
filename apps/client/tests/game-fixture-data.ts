@@ -14,7 +14,7 @@ import type {
   PublicGameState,
   RegistersChanged,
   RobotActionResolved,
-  RebootChoiceChanged,
+  RebootEffect,
   SubmitProgram,
   UpdateRegisters,
 } from '@robo-rally/game-events'
@@ -81,10 +81,9 @@ export const ROUND_ACTIONS: readonly RobotActionResolved[] = [
 export type FixtureControl =
   | { type: 'inject-environment'; result: EnvironmentStepResolved }
   | { type: 'player-left'; player: PlayerLeft }
-  | { type: 'decision-group'; group: DecisionGroup; rejectFirstReply?: boolean; dropReply?: boolean }
+  | { type: 'decision-group'; group?: DecisionGroup; completedReboot?: RebootEffect; rejectFirstReply?: boolean; dropReply?: boolean }
   | { type: 'connection-changed'; payload: PlayerConnectionChanged }
   | { type: 'registers-changed'; payload: RegistersChanged }
-  | { type: 'reboot-choice'; payload: RebootChoiceChanged }
   | { type: 'submission'; outcome: ProgramResultOutcome; deferred: boolean }
   | { type: 'acknowledge'; outcome: ProgramResultOutcome }
   | { type: 'disconnect' }

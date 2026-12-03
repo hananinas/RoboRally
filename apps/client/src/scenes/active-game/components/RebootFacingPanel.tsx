@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type KeyboardEvent } from 'react'
-import type { Orientation, RebootChoice } from '@robo-rally/game-events'
+import type { Orientation, RebootDecision } from '@robo-rally/game-events'
 import RobotPreview from '../../entry/RobotPreview.tsx'
 import { robotOptionFor } from '../../entry/robotPreviews.ts'
 import { orientationAngle, type Robot } from '../board/robotPlayback.ts'
@@ -8,11 +8,10 @@ import './RebootFacingPanel.css'
 const facings: readonly Orientation[] = ['NORTH', 'EAST', 'SOUTH', 'WEST']
 
 type Props = {
-  choice: RebootChoice
-  robot?: Robot
-  choosingPlayer?: string
+  choice: RebootDecision
+  robot: Robot
   disabled: boolean
-  onConfirm: (choiceId: string, orientation: Orientation) => Promise<boolean>
+  onChoose: (facing: Orientation) => void
 }
 
 function TurnArrow({ right }: { right: boolean }) {
@@ -26,15 +25,16 @@ function TurnArrow({ right }: { right: boolean }) {
   )
 }
 
-export default function RebootFacingPanel({ choice, robot, choosingPlayer, disabled, onConfirm }: Props) {
+export default function RebootFacingPanel({ choice, robot, disabled, onChoose }: Props) {
   const [angle, setAngle] = useState(() => orientationAngle[choice.orientation])
-  const [status, setStatus] = useState<'idle' | 'sending' | 'error'>('idle')
-  const locked = disabled || status === 'sending'
-  const facing = facings[((angle / 90) % 4 + 4) % 4]
-  const label = facing[0] + facing.slice(1).toLowerCase()
+  const facingAt = (rotation: number) => facings[((rotation / 90) % 4 + 4) % 4]
+  const facing = facingAt(angle)
 
   function turn(delta: -90 | 90) {
-    if (!locked) setAngle((current) => current + delta)
+    if (disabled) return
+    const next = angle + delta
+    setAngle(next)
+    onChoose(facingAt(next))
   }
 
   function handleTurnKey(event: KeyboardEvent) {
@@ -43,52 +43,24 @@ export default function RebootFacingPanel({ choice, robot, choosingPlayer, disab
     turn(event.key === 'ArrowLeft' ? -90 : 90)
   }
 
-  async function confirm() {
-    if (locked) return
-    setStatus('sending')
-    try {
-      if (await onConfirm(choice.id, facing)) return
-    } catch {
-      // Allow retry until the server closes this decision.
-    }
-    setStatus('error')
-  }
-
   return (
-    <section className="interaction-console hud-panel-surface" aria-label="Player Interaction Console">
-      {robot ? (
-        <>
-          <header className="interaction-console__controls reboot-facing__header">
-            <h2 className="register-panel__heading">Reboot · Register {choice.registerIndex + 1}</h2>
-            <button type="button" className="register-panel__done" disabled={locked} onClick={() => void confirm()}>
-              {status === 'sending' ? 'Sending…' : 'Done'}
-            </button>
-          </header>
-          {status === 'error' && <p className="interaction-console__error" role="alert">Could not confirm facing. Try again.</p>}
-          <div className="reboot-facing" role="group" aria-label="Choose reboot facing" onKeyDown={handleTurnKey}>
-            <div className="reboot-facing__controls">
-              <button type="button" className="reboot-facing__turn" aria-label="Turn left 90 degrees"
-                disabled={locked} onClick={() => turn(-90)}>
-                <TurnArrow right={false} />Left
-              </button>
-              <div className="reboot-facing__plate" aria-hidden="true">
-                <div className="reboot-facing__rotor" style={{ '--reboot-facing-angle': angle + 'deg' } as CSSProperties}>
-                  <RobotPreview sprite={robotOptionFor(robot.robotSpriteId).sprite} color={robot.colour} />
-                </div>
-              </div>
-              <button type="button" className="reboot-facing__turn" aria-label="Turn right 90 degrees"
-                disabled={locked} onClick={() => turn(90)}>
-                <TurnArrow right />Right
-              </button>
-            </div>
-            <p className="reboot-facing__readout" role="status">Facing <strong>{label}</strong></p>
+    <div className="reboot-facing" role="group" aria-label="Choose reboot facing" onKeyDown={handleTurnKey}>
+      <div className="reboot-facing__controls">
+        <button type="button" className="reboot-facing__turn" aria-label="Turn left 90 degrees"
+          disabled={disabled} onClick={() => turn(-90)}>
+          <TurnArrow right={false} />Left
+        </button>
+        <div className="reboot-facing__plate" aria-hidden="true">
+          <div className="reboot-facing__rotor" style={{ '--reboot-facing-angle': angle + 'deg' } as CSSProperties}>
+            <RobotPreview sprite={robotOptionFor(robot.robotSpriteId).sprite} color={robot.colour} />
           </div>
-        </>
-      ) : (
-        <p className="interaction-console__waiting" role="status">
-          Waiting for {choosingPlayer ?? 'a player'} to choose a reboot facing.
-        </p>
-      )}
-    </section>
+        </div>
+        <button type="button" className="reboot-facing__turn" aria-label="Turn right 90 degrees"
+          disabled={disabled} onClick={() => turn(90)}>
+          <TurnArrow right />Right
+        </button>
+      </div>
+      <p className="reboot-facing__readout" role="status">Facing <strong>{facing[0] + facing.slice(1).toLowerCase()}</strong></p>
+    </div>
   )
 }

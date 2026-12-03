@@ -1,4 +1,4 @@
-import { resolveEnvironment, resolveRobotAction } from '../../activationTestHelper.js'
+import { resolveEnvironment, resolveRobotAction, submitRebootFacing } from '../../activationTestHelper.js'
 import { Integer } from '@/numbers'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
@@ -255,8 +255,7 @@ describe('reboot cancels the rest of the round', () => {
       robotId: robot.id, position: { x: Integer(1), y: Integer(2) }, direction: Direction.WEST,
     })
     expect(game.executeNextStep().type).toBe('reboot')
-    const choice = game.rebootChoice!
-    game.chooseRebootFacing(player.id, choice.id, Direction.WEST)._unsafeUnwrap()
+    submitRebootFacing(game, player.id, 'WEST')._unsafeUnwrap()
     expect(game.executeNextStep()).toMatchObject({
       type: 'robot',
       result: {
@@ -383,15 +382,15 @@ describe('reboots reported in action results', () => {
 
     // Both fall at (2,1). The pushed robot takes (0,2), then is moved east so the pusher can land there.
     expect(game.executeNextStep().type).toBe('reboot')
-    const first = game.rebootChoice!
+    const first = game.pendingDecisions!
     expect(first.playerId).toBe(pushed.id)
-    expect(game.chooseRebootFacing(pusher.id, first.id, Direction.SOUTH).isErr()).toBe(true)
-    game.chooseRebootFacing(pushed.id, first.id, Direction.WEST)._unsafeUnwrap()
+    expect(submitRebootFacing(game, pusher.id, 'SOUTH').isErr()).toBe(true)
+    submitRebootFacing(game, pushed.id, 'WEST')._unsafeUnwrap()
     expect(game.executeNextStep().type).toBe('reboot')
-    const next = game.rebootChoice!
+    const next = game.pendingDecisions!
     expect(next.playerId).toBe(pusher.id)
     expect(next.id).not.toBe(first.id)
-    game.chooseRebootFacing(pusher.id, next.id, Direction.SOUTH)._unsafeUnwrap()
+    submitRebootFacing(game, pusher.id, 'SOUTH')._unsafeUnwrap()
     const step = game.executeNextStep()
     if (step.type !== 'robot') throw new Error('Expected the resolved robot action')
     const { result } = step

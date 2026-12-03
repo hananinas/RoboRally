@@ -40,7 +40,6 @@ type BoardViewportProps = Readonly<{
   robots: readonly DisplayRobot[]
   focus?: BoardFocus | null
   celebration?: BoardCelebration | null
-  rebootTarget?: BoardFocus
 }>
 
 type PieceStyle = CSSProperties &
@@ -119,9 +118,7 @@ function pieceStyle(piece: BoardScenePiece): PieceStyle {
   return style
 }
 
-function BoardPiece({ piece, rebooting, rebootTarget }: Readonly<{
-  piece: BoardScenePiece; rebooting?: boolean; rebootTarget?: boolean
-}>) {
+function BoardPiece({ piece, rebooting }: Readonly<{ piece: BoardScenePiece; rebooting?: boolean }>) {
   const className = [
     'board-piece',
     piece.component.className,
@@ -138,7 +135,6 @@ function BoardPiece({ piece, rebooting, rebootTarget }: Readonly<{
     'data-board-tile': `${piece.cell.x},${piece.cell.y}`,
     'data-board-wall': piece.slice.wall,
     'data-reboot-active': rebooting || undefined,
-    'data-reboot-target': rebootTarget || undefined,
     style: pieceStyle(piece),
   }
 
@@ -316,7 +312,7 @@ function VictoryLabel({ board, robot, colour }: Readonly<{
   )
 }
 
-function BoardViewport({ board, robots, focus = null, celebration = null, rebootTarget }: BoardViewportProps) {
+function BoardViewport({ board, robots, focus = null, celebration = null }: BoardViewportProps) {
   const viewportRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const scene = useMemo(
@@ -376,8 +372,6 @@ function BoardViewport({ board, robots, focus = null, celebration = null, reboot
                   piece={piece}
                   rebooting={piece.componentName !== 'rebootClearance' &&
                     piece.componentName.startsWith('reboot') && rebootingAt.has(`${piece.cell.x},${piece.cell.y}`)}
-                  rebootTarget={piece.componentName === 'surface' &&
-                    piece.cell.x === rebootTarget?.x && piece.cell.y === rebootTarget.y}
                 />
               ))}
               {checkpointTiles.map((tile) => (

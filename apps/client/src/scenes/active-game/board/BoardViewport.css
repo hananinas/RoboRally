@@ -308,11 +308,6 @@
   box-shadow: var(--board-surface-shading);
 }
 
-.board-piece--surface[data-reboot-target] {
-  outline: 2px solid #e5c04d;
-  outline-offset: -2px;
-}
-
 .board-piece--wall-black,
 .board-piece--wall-yellow {
   aspect-ratio: 1;

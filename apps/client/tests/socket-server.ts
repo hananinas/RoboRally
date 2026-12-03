@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import type {
   Card,
   DecisionGroup,
+  RebootEffect,
   SubmitDecisions,
   ClientToServerEvents,
   LobbyState,
@@ -106,12 +107,14 @@ function snapshot(fixture: Fixture): FixtureSnapshot {
   }
 }
 
-function setDecisionGroup(fixture: Fixture, group?: DecisionGroup) {
+function setDecisionGroup(fixture: Fixture, group?: DecisionGroup, completedReboot?: RebootEffect) {
   fixture.decisionGroup = group
   const decisionPlayerId = group?.playerId ?? null
-  fixture.state = { ...fixture.state, decisionPlayerId, phase: 'EXECUTING' }
+  const decision = group?.decisions[0]
+  const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
+  fixture.state = { ...fixture.state, decisionPlayerId, rebootDecision, phase: 'EXECUTING' }
   const decisionGroup = group?.playerId === PLAYER_ID ? group : undefined
-  for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup })
+  for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup, rebootDecision, completedReboot })
 }
 
 function timerChanged(fixture: Fixture, timer: ProgrammingTimer, serverTime = Date.now()) {
@@ -160,17 +163,13 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
     case 'decision-group':
       fixture.rejectDecisionReply = control.rejectFirstReply
       fixture.dropDecisionReply = control.dropReply
-      setDecisionGroup(fixture, control.group)
+      setDecisionGroup(fixture, control.group, control.completedReboot)
       break
     case 'connection-changed':
       for (const socket of fixture.sockets) socket.emit('game.playerConnectionChanged', control.payload)
       break
     case 'registers-changed':
       for (const socket of fixture.sockets) socket.emit('game.registersChanged', control.payload)
-      break
-    case 'reboot-choice':
-      fixture.state = { ...fixture.state, rebootChoice: control.payload.choice ?? undefined }
-      for (const socket of fixture.sockets) socket.emit('game.rebootChoiceChanged', control.payload)
       break
     case 'hand':
       for (const socket of fixture.sockets) socket.emit('cards.dealt', control.hand)
@@ -484,11 +483,6 @@ io.on('connection', (socket) => {
   })
 
   socket.on('game.submitDecisions', (payload, acknowledge) => {
-    if (fixture.state.rebootChoice?.id === payload.groupId) {
-      fixture.choices.push(payload)
-      acknowledge({ outcome: 'ACCEPTED' })
-      return
-    }
     const group = fixture.decisionGroup
     if (!group || group.playerId !== PLAYER_ID || group.id !== payload.groupId
       || payload.answers.length !== group.decisions.length
@@ -505,7 +499,7 @@ io.on('connection', (socket) => {
     }
     fixture.choices.push(payload)
     acknowledge({ outcome: 'ACCEPTED' })
-    setDecisionGroup(fixture)
+    if (group.decisions[0].kind !== 'reboot') setDecisionGroup(fixture)
   })
 
   socket.on('disconnect', () => {

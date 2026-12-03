@@ -105,8 +105,8 @@ describe('started game membership over Socket.IO', () => {
     cardIds: initial.hand.slice(0, 5).map((card) => card.id),
   })
   function keepRebootFacing(client: Client, joined: GameInitialization) {
-    client.on('game.rebootChoiceChanged', ({ choice }) => {
-      if (choice?.playerId === joined.assignment.playerId) client.emit(
+    client.on('game.decisionsChanged', ({ rebootDecision: choice, decisionPlayerId }) => {
+      if (choice && decisionPlayerId === joined.assignment.playerId) client.emit(
         'game.submitDecisions', { groupId: choice.id, answers: [{ decisionId: choice.id, option: choice.orientation }] }, () => {},
       )
     })
@@ -572,15 +572,16 @@ describe('started game membership over Socket.IO', () => {
       for (const { robot } of game.players) robot.turn(2)
       const actions: RobotActionResolved[] = []
       blocker.on('robot.actionResolved', (action) => actions.push(action))
-      const pending = new Promise<Parameters<ServerToClientEvents['game.rebootChoiceChanged']>[0]>((resolve) =>
-        blocker.once('game.rebootChoiceChanged', resolve))
+      const pending = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) =>
+        blocker.once('game.decisionsChanged', resolve))
       await blocker.emitWithAck('program.submit', submission(first))
       await faller.emitWithAck('program.submit', submission(second))
 
-      const { choice } = await pending
+      const { rebootDecision: choice, decisionPlayerId } = await pending
+      expect(decisionPlayerId).toBe(second.assignment.playerId)
       expect(choice).toMatchObject({
-        playerId: second.assignment.playerId, robotId: second.assignment.robotId,
-        orientation: 'SOUTH', registerIndex: 0, fellAt: { x: 13, y: 4 }, landedAt: { x: 13, y: 2 },
+        robotId: second.assignment.robotId,
+        orientation: 'SOUTH', registerIndex: 0, fellAt: { x: 13, y: 4 },
       })
       if (!choice) throw new Error('Expected reboot choice')
       const answer = { groupId: choice.id, answers: [{ decisionId: choice.id, option: 'WEST' }] }
@@ -594,14 +595,15 @@ describe('started game membership over Socket.IO', () => {
       expect((await getSnapshot(blocker)).state.paused).toBe(true)
       const reconnected = await connect('Faller')
       const restored = await getSnapshot(reconnected)
-      expect(restored.state.rebootChoice).toEqual(choice)
+      expect(restored.state.rebootDecision).toEqual(choice)
+      expect(restored.decisionGroup?.decisions).toEqual([choice])
       expect(restored.state.paused).toBe(false)
-      const completed = new Promise<Parameters<ServerToClientEvents['game.rebootChoiceChanged']>[0]>((resolve) =>
-        blocker.once('game.rebootChoiceChanged', resolve))
+      const completed = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) =>
+        blocker.once('game.decisionsChanged', resolve))
       expect(await reconnected.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'ACCEPTED' })
       expect(await completed).toMatchObject({
-        choice: null,
-        completed: {
+        decisionPlayerId: null,
+        completedReboot: {
           robotId: second.assignment.robotId, landedAt: { x: 13, y: 2 }, orientation: 'WEST',
           clearance: {
             robotId: first.assignment.robotId,
@@ -703,7 +705,7 @@ describe('started game membership over Socket.IO', () => {
       expect(progress.flatMap((step) => step.checkpointProgress ?? [])).toEqual([])
       expect(events).toEqual([
         'program.finalized', 'game.registersChanged', 'program.submitted',
-        'game.rebootChoiceChanged', 'game.rebootChoiceChanged',
+        'game.decisionsChanged', 'game.decisionsChanged',
         'robot.actionResolved', 'cards.dealt',
       ])
       const snapshot = await getSnapshot(client)

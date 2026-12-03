@@ -31,7 +31,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
       clients.push(socket)
       // Finalization routing and privacy are covered by the public-register tests.
       // Checkpoint progress is incidental here (random cards can wander onto one).
-      const ignored = ['program.timerChanged', 'program.finalized', 'game.registersChanged', 'player.checkpointProgress', 'game.rebootChoiceChanged']
+      const ignored = ['program.timerChanged', 'program.finalized', 'game.registersChanged', 'player.checkpointProgress', 'game.decisionsChanged']
       socket.onAny((name, payload: unknown) => {
         if (!ignored.includes(name)) events[index].push({ name, payload })
       })
@@ -49,8 +49,8 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
 
     for (const [index, socket] of clients.entries()) {
       await socket.timeout(1000).emitWithAck('membership.get', {})
-      socket.on('game.rebootChoiceChanged', ({ choice }) => {
-        if (choice?.playerId === players[index].id) socket.emit(
+      socket.on('game.decisionsChanged', ({ rebootDecision: choice, decisionPlayerId }) => {
+        if (choice && decisionPlayerId === players[index].id) socket.emit(
           'game.submitDecisions', { groupId: choice.id, answers: [{ decisionId: choice.id, option: choice.orientation }] }, () => {},
         )
       })

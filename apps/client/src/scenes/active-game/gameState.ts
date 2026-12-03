@@ -19,8 +19,7 @@ import type {
   PublicRegisters,
   RegistersChanged,
   RobotActionResolved,
-  RebootChoice,
-  RebootChoiceChanged,
+  RebootDecision,
   SubmitProgram,
   DecisionsChanged,
   DecisionGroup,
@@ -63,7 +62,7 @@ export type ClientGameState = {
   decisionPlayerId: PlayerId | null
   submittingDecisions: boolean
   programmingTimer: ProgrammingTimer
-  rebootChoice: RebootChoice | null
+  rebootDecision: RebootDecision | null
   paused: boolean
   proposals: readonly VoteProposal[]
   players: readonly Player[]
@@ -94,7 +93,7 @@ export type GameStateEvent =
   | { type: 'environment'; result: EnvironmentStepResolved; reducedMotion?: boolean }
   | { type: 'registers-changed'; payload: RegistersChanged }
   | { type: 'program-submitted'; payload: ProgramSubmitted }
-  | { type: 'decisions-changed'; payload: DecisionsChanged }
+  | { type: 'decisions-changed'; payload: DecisionsChanged; reducedMotion?: boolean }
   | { type: 'submitting-decisions'}
   | { type: 'disconnected' }
   | { type: 'reconnected' }
@@ -118,7 +117,6 @@ export type GameStateEvent =
   | { type: 'submission-unknown'; handVersion: number }
   | { type: 'program-finalized'; payload: ProgramFinalized }
   | { type: 'timer-changed'; payload: ProgramTimerChanged }
-  | { type: 'reboot-choice'; payload: RebootChoiceChanged; reducedMotion?: boolean }
 
 export const USER_ALREADY_IN_GAME_MESSAGE =
   'This username is already participating from another connection.'
@@ -140,7 +138,7 @@ export function createClientGameState(): ClientGameState {
     assignment: null,
     phase: null,
     programmingTimer: { status: 'IDLE' },
-    rebootChoice: null,
+    rebootDecision: null,
     paused: false,
     proposals: [],
     players: [],
@@ -180,10 +178,6 @@ export function canProgram(state: ClientGameState): boolean {
     state.submission === 'idle'
 }
 
-
-export function visibleRebootChoice(state: ClientGameState): RebootChoice | null {
-  return state.playback.active ? null : state.rebootChoice
-}
 
 export function getOtherPlayers(state: ClientGameState): readonly OpponentPlayer[] {
   return state.players.flatMap((player) => {
@@ -293,7 +287,7 @@ function updatePlayback(state: ClientGameState, playback: RobotPlaybackState): C
   }
 }
 
-function playRebootFall(state: ClientGameState, choice: RebootChoice, reducedMotion?: boolean): ClientGameState {
+function playRebootFall(state: ClientGameState, choice: RebootDecision, reducedMotion?: boolean): ClientGameState {
   return updatePlayback(state, robotPlaybackReducer(state.playback, {
     type: 'enqueue', board: reducedMotion ? null : state.board,
     action: {
@@ -328,20 +322,34 @@ export function gameStateReducer(
         return state
       }
 
-      const { decisionGroup, decisionPlayerId } = event.payload
-      const next = decisionPlayerId ? adoptPendingHand(state) : state
-      return {
-        ...next,
+      const { decisionGroup, decisionPlayerId, rebootDecision, completedReboot } = event.payload
+      const ready = decisionPlayerId ? adoptPendingHand(state) : state
+      let next: ClientGameState = {
+        ...ready,
         decisionGroup: decisionGroup ?? null,
         decisionPlayerId,
+        rebootDecision: rebootDecision ?? null,
         submittingDecisions: false,
         error: null,
         ...(decisionPlayerId && {
           phase: 'EXECUTING' as const,
           handReady: false,
-          playbackProgram: next.playback.active ? next.playbackProgram : next.registers,
+          playbackProgram: ready.playback.active ? ready.playbackProgram : ready.registers,
         }),
       }
+      if (completedReboot) {
+        const robot = state.playback.robots.find(({ robotId }) => robotId === completedReboot.robotId)
+        const orientation = completedReboot.orientation ?? robot?.position.orientation
+        if (orientation) next = updatePlayback(next, robotPlaybackReducer(next.playback, {
+          type: 'enqueue', board: event.reducedMotion ? null : state.board,
+          action: {
+            kind: 'REBOOT', stage: 'landing', robotId: completedReboot.robotId, clearance: completedReboot.clearance,
+            position: { coordinate: completedReboot.landedAt, orientation },
+          },
+        }))
+      }
+      return rebootDecision && rebootDecision.id !== state.rebootDecision?.id
+        ? playRebootFall(next, rebootDecision, event.reducedMotion) : next
     }
 
     case 'submitting-decisions':
@@ -424,7 +432,7 @@ export function gameStateReducer(
       return {
         ...state,
         aborted: true,
-        rebootChoice: null,
+        rebootDecision: null,
         programmingTimer: { status: 'CLOSED' },
         error: 'This game has encountered an error and cannot continue.',
       }
@@ -457,7 +465,7 @@ export function gameStateReducer(
         decisionGroup: result.decisionGroup ?? null,
         decisionPlayerId: snapshot.decisionPlayerId ?? null,
         programmingTimer: snapshot.programmingTimer,
-        rebootChoice: snapshot.rebootChoice ?? null,
+        rebootDecision: snapshot.rebootDecision ?? null,
         paused: snapshot.paused,
         proposals: snapshot.proposals ?? [],
         aborted: snapshot.aborted,
@@ -473,28 +481,7 @@ export function gameStateReducer(
         playback: createRobotPlaybackState(snapshot.robots, snapshot.players),
         board: createBoardFromSnapshot(snapshot.board, snapshot.antenna),
       }
-      return joined.rebootChoice ? playRebootFall(joined, joined.rebootChoice, event.reducedMotion) : joined
-    }
-    case 'reboot-choice': {
-      const { choice, completed, gameId } = event.payload
-      if (gameId !== state.assignment?.gameId) return state
-      let next: ClientGameState = {
-        ...state,
-        ...(choice ? { phase: 'EXECUTING', handReady: false } : {}),
-        rebootChoice: choice,
-      }
-      if (completed) {
-        const robot = state.playback.robots.find(({ robotId }) => robotId === completed.robotId)
-        const orientation = completed.orientation ?? robot?.position.orientation
-        if (orientation) next = updatePlayback(next, robotPlaybackReducer(next.playback, {
-          type: 'enqueue', board: event.reducedMotion ? null : state.board,
-          action: {
-            kind: 'REBOOT', stage: 'landing', robotId: completed.robotId, clearance: completed.clearance,
-            position: { coordinate: completed.landedAt, orientation },
-          },
-        }))
-      }
-      return choice && choice.id !== state.rebootChoice?.id ? playRebootFall(next, choice, event.reducedMotion) : next
+      return joined.rebootDecision ? playRebootFall(joined, joined.rebootDecision, event.reducedMotion) : joined
     }
     case 'dealt': {
       const hand = event.hand

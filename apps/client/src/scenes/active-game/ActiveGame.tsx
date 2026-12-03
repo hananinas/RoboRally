@@ -14,7 +14,6 @@ import {
   registersAreFilled, 
   getOtherPlayers,
   getFinalStandings,
-  visibleRebootChoice,
   type ClientGameState , 
   type ProgramCard 
 } from './gameState.ts'
@@ -23,7 +22,6 @@ import LeaveGameButton from './components/LeaveGameButton.tsx'
 import VoteControl from './components/VoteControl.tsx'
 import GameOverBanner from './components/GameOverBanner.tsx'
 import FinalStandings from './components/FinalStandings.tsx'
-import RebootFacingPanel from './components/RebootFacingPanel.tsx'
 
 
 function isGameOver(state: ClientGameState): boolean {
@@ -72,7 +70,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const handleUndo = () => dispatch({ type: 'undo' })
   const handleRedo = () => dispatch({ type: 'redo' })
   const hasHand = state.handVersion > 0
-  const showInteractionConsole = state.rebootChoice === null && state.decisionPlayerId !== null && !state.playback.active && !state.aborted && state.winner === null
+  const showInteractionConsole = state.decisionPlayerId !== null && !state.playback.active && !state.aborted && state.winner === null
   const decisionPlayerName = state.players.find(({ playerId }) => playerId === state.decisionPlayerId)?.username ?? 'another player'
   const decisionStatus = state.decisionGroup ? 'Your turn to choose' : `Waiting for ${decisionPlayerName} to choose`
   const handRetired = !state.handReady || state.phase !== 'PROGRAMMING' ||
@@ -93,8 +91,6 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const gameOver = isGameOver(state) && state.connected
   const ownRobot = state.playback.robots.find((robot) => robot.robotId === state.assignment?.robotId)
   const robotColour = ownRobot?.colour
-  const choice = visibleRebootChoice(state)
-  const choosingPlayer = state.players.find((candidate) => candidate.playerId === choice?.playerId)
   const winnerRobotId = state.players.find((candidate) => candidate.playerId === state.winner?.playerId)?.robotId
   const winnerRobot = state.playback.robots.find((robot) => robot.robotId === winnerRobotId)
   const winnerColour = winnerRobot?.colour
@@ -130,7 +126,6 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
           robots={state.playback.robots}
           focus={winnerFocus}
           celebration={celebration}
-          rebootTarget={choice?.landedAt}
         />
       )}
       <div className="game-overlay">
@@ -180,7 +175,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             paused={state.paused || !state.connected}
           />
         )}
-        {hasHand && !gameOver && !state.rebootChoice && (
+        {hasHand && !gameOver && !state.rebootDecision && (
           <ProgrammingHand
             key={state.handVersion}
             cards={hand}
@@ -196,21 +191,12 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
         {showInteractionConsole && (
           <PlayerInteractionConsole
             group={state.decisionGroup}
+            robot={ownRobot}
             waitingFor={decisionPlayerName}
             disabled={leaving || state.paused || !state.connected}
             submitting={state.submittingDecisions}
             error={state.error}
             onDone={game.submitDecisions}
-          />
-        )}
-        {choice && !gameOver && (
-          <RebootFacingPanel
-            key={choice.id}
-            choice={choice}
-            robot={choice.playerId === state.assignment?.playerId ? ownRobot : undefined}
-            choosingPlayer={choosingPlayer?.username}
-            disabled={leaving || state.paused || !state.connected}
-            onConfirm={game.chooseRebootFacing}
           />
         )}
         {gameOver && (
