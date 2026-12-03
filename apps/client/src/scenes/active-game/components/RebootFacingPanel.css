@@ -8,20 +8,14 @@
 
 .reboot-facing {
   display: grid;
-  grid-template-columns: 1fr auto minmax(0, 1fr);
+  grid-template-columns: 1fr 56px 74px 56px minmax(0, 1fr);
   align-items: center;
-  gap: clamp(10px, 2.6vw, 22px);
+  gap: var(--ui-space-sm);
   padding: var(--ui-space-sm);
-  border-radius: var(--ui-control-radius);
-  background: var(--hud-surface-inset);
 }
 
-.reboot-facing__controls {
+.reboot-facing__turn:first-child {
   grid-column: 2;
-  display: grid;
-  grid-template-columns: 56px 74px 56px;
-  gap: var(--ui-space-sm);
-  align-items: center;
 }
 
 .reboot-facing__turn {
@@ -81,7 +75,6 @@
   inset: 0;
   display: grid;
   place-items: center;
-  rotate: var(--reboot-facing-angle);
   transition: rotate 160ms ease-out;
 }
 
@@ -119,14 +112,7 @@
 
 @media (max-width: 470px) {
   .reboot-facing {
-    grid-template-columns: minmax(0, 1fr) 64px;
-    gap: 8px;
-  }
-
-  .reboot-facing__controls {
-    grid-column: 1;
-    justify-content: center;
-    grid-template-columns: 44px 62px 44px;
+    grid-template-columns: minmax(0, 1fr) 44px 62px 44px minmax(64px, 1fr);
     gap: 5px;
   }
 

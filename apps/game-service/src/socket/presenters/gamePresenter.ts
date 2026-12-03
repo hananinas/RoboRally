@@ -218,7 +218,6 @@ export function presentProgramFinalized(
 export function presentRobotActionResolved(
   gameId: GameId,
   result: NextActionResult,
-  rebootChoicesResolved = false,
 ): RobotActionResolved {
   const { action, registerIndex, playerId } = result
   return {
@@ -234,8 +233,13 @@ export function presentRobotActionResolved(
       position: presentPosition(robot.position, robot.direction),
     })),
     reboots: result.reboots.map(presentRebootEffect),
-    ...(rebootChoicesResolved ? { rebootsStaged: true as const } : {}),
+    ...rebootPlaybackStatus(result.reboots),
   }
+}
+
+// A chosen facing means the decision event already carried this reboot's animation.
+function rebootPlaybackStatus(reboots: readonly RebootResult[]): { rebootsStaged?: true } {
+  return reboots.some(({ direction }) => direction !== undefined) ? { rebootsStaged: true } : {}
 }
 
 export function presentRebootEffect({ robotId, fellAt, landedAt, direction, clearance }: RebootResult): RebootEffect {
@@ -250,7 +254,7 @@ export function presentRebootEffect({ robotId, fellAt, landedAt, direction, clea
   }
 }
 
-export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult, rebootChoicesResolved = false): EnvironmentStepResolved {
+export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
   const robots = result.robots.map(({ robotId, position, direction }) => ({
@@ -258,6 +262,6 @@ export function presentEnvironmentStepResolved(gameId: GameId, result: Environme
     position: presentPosition(position, direction),
   }))
   return kind === 'CONVEYORS'
-    ? { gameId, kind, robots, reboots: result.reboots.map(presentRebootEffect), ...(rebootChoicesResolved ? { rebootsStaged: true as const } : {}) }
+    ? { gameId, kind, robots, reboots: result.reboots.map(presentRebootEffect), ...rebootPlaybackStatus(result.reboots) }
     : { gameId, kind, robots }
 }

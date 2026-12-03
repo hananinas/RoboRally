@@ -89,11 +89,9 @@ export function createActionScheduler(
 
         const step = game.executeNextStep()
         if (step.type === 'robot') {
-          io.to(publicRoom).emit(
-            'robot.actionResolved', presentRobotActionResolved(game.id, step.result, step.rebootChoicesResolved),
-          )
+          io.to(publicRoom).emit('robot.actionResolved', presentRobotActionResolved(game.id, step.result))
         } else if (step.type === 'environment') {
-          const result = presentEnvironmentStepResolved(game.id, step.result, step.rebootChoicesResolved)
+          const result = presentEnvironmentStepResolved(game.id, step.result)
           const changed = result.kind === 'CHECKPOINTS' ? result.checkpointProgress.length > 0 : result.robots.length > 0
           if (changed) io.to(publicRoom).emit('environment.stepResolved', result)
         }

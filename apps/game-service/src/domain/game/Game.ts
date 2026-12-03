@@ -43,12 +43,12 @@ export type RebootResult = Readonly<{
   clearance?: Readonly<{ robotId: RobotId; from: Position; to: Position; direction: Direction }>
 }>
 
+type StagedReboot = { group: DecisionGroup; result: RebootResult }
+
 type PendingRebootAction = {
   step: ResolvedActivationStep
   before: ReadonlyMap<RobotId, Readonly<{ position: Position; direction: Direction }>>
-  landed: Map<RobotId, Readonly<{ position: Position; direction: Direction }>>
-  choices: { group: DecisionGroup; index: number }[]
-  reboots: RebootResult[]
+  reboots: StagedReboot[]
 }
 
 // What an activation step changed about the game as a whole. declaredWinner is
@@ -82,10 +82,9 @@ type EnvironmentProgress = { stepIndex: number; rebooted?: Set<RobotId> }
 
 export type EnvironmentStepResult = AppliedEnvironmentChanges & ActivationProgress
 
-type ResolvedActivationStep = (
+type ResolvedActivationStep =
   | Readonly<{ type: 'robot'; result: NextActionResult }>
   | Readonly<{ type: 'environment'; result: EnvironmentStepResult }>
-) & Readonly<{ rebootChoicesResolved?: true }>
 
 export type ActivationStep = ResolvedActivationStep | Readonly<{ type: 'reboot'; result: ActivationProgress }>
 
@@ -183,8 +182,12 @@ export class Game {
     }
   }
 
+  private get nextReboot(): StagedReboot | undefined {
+    return this.pendingRebootAction?.reboots.find(({ result }) => result.direction === undefined)
+  }
+
   get pendingDecisions(): DecisionGroup | null {
-    return this.pendingRebootAction?.choices[0]?.group ??
+    return this.nextReboot?.group ??
       (this.decisionState?.answer === undefined ? this.decisionState?.group ?? null : null)
   }
 
@@ -235,8 +238,12 @@ export class Game {
   }
 
   robotSnapshot(robot: Robot): { position: Position; direction: Direction } {
-    return this.pendingRebootAction?.landed.get(robot.id) ?? this.pendingRebootAction?.before.get(robot.id) ??
-      { position: this.robotPlacements.positionOf(robot.id), direction: robot.direction }
+    const pending = this.pendingRebootAction
+    const landed = pending?.reboots.findLast(({ result }) => result.direction !== undefined &&
+      (result.robotId === robot.id || result.clearance?.robotId === robot.id))?.result
+    if (landed?.robotId === robot.id) return { position: landed.landedAt, direction: landed.direction! }
+    if (landed?.clearance) return { position: landed.clearance.to, direction: landed.clearance.direction }
+    return pending?.before.get(robot.id) ?? { position: this.getRobotPosition(robot.id), direction: robot.direction }
   }
 
   registerViewsFor(player: Player): readonly RegisterView[] {
@@ -280,7 +287,9 @@ export class Game {
     this.cancelledRobotIds.delete(player.robot.id)
     if (this.decisionState?.group.playerId === playerId) this.decisionState = null
     if (this.pendingRebootAction) {
-      this.pendingRebootAction.choices = this.pendingRebootAction.choices.filter((choice) => choice.group.playerId !== playerId)
+      this.pendingRebootAction.reboots = this.pendingRebootAction.reboots.filter(
+        ({ group, result }) => group.playerId !== playerId || result.direction !== undefined,
+      )
       if (this.roster.players.length === 0) this.pendingRebootAction = null
     }
     const progress = this.recheckActivationPhase()
@@ -450,14 +459,15 @@ export class Game {
     const reboots = 'reboots' in step.result ? step.result.reboots : []
     if (!reboots.length) return step
     this.pendingRebootAction = {
-      step, before, landed: new Map(), reboots: [...reboots],
-      choices: reboots.map(({ robotId, fellAt }, index) => {
+      step, before,
+      reboots: reboots.map((result) => {
+        const { robotId, fellAt } = result
         const { id: playerId, robot } = this.roster.requireOwner(robotId)
         const decision: RebootDecision = {
           id: randomUUID(), kind: 'reboot', registerIndex: this.registerIndex, robotId, fellAt,
           orientation: orientationOf(robot.direction), options: ['NORTH', 'EAST', 'SOUTH', 'WEST'],
         }
-        return { index, group: { id: decision.id, playerId, decisions: [decision] } }
+        return { result, group: { id: decision.id, playerId, decisions: [decision] } }
       }),
     }
     return { type: 'reboot', result: NO_PROGRESS }
@@ -465,31 +475,30 @@ export class Game {
 
   private finishReboot(playerId: PlayerId, direction: Direction): RebootResult {
     const pending = this.pendingRebootAction!
-    const { index } = pending.choices.shift()!
+    const reboot = this.nextReboot!
     const robot = this.roster.requirePlayer(playerId).robot
     robot.turn(direction - robot.direction)
-    const reboot = pending.reboots[index]
-    const clearance = reboot.clearance && {
-      ...reboot.clearance,
-      direction: pending.landed.get(reboot.clearance.robotId)?.direction ?? reboot.clearance.direction,
+    const clearance = reboot.result.clearance
+    const chosenFacing = clearance && pending.reboots.findLast(({ result }) =>
+      result.robotId === clearance.robotId && result.direction !== undefined)?.result.direction
+    reboot.result = {
+      ...reboot.result,
+      direction,
+      ...(clearance && { clearance: { ...clearance, direction: chosenFacing ?? clearance.direction } }),
     }
-    if (clearance) pending.landed.set(clearance.robotId, { position: clearance.to, direction: clearance.direction })
-    pending.landed.set(robot.id, { position: reboot.landedAt, direction })
-    const completed = { ...reboot, direction, ...(clearance ? { clearance } : {}) }
-    pending.reboots[index] = completed
-    return completed
+    return reboot.result
   }
 
   private continueRebootAction(pending: PendingRebootAction): ActivationStep {
-    if (pending.choices.length > 0) return { type: 'reboot', result: NO_PROGRESS }
+    if (this.nextReboot) return { type: 'reboot', result: NO_PROGRESS }
     this.pendingRebootAction = null
     const { step } = pending
     const robots = new Map(this.players.map(({ robot }) => [robot.id, robot]))
-    const reboots = pending.reboots.filter(({ robotId }) => robots.has(robotId))
+    const reboots = pending.reboots.map(({ result }) => result).filter(({ robotId }) => robots.has(robotId))
     if (step.type === 'environment') {
       if (step.result.kind !== 'CONVEYORS') return step
       return {
-        type: 'environment', rebootChoicesResolved: true,
+        type: 'environment',
         result: {
           ...step.result, reboots,
           robots: step.result.robots.flatMap((state) => {
@@ -499,22 +508,19 @@ export class Game {
         },
       }
     }
-    const { action, pushedRobots } = step.result
-    const affected = new Map(pushedRobots.map((robot) => [robot.robotId, robot]))
-    for (const { robotId } of reboots) {
-      const robot = robots.get(robotId)!
-      if (robotId !== action.robotId &&
-          (affected.has(robotId) || pending.before.get(robotId)?.direction !== robot.direction)) {
-        affected.set(robotId, { robotId, position: this.robotPlacements.positionOf(robotId), direction: robot.direction })
-      }
-    }
+    const { action } = step.result
+    const pushedRobots = this.players.flatMap(({ robot }) => {
+      if (robot.id === action.robotId) return []
+      const final = this.robotSnapshot(robot)
+      const before = pending.before.get(robot.id)
+      return before && samePosition(final.position, before.position) && final.direction === before.direction
+        ? [] : [{ robotId: robot.id, ...final }]
+    })
     return {
-      type: 'robot', rebootChoicesResolved: true,
+      type: 'robot',
       result: {
-        ...step.result,
+        ...step.result, pushedRobots, reboots,
         action: { ...action, direction: robots.get(action.robotId)?.direction ?? action.direction },
-        pushedRobots: [...affected.values()].filter(({ robotId }) => robots.has(robotId)),
-        reboots,
       },
     }
   }
