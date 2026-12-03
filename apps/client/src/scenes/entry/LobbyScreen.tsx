@@ -39,7 +39,7 @@ export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pendi
               onClick={() => setSelectedMap(map.id)}
             >
               <img src={map.icon} alt="" />
-              {map.name}
+              <span className="map-option__name">{map.name}</span>
             </button>
           ))}
         </div>

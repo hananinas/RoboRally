@@ -124,15 +124,23 @@
 
 .map-options {
   display: grid;
-  gap: 10px;
+  gap: var(--entry-space-3);
   margin-block: var(--entry-space-4);
+  /* The minimum is what sizes the cards: auto-fill spends extra width on more
+     columns, not bigger ones. At the panel's width this gives three across. */
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  /* Each card is as tall as its own board, so the shape of a course reads from
+     the card's silhouette before you have looked at the picture. */
+  align-items: start;
 }
 
 .map-option {
   display: flex;
-  align-items: center;
-  gap: var(--entry-space-3);
-  padding: var(--entry-space-3);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--entry-space-2);
+  padding: 0 0 var(--entry-space-3);
+  overflow: hidden;
   border: 1px solid var(--entry-border);
   border-radius: var(--entry-radius-md);
   background: transparent;
@@ -142,11 +150,16 @@
   cursor: pointer;
 }
 
+/* Edge to edge at the board's own proportions, so no course is cropped and
+   none is padded out with empty grey. */
 .map-option img {
-  width: 180px;
-  height: 120px;
-  border-radius: 4px;
-  object-fit: contain;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.map-option__name {
+  padding-inline: var(--entry-space-3);
 }
 
 .lobby--selected,
@@ -195,6 +208,11 @@
   width: min(100% - 32px, 420px);
   margin-block: auto;
   padding-block: var(--entry-space-5);
+}
+
+/* Choosing a map wants room for a grid of boards, so the panel grows for it. */
+.entry-layout:has(.map-options) {
+  width: min(100% - 48px, 984px);
 }
 
 .entry-layout--wide {

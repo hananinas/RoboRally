@@ -3,37 +3,69 @@
 // of it.
 import { BOARDS } from './boards.mjs'
 
-// Every element list a board may carry, each a list of things with an `at`.
+// Every element list a board may carry, each holding things with an `at`.
 const PLACED = ['walls', 'conveyors', 'pits', 'gears', 'startTiles', 'rebootTiles',
   'pushPanels', 'boardLasers', 'energySpaces']
 
-const shift = ([x, y], [dx, dy]) => [x + dx, y + dy]
+const CLOCKWISE = ['NORTH', 'EAST', 'SOUTH', 'WEST']
+const turnDirection = (direction, turns) => CLOCKWISE[(CLOCKWISE.indexOf(direction) + turns) % 4]
 
-function shiftElement(element, offset) {
-  if (Array.isArray(element)) return shift(element, offset)
-  return { ...element, at: shift(element.at, offset) }
+// A cell of a width x height board, after turning the board clockwise.
+function turnCell([x, y], turns, width, height) {
+  switch (turns) {
+    case 1: return [height - 1 - y, x]
+    case 2: return [width - 1 - x, height - 1 - y]
+    case 3: return [y, width - 1 - x]
+    default: return [x, y]
+  }
+}
+
+function placeElement(element, turns, board, [dx, dy]) {
+  const put = (at) => {
+    const [x, y] = turnCell(at, turns, board.width, board.height)
+    return [x + dx, y + dy]
+  }
+  if (Array.isArray(element)) return put(element)
+
+  // Sprite names and gear rotations are relative to the robot, so they turn
+  // with the board and need no adjusting. Directions are absolute.
+  const turned = { ...element, at: put(element.at) }
+  if (turned.direction !== undefined) turned.direction = turnDirection(turned.direction, turns)
+  if (turned.directions !== undefined) {
+    turned.directions = turned.directions.map((d) => turnDirection(d, turns))
+  }
+  if (turned.entersFrom !== undefined) {
+    turned.entersFrom = turned.entersFrom.map((d) => turnDirection(d, turns))
+  }
+  return turned
 }
 
 export function compose({ boards, checkpoints }) {
   const layout = { area: [], walls: [], checkpoints }
 
-  for (const [name, at] of boards) {
+  for (const [name, at, degrees = 0] of boards) {
     const board = BOARDS[name]
     if (board === undefined) throw new Error(`No such board: ${name}`)
+    if (degrees % 90 !== 0) throw new Error(`${name} is turned by ${degrees}, not a quarter turn`)
+
+    const turns = ((degrees / 90) % 4 + 4) % 4
+    const width = turns % 2 === 0 ? board.width : board.height
+    const height = turns % 2 === 0 ? board.height : board.width
 
     // One rectangle per board, which is what makes an L-shaped course just a
     // course whose boards do not line up.
-    layout.area.push({ x: at[0], y: at[1], width: board.width, height: board.height })
+    layout.area.push({ x: at[0], y: at[1], width, height })
 
     if (board.antenna !== undefined) {
       if (layout.antenna !== undefined) throw new Error('A course has one antenna')
-      layout.antenna = { ...board.antenna, x: board.antenna.x + at[0], y: board.antenna.y + at[1] }
+      const [x, y] = placeElement([board.antenna.x, board.antenna.y], turns, board, at)
+      layout.antenna = { x, y, angle: board.antenna.angle + turns * Math.PI / 2 }
     }
 
     for (const key of PLACED) {
       if (board[key] === undefined) continue
       layout[key] ??= []
-      layout[key].push(...board[key].map((element) => shiftElement(element, at)))
+      layout[key].push(...board[key].map((element) => placeElement(element, turns, board, at)))
     }
   }
 
