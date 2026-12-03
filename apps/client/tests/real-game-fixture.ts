@@ -23,8 +23,8 @@ function migratedDataDir(): string {
 
 export const test = base.extend<{ realGameService: void; gameServiceArgs: readonly string[] }>({
   gameServiceArgs: [[
-    '--import', fileURLToPath(new URL('./deterministic-random.mjs', import.meta.url)),
-    fileURLToPath(new URL('../../game-service/dist/main.js', import.meta.url)),
+    '--experimental-test-module-mocks',
+    fileURLToPath(new URL('./offer-retired-maps.mjs', import.meta.url)),
   ], { option: true }],
   realGameService: [async ({ request, gameServiceArgs }, runTest) => {
     const gameDataDir = migratedDataDir()

@@ -19,7 +19,13 @@ mock.module('../../game-service/dist/infra/MapRepository.js', {
         loadAll: () => repository.loadAll().map((map) => ({
           ...map,
           retiredAt: null,
-          layout: { ...map.layout, startTiles: COLUMNS.map((x) => [x, ROW_Y]) },
+          layout: {
+            ...map.layout,
+            startTiles: [
+              ...COLUMNS.map((x) => [x, ROW_Y]),
+              ...map.layout.startTiles.slice(COLUMNS.length),
+            ],
+          },
         })),
       }
     },
