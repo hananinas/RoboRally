@@ -1,11 +1,14 @@
-import type { GameInitialization, PublicGameState, RobotSpriteId, User, VoteAction, Winner } from '@robo-rally/game-events'
+import type { GameInitialization, PublicGameState, User, VoteAction, Winner } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
 import type { GameSocket, GameSocketServer } from '@/socket/gameServer'
-import type { AddPlayerError, Game, Player } from '@/domain/game/index'
+import type { ActivationProgress, AddPlayerError, BoardMapName, Game, Player, PlayerId } from '@/domain/game/index'
+import type { LobbyMember } from '@/domain/lobby/Lobby'
+import type { GameRepository } from '@/infra/GameRepository'
 import {
   presentInitialization, presentPlayerConnectionChanged, presentProgrammingTimer, presentPublicGameState, presentWinner,
 } from '@/socket/presenters/gamePresenter'
 import { createActionScheduler, type ActionScheduler } from '@/socket/gameSession/actionScheduler'
+import { createGameRecorder, type GameRecorder } from '@/socket/gameSession/gameRecorder'
 import { createProgrammingTimer, type ProgrammingTimer, type ProgrammingTimerState } from '@/programmingTimer'
 import { publishProgramFinalized } from '@/socket/gameSession/programFinalization'
 import { castVote, reconcileProposals, voteSummaries, type Proposal, type Voting, type VoteUpdate } from '@/socket/gameSession/voting'
@@ -15,6 +18,8 @@ import { Seats, type Seated } from '@/socket/seats'
 type GameOccupant = { user: User; player: Player }
 
 export type Seat = Seated<GameOccupant>
+
+export type SeatAssignment = LobbyMember & { connectionId: string }
 
 type SessionChange = { removedUserIds: string[]; announce: () => void }
 
@@ -31,18 +36,23 @@ export class GameSession {
   private ballots: Voting<VoteAction> = []
   readonly actionScheduler: ActionScheduler
   readonly programmingTimer: ProgrammingTimer
-  private recordedWinner: Winner | null = null
-  private winnerAnnounced = false
+  private readonly recorder: GameRecorder
+  private declaredWinner: Winner | null = null
 
-  constructor(io: GameSocketServer, game: Game) {
+  constructor(io: GameSocketServer, game: Game, repository: GameRepository, mapName: BoardMapName) {
     this.io = io
     this.game = game
     this.publicRoom = `game:${game.id}:public`
 
+    this.recorder = createGameRecorder({
+      repository, game, mapName, seats: () => this.seats.values(),
+    })
     this.actionScheduler = createActionScheduler({
       io, game, publicRoom: this.publicRoom,
       playerRoom: (playerId) => this.playerRoom(playerId),
-      announceWinnerIfConcluded: () => this.announceWinnerIfConcluded(),
+      onWinnerDeclared: (playerId) => this.announceWinner(playerId),
+      onRoundConcluded: () => this.recorder.saveState(),
+      onAborted: () => this.recorder.saveAborted(),
       onProgrammingStarted: () => this.programmingTimer.reset(),
       onStop: () => this.programmingTimer.stop(),
     })
@@ -69,6 +79,7 @@ export class GameSession {
       this.game.abort()
       this.ballots = []
       this.io.to(this.publicRoom).emit('game.aborted', { gameId: this.game.id })
+      this.recorder.saveAborted()
     }
   }
 
@@ -82,22 +93,16 @@ export class GameSession {
     return `game:${this.game.id}:player:${playerId}`
   }
 
-  winner(): Winner | null {
-    if (this.recordedWinner === null && this.game.winner !== undefined) {
-      const seat = this.seats.values().find(({ player }) => player.id === this.game.winner)
-      this.recordedWinner = presentWinner(this.game.winner, seat?.user.username ?? '')
-    }
-    return this.recordedWinner
-  }
-
-  private announceWinnerIfConcluded(): void {
-    if (this.winnerAnnounced || this.game.winner === undefined) return
-    this.winnerAnnounced = true
-    this.io.to(this.publicRoom).emit('game.won', { gameId: this.game.id, ...this.winner()! })
+  // Recorded when the win is declared: the winner may leave before anyone asks.
+  private announceWinner(playerId: PlayerId): void {
+    const seat = this.seats.values().find(({ player }) => player.id === playerId)
+    this.declaredWinner = presentWinner(playerId, seat?.user.username ?? '')
+    this.io.to(this.publicRoom).emit('game.won', { gameId: this.game.id, ...this.declaredWinner })
+    this.recorder.saveFinished(playerId)
   }
 
   publicState(): PublicGameState {
-    return presentPublicGameState(this.game, this.programmingTimer.state(), this.seats.values(), this.winner(), voteSummaries(this.ballots))
+    return presentPublicGameState(this.game, this.programmingTimer.state(), this.seats.values(), this.declaredWinner, voteSummaries(this.ballots))
   }
 
   private publishVotes(): void {
@@ -229,11 +234,16 @@ export class GameSession {
     }
   }
 
-  addSeat(user: User, connectionId: string, robotSpriteId: RobotSpriteId, colour?: string): Result<Player, AddPlayerError> {
-    return this.game.addPlayer(robotSpriteId, colour).map((player) => {
-      this.seats.add({ user, player, connectionId })
-      return player
-    })
+  addSeats(members: readonly SeatAssignment[]): Result<readonly Player[], AddPlayerError> {
+    const players: Player[] = []
+    for (const { user, connectionId, robotSpriteId, colorHex } of members) {
+      const seated = this.game.addPlayer(robotSpriteId, colorHex)
+      if (seated.isErr()) return err(seated.error)
+      this.seats.add({ user, player: seated.value, connectionId })
+      players.push(seated.value)
+    }
+    this.recorder.saveState()
+    return ok(players)
   }
 
   leave(socket: GameSocket): Result<SessionChange, 'NOT_A_MEMBER'> {
@@ -246,14 +256,19 @@ export class GameSession {
   }
 
   private removeSeats(seats: Seat[], shouldPublishVotes: boolean): SessionChange {
-    let roundConcluded = false
+    let progress: ActivationProgress = { roundConcluded: false, declaredWinner: null }
     let announceResumed: (() => void) | undefined
     for (const { user, player, connectionId } of seats) {
       const removal = this.game.removePlayer(player.id)
-      roundConcluded ||= removal.roundConcluded
+      progress = {
+        roundConcluded: progress.roundConcluded || removal.roundConcluded,
+        declaredWinner: progress.declaredWinner ?? removal.declaredWinner,
+      }
       this.seats.remove(user.userId)
+      this.recorder.markPlayerLeft(player.id)
       if (connectionId === null) announceResumed = this.resumeUnlessStillDisconnected()
     }
+    if (this.seats.size === 0) this.recorder.saveAborted()
 
     // The handler clears all removed memberships before publishing the departures.
     const announce = () => {
@@ -269,7 +284,7 @@ export class GameSession {
         this.actionScheduler.scheduleNextAction()
         this.closeTimerIfRoundConcluded()
         if (announceResumed) announceResumed()
-        else this.actionScheduler.announceProgress({ roundConcluded })
+        else this.actionScheduler.announceProgress(progress)
       }
     }
     return { removedUserIds: seats.map(({ user }) => user.userId), announce }

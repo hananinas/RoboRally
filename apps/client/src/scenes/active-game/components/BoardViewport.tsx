@@ -204,7 +204,7 @@ function RobotPiece({
     '--tank-move-duration': motionDuration,
     '--tank-move-delay': motion?.delayMs ? `${motion.delayMs}ms` : undefined,
     '--tank-move-easing': motion?.moveEasing,
-    '--tank-turn-duration': motionDuration,
+    '--tank-turn-duration': motion?.turnDurationMs === undefined ? motionDuration : `${motion.turnDurationMs}ms`,
   }
 
   return (

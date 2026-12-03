@@ -405,4 +405,11 @@ After all robots execute their cards, the server resolves the implemented board
 effects in rulebook order. Each step uses the board state left by the previous
 step and applies its changes together. The client plays the results in server order.
 
+The conveyor passes run blue, blue, then green. Each pass with movement emits
+one `environment.stepResolved` event of kind `CONVEYORS`, with final robot poses
+and any reboots. For simultaneous falls, the server assigns reboot destinations
+by the fall squares in board reading order. A robot rebooted by a belt sits out
+the remaining conveyor passes in that register and loses its remaining program
+for the round.
+
 `Robot actions → Board effects → Next register or hand`

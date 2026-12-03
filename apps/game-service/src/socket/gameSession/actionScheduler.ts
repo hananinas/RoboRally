@@ -1,5 +1,5 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
-import type { Game } from '@/domain/game/index'
+import type { ActivationProgress, Game, PlayerId } from '@/domain/game/index'
 import { presentCardsDealt, presentEnvironmentStepResolved, presentRegistersChanged, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
 import type { GameSocketServer } from '@/socket/gameServer'
 import { logError } from '@/logger'
@@ -9,19 +9,24 @@ export type ActionSchedulerDeps = {
   game: Game
   publicRoom: string
   playerRoom: (playerId: string) => string
-  announceWinnerIfConcluded: () => void
+  onWinnerDeclared: (playerId: PlayerId) => void
+  onRoundConcluded: () => void
+  onAborted: () => void
   onProgrammingStarted: () => void
   onStop: () => void
 }
 
 export type ActionScheduler = {
   scheduleNextAction: () => void
-  announceProgress: (result: { roundConcluded: boolean }) => void
+  announceProgress: (progress: ActivationProgress) => void
   stop: () => void
 }
 
 export function createActionScheduler(
-  { io, game, publicRoom, playerRoom, announceWinnerIfConcluded, onProgrammingStarted, onStop }: ActionSchedulerDeps,
+  {
+    io, game, publicRoom, playerRoom, onWinnerDeclared, onRoundConcluded, onAborted,
+    onProgrammingStarted, onStop,
+  }: ActionSchedulerDeps,
 ): ActionScheduler {
   let announcedGroupId: string | null = null
   let scheduledAction: NodeJS.Immediate | undefined
@@ -55,10 +60,13 @@ export function createActionScheduler(
     }
   }
 
-  function announceProgress(result: { roundConcluded: boolean }): void {
+  function announceProgress(progress: ActivationProgress): void {
     announceDecisions(game.pendingDecisions)
-    announceWinnerIfConcluded()
-    if (result.roundConcluded) announceHands()
+    if (progress.declaredWinner !== null) onWinnerDeclared(progress.declaredWinner)
+    if (progress.roundConcluded) {
+      announceHands()
+      onRoundConcluded()
+    }
   }
 
   function scheduleNextAction(): void {
@@ -76,7 +84,7 @@ export function createActionScheduler(
           io.to(publicRoom).emit('robot.actionResolved', presentRobotActionResolved(game, step.result))
         } else {
           const result = presentEnvironmentStepResolved(game.id, step.result)
-          const changed = result.kind === 'GEARS' ? result.robots.length > 0 : result.checkpointProgress.length > 0
+          const changed = result.kind === 'CHECKPOINTS' ? result.checkpointProgress.length > 0 : result.robots.length > 0
           if (changed) io.to(publicRoom).emit('environment.stepResolved', result)
         }
         announceProgress(step.result)
@@ -91,6 +99,7 @@ export function createActionScheduler(
         stop()
         game.abort()
         io.to(publicRoom).emit('game.aborted', { gameId: game.id })
+        onAborted()
       }
     })
   }
