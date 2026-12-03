@@ -177,65 +177,18 @@ As a player, I want conveyor belts to move my robot predictably so that I can pl
 
 ## V4
 
+### V4-01 - Find and resume a saved race
+
+As a returning player, I want to find my unfinished race after a server restart and resume it from the last completed round so that my group can continue playing.
+
 ### V4-02 - Choose the lobby size
 
-As a host, I want to set a target player count within the board's capacity so that I can start the race when the intended number of players has joined.
+As a host, I want to set one target player count within the board's capacity so that I can start the race when the intended number of players has joined.
 
-### V4-03 - Find a race to join or resume
+### V4-03 - Add a board from a definition
 
-As a signed-in player, I want to distinguish open lobbies from my unfinished races so that I can join a new race or return to one I was already playing.
+As a game maintainer, I want to add a playable course using a board definition so that players can choose more courses without changes to the game logic.
 
-### V4-04 - Add boards without programming
+### V4-04 - Draw cards when programming times out
 
-As a game maintainer, I want to add new boards through board definitions without changing application code, so that I can expand the available courses without programming each board.
-
-### V4-10 - Draw cards when programming times out
-
-As a player, I want empty registers to be filled from my own programming deck when the programming timer expires, so that an unfinished program follows the same deck rules as the rest of the game.
-
-### V4-11 - Resume a saved race after a restart
-
-As a player, I want to resume my unfinished race from the last completed round after the server restarts so that my group can continue playing.
-
-
-## Deferred beyond V4
-
-### V4-05 - Resolve SPAM damage
-
-As a player, I want damage to add SPAM cards to my discard pile and programmed SPAM cards to be replaced by commands drawn from my programming deck, so that damage affects the predictability of my robot's actions.
-
-### V4-06 - Resolve additional damage types
-
-As a player, I want WORM, TROJAN HORSE, and VIRUS cards to apply their distinct damage effects, so that different hazards create different consequences for my robot and nearby robots.
-
-### V4-07 - Resolve laser fire
-
-As a player, I want board lasers and robot lasers to deal damage while respecting walls and intervening robots, so that I can plan around firing lines during activation.
-
-### V4-08 - Collect and track energy
-
-As a player, I want to collect energy cubes from energy fields and see my current energy, so that I can plan how to gather resources for upgrades.
-
-### V4-09 - Activate fields on specific registers
-
-As a player, I want board elements marked for specific registers to activate only on those registers, so that I can time my robot's movements around their effects.
-
-### V4-12 - Limit game visibility
-
-As a player, I want to restrict who can discover and join a game I create, so that I can organise a game with my intended participants.
-
-### V4-14 - Delete my account
-
-As a user, I want to delete my account, so that I can stop participating and remove my registered identity from the service.
-
-### V4-15 - Choose how activation is shown
-
-As a player, I want to choose between following individual command and field-action steps or advancing automatically until a decision is needed, so that I can follow the game at a comfortable pace.
-
-### V4-16 - Buy and use upgrades
-
-As a player, I want to spend collected energy on supported permanent and temporary upgrades, so that I can change my robot's abilities and develop a strategy beyond movement alone.
-
-### V4-17 - Create custom boards
-
-As a player, I want to create and save boards in a visual editor, so that I can design my own courses and use them in games.
+As a player, I want the timer to fill my empty registers from my own programming deck so that the cards I already placed stay in order and the race continues.
