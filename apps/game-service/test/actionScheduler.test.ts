@@ -21,7 +21,7 @@ describe('activation scheduler', () => {
     vi.useRealTimers()
   })
 
-  function createGame(start: 'checkpoint' | 'gear' | 'conveyor' = 'checkpoint', fall = false) {
+  function createGame(start: 'checkpoint' | 'gear' | 'conveyor' = 'checkpoint') {
     const middle = start === 'conveyor'
       ? [new ConveyorTile(2, 'straight', Direction.EAST), new ConveyorTile(2, 'straight', Direction.EAST, [], 1), new EmptyTile()]
       : [new GearTile('CLOCKWISE'), new EmptyTile([], 1), new EmptyTile()]
@@ -30,8 +30,7 @@ describe('activation scheduler', () => {
       middle,
       [new EmptyTile(), new EmptyTile([], 2), new EmptyTile()],
     ], { x: Integer(0), y: Integer(0), angle: 0 }, { x: Integer(2), y: Integer(0) })
-    const cards = Array.from({ length: 5 }, (_, index) =>
-      new Card(`card-${index}`, fall && index === 0 ? 'MOVE_2' : 'TURN_LEFT'))
+    const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'TURN_LEFT'))
     const robot = createTestRobot({ direction: Direction.NORTH })
     const player = createTestPlayer({ id: 'player', robot, deck: new Deck(cards) })
     const position = { x: Integer(start === 'checkpoint' ? 1 : 0), y: Integer(1) }
@@ -115,52 +114,6 @@ describe('activation scheduler', () => {
         gameId: game.id, kind: 'CONVEYORS', reboots: [],
         robots: [{ robotId: player.robot.id, position: { coordinate: { x, y: 1 }, orientation: 'WEST' } }],
       })))
-  })
-
-  it('pauses the reboot deadline with the game and defaults to the current facing after resuming', () => {
-    vi.useRealTimers()
-    vi.useFakeTimers({ toFake: ['Date', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout'] })
-    const { game, player, events } = createGame('checkpoint', true)
-    scheduler.scheduleNextAction()
-    vi.advanceTimersToNextTimer()
-    const choice = game.rebootChoice!
-    expect(choice.playerId).toBe(player.id)
-    expect(events().map(({ name }) => name)).toEqual(['game.rebootChoiceChanged'])
-
-    vi.advanceTimersByTime(20_000)
-    expect(game.rebootChoice?.id).toBe(choice.id)
-    expect(scheduler.markRebootChoiceReady('other-player', choice.id)).toBe(false)
-    expect(scheduler.markRebootChoiceReady(player.id, choice.id)).toBe(true)
-    vi.advanceTimersByTime(4_000)
-    expect(scheduler.markRebootChoiceReady(player.id, choice.id)).toBe(true)
-    game.pause()
-    scheduler.scheduleNextAction()
-    vi.advanceTimersByTime(30_000)
-    expect(game.rebootChoice).not.toBeNull()
-    game.resume()
-    scheduler.scheduleNextAction()
-    vi.advanceTimersByTime(10_999)
-    expect(game.rebootChoice).not.toBeNull()
-    vi.advanceTimersByTime(2)
-
-    expect(game.rebootChoice).toBeNull()
-    expect(events().map(({ name }) => name).slice(0, 3)).toEqual([
-      'game.rebootChoiceChanged', 'game.rebootChoiceChanged', 'robot.actionResolved',
-    ])
-    expect(events()[2]?.payload.reboots[0].orientation).toBe('NORTH')
-  })
-
-  it('uses the original facing if playback readiness never arrives', () => {
-    vi.useRealTimers()
-    vi.useFakeTimers({ toFake: ['Date', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout'] })
-    const { game, events } = createGame('checkpoint', true)
-    scheduler.scheduleNextAction()
-    vi.advanceTimersToNextTimer()
-    vi.advanceTimersByTime(44_999)
-    expect(game.rebootChoice).not.toBeNull()
-    vi.advanceTimersByTime(2)
-    expect(game.rebootChoice).toBeNull()
-    expect(events()[1]?.payload).toMatchObject({ choice: null, completed: { orientation: 'NORTH' } })
   })
 
   it.each(['abort', 'stop'] as const)('does not execute an already queued callback after %s', (action) => {

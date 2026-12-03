@@ -8,7 +8,7 @@ import type {
   RegistersChanged,
   RobotActionResolved,
   RebootChoiceChanged,
-  SubmitRebootFacing,
+  Orientation,
   PlayerLeft,
   RegisterCardIds,
   ProgramFinalized,
@@ -210,13 +210,6 @@ export default function useGameConnection(socket: GameSocket) {
 
   useRobotPlaybackTimer(state.playback, dispatch)
 
-  const readyChoiceId = actionableRebootChoiceId(state)
-  useEffect(() => {
-    if (readyChoiceId && socket.connected) {
-      socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emit('game.rebootChoiceReady', { choiceId: readyChoiceId }, () => {})
-    }
-  }, [readyChoiceId, socket])
-
   const submit = useCallback(() => {
     const payload = createSubmission(current.current)
     if (!socket.connected || !payload) return
@@ -267,9 +260,11 @@ export default function useGameConnection(socket: GameSocket) {
     }
   }, [socket])
 
-  async function chooseRebootFacing(payload: SubmitRebootFacing): Promise<boolean> {
-    if (!socket.connected || actionableRebootChoiceId(current.current) !== payload.choiceId) return false
-    const result = await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.chooseRebootFacing', payload)
+  async function chooseRebootFacing(choiceId: string, option: Orientation): Promise<boolean> {
+    if (!socket.connected || actionableRebootChoiceId(current.current) !== choiceId) return false
+    const result = await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.submitDecisions', {
+      groupId: choiceId, answers: [{ decisionId: choiceId, option }],
+    })
     return result.outcome === 'ACCEPTED'
   }
 

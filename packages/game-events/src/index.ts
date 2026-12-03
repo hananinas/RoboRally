@@ -46,7 +46,6 @@ export type {
   RebootEffect,
   RebootChoice,
   RebootChoiceChanged,
-  RebootFacingResult,
   Tile,
   UpdateRegisters,
   UpdateRegistersResult,
@@ -62,8 +61,6 @@ export { PROGRAMMING_DURATION_MS } from './payloads.js'
 export { submitProgramSchema } from './submitProgram.js'
 export type { ProgramCardIds, SubmitProgram } from './submitProgram.js'
 export { updateRegistersSchema } from './updateRegisters.js'
-export { submitRebootFacingSchema, type SubmitRebootFacing } from './rebootFacing.js'
-export { rebootChoiceReadySchema, type RebootChoiceReady } from './rebootFacing.js'
 export type { RegisterCardIds } from './updateRegisters.js'
 
 export { voteSchema } from './vote.js'

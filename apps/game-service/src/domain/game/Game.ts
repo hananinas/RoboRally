@@ -482,12 +482,12 @@ export class Game {
 
   chooseRebootFacing(
     playerId: PlayerId, choiceId: string, direction: Direction,
-  ): Result<RebootResult, 'CHOICE_UNAVAILABLE' | 'GAME_PAUSED'> {
+  ): Result<RebootResult, PhaseError | 'INVALID_DECISIONS'> {
     const phase = this.requirePhase('activation')
-    if (phase.isErr()) return err(phase.error === 'GAME_PAUSED' ? 'GAME_PAUSED' : 'CHOICE_UNAVAILABLE')
+    if (phase.isErr()) return err(phase.error)
     const pending = this.pendingRebootAction
     const choice = pending?.choices[0]
-    if (!pending || choice?.id !== choiceId || choice.playerId !== playerId) return err('CHOICE_UNAVAILABLE')
+    if (!pending || choice?.id !== choiceId || choice.playerId !== playerId) return err('INVALID_DECISIONS')
     const robot = this.roster.requirePlayer(playerId).robot
     robot.turn(direction - robot.direction)
     const reboot = pending.reboots[choice.index]
@@ -663,14 +663,22 @@ export class Game {
     return group
   }
 
-  submitDecisions(playerId: PlayerId, payload: SubmitDecisions): Result<void, PhaseError | 'INVALID_DECISIONS'> {
+  submitDecisions(playerId: PlayerId, payload: SubmitDecisions): Result<RebootResult | undefined, PhaseError | 'INVALID_DECISIONS'> {
     return this.requirePhase('activation').andThen(() => {
+      const [submission] = payload.answers
+      if (payload.answers.length !== 1) return err('INVALID_DECISIONS')
+      if (this.rebootChoice) {
+        const { decisionId, option } = submission
+        if (decisionId !== payload.groupId ||
+            (option !== 'NORTH' && option !== 'EAST' && option !== 'SOUTH' && option !== 'WEST')) {
+          return err('INVALID_DECISIONS')
+        }
+        return this.chooseRebootFacing(playerId, decisionId, Direction[option])
+      }
       const group = this.pendingDecisions
-      if (!group || group.playerId !== playerId || group.id !== payload.groupId
-        || payload.answers.length !== 1) return err('INVALID_DECISIONS')
+      if (!group || group.playerId !== playerId || group.id !== payload.groupId) return err('INVALID_DECISIONS')
 
       const [decision] = group.decisions
-      const [submission] = payload.answers
       if (submission.decisionId !== decision.id) return err('INVALID_DECISIONS')
       const answer = decision.options.find((option) => option === submission.option)
       if (answer === undefined) return err('INVALID_DECISIONS')

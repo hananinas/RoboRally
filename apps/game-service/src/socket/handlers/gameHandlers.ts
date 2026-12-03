@@ -1,8 +1,6 @@
 import {
   emptyRequestSchema,
   submitProgramSchema,
-  submitRebootFacingSchema,
-  rebootChoiceReadySchema,
   updateRegistersSchema,
   type DecisionResult,
   type SubmitDecisions,
@@ -11,9 +9,6 @@ import {
   type LeaveResult,
   type ProgramResult,
   type SubmitProgram,
-  type SubmitRebootFacing,
-  type RebootChoiceReady,
-  type RebootFacingResult,
   type UpdateRegisters,
   type UpdateRegistersResult,
   type User,
@@ -22,7 +17,6 @@ import {
 } from '@robo-rally/game-events'
 import { err, ok } from 'neverthrow'
 import { z } from 'zod'
-import { Direction } from '@/domain/game/spatial'
 import { withValidatedRequest } from '@/socket/utilities/withValidatedRequest'
 import type { GameSocket, SocketContext } from '@/socket/gameServer'
 import { publishProgramFinalized } from '@/socket/gameSession/programFinalization'
@@ -71,40 +65,6 @@ export function handleVote(
       for (const userId of change?.removedUserIds ?? []) context.registry.clearActiveMembership(userId)
       ack({ outcome: 'ACCEPTED' })
       change?.announce()
-    },
-  })
-}
-
-export function handleChooseRebootFacing(
-  context: SocketContext,
-  socket: GameSocket,
-  payload: SubmitRebootFacing,
-  acknowledge: (result: RebootFacingResult) => void,
-): void {
-  withValidatedRequest({
-    socket, command: 'game.chooseRebootFacing', schema: submitRebootFacingSchema, payload, acknowledge,
-    resolve: (user, request) => resolveActiveMember(context, socket, user).map((member) => ({ ...member, request })),
-    run: ({ gameSession, player, request }, ack) => {
-      const result = gameSession.game.chooseRebootFacing(player.id, request.choiceId, Direction[request.orientation])
-      if (result.isErr()) return ack({ outcome: result.error })
-      ack({ outcome: 'ACCEPTED' })
-      gameSession.actionScheduler.scheduleNextAction(result.value)
-    },
-  })
-}
-
-export function handleRebootChoiceReady(
-  context: SocketContext,
-  socket: GameSocket,
-  payload: RebootChoiceReady,
-  acknowledge: (result: RebootFacingResult) => void,
-): void {
-  withValidatedRequest({
-    socket, command: 'game.rebootChoiceReady', schema: rebootChoiceReadySchema, payload, acknowledge,
-    resolve: (user, request) => resolveActiveMember(context, socket, user).map((member) => ({ ...member, request })),
-    run: ({ gameSession, player, request }, ack) => {
-      const ready = gameSession.actionScheduler.markRebootChoiceReady(player.id, request.choiceId)
-      ack({ outcome: ready ? 'ACCEPTED' : 'CHOICE_UNAVAILABLE' })
     },
   })
 }
@@ -173,7 +133,7 @@ export function handleSubmitDecisions(
       const result = gameSession.game.submitDecisions(player.id, choice)
       if (result.isErr()) return ack({ outcome: result.error })
       ack({ outcome: 'ACCEPTED' })
-      gameSession.actionScheduler.scheduleNextAction()
+      gameSession.actionScheduler.scheduleNextAction(result.value)
     },
   })
 }

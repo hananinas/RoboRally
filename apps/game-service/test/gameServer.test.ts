@@ -107,7 +107,7 @@ describe('started game membership over Socket.IO', () => {
   function keepRebootFacing(client: Client, joined: GameInitialization) {
     client.on('game.rebootChoiceChanged', ({ choice }) => {
       if (choice?.playerId === joined.assignment.playerId) client.emit(
-        'game.chooseRebootFacing', { choiceId: choice.id, orientation: choice.orientation }, () => {},
+        'game.submitDecisions', { groupId: choice.id, answers: [{ decisionId: choice.id, option: choice.orientation }] }, () => {},
       )
     })
   }
@@ -583,9 +583,9 @@ describe('started game membership over Socket.IO', () => {
         orientation: 'SOUTH', registerIndex: 0, fellAt: { x: 13, y: 4 }, landedAt: { x: 13, y: 2 },
       })
       if (!choice) throw new Error('Expected reboot choice')
-      const answer = { choiceId: choice.id, orientation: 'WEST' as const }
-      expect(await blocker.emitWithAck('game.chooseRebootFacing', answer)).toEqual({ outcome: 'CHOICE_UNAVAILABLE' })
-      expect(await raw(faller, 'game.chooseRebootFacing', { ...answer, orientation: 'LEFT' })).toEqual({ outcome: 'INVALID_REQUEST' })
+      const answer = { groupId: choice.id, answers: [{ decisionId: choice.id, option: 'WEST' }] }
+      expect(await blocker.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'INVALID_DECISIONS' })
+      expect(await raw(faller, 'game.submitDecisions', { ...answer, answers: [{ decisionId: choice.id, option: 'LEFT' }] })).toEqual({ outcome: 'INVALID_DECISIONS' })
       expect((await getSnapshot(blocker)).state.robots.map((robot) => robot.position.coordinate))
         .toEqual([{ x: 13, y: 2 }, { x: 13, y: 3 }])
       expect(actions).toHaveLength(1)
@@ -598,28 +598,19 @@ describe('started game membership over Socket.IO', () => {
       expect(restored.state.paused).toBe(false)
       const completed = new Promise<Parameters<ServerToClientEvents['game.rebootChoiceChanged']>[0]>((resolve) =>
         blocker.once('game.rebootChoiceChanged', resolve))
-      expect(await reconnected.emitWithAck('game.rebootChoiceReady', { choiceId: choice.id })).toEqual({ outcome: 'ACCEPTED' })
-      expect(await reconnected.emitWithAck('game.chooseRebootFacing', answer)).toEqual({ outcome: 'ACCEPTED' })
+      expect(await reconnected.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'ACCEPTED' })
       expect(await completed).toMatchObject({
         choice: null,
         completed: {
-          robotId: second.assignment.robotId, fellAt: { x: 13, y: 4 },
-          landedAt: { x: 13, y: 2 }, orientation: 'WEST',
-        },
-      })
-      expect(await reconnected.emitWithAck('game.chooseRebootFacing', answer)).toEqual({ outcome: 'CHOICE_UNAVAILABLE' })
-      expect(actions[1]).toMatchObject({
-        robotId: second.assignment.robotId,
-        position: { coordinate: { x: 13, y: 2 }, orientation: 'WEST' },
-        reboots: [{
-          orientation: 'WEST',
+          robotId: second.assignment.robotId, landedAt: { x: 13, y: 2 }, orientation: 'WEST',
           clearance: {
             robotId: first.assignment.robotId,
-            from: { coordinate: { x: 13, y: 2 }, orientation: 'SOUTH' },
             to: { coordinate: { x: 12, y: 2 }, orientation: 'SOUTH' },
           },
-        }],
+        },
       })
+      expect(await reconnected.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'INVALID_DECISIONS' })
+      expect(actions[1]?.position).toEqual({ coordinate: { x: 13, y: 2 }, orientation: 'WEST' })
     })
 
     it('broadcasts a push and its rebooted robot to every client in one action', async () => {

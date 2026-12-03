@@ -222,10 +222,6 @@ export type RebootChoiceChanged = Readonly<{
   completed?: RebootEffect
 }>
 
-export type RebootFacingResult = Readonly<{
-  outcome: 'ACCEPTED' | 'CHOICE_UNAVAILABLE' | 'GAME_PAUSED' | 'NOT_A_MEMBER' | 'INVALID_REQUEST' | 'INTERNAL_ERROR'
-}>
-
 export type RobotActionResolved = Readonly<{
   gameId: GameId
   registerIndex: number

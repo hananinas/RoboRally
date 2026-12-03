@@ -1,28 +1,11 @@
-.interaction-console__header {
-  display: grid;
+.interaction-console__controls.reboot-facing__header {
   grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
-  gap: 6px;
-  align-items: center;
-}
-
-.interaction-console__header h2 {
-  grid-column: 2;
-  margin: 0;
-  font-size: clamp(0.875rem, 3.2vw, var(--hud-font-heading));
-}
-
-.interaction-console__header .register-panel__done {
-  justify-self: end;
-  padding-inline: clamp(6px, 2.5vw, var(--ui-space-lg));
 }
 
 .interaction-console__error {
   margin: 0;
-  text-align: center;
-}
-
-.interaction-console__error {
   color: var(--hud-danger);
+  text-align: center;
 }
 
 .reboot-facing {
@@ -45,8 +28,8 @@
 
 .reboot-facing__turn {
   display: grid;
+  place-content: center;
   justify-items: center;
-  align-content: center;
   gap: 2px;
   min-height: 48px;
   padding: 3px 4px;
@@ -149,7 +132,7 @@
     gap: 5px;
   }
 
-  .interaction-console__header .register-panel__done {
+  .reboot-facing__header .register-panel__done {
     font-size: 0.75rem;
   }
 }

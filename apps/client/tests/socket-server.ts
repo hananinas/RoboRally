@@ -14,7 +14,6 @@ import type {
   PublicGameState,
   ServerToClientEvents,
   SubmitProgram,
-  SubmitRebootFacing,
   UpdateRegisters,
   User,
 } from '@robo-rally/game-events'
@@ -40,7 +39,6 @@ type Fixture = {
   decisionGroup?: DecisionGroup
   rejectDecisionReply?: boolean
   dropDecisionReply?: boolean
-  rebootFacings: SubmitRebootFacing[]
   registerDelivery?: 'normal' | 'drop' | 'save-without-ack'
   registerUpdates: UpdateRegisters[]
   program: PrivateProgram
@@ -68,7 +66,6 @@ function createFixture(): Fixture {
     state: createPublicState(),
     submissions: [],
     choices: [],
-    rebootFacings: [],
     registerUpdates: [],
     program: [null, null, null, null, null],
     sockets: new Set(),
@@ -102,7 +99,6 @@ function snapshot(fixture: Fixture): FixtureSnapshot {
     state: fixture.state,
     submissions: fixture.submissions,
     choices: fixture.choices,
-    rebootFacings: fixture.rebootFacings,
     registerUpdates: fixture.registerUpdates,
     entryRequests: fixture.entryRequests,
     pendingStarts: fixture.pendingStarts.length,
@@ -473,21 +469,6 @@ io.on('connection', (socket) => {
     acknowledge({ outcome: 'ACCEPTED' })
   })
 
-  socket.on('game.rebootChoiceReady', (_, acknowledge) => acknowledge({ outcome: 'ACCEPTED' }))
-  socket.on('game.chooseRebootFacing', (payload, acknowledge) => {
-    fixture.rebootFacings.push(payload)
-    const choice = fixture.state.rebootChoice
-    if (choice?.id !== payload.choiceId) {
-      acknowledge({ outcome: 'CHOICE_UNAVAILABLE' })
-      return
-    }
-    acknowledge({ outcome: 'ACCEPTED' })
-    controlFixture(fixture, { type: 'reboot-choice', payload: {
-      gameId: GAME_ID, choice: null,
-      completed: { robotId: choice.robotId, fellAt: choice.fellAt, landedAt: choice.landedAt, orientation: payload.orientation },
-    } })
-  })
-
   socket.on('program.submit', (payload, acknowledge) => {
     fixture.submissions.push(payload)
     const valid = payload.cardIds.length === 5
@@ -503,6 +484,11 @@ io.on('connection', (socket) => {
   })
 
   socket.on('game.submitDecisions', (payload, acknowledge) => {
+    if (fixture.state.rebootChoice?.id === payload.groupId) {
+      fixture.choices.push(payload)
+      acknowledge({ outcome: 'ACCEPTED' })
+      return
+    }
     const group = fixture.decisionGroup
     if (!group || group.playerId !== PLAYER_ID || group.id !== payload.groupId
       || payload.answers.length !== group.decisions.length

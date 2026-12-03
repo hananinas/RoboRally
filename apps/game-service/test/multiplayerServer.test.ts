@@ -51,7 +51,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
       await socket.timeout(1000).emitWithAck('membership.get', {})
       socket.on('game.rebootChoiceChanged', ({ choice }) => {
         if (choice?.playerId === players[index].id) socket.emit(
-          'game.chooseRebootFacing', { choiceId: choice.id, orientation: choice.orientation }, () => {},
+          'game.submitDecisions', { groupId: choice.id, answers: [{ decisionId: choice.id, option: choice.orientation }] }, () => {},
         )
       })
     }

@@ -15,7 +15,6 @@ import type {
   RegistersChanged,
   RobotActionResolved,
   RebootChoiceChanged,
-  SubmitRebootFacing,
   SubmitProgram,
   UpdateRegisters,
 } from '@robo-rally/game-events'
@@ -110,7 +109,6 @@ export type FixtureSnapshot = {
   state: PublicGameState
   submissions: readonly SubmitProgram[]
   choices: readonly SubmitDecisions[]
-  rebootFacings: readonly SubmitRebootFacing[]
   registerUpdates: readonly UpdateRegisters[]
   entryRequests: readonly (
     | { event: 'membership.get' | 'lobby.start'; socketId: string; payload: Record<string, never> }

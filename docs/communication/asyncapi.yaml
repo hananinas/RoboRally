@@ -40,10 +40,6 @@ channels:
         $ref: '#/components/messages/SubmitDecisions'
       updateRegisters:
         $ref: '#/components/messages/UpdateRegisters'
-      chooseRebootFacing:
-        $ref: '#/components/messages/ChooseRebootFacing'
-      rebootChoiceReady:
-        $ref: '#/components/messages/RebootChoiceReady'
       getClock:
         $ref: '#/components/messages/ClockGet'
 
@@ -144,13 +140,6 @@ channels:
       result:
         $ref: '#/components/messages/DecisionResult'
 
-  rebootFacingReplies:
-    address: null
-    description: Delivered through the acknowledgement of game.chooseRebootFacing or game.rebootChoiceReady.
-    messages:
-      result:
-        $ref: '#/components/messages/RebootFacingResult'
-
   player:
     address: 'game:{gameId}:player:{playerId}'
     parameters:
@@ -207,34 +196,6 @@ channels:
         $ref: '#/components/messages/ClockResult'
 
 operations:
-  handleRebootChoiceReady:
-    action: receive
-    channel:
-      $ref: '#/channels/commands'
-    messages:
-      - $ref: '#/channels/commands/messages/rebootChoiceReady'
-    reply:
-      channel:
-        $ref: '#/channels/rebootFacingReplies'
-      messages:
-        - $ref: '#/channels/rebootFacingReplies/messages/result'
-      x-socketio:
-        acknowledgement: true
-
-  handleChooseRebootFacing:
-    action: receive
-    channel:
-      $ref: '#/channels/commands'
-    messages:
-      - $ref: '#/channels/commands/messages/chooseRebootFacing'
-    reply:
-      channel:
-        $ref: '#/channels/rebootFacingReplies'
-      messages:
-        - $ref: '#/channels/rebootFacingReplies/messages/result'
-      x-socketio:
-        acknowledgement: true
-
   broadcastRebootChoice:
     action: send
     channel:
@@ -1013,40 +974,9 @@ components:
             timer:
               status: CLOSED
 
-    RebootChoiceReady:
-      name: game.rebootChoiceReady
-      description: Starts the decision timer after the owner's client finishes the fall animation.
-      payload:
-        type: object
-        additionalProperties: false
-        required: [choiceId]
-        properties:
-          choiceId:
-            type: string
-            format: uuid
-    ChooseRebootFacing:
-      name: game.chooseRebootFacing
-      description: Sets the orientation for the current reboot. Only the robot's owner can answer.
-      payload:
-        type: object
-        additionalProperties: false
-        required: [choiceId, orientation]
-        properties:
-          choiceId:
-            type: string
-            format: uuid
-          orientation:
-            $ref: '#/components/schemas/Orientation'
-    RebootFacingResult:
-      name: game.chooseRebootFacingResult
-      payload:
-        type: object
-        required: [outcome]
-        properties:
-          outcome:
-            enum: [ACCEPTED, CHOICE_UNAVAILABLE, GAME_PAUSED, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR]
     RebootChoiceChanged:
       name: game.rebootChoiceChanged
+      summary: Submit facing through game.submitDecisions using the choice ID for both IDs and a cardinal orientation as the option.
       description: Play the completed landing first, then the pending choice's fall. Null clears the choice.
       payload:
         type: object

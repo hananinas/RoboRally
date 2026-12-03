@@ -1,7 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, openGame, playRegisterPreview, test } from './game-fixture.ts'
-import { gameStatus } from './browserClient.ts'
-import { GAME_ID, OTHER_PLAYER_ID, OTHER_ROBOT_ID, PLAYER_ID, ROBOT_ID, type FixtureControl, type FixtureSnapshot } from './game-fixture-data.ts'
+import { GAME_ID, OTHER_ROBOT_ID, PLAYER_ID, ROBOT_ID, type FixtureControl, type FixtureSnapshot } from './game-fixture-data.ts'
 
 const ROUND = [
   {
@@ -36,20 +35,26 @@ const PUSH_INTO_PIT = [{
 
 type Game = Readonly<{ initial: FixtureSnapshot; control: (control: FixtureControl) => Promise<FixtureSnapshot> }>
 
-async function openPitBoard(page: Page, game: Game, pit = { x: 5, y: 3 }, otherRobotAt?: { x: number; y: number }) {
+async function openPitBoard(page: Page, game: Game, pit = { x: 5, y: 3 }, otherRobotAt?: { x: number; y: number }, turntable = false) {
   await page.clock.install()
   const state = {
     ...game.initial.state,
     board: {
       ...game.initial.state.board,
-      tiles: game.initial.state.board.tiles.map((tile) =>
-        tile.position.x === pit.x && tile.position.y === pit.y ? { ...tile, type: 'PIT' as const } : tile),
+      tiles: game.initial.state.board.tiles.map((tile) => {
+        if (tile.position.x === pit.x && tile.position.y === pit.y) return { ...tile, type: 'PIT' as const }
+        return turntable && tile.type === 'REBOOT' ? { ...tile, clearanceDirection: 'EAST' as const } : tile
+      }),
     },
-    robots: game.initial.state.robots.map((robot) => robot.robotId === OTHER_ROBOT_ID && otherRobotAt
-      ? { ...robot, position: { ...robot.position, coordinate: otherRobotAt } } : robot),
+    robots: game.initial.state.robots.map((robot) => {
+      if (turntable && robot.robotId === ROBOT_ID) return { ...robot, robotSpriteId: 'fork-clamp', colour: '#4d8deb' }
+      return robot.robotId === OTHER_ROBOT_ID && otherRobotAt
+        ? { ...robot, position: { ...robot.position, coordinate: otherRobotAt } } : robot
+    }),
   }
   await game.control({ type: 'joined-state', state, hand: game.initial.cards, programSubmitted: false })
-  await openGame(page)
+  if (turntable) await openGame(page, 320, 700)
+  else await openGame(page)
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
 }
 
@@ -87,67 +92,9 @@ async function expectStill(tank: Locator) {
   expect(midway).toBe(start)
 }
 
-test('presents the selected robot in the compact reboot turntable and submits one facing', async ({ page, game }) => {
-  const landedAt = { x: 1, y: 9 }
-  const state = {
-    ...game.initial.state,
-    board: {
-      ...game.initial.state.board,
-      tiles: game.initial.state.board.tiles.map((tile) => tile.type === 'REBOOT' && tile.position.y === 9
-        ? { ...tile, clearanceDirection: 'EAST' as const } : tile),
-    },
-    robots: game.initial.state.robots.map((robot) => robot.robotId === ROBOT_ID
-      ? { ...robot, robotSpriteId: 'fork-clamp', colour: '#4d8deb' } : robot),
-  }
-  await game.control({ type: 'joined-state', state, hand: game.initial.cards, programSubmitted: false })
-  await openGame(page, 320, 700)
-  const choice = {
-    id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', playerId: PLAYER_ID,
-    robotId: ROBOT_ID, orientation: 'WEST', registerIndex: 2, fellAt: { x: 4, y: 5 }, landedAt,
-  } as const
-  const otherChoice = { ...choice, id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', playerId: OTHER_PLAYER_ID, robotId: OTHER_ROBOT_ID }
-  await game.control({ type: 'reboot-choice', payload: {
-    gameId: GAME_ID,
-    choice: otherChoice,
-  } })
-  const console = page.getByRole('region', { name: 'Player Interaction Console' })
-  await expect(console.getByRole('status')).toContainText('to choose a reboot facing')
-  await expect(console.getByRole('button')).toHaveCount(0)
-  await game.control({ type: 'reboot-choice', payload: { gameId: GAME_ID, choice, completed: otherChoice } })
-  await expect(console.getByRole('heading')).toHaveText('Reboot · Register 3')
-  await expect(gameStatus(page)).toHaveText('Executing')
-  await expect(console.getByRole('status')).toHaveText('Facing West')
-  const preview = console.locator('.robot-preview')
-  await expect(preview).toHaveAttribute('style', /--robot-colour:\s*#4d8deb/)
-  await expect(preview.locator('svg').first()).toHaveAttribute('viewBox', '0 0 84 84')
-  await expect(page.locator('[data-reboot-target]')).toHaveAttribute('data-board-tile', '1,9')
-  const marker = page.getByRole('img', { name: 'Reboot clearance: east' }).first()
-  await expect(marker).toBeVisible()
-  await expect(marker.locator('use')).toHaveAttribute('href', '#rebootClearance')
-
-  const rotor = console.locator('.reboot-facing__rotor')
-  const right = console.getByRole('button', { name: 'Turn right 90 degrees' })
-  await expect(rotor).toHaveAttribute('style', /-90deg/)
-  await right.press('ArrowRight')
-  await expect(rotor).toHaveAttribute('style', /:\s*0deg/)
-  await expect(console.getByRole('status')).toHaveText('Facing North')
-  await console.getByRole('button', { name: 'Turn left 90 degrees' }).click()
-  await expect(rotor).toHaveAttribute('style', /-90deg/)
-  await expect(console.getByRole('status')).toHaveText('Facing West')
-  for (const angle of [0, 90, 180, 270, 360]) {
-    await right.click()
-    await expect(rotor).toHaveAttribute('style', new RegExp(`:\\s*${angle}deg`))
-  }
-  await console.getByRole('button', { name: 'Turn left 90 degrees' }).click()
-  await expect(rotor).toHaveAttribute('style', /:\s*270deg/)
-  await console.getByRole('button', { name: 'Done' }).click()
-  await expect(console).toHaveCount(0)
-  expect((await game.snapshot()).rebootFacings).toEqual([{ choiceId: choice.id, orientation: 'WEST' }])
-})
-
 test('opens the choice after the fall, then clears the pad and plays the respawn once', async ({ page, game }) => {
   const pad = { x: 1, y: 9 }
-  await openPitBoard(page, game, { x: 5, y: 3 }, pad)
+  await openPitBoard(page, game, { x: 5, y: 3 }, pad, true)
   const tank = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
   const blocker = page.locator(`[data-robot-id="${OTHER_ROBOT_ID}"]`).first()
   const from = { coordinate: pad, orientation: 'NORTH' } as const
@@ -172,10 +119,18 @@ test('opens the choice after the fall, then clears the pad and plays the respawn
   await page.clock.runFor(450)
   await expect(panel.getByRole('heading')).toHaveText('Reboot · Register 2')
   await expect(tank).toHaveAttribute('data-playback-phase', 'pit-waiting')
-  await expect.poll(() => opacity(tank)).toBe('0')
-  await page.clock.runFor(500)
-  await expect(tank).toHaveAttribute('data-board-tile', '5,3')
-  await expect(blocker).toHaveAttribute('data-board-tile', '1,9')
+  await expect(panel.locator('.robot-preview')).toHaveAttribute('style', /--robot-colour:\s*#4d8deb/)
+  await expect(panel.locator('.robot-preview svg').first()).toHaveAttribute('viewBox', '0 0 84 84')
+  await expect(page.getByRole('img', { name: 'Reboot clearance: east' }).first()).toBeVisible()
+  const rotor = panel.locator('.reboot-facing__rotor')
+  const left = panel.getByRole('button', { name: 'Turn left 90 degrees' })
+  await left.click()
+  await expect(rotor).toHaveAttribute('style', /-90deg/)
+  await left.press('ArrowRight')
+  await expect(rotor).toHaveAttribute('style', /:\s*0deg/)
+  await left.click()
+  await panel.getByRole('button', { name: 'Done' }).click()
+  expect((await game.snapshot()).choices).toEqual([{ groupId: choice.id, answers: [{ decisionId: choice.id, option: 'WEST' }] }])
   await game.control({ type: 'reboot-choice', payload: { gameId: GAME_ID, choice: null, completed } })
   await game.control({ type: 'round', actions: [{
     ...ROUND[1], rebootsStaged: true,
