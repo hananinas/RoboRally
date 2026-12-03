@@ -51,6 +51,8 @@ type PieceStyle = CSSProperties &
     '--tank-colour'?: string
     '--robot-colour'?: string
     '--tank-move-duration'?: string
+    '--tank-move-delay'?: string
+    '--tank-move-easing'?: string
     '--tank-turn-duration'?: string
     '--pit-fall-duration'?: string
     '--pit-respawn-duration'?: string
@@ -189,6 +191,8 @@ function RobotPiece({
   if (spriteLayer === undefined) return null
   const centre = tileCentre(robot.position.coordinate, board, BOARD_CONFIG)
   const height = layer / BOARD_CONFIG.parallaxReferenceLayer
+  const { motion } = robot
+  const motionDuration = motion && `${motion.durationMs}ms`
   const style: PieceStyle = {
     left: centre.worldX,
     top: centre.worldY,
@@ -197,6 +201,10 @@ function RobotPiece({
     '--board-piece-angle': `${robot.angle}deg`,
     '--tank-colour': robot.colour,
     '--robot-colour': robot.colour,
+    '--tank-move-duration': motionDuration,
+    '--tank-move-delay': motion?.delayMs ? `${motion.delayMs}ms` : undefined,
+    '--tank-move-easing': motion?.moveEasing,
+    '--tank-turn-duration': motion?.turnDurationMs === undefined ? motionDuration : `${motion.turnDurationMs}ms`,
   }
 
   return (
