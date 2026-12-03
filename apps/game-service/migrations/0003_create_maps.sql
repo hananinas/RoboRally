@@ -99,6 +99,9 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
   }'
 );
 
+UPDATE maps SET retired_at = unixepoch() * 1000
+WHERE id IN ('b5d60245-1b28-4970-ab36-4ed34ea6f621', 'd04a8035-abc8-4a5e-bffb-18f968043095');
+
 -- migrate:down
 DROP TRIGGER maps_layout_immutable;
 DROP TABLE maps;

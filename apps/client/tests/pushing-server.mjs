@@ -15,8 +15,10 @@ mock.module('../../game-service/dist/infra/MapRepository.js', {
     createMapRepository: (database) => {
       const repository = createMapRepository(database)
       return {
+        // Offers the retired test boards too: these specs race on the test map.
         loadAll: () => repository.loadAll().map((map) => ({
           ...map,
+          retiredAt: null,
           layout: { ...map.layout, startTiles: COLUMNS.map((x) => [x, ROW_Y]) },
         })),
       }

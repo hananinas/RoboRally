@@ -30,8 +30,17 @@ describe('MapRepository', () => {
     for (const map of maps) {
       expect(map.name, map.id).not.toBe('')
       expect(map.icon, map.name).toMatch(/^data:image\/svg\+xml;base64,/)
-      expect(map.retiredAt, map.name).toBeNull()
     }
+  })
+
+  it('retires the boards the tests are written against, and offers the rest', () => {
+    const byId = Object.fromEntries(repository.loadAll().map((map) => [map.id, map]))
+
+    expect(byId[EMPTY_MAP_ID].retiredAt).toEqual(expect.any(Number))
+    expect(byId[TEST_MAP_ID].retiredAt).toEqual(expect.any(Number))
+    const offered = repository.loadAll().filter((map) => map.retiredAt === null)
+    expect(offered.map((map) => map.name)).not.toContain('Test Map')
+    expect(offered.length).toBeGreaterThan(0)
   })
 
   // The seeded layouts are hand-transcribed into SQL, so the thing worth
