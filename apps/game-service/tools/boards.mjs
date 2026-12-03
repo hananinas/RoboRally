@@ -32,11 +32,7 @@ const corner = (at, direction, from, speed) => ({
 
 // A belt that runs straight through a cell another belt joins from the side.
 const junction = (at, direction, from, speed) => ({
-  at,
-  speed,
-  layout: `straight-${side(direction, from)}`,
-  direction,
-  entersFrom: [from],
+  at, speed, layout: `straight-${side(direction, from)}`, direction,
 })
 
 // Cells of a single belt run, listed in travel order. A cell given a side is a

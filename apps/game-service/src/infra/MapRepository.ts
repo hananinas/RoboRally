@@ -54,7 +54,6 @@ const layoutSchema = z.strictObject({
       'straight-left', 'straight-right', 'three-way',
     ]),
     direction: directionSchema,
-    entersFrom: z.array(directionSchema).optional(),
   })).optional(),
   startTiles: z.array(coordinateSchema),
   rebootTiles: z.array(coordinateSchema),

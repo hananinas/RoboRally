@@ -21,7 +21,6 @@ export type ConveyorSpec = Readonly<{
   speed: ConveyorSpeed
   layout: ConveyorLayout
   direction: Direction
-  entersFrom?: readonly Direction[]
 }>
 
 export type GearSpec = Readonly<{ at: readonly [number, number]; rotation: GearRotation }>

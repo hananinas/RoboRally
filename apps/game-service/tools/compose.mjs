@@ -40,9 +40,6 @@ function placeElement(element, turns, board, [dx, dy]) {
   if (turned.directions !== undefined) {
     turned.directions = turned.directions.map((d) => turnDirection(d, turns))
   }
-  if (turned.entersFrom !== undefined) {
-    turned.entersFrom = turned.entersFrom.map((d) => turnDirection(d, turns))
-  }
   return turned
 }
 
