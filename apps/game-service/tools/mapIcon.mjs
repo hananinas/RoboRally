@@ -8,23 +8,32 @@
 // the board does not.
 import { readFileSync } from 'node:fs'
 
-const FLOOR = '#4b5563'
-const PIT = '#111827'
-const EXPRESS = '#38bdf8'
-const SLOW = '#4ade80'
-const WALL = '#facc15'
-const CHECKPOINT = '#ef4444'
-const CHECKPOINT_NUMBER = '#ffffff'
-const REBOOT = '#f59e0b'
-const GEAR = '#9ca3af'
-const ANTENNA = '#e5e7eb'
-const START = '#a78bfa'
-// Light and small: a belt has to keep reading as one continuous run.
-const BELT_ARROW = 'rgba(15,23,42,0.55)'
-// Green turns right, red turns left, as the printed board has it. Dark, because
-// the arrow sits on steel rather than on the floor.
-const GEAR_CLOCKWISE = '#15803d'
-const GEAR_COUNTERCLOCKWISE = '#b91c1c'
+// The board's own colours, read from the one file that holds them.
+const PALETTE = Object.fromEntries(
+  [...readFileSync(new URL('../../../packages/theme/map-palette.css', import.meta.url), 'utf8')
+    .matchAll(/--map-([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]),
+)
+
+const colour = (name) => {
+  const value = PALETTE[name]
+  if (value === undefined) throw new Error(`map-palette.css has no --map-${name}`)
+  return value
+}
+
+const FLOOR = colour('floor')
+const PIT = colour('pit')
+const EXPRESS = colour('express')
+const SLOW = colour('belt')
+const WALL = colour('wall')
+const CHECKPOINT = colour('checkpoint')
+const CHECKPOINT_NUMBER = colour('checkpoint-number')
+const REBOOT = colour('reboot')
+const GEAR = colour('gear')
+const ANTENNA = colour('antenna')
+const START = colour('start')
+const BELT_ARROW = colour('belt-arrow')
+const GEAR_CLOCKWISE = colour('gear-right')
+const GEAR_COUNTERCLOCKWISE = colour('gear-left')
 
 // Near cell-sized: in the picker a cell is only a handful of pixels across.
 const BELT_INSET = 0.06

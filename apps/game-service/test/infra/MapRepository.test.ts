@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createBoard } from '@/domain/game/index'
 import { createMapRepository, type MapRepository } from '@/infra/MapRepository'
 import { BOARD_LAYOUTS, EMPTY_MAP_ID, TEST_MAP_ID, TEST_MAP_LAYOUT } from '../fixtures/boardLayouts.ts'
 import { createMigratedDatabase } from '../migratedDatabaseHelper.ts'
+
+const PALETTE = '../../../../packages/theme/map-palette.css'
 
 describe('MapRepository', () => {
   let database: DatabaseSync
@@ -30,6 +33,20 @@ describe('MapRepository', () => {
     for (const map of maps) {
       expect(map.name, map.id).not.toBe('')
       expect(map.icon, map.name).toMatch(/^data:image\/svg\+xml;base64,/)
+    }
+  })
+
+  // Icons are generated with the board's palette and then stored, so nothing
+  // stops a colour being edited without them being regenerated.
+  it('draws every seeded icon in the board palette', () => {
+    const css = readFileSync(new URL(PALETTE, import.meta.url), 'utf8')
+    const palette = [...css.matchAll(/--map-[\w-]+:\s*([^;]+);/g)].map(([, value]) => value.trim())
+
+    for (const map of repository.loadAll()) {
+      const svg = Buffer.from(map.icon.split(',')[1], 'base64').toString()
+      const used = new Set([...svg.matchAll(/(?:fill|stroke)="([^"]+)"/g)].map(([, value]) => value))
+      for (const colour of used) expect(palette, `${map.name} uses ${colour}`).toContain(colour)
+      expect(used.size, map.name).toBeGreaterThan(1)
     }
   })
 

@@ -1,0 +1,28 @@
+/* The colours a map icon is drawn in, taken from what the board itself draws:
+ * BoardViewport.css for the floor, pit and walls, the conveyor and gear sprites
+ * for the belts and gear arcs, CheckpointPiece for the checkpoint. A test
+ * asserts each of these still equals its source, and a second asserts every
+ * colour in a seeded icon appears here.
+ *
+ * Icons are generated from each map's layout and stored alongside it, so
+ * editing one of these means regenerating the icons (apps/game-service/tools)
+ * and shipping them as an UPDATE.
+ *
+ * Start tiles are the exception: the board does not draw them, so that colour
+ * answers to nothing but itself. */
+:root {
+  --map-floor: #606a76;
+  --map-pit: #12161a;
+  --map-wall: #e2cc04;
+  --map-express: #77b5ff;
+  --map-belt: #70ce88;
+  --map-belt-arrow: #252a31;
+  --map-gear: #b0b4b8;
+  --map-gear-right: #4caf70;
+  --map-gear-left: #c74f4f;
+  --map-checkpoint: #c74f4f;
+  --map-checkpoint-number: #fff1e9;
+  --map-reboot: #e5c04d;
+  --map-antenna: #b0b4b8;
+  --map-start: #a78bfa;
+}

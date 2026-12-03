@@ -1,5 +1,6 @@
 import type { LobbySummary, MapId, MapSummary } from '@robo-rally/game-events'
 import { useState } from 'react'
+import MapLegend from './MapLegend.tsx'
 
 type LobbyScreenProps = {
   username: string
@@ -25,7 +26,7 @@ export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pendi
 
   if (creatingLobby) {
     return (
-      <section aria-labelledby="map-selection-title">
+      <section className="map-picker" aria-labelledby="map-selection-title">
         <h2 id="map-selection-title">Choose a map</h2>
         <div className="map-options" role="group" aria-label="Available maps">
           {maps.map((map) => (
@@ -43,6 +44,7 @@ export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pendi
             </button>
           ))}
         </div>
+        {maps.length > 0 && <MapLegend />}
         {maps.length === 0 && <p role="status">No maps are available.</p>}
         {selectedMapInfo && <p>Selected map: {selectedMapInfo.name}</p>}
         <label htmlFor="lobby-name">Lobby name</label>

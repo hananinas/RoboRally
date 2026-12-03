@@ -162,6 +162,32 @@
   padding-inline: var(--entry-space-3);
 }
 
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--entry-space-2) var(--entry-space-4);
+  margin: 0 0 var(--entry-space-4);
+  color: var(--entry-muted);
+  font-size: 13px;
+}
+
+.map-legend__entry {
+  display: flex;
+  align-items: center;
+  gap: var(--entry-space-2);
+}
+
+.map-legend__entry dd {
+  margin: 0;
+}
+
+.map-legend__swatch {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+}
+
 .lobby--selected,
 .map-option--selected {
   border-color: var(--entry-selection);
@@ -210,9 +236,34 @@
   padding-block: var(--entry-space-5);
 }
 
-/* Choosing a map wants room for a grid of boards, so the panel grows for it. */
-.entry-layout:has(.map-options) {
+/* Choosing a map wants room for a grid of boards, so the panel grows for it,
+   and is capped to the viewport so only the grid inside it scrolls. Scoped to
+   the picker: every other entry screen keeps growing with its content. */
+.entry-layout:has(.map-picker) {
   width: min(100% - 48px, 984px);
+  max-height: 100dvh;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.entry-layout:has(.map-picker) > .entry-panel {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.map-picker {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* The one part that scrolls, so the heading, legend and form stay put. */
+.map-picker .map-options {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .entry-layout--wide {
