@@ -13,6 +13,7 @@ import type useCardDrag from './useCardDrag.ts'
 type RegisterPanelProps = {
   registers: Registers
   activeRegister: number | null
+  executing?: boolean
   playedCardIds?: ReadonlySet<string>
   disabled: boolean
   pendingDelete: boolean
@@ -22,7 +23,7 @@ type RegisterPanelProps = {
   status: string
   localDeadline: number | null
   error: string | null
-  cardDrag: Pick<ReturnType<typeof useCardDrag>, 'dragHandlers' | 'isDragging'>
+  cardDrag: Pick<ReturnType<typeof useCardDrag>, 'drag' | 'dragHandlers' | 'isDragging'>
   onConfirm: () => void
 }
 
@@ -30,6 +31,7 @@ type RegisterSlotProps = {
   card: Card | null
   index: number
   active: boolean
+  dropTarget: boolean
   played: boolean
   disabled: boolean
   pendingDelete: boolean
@@ -42,6 +44,7 @@ function RegisterSlot({
   card,
   index,
   active,
+  dropTarget,
   played,
   disabled,
   pendingDelete,
@@ -60,6 +63,7 @@ function RegisterSlot({
         className="register__card register-card"
         data-register-index={registerIndex}
         data-empty={!card || dragging || undefined}
+        data-drop-target={dropTarget || undefined}
         data-active={active || undefined}
         data-played={played || undefined}
         data-pending-delete={pendingDelete || undefined}
@@ -84,6 +88,7 @@ function RegisterSlot({
 function RegisterPanel({
   registers,
   activeRegister,
+  executing = false,
   playedCardIds,
   disabled,
   pendingDelete,
@@ -93,19 +98,22 @@ function RegisterPanel({
   status,
   localDeadline,
   error,
-  cardDrag: { dragHandlers, isDragging },
+  cardDrag: { drag, dragHandlers, isDragging },
   onConfirm,
 }: RegisterPanelProps) {
   return (
-    <Panel className="register-panel">
-      <h2 className="register-panel__heading">Registers</h2>
-      <div className="game-status">
-        <p role="status">{status}</p>
-        {localDeadline !== null && (
-          <ProgrammingCountdown localDeadline={localDeadline} />
+    <Panel className={executing ? 'register-panel register-panel--executing' : 'register-panel'}>
+      <div className="register-panel__header">
+        <div className="game-status">
+          {!executing && <h2 className="register-panel__heading">Registers</h2>}
+          <p role="status">{status}</p>
+        </div>
+        {localDeadline !== null && <ProgrammingCountdown localDeadline={localDeadline} />}
+        {executing && activeRegister !== null && (
+          <span className="register-panel__step">{activeRegister + 1} / {registers.length}</span>
         )}
-        {error && <p role="alert">{error}</p>}
       </div>
+      {error && <p className="register-panel__error" role="alert">{error}</p>}
       <ol className="registers" data-registers-locked={locked || undefined}>
         {registers.map((card, index) => (
           <RegisterSlot
@@ -113,6 +121,7 @@ function RegisterPanel({
             card={card}
             index={index}
             active={index === activeRegister}
+            dropTarget={index === drag?.registerTarget?.index}
             played={card !== null && playedCardIds?.has(card.id) === true}
             disabled={disabled}
             pendingDelete={pendingDelete}
@@ -121,19 +130,24 @@ function RegisterPanel({
           />
         ))}
       </ol>
-      <button
-        className={
-          'register-panel__done' +
-          (awaitingSubmitConfirm ? ' register-panel__done--awaiting-confirm' : '')
-        }
-        type="button"
-        disabled={!registersAreFilled(registers) || disabled}
-        onClick={onConfirm}
-      >
-        {submission === 'pending' ? 'Submitting…'
-          : submission === 'accepted' ? 'Confirmed'
-            : submission === 'uncertain' ? 'Awaiting server' : 'Done'}
-      </button>
+      {!executing && (
+        <div className="register-panel__footer">
+          <span>{registers.filter((card) => card !== null).length} / {registers.length} loaded</span>
+          <button
+            className={
+              'register-panel__done' +
+              (awaitingSubmitConfirm ? ' register-panel__done--awaiting-confirm' : '')
+            }
+            type="button"
+            disabled={!registersAreFilled(registers) || disabled}
+            onClick={onConfirm}
+          >
+            {submission === 'pending' ? 'Submitting…'
+              : submission === 'accepted' ? 'Confirmed'
+                : submission === 'uncertain' ? 'Awaiting server' : 'Done'}
+          </button>
+        </div>
+      )}
     </Panel>
   )
 }

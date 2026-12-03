@@ -8,13 +8,16 @@ export default function EntryScreen({ children, username, onLogout, onSettings, 
   return (
     <main className="entry">
       <div className="roborally-board-background" aria-hidden="true" />
-      {onLogout && onSettings && (
+      {username && onLogout && onSettings && (
         <div className="entry-topbar">
           <GameMenu username={username} onLogout={onLogout} onSettings={onSettings} />
         </div>
       )}
       <div className={`entry-layout${aside ? ' entry-layout--wide' : ''}`}>
-        <section className="entry-panel" aria-label="Lobby">
+        <section className="entry-panel" aria-labelledby="entry-heading">
+          <div className="entry-panel__header">
+            <h1 id="entry-heading">RoboRally</h1>
+          </div>
           {children}
         </section>
         {aside && <div className="entry-side-panels">{aside}</div>}

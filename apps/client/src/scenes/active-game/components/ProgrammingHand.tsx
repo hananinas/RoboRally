@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { ProgramCard as Card } from '../gameState.ts'
 import ProgramCard from './ProgramCard.tsx'
 import type useCardDrag from './useCardDrag.ts'
@@ -24,7 +24,47 @@ function ProgrammingHand({
   onHighlightCard,
   cardDrag: { dragHandlers, isDragging, fan },
 }: ProgrammingHandProps) {
+  const handRef = useRef<HTMLElement>(null)
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const [domOrder, setDomOrder] = useState(cards)
+  const renderedCards = domOrder.length === cards.length && domOrder.every((card) => cards.includes(card))
+    ? domOrder : cards
+
+  useLayoutEffect(() => {
+    const hand = handRef.current
+    if (!hand || hand.hasAttribute('data-retired') || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    const style = getComputedStyle(hand)
+    const duration = Number.parseFloat(style.getPropertyValue('--hud-card-motion-duration'))
+    const delay = Number.parseFloat(style.getPropertyValue('--hud-card-deal-stagger'))
+    const easing = style.getPropertyValue('--hud-card-motion-ease').trim()
+    const slots = [...hand.querySelectorAll<HTMLElement>('.programming-hand__slot:not([data-outside-fan])')]
+    const animations = slots.map((slot, index) => slot.animate(
+      [{ translate: '0 var(--hand-travel)' }, { translate: 'none' }],
+      { duration, delay: index * delay, easing, fill: 'backwards' },
+    ))
+    return () => animations.forEach((animation) => animation.cancel())
+  }, [])
+
+  useLayoutEffect(() => {
+    if (domOrder === cards) return
+    const hand = handRef.current
+    if (!hand || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setDomOrder(cards)
+      return
+    }
+
+    // Keep keyed nodes in place until their visual reorder has finished.
+    const duration = Number.parseFloat(getComputedStyle(hand).getPropertyValue('--hud-card-motion-duration'))
+    let commitFrame = 0
+    const timeout = window.setTimeout(() => {
+      commitFrame = requestAnimationFrame(() => setDomOrder(cards))
+    }, duration)
+    return () => {
+      window.clearTimeout(timeout)
+      cancelAnimationFrame(commitFrame)
+    }
+  }, [cards, domOrder])
 
   useEffect(() => {
     if (highlightedIndex === null) return
@@ -38,12 +78,14 @@ function ProgrammingHand({
 
   return (
     <section
+      ref={handRef}
       className="programming-hand"
       aria-label="Programming hand"
       data-retired={retired || undefined}
       style={{ '--fan-intervals': Math.max(1, lastSlot) } as CSSProperties}
     >
-      {cards.map((card, index) => {
+      {renderedCards.map((card) => {
+        const index = cards.indexOf(card)
         const slot = fan.indexOf(card)
         const registered = registeredCardIds.has(card.id)
         const offset = (slot === -1 ? Math.min(index, lastSlot) : slot) - center
@@ -55,7 +97,6 @@ function ProgrammingHand({
             data-outside-fan={slot === -1 || undefined}
             style={{
               zIndex: slot,
-              '--deal-index': Math.max(0, slot),
               '--fan-offset': offset,
               '--fan-angle': `${offset * 3.5}deg`,
               '--fan-drop': `${offset ** 2 * 0.1}rem`,

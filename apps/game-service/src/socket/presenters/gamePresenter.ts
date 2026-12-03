@@ -7,7 +7,6 @@ import type {
   ProgrammingTimer,
   ProgramTimerChanged,
   GamePhase as GamePhasePayload,
-  Orientation,
   Position as PositionPayload,
   PlayerConnectionChanged,
   PrivateProgram,
@@ -23,9 +22,10 @@ import type {
   Tile as TilePayload,
 } from '@robo-rally/game-events'
 import {
-  Direction,
+  orientationOf,
   type Card,
   type CompletedProgram,
+  type Direction,
   type Game,
   type GameId,
   type GamePhase,
@@ -40,20 +40,13 @@ import { Integer } from '@/numbers'
 import type { EnvironmentStepResult } from '@/domain/game/Game'
 import { ConveyorTile, GearTile } from '@/domain/game/Tile'
 
-const orientations: Record<Direction, Orientation> = {
-  [Direction.NORTH]: 'NORTH',
-  [Direction.EAST]: 'EAST',
-  [Direction.SOUTH]: 'SOUTH',
-  [Direction.WEST]: 'WEST',
-}
-
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',
   activation: 'EXECUTING',
 }
 
 function presentPosition(coordinate: Position, direction: Direction): PositionPayload {
-  return { coordinate, orientation: orientations[direction] }
+  return { coordinate, orientation: orientationOf(direction) }
 }
 
 function presentCard(card: Card): CardPayload {
@@ -87,7 +80,7 @@ function presentTile(game: Game, x: number, y: number): TilePayload {
     throw new Error(`Missing tile at ${x},${y}`)
   }
 
-  const walls = [...tile.walls].map((direction) => orientations[direction])
+  const walls = [...tile.walls].map(orientationOf)
 
   const common = {
     position: { x, y },
@@ -102,7 +95,7 @@ function presentTile(game: Game, x: number, y: number): TilePayload {
       ...common,
       type: tile.kind,
       sprite: tile.sprite,
-      direction: orientations[tile.direction],
+      direction: orientationOf(tile.direction),
     }
   }
 
@@ -148,7 +141,7 @@ export function presentPublicGameState(
     gameId: game.id,
     serverTime: Date.now(),
     programmingTimer,
-    pendingChoice: game.pendingChoice,
+    decisionPlayerId: game.pendingDecisions?.playerId ?? null,
     proposals,
     checkpointCount: game.board.checkpointCount,
     players: [...seats].map(({ user, player, connectionId }) =>
@@ -185,7 +178,9 @@ export function presentCardsDealt(
 }
 
 export function presentInitialization(game: Game, player: Player, state: PublicGameState): GameInitialization {
+  const decisionGroup = game.pendingDecisions
   return {
+    ...(decisionGroup?.playerId === player.id && { decisionGroup }),
     outcome: 'JOINED',
     assignment: { gameId: game.id, playerId: player.id, robotId: player.robot.id },
     state,
@@ -243,11 +238,9 @@ export function presentRobotActionResolved(
 export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
-  return {
-    gameId, kind,
-    robots: result.robots.map(({ robotId, position, direction }) => ({
-      robotId,
-      position: presentPosition(position, direction),
-    })),
-  }
+  const robots = result.robots.map(({ robotId, position, direction }) => ({
+    robotId,
+    position: presentPosition(position, direction),
+  }))
+  return kind === 'CONVEYORS' ? { gameId, kind, robots, reboots: result.reboots } : { gameId, kind, robots }
 }

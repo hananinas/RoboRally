@@ -80,11 +80,7 @@ While waiting in a lobby, a client can select its player's robot with `lobby.sel
 
 The selection is scoped to the authenticated lobby member. The server acknowledges a successful selection with `ROBOT_SELECTED {lobby}`. Other lobby members receive the updated full lobby snapshot through `lobby.updated {lobby}`; the selecting connection is not sent a duplicate event because it receives the snapshot in the acknowledgement. Unknown robot IDs are rejected with `INVALID_REQUEST`; a connection that is not a member of a lobby is rejected with `NOT_LOBBY_MEMBER`.
 
-<<<<<<< HEAD
 The robot catalog is authoritative. The server discovers the tank and fork-clamp designs from `tanks.hbls` and `fork-clamp.hbls` and returns one entry per robot asset in `lobby.list`, lobby joins, lobby snapshots, and `membership.get`. Each file's SVG symbols form the layers of one robot design. The client must render the server list and must not independently truncate or substitute it. If a selection acknowledgement times out, the client performs `membership.get` to refresh and reconcile the lobby snapshot.
-=======
-The robot catalog is authoritative. The server discovers the tank and fork-clamp designs from `tanks.hbls` and `fork-clamp.hbls` and returns one entry per robot asset in `lobby.list`, lobby joins, lobby snapshots, and `session.get`. Each file's SVG symbols form the layers of one robot design. The client must render the server list and must not independently truncate or substitute it. If a selection acknowledgement times out, the client performs `session.get` to refresh and reconcile the lobby snapshot.
->>>>>>> origin/lobby_official
 
 The selected sprite is included in each player's lobby roster as `robotSpriteId`. When the lobby starts, the same sprite ID is copied to that player's game robot; the robot's server-assigned colour remains a separate property.
 
@@ -258,31 +254,23 @@ The event includes final positions after reboots: `position` for the acting robo
 
 Drive the fall animation from each `reboots` entry, and animate only the robot in that entry. A robot can appear in `reboots` without being in `pushedRobots`: a pushed robot that reboots onto the tile it started from has not changed position. When one instruction reboots several robots, play them one after another in list order. A robot whose reboot comes later waits where it started and stays visible until its turn. A reboot keeps the robot's facing.
 
-#### Interactive card choices
+#### Player decisions
 
-When Sandbox Routine or Weasel Routine activates directly or through Repeat Routine or
-Again, the service broadcasts `card.choiceChanged {gameId, choice}` to the public game room.
-Each activation gets a fresh `choiceId`. The choice includes the owner's `playerId`,
-the zero-based `registerIndex`, the routine's `instruction` and the allowed `options`.
-The `cardInstruction` identifies the card occupying the current register, including a
-repeat card. Activation waits for the owner's choice for that register.
+Sandbox Routine and Weasel Routine open a decision group when they activate, including
+when played through Again or Repeat Routine. The service supports one decision per
+activation and waits for that player's answer.
+The player receives `game.decisionsChanged` with the ordered `decisionGroup` and its legal
+options. Other members receive the same event with only `gameId` and `decisionPlayerId`.
+A null `decisionPlayerId` clears the pending status.
 
-The owner submits `card.choose {choiceId, instruction}`. Existing session and membership
-checks identify the player; a wrong owner, invalid option, stale choice ID or duplicate
-submission cannot execute an action. The acknowledgement returns `ACCEPTED` or a rejection
-listed in AsyncAPI. On acceptance, the scheduler clears the public choice and emits the
-normal `robot.actionResolved` event. Its `instruction` identifies the card in the current
-register (including `REPEAT_ROUTINE` or `AGAIN` for a repeat), and its `resolvedInstruction`
-gives the movement or turn chosen for playback.
+Done sends `game.submitDecisions {groupId, answers}`, with one `{decisionId, option}` per
+decision. The service validates the full submission against the active group and its owner
+before accepting it. Stale or duplicate submissions cannot advance activation again.
+The resolved action still uses `robot.actionResolved` for playback.
 
-`PublicGameState.pendingChoice` restores outstanding decisions through `membership.get`.
-Disconnecting preserves the decision and applies the existing game pause policy. Leaving
-removes the departing owner's decision so other players can continue. No choice timeout
-is imposed. Waiting for a choice is distinct from a disconnection pause.
-
-The owner sees the choices directly underneath their filled registers after earlier
-actions finish animating. Other players see a waiting message. The buttons are disabled
-while disconnected, paused, or submitting a response.
+On reconnect, `membership.get` restores the group in the chooser's private initialization.
+Disconnecting preserves the group and pauses the game. Leaving clears the departing
+player's group so play can continue.
 
 #### Activation ordering
 
@@ -416,5 +404,12 @@ If an unexpected service failure makes gameplay unrecoverable, members receive `
 After all robots execute their cards, the server resolves the implemented board
 effects in rulebook order. Each step uses the board state left by the previous
 step and applies its changes together. The client plays the results in server order.
+
+The conveyor passes run blue, blue, then green. Each pass with movement emits
+one `environment.stepResolved` event of kind `CONVEYORS`, with final robot poses
+and any reboots. For simultaneous falls, the server assigns reboot destinations
+by the fall squares in board reading order. A robot rebooted by a belt sits out
+the remaining conveyor passes in that register and loses its remaining program
+for the round.
 
 `Robot actions → Board effects → Next register or hand`

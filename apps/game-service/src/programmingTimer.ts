@@ -1,4 +1,4 @@
-import type { ProgrammingTimer as ProgrammingTimerState } from '@robo-rally/game-events'
+import { PROGRAMMING_DURATION_MS, type ProgrammingTimer as ProgrammingTimerState } from '@robo-rally/game-events'
 
 export type { ProgrammingTimerState }
 
@@ -46,7 +46,7 @@ export function createProgrammingTimer({ onExpire, onChange }: {
 
   function start(): void {
     if (stopped || state.status !== 'IDLE') return
-    state = Object.freeze({ status: 'RUNNING', deadline: Date.now() + 30_000 })
+    state = Object.freeze({ status: 'RUNNING', deadline: Date.now() + PROGRAMMING_DURATION_MS })
     scheduleExpiry()
     onChange(state)
   }

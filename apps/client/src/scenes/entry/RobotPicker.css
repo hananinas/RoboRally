@@ -205,51 +205,24 @@
   border-radius: 50%;
   color: var(--entry-text);
   font: inherit;
-<<<<<<< HEAD
   cursor: pointer;
   transition: outline 0.2s ease, opacity 0.2s ease, filter 0.2s ease;
-=======
-  opacity: 0.65;
-  cursor: pointer;
-  transition: opacity 0.2s ease, outline 0.2s ease, filter 0.2s ease;
->>>>>>> origin/lobby_official
   position: relative;
 }
 
 .robot-picker__swatch:hover:not(:disabled) {
-<<<<<<< HEAD
   opacity: 0.9;
-=======
-  opacity: 0.85;
->>>>>>> origin/lobby_official
 }
 
 .robot-picker__swatch:disabled {
   cursor: not-allowed;
   opacity: 0.4;
-<<<<<<< HEAD
   filter: grayscale(30%);
 }
 
 .robot-picker__swatch[aria-pressed='true'] {
   outline: 2px solid currentColor;
-=======
-  filter: grayscale(1);
-}
-
-.robot-picker__swatch[aria-pressed='true'] {
-  outline: 2px solid var(--swatch-colour);
->>>>>>> origin/lobby_official
   outline-offset: 4px;
-  opacity: 1;
-}
-
-.robot-picker__swatch-unavailable {
-  position: absolute;
-  font-size: 18px;
-  font-weight: bold;
-  color: rgba(0, 0, 0, 0.5);
-  pointer-events: none;
 }
 
 .robot-picker__swatch-unavailable {
@@ -259,22 +232,6 @@
   color: rgba(255, 255, 255, 0.8);
   text-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
   pointer-events: none;
-}
-
-.robot-picker__colours {
-  min-width: 0;
-  margin: 0;
-  padding: var(--entry-space-5) 0 0;
-  border: 0;
-  border-top: 1px solid var(--entry-border);
-}
-
-.robot-picker__colours legend {
-  float: left;
-  width: 100%;
-  padding: 0;
-  margin-bottom: var(--entry-space-4);
-  font-size: 12px;
 }
 
 .robot-picker__colours {

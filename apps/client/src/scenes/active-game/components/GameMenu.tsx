@@ -4,7 +4,7 @@ import './GameMenu.css'
 
 // Uses a native popover for Escape, outside-click dismissal, and top-layer display.
 function GameMenu({ username, onLeave, leaveDisabled, onLogout, onSettings }: {
-  username?: string
+  username: string
   onLeave?: () => void
   leaveDisabled?: boolean
   onLogout: () => void
@@ -42,7 +42,7 @@ function GameMenu({ username, onLeave, leaveDisabled, onLogout, onSettings }: {
       >
         <p className="game-menu__heading">
           <span aria-hidden="true">👤</span>
-          {username ?? 'Menu'}
+          {username}
         </p>
         <div className="game-menu__group">
           <button className="game-menu__option" type="button" onClick={onSettings}>
@@ -50,18 +50,13 @@ function GameMenu({ username, onLeave, leaveDisabled, onLogout, onSettings }: {
               <circle cx="12" cy="8" r="5" />
               <path d="M20 21a8 8 0 0 0-16 0" />
             </svg>
-            Profile
-          </button>
-          <button className="game-menu__option" type="button" onClick={onSettings}>
-            <span className="game-menu__icon" aria-hidden="true">⚙</span>
-            Settings
+            Account settings
           </button>
           <details className="game-menu__details">
             <summary className="game-menu__option-summary">
               <span className="game-menu__icon" aria-hidden="true">⌨</span>
-              Hotkeys
+              Hotkeys{!onLeave && ' (gameplay only)'}
             </summary>
-
             <dl className="game-menu__keybinds">
               {KEYBINDS.map(({ keys, description }) => (
                 <div className="game-menu__keybind" key={keys}>

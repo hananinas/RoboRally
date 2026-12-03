@@ -20,6 +20,13 @@
   box-shadow: var(--theme-panel-shadow);
 }
 
+.entry-topbar {
+  position: fixed;
+  top: var(--entry-space-3);
+  right: var(--entry-space-3);
+  z-index: 10;
+}
+
 .entry-panel h1 {
   margin: 0;
   font-size: 22px;
@@ -32,19 +39,6 @@
   font-weight: 600;
   letter-spacing: 1.5px;
   text-transform: uppercase;
-}
-
-.entry-topbar {
-  position: fixed;
-  top: var(--entry-space-3, 12px);
-  right: var(--entry-space-3, 12px);
-  z-index: 10;
-}
-
-.entry-topbar .game-menu__trigger {
-  background: var(--entry-panel);
-  color: var(--entry-text);
-  border: 1px solid var(--entry-border);
 }
 
 .entry-panel__header {
@@ -207,7 +201,7 @@
   gap: var(--entry-space-4);
   width: min(100% - 32px, 420px);
   margin-block: auto;
-  padding-block: var(--entry-space-5);
+  padding-block: calc(var(--ui-control-size) + 2 * var(--entry-space-3)) var(--entry-space-5);
 }
 
 .entry-layout--wide {

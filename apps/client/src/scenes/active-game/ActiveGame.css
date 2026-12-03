@@ -16,15 +16,23 @@
 }
 
 .game-overlay {
+  --overlay-gutter: var(--ui-space-lg);
   z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--hud-panel-width);
   grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--ui-space-md);
-  padding-block: var(--ui-space-lg);
-  padding-block-start: calc(var(--ui-control-size) + 2 * var(--ui-space-md));
+  padding-block: var(--overlay-gutter);
+  padding-block-start: calc(var(--overlay-gutter) + var(--ui-control-size) + var(--ui-space-md));
   color: var(--hud-text);
   pointer-events: none;
+}
+
+.game-topbar {
+  position: absolute;
+  top: var(--ui-space-md);
+  right: var(--ui-space-md);
+  z-index: 2;
 }
 
 .game-hud {
@@ -39,10 +47,25 @@
   padding-block: var(--ui-space-xs) var(--hud-panel-shadow-gutter);
 }
 
+.game-hud:has(.register-panel:not(.register-panel--executing)) {
+  justify-self: end;
+  inline-size: calc(max(var(--hud-panel-width), min(var(--hud-program-register-panel-width), 48vw)) + var(--hud-panel-shadow-gutter));
+  margin-inline-start: 0;
+}
+
 .game-hud__content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ui-space-md);
+}
+
+.game-hud__content > .panel {
   pointer-events: auto;
+}
+
+.game-hud__content > .player-panel {
+  justify-self: end;
+  inline-size: var(--hud-panel-width);
 }
 
 .game-overlay > .other-players {
@@ -76,17 +99,6 @@
   margin: 0;
   color: var(--hud-text);
   line-height: 1.4;
-}
-
-.game-status [role='alert'] {
-  margin-top: 0.5rem;
-  color: var(--hud-danger);
-}
-
-.game-status .programming-countdown {
-  margin-top: var(--ui-space-xs);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .player-panel__header {
@@ -138,13 +150,6 @@
   margin: 0;
   font-size: 0.95rem;
   font-weight: 500;
-}
-
-.game-topbar {
-  position: fixed;
-  top: var(--ui-space-md);
-  right: var(--ui-space-md);
-  z-index: 20;
 }
 
 .player-panel__actions {
@@ -214,13 +219,83 @@
 }
 
 /* Registers */
+.register-panel {
+  justify-self: end;
+  inline-size: max-content;
+  max-inline-size: 100%;
+}
+
+.register-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-sm);
+}
+
 .register-panel__heading {
   font-size: var(--hud-font-heading);
 }
 
-.registers {
+.register-panel__error {
+  margin: var(--ui-space-sm) 0 0;
+  color: var(--hud-danger);
+}
+
+.register-panel--executing {
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  font-size: var(--hud-font-small);
+}
+
+.register-panel--executing .registers {
+  --register-width: var(--hud-register-width);
+  --register-icon: var(--hud-register-icon);
+
+  margin: 0;
+  padding: var(--ui-space-xs);
+}
+
+.register-panel__step {
+  color: var(--hud-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.programming-countdown {
+  --countdown-color: var(--hud-accent);
+
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(5, var(--hud-register-width));
+  place-items: center;
+  flex: none;
+  width: 2.875rem;
+  aspect-ratio: 1;
+  border: 1px solid var(--hud-border);
+  border-radius: 50%;
+  background: var(--hud-surface-inset);
+  color: var(--countdown-color);
+  box-shadow: inset 0 2px 3px #253746, 0 2px #253746;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.programming-countdown[data-urgent] {
+  --countdown-color: var(--hud-danger);
+}
+
+.programming-countdown::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: inherit;
+  background: conic-gradient(var(--countdown-color) var(--countdown-fill), var(--hud-surface-raised) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+}
+
+.registers {
+  --register-width: var(--hud-program-register-width);
+  --register-icon: var(--hud-hand-icon);
+
+  display: grid;
+  grid-template-columns: repeat(var(--hud-register-count), var(--register-width));
   gap: var(--ui-space-xs);
   justify-content: safe center;
   margin: 0.25rem 0 0;
@@ -235,10 +310,12 @@
 }
 
 .register-card {
+  --card-width: var(--register-width, var(--hud-register-width));
+
   position: relative;
   display: grid;
-  width: var(--hud-register-width);
-  height: var(--hud-register-height);
+  width: var(--card-width);
+  height: calc(var(--card-width) / (var(--hud-card-aspect-ratio)));
   place-items: center;
   border: 1px solid var(--hud-border);
   border-radius: var(--ui-control-radius);
@@ -256,6 +333,10 @@
   background-color: var(--hud-register-locked-surface);
 }
 
+.register-card[data-drop-target] {
+  box-shadow: inset 0 0 0 2px var(--hud-accent);
+}
+
 .register-card[data-active] {
   border-color: var(--hud-accent);
   box-shadow: 0 0 0 1px var(--hud-accent);
@@ -269,7 +350,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .register-card,
   .program-card--hand:disabled {
-    transition: opacity var(--hud-card-motion-duration) ease-out;
+    transition: opacity var(--hud-card-motion-duration) ease-out,
+      box-shadow var(--hud-card-motion-duration) var(--hud-card-motion-ease);
   }
 }
 
@@ -289,9 +371,17 @@
   pointer-events: none;
 }
 
+.register-panel__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-sm);
+  margin-top: var(--ui-space-sm);
+  color: var(--hud-text-muted);
+  font-size: var(--hud-font-small);
+}
+
 .register-panel__done {
-  display: block;
-  margin: var(--ui-space-sm) 0 0 auto;
   padding: var(--ui-space-sm) var(--ui-space-lg);
   border: 0;
   border-radius: var(--ui-control-radius);
@@ -317,7 +407,6 @@
 .programming-hand {
   grid-column: 1 / -1;
   grid-row: 2;
-  --card-motion: var(--hud-card-motion-duration) var(--hud-card-motion-ease);
   --hand-travel: calc(var(--hud-hand-height) + 5rem);
 
   container-type: inline-size;
@@ -333,6 +422,11 @@
   translate: 0 var(--hand-travel);
 }
 
+.programming-hand:has(+ .interaction-console) {
+  opacity: 0;
+  transition: none;
+}
+
 .programming-hand[data-retired] .programming-hand__slot {
   pointer-events: none;
 }
@@ -340,7 +434,7 @@
 .programming-hand__slot {
   --fan-step: min(
     var(--hud-hand-width) - var(--ui-space-md),
-    (100cqw - var(--hud-hand-width) - 2rem) / var(--fan-intervals)
+    (100cqw - var(--hud-hand-width) - 2.5rem) / var(--fan-intervals)
   );
 
   position: absolute;
@@ -350,15 +444,8 @@
   transform-origin: center 85%;
   transition:
     transform var(--card-motion),
-    opacity var(--card-motion),
-    translate var(--card-motion) calc(var(--deal-index) * 25ms);
+    opacity var(--card-motion);
   pointer-events: auto;
-}
-
-@starting-style {
-  .programming-hand:not([data-retired]) .programming-hand__slot {
-    translate: 0 var(--hand-travel);
-  }
 }
 
 .programming-hand__slot[data-outside-fan] {
@@ -368,24 +455,24 @@
   pointer-events: none;
 }
 
-.programming-hand__slot > .program-card {
+:is(.programming-hand__slot, .card-choice__slot) > .program-card {
   position: relative;
   transition: translate var(--card-motion), background-color var(--card-motion);
 }
 
-.programming-hand__slot > .program-card:focus-visible {
+:is(.programming-hand__slot, .card-choice__slot) > .program-card:focus-visible {
   translate: 0 calc(-1 * var(--hud-hand-hover-lift));
   background-color: var(--hud-surface);
 }
 
 @media (hover: hover) {
-  .programming-hand__slot:hover > .program-card:enabled {
+  :is(.programming-hand__slot, .card-choice__slot):hover > .program-card:enabled {
     translate: 0 calc(-1 * var(--hud-hand-hover-lift));
     background-color: var(--hud-surface);
   }
 
   /* Keep the original lower edge clickable as the card lifts. */
-  .programming-hand__slot:hover > .program-card:enabled::after {
+  :is(.programming-hand__slot, .card-choice__slot):hover > .program-card:enabled::after {
     content: '';
     position: absolute;
     inset: 100% 0 auto;
@@ -425,8 +512,9 @@
 }
 
 .program-card--register .program-card__icon {
-  width: min(var(--hud-register-icon), 72%);
-  height: var(--hud-register-icon);
+  width: min(var(--register-icon, var(--hud-register-icon)), 72%);
+  height: auto;
+  aspect-ratio: 1;
   object-fit: contain;
 }
 
@@ -450,12 +538,12 @@
 
 .program-card--register {
   padding: var(--ui-space-sm) 0 0;
-  width: var(--hud-register-width);
-  height: var(--hud-register-height);
   border-radius: var(--ui-control-radius);
 }
 
 .register-card > .program-card {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   padding-inline: 0;
@@ -477,8 +565,6 @@
 }
 
 .dragged-card {
-  --card-motion: var(--hud-card-motion-duration) var(--hud-card-motion-ease);
-
   transition:
     width var(--card-motion),
     height var(--card-motion),
@@ -493,26 +579,185 @@
   pointer-events: none;
 }
 
-/* Choice panel */
-.card-choice .game-status {
-  margin-top: var(--ui-space-sm);
+/* Player interaction console */
+.interaction-console {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-self: end;
+  gap: var(--ui-space-sm);
+  width: min(calc(100% - 2 * var(--ui-space-md)), 44rem);
+  max-height: 100dvh;
+  margin-inline: auto;
+  margin-block-end: calc(-1 * var(--overlay-gutter));
+  padding: var(--ui-space-md);
+  padding-block-end: calc(var(--ui-space-md) + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--hud-radius) var(--hud-radius) 0 0;
+  pointer-events: auto;
+  animation: interaction-console-rise var(--card-motion) both;
+}
+
+@keyframes interaction-console-rise {
+  from { translate: 0 100%; }
+}
+
+.interaction-console__body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--hud-hand-hover-lift) + var(--ui-space-xs)) var(--ui-space-md) var(--ui-space-sm);
+  border-radius: var(--ui-control-radius);
+  background: var(--hud-surface-inset);
+}
+
+.interaction-console__body [role='alert'] {
+  margin: 0 0 var(--ui-space-sm);
+  color: var(--hud-danger);
+}
+
+.interaction-console__waiting {
+  margin: 0;
+  text-align: center;
+}
+
+.interaction-console__controls {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(0, max-content) minmax(6rem, 1fr);
+  align-items: center;
+  gap: var(--ui-space-xs);
+}
+
+.interaction-console__controls > h2 {
+  grid-column: 2;
+  grid-row: 1;
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(0.9rem, 3.2vw, var(--hud-font-heading));
+}
+
+.interaction-console__controls > button {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  margin: 0;
+}
+
+.interaction-console__pages {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ui-space-xs);
+  max-width: 100%;
+}
+
+.interaction-console__dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ui-space-xs);
+}
+
+.interaction-console__pages button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--hud-text);
+  cursor: pointer;
+}
+
+.interaction-console__pages button::before {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  border-right: 3px solid currentColor;
+  border-bottom: 3px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.interaction-console__pages button:first-child::before {
+  transform: rotate(135deg);
+}
+
+.interaction-console__pages button:enabled:hover {
+  color: var(--hud-accent);
+}
+
+.interaction-console__pages button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.interaction-console__dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--hud-text-muted);
+}
+
+.interaction-console__dot[data-decided='true'] {
+  background: var(--hud-accent);
+}
+
+.interaction-console__dot[aria-current] {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
 }
 
 .card-choice__actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--ui-space-sm);
-  margin-top: var(--ui-space-sm);
 }
 
-.card-choice .register-panel__done {
-  margin: 0;
-  padding: var(--ui-space-sm);
+.card-choice__actions .program-card {
+  touch-action: manipulation;
 }
 
+.card-choice__actions .program-card:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.card-choice__actions .program-card[aria-pressed='true'] {
+  border-color: var(--hud-accent);
+}
+
+.card-transfer {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.card-transfer__face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  appearance: none;
+  border-radius: inherit;
+}
 
 .dragged-card[data-moving='true'] {
+  translate:
+    calc(-50% + clamp(-12px, var(--register-snap-x), 12px))
+    calc(-50% + clamp(-12px, var(--register-snap-y), 12px));
+  transition: translate var(--card-motion), box-shadow var(--card-motion);
   animation: card-pickup var(--card-motion);
+}
+
+.dragged-card[data-register-target] {
+  box-shadow: var(--hud-hand-card-shadow), 0 0 0 2px var(--hud-accent);
 }
 
 @keyframes card-pickup {
@@ -526,11 +771,6 @@
 
 .dragged-card .program-card__icon {
   translate: 0 calc(-1 * var(--ui-space-sm));
-  transition: width var(--card-motion), height var(--card-motion), translate var(--card-motion);
-}
-
-.dragged-card.program-card--register .program-card__icon {
-  translate: none;
 }
 
 .dragged-card .program-card__label {
@@ -538,11 +778,6 @@
   position: absolute;
   inset: auto var(--ui-space-xs) var(--ui-space-sm);
   font-size: var(--hud-font-small);
-  transition: opacity var(--card-motion);
-}
-
-.dragged-card.program-card--register .program-card__label {
-  opacity: 0;
 }
 
 @container (width < 36rem) {
@@ -567,12 +802,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .dragged-card[data-moving='true'] {
+    translate: -50% -50%;
+    transition: none;
     animation: none;
   }
 
   .programming-hand,
   .programming-hand__slot,
-  .programming-hand__slot > .program-card,
+  :is(.programming-hand__slot, .card-choice__slot) > .program-card,
   .register__card .program-card__icon,
   .dragged-card,
   .dragged-card .program-card__icon,
@@ -713,18 +950,16 @@
 
 @media (width <= 36rem) {
   .game {
-    --hud-register-height: 3.25rem;
+    --hud-opponent-column-width: 100vw;
     --hud-hand-width: 4.5rem;
-    --hud-hand-height: 4.75rem;
     --hud-hand-icon: 1.75rem;
   }
 
   .game-overlay {
+    --overlay-gutter: var(--ui-space-sm);
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     gap: var(--ui-space-sm);
-    padding-block: var(--ui-space-sm);
-    padding-block-start: calc(var(--ui-control-size) + 2 * var(--ui-space-md));
   }
 
   .game-hud {
@@ -745,6 +980,17 @@
   .programming-hand,
   .game-over-banner { grid-row: 3; }
 
+  .game-overlay:has(> .interaction-console) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .programming-hand:has(+ .interaction-console) { display: none; }
+
+  .game-overlay > .interaction-console {
+    grid-row: 2;
+    max-height: calc(100% + var(--overlay-gutter));
+  }
+
   .game-over-banner {
     flex-wrap: wrap;
     justify-content: center;
@@ -754,6 +1000,7 @@
 
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
+  .interaction-console,
   .game-over-banner {
     animation: none;
   }

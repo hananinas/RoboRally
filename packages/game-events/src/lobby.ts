@@ -5,7 +5,6 @@ export const emptyRequestSchema = z.strictObject({}).readonly()
 export const ROBOT_SPRITE_IDS = [
   'tank', 'fork-clamp',
 ] as const
-<<<<<<< HEAD
 export const COLOR_PALETTE = [
   '#4d8deb',
   '#e55f5f',
@@ -18,12 +17,6 @@ export const lobbyRequestSchema = z.strictObject({ lobbyId: z.uuid() }).readonly
 export const robotSelectionRequestSchema = z.looseObject({
   robotSpriteId: z.string().trim().min(1),
   colorHex: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
-=======
-export const lobbyRequestSchema = z.strictObject({ lobbyId: z.uuid() }).readonly()
-export const robotSelectionRequestSchema = z.looseObject({
-  robotSpriteId: z.string().trim().min(1),
-  colour: z.string().trim().optional(),
->>>>>>> origin/lobby_official
 }).readonly()
 export const createLobbyRequestSchema = z.strictObject({
   mapName: z.string().min(1),
@@ -46,12 +39,6 @@ export type RobotDefinition = Readonly<{
   name: string
   icon: string
 }>
-export type RobotDefinition = Readonly<{
-  id: RobotSpriteId
-  name: string
-  icon: string
-  defaultForLobbyCreation: boolean
-}>
 export type LobbySummary = Readonly<{
   lobbyId: string
   name: string
@@ -61,19 +48,17 @@ export type LobbySummary = Readonly<{
   playerCount: number
   maxPlayers: number
 }>
-<<<<<<< HEAD
-export type LobbyPlayer = User & Readonly<{ robotSpriteId: RobotSpriteId; colorHex?: string }>
-=======
-export type LobbyPlayer = User & Readonly<{ robotSpriteId: RobotSpriteId; colour?: string }>
->>>>>>> origin/lobby_official
+export type LobbyPlayer = User & Readonly<{
+  robotSpriteId: RobotSpriteId
+  colorHex?: string
+  /** False while the member's seat is held for them after a lost connection. */
+  connected: boolean
+}>
 export type LobbyState = LobbySummary & Readonly<{
   ownerUserId: string
   players: readonly LobbyPlayer[]
   robots: readonly RobotDefinition[]
-<<<<<<< HEAD
   colorPalette: readonly string[]
-=======
->>>>>>> origin/lobby_official
 }>
 export type LobbyFailure = Readonly<{
   outcome: 'INVALID_REQUEST' | 'INTERNAL_ERROR'
@@ -85,18 +70,11 @@ export type LobbyListResult = Readonly<{
   lobbies: readonly LobbySummary[]
   maps: readonly BoardMapSummary[]
   robots: readonly RobotDefinition[]
-<<<<<<< HEAD
   colorPalette: readonly string[]
 }> | LobbyFailure
 export type LobbyJoinResult = Readonly<{ outcome: 'LOBBY_JOINED'; lobby: LobbyState }> | LobbyFailure
 export type LobbyLeaveResult = Readonly<{ outcome: 'LEFT' }> | LobbyFailure
 export type RobotSelectionResult = Readonly<{ outcome: 'ROBOT_SELECTED' | 'COLOUR_TAKEN'; lobby: LobbyState }> | LobbyFailure
-=======
-}> | LobbyFailure
-export type LobbyJoinResult = Readonly<{ outcome: 'LOBBY_JOINED'; lobby: LobbyState }> | LobbyFailure
-export type LobbyLeaveResult = Readonly<{ outcome: 'LEFT' }> | LobbyFailure
-export type RobotSelectionResult = Readonly<{ outcome: 'ROBOT_SELECTED'; lobby: LobbyState }> | LobbyFailure
->>>>>>> origin/lobby_official
 export type LobbyStartResult =
   | Readonly<{ outcome: 'STARTED'; gameId: string }>
   | Readonly<{ outcome: 'LOBBY_MEMBER_DISCONNECTED' }>
