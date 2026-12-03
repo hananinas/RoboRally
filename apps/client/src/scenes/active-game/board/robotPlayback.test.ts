@@ -250,13 +250,33 @@ describe('reboot playback', () => {
       kind, `${robot.robotId}@${at(robot.position.coordinate)}`, waiting.map((robot) => `${robot.robotId}@${at(robot.position.coordinate)}`),
     ])).toEqual([
       ['pit-enter', 'blue@3,1', ['red@0,1']],
-      ['pit-fall', 'blue@3,1', ['red@0,1']],
-      ['pit-respawn', 'blue@1,1', ['red@0,1']],
+      ['pit-fall', 'blue@3,1', ['red@2,1']],
+      ['pit-respawn', 'blue@1,1', ['red@2,1']],
       ['pit-enter', 'red@3,1', []],
       ['pit-fall', 'red@3,1', []],
       ['pit-respawn', 'red@4,2', []],
     ])
     expect(phases[2].robots[0].position.orientation).toBe('NORTH')
+  })
+
+  it('starts the next push from the respawned robot’s pad', () => {
+    const pose = (x: number) => ({ coordinate: { x, y: 1 }, orientation: 'EAST' as const })
+    const robots = DEMO_ROBOTS.slice(0, 2).map((robot, index) => ({
+      ...robot, robotId: index === 0 ? 'red' : 'blue', position: pose(index === 0 ? 0 : 4),
+    }))
+    let state = robotPlaybackReducer(createRobotPlaybackState(robots), {
+      type: 'enqueue', board, action: { kind: 'REBOOT', stage: 'landing', robotId: 'blue', position: pose(2) },
+    })
+    expect(state.robots[1]).toMatchObject({ position: pose(2), phase: 'pit-respawn' })
+    expect(state.robots[1].motion).toBeUndefined()
+    state = robotPlaybackReducer(state, {
+      type: 'enqueue', board, action: { ...move('MOVE_2', pose(2)), pushedRobots: [{ robotId: 'blue', position: pose(3) }] },
+    })
+    state = robotPlaybackReducer(state, { type: 'advance' })
+    expect(state.robots.map(({ position, motion }) => [position.coordinate.x, motion?.durationMs, motion?.delayMs])).toEqual([
+      [2, 525, 0],
+      [3, 350, 175],
+    ])
   })
 
   it('vacates both origins before showing simultaneous conveyor falls', () => {
@@ -296,7 +316,7 @@ describe('reboot playback', () => {
     ])
   })
 
-  it('keeps the waiting robot visible and still while another robot falls', () => {
+  it('clears a pad in the pusher’s path before the pushed robot reappears', () => {
     const robots = [
       { robotId: 'red', robotSpriteId: 'tank' as const, colour: '#E55F5F', position: pusherStart },
       { robotId: 'blue', robotSpriteId: 'tank' as const, colour: '#5F8FE5', position: pushedStart },
@@ -310,8 +330,8 @@ describe('reboot playback', () => {
     }
     expect(steps).toEqual([
       ['red:-@0,1', 'blue:pit-enter@3,1'],
-      ['red:-@0,1', 'blue:pit-fall@3,1'],
-      ['red:-@0,1', 'blue:pit-respawn@1,1'],
+      ['red:-@2,1', 'blue:pit-fall@3,1'],
+      ['red:-@2,1', 'blue:pit-respawn@1,1'],
       ['red:pit-enter@3,1', 'blue:-@1,1'],
       ['red:pit-fall@3,1', 'blue:-@1,1'],
       ['red:pit-respawn@4,2', 'blue:-@1,1'],

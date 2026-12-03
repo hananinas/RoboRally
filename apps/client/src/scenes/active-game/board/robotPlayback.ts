@@ -173,7 +173,10 @@ function clearRespawnTile(
   landedAt: Position['coordinate'],
 ): Position | undefined {
   const { coordinate } = actor
-  if (tilesBetween(coordinate, landedAt) !== 0 || tilesBetween(coordinate, fellAt) <= 1) return
+  const distanceToPit = tilesBetween(coordinate, fellAt)
+  const padToPit = tilesBetween(landedAt, fellAt)
+  // Move past the pad during the fall, before the next approach would cross a respawned robot.
+  if (padToPit <= 1 || tilesBetween(coordinate, landedAt) + padToPit !== distanceToPit) return
   const directionX = Math.sign(fellAt.x - coordinate.x)
   const directionY = Math.sign(fellAt.y - coordinate.y)
   if (Math.abs(directionX) + Math.abs(directionY) !== 1) return
@@ -230,7 +233,7 @@ function stagedRebootPhases(action: RebootAnimation, from: Position): readonly P
   const respawn = { kind: 'pit-respawn', durationMs: PIT_RESPAWN_DURATION_MS, robots: landed, waiting: [] }
   if (!action.clearance) return [respawn]
   return [{
-    kind: 'pit-clearance', durationMs: ROBOT_MOVE_DURATION_MS,
+    kind: 'pit-clearance', durationMs: FIRST_TILE_DURATION_MS,
     robots: [{ robotId, position: from }],
     waiting: [{ robotId: action.clearance.robotId, position: action.clearance.to }],
   }, respawn]
@@ -321,6 +324,9 @@ function timeMotion(
   phase?: PlaybackPhase,
   action?: PlaybackResult,
 ): Pick<RobotPlaybackState, 'robots' | 'durationMs'> {
+  if (phase?.kind === 'pit-respawn') {
+    return { robots: placed.map((robot) => ({ ...robot, motion: undefined })), durationMs: phase.durationMs }
+  }
   const actorId = action && !('kind' in action) ? action.robotId : undefined
   const conveyor = action && 'kind' in action && action.kind === 'CONVEYORS'
   const distances = placed.map(({ position }, index) =>
@@ -363,10 +369,7 @@ function pushEasing(tiles: number, durationMs: number): string {
 function startAction(state: RobotPlaybackState, action: PlaybackResult): RobotPlaybackState {
   const phase = state.phases[0]
   const placed = applyAction(state.robots, action, phase)
-  const timing = phase?.kind === 'pit-respawn'
-    ? { robots: placed.map((robot) => ({ ...robot, motion: undefined })), durationMs: phase.durationMs }
-    : timeMotion(state.robots, placed, phase, action)
-  return { ...state, revealingRegister: false, ...timing }
+  return { ...state, revealingRegister: false, ...timeMotion(state.robots, placed, phase, action) }
 }
 
 function startNext(state: RobotPlaybackState): RobotPlaybackState {
@@ -424,13 +427,10 @@ function advance(state: RobotPlaybackState): RobotPlaybackState {
   const [next] = phases
   if (!next) return 'kind' in state.active && state.active.kind === 'REBOOT' ? complete(state) : startNext(state)
   const placed = showPhase(state.robots, next)
-  const timing = next.kind === 'pit-respawn'
-    ? { robots: placed.map((robot) => ({ ...robot, motion: undefined })), durationMs: next.durationMs }
-    : timeMotion(state.robots, placed, next)
   return {
     ...state,
     phases,
-    ...timing,
+    ...timeMotion(state.robots, placed, next),
   }
 }
 

@@ -1,4 +1,4 @@
-import { playRobotAction, resolveRobotAction } from '../../activationTestHelper.ts'
+import { playRobotAction, resolveEnvironment, resolveRobotAction, submitRebootFacing } from '../../activationTestHelper.ts'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card, Direction, EmptyTile, PitTile, type Antenna, type Position, type Tile } from '@/domain/game/index'
@@ -264,18 +264,25 @@ describe('robot pushing', () => {
     game.submitProgram(mover.id, moverDeck.map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(bystander.id, bystanderDeck.map((card) => card.id))._unsafeUnwrap()
 
-    expect(resolveRobotAction(game).reboots).toEqual([
-      { robotId: bystander.robot.id, fellAt: position(3), landedAt: position(2, 2), direction: Direction.NORTH },
+    expect(game.executeNextStep().type).toBe('reboot')
+    expect(game.pendingDecisions?.playerId).toBe(bystander.id)
+    submitRebootFacing(game, bystander.id, 'WEST')._unsafeUnwrap()
+    expect(playRobotAction(game).reboots).toEqual([
+      { robotId: bystander.robot.id, fellAt: position(3), landedAt: position(2, 2), direction: Direction.WEST },
     ])
+    resolveEnvironment(game)
     expect(game.getRobotPosition(mover.robot.id)).toEqual(position(2))
     expect(game.getRobotPosition(bystander.robot.id)).toEqual(position(2, 2))
 
     expect(resolveRobotAction(game).action).toMatchObject({ robotId: mover.robot.id, card: moverDeck[1] })
-    expect(resolveRobotAction(game).action).toMatchObject({ robotId: mover.robot.id, card: moverDeck[2] })
+    expect(resolveRobotAction(game)).toMatchObject({
+      action: { robotId: mover.robot.id, card: moverDeck[2] },
+      pushedRobots: [{ robotId: bystander.robot.id, position: position(2, 1), direction: Direction.WEST }],
+    })
 
     expect(game.getRobotPosition(mover.robot.id)).toEqual(position(2, 2))
     expect(game.getRobotPosition(bystander.robot.id)).toEqual(position(2, 1))
-    expect(bystander.robot.direction).toBe(Direction.NORTH)
+    expect(bystander.robot.direction).toBe(Direction.WEST)
     expect(resolveRobotAction(game).action.robotId).toBe(mover.robot.id)
     expect(resolveRobotAction(game).roundConcluded).toBe(true)
   })
