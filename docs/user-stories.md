@@ -166,16 +166,20 @@ Robot movement, rotation, and pushing are animated; conveyor and other board-eff
 
 As a player, I want gears to rotate my robot at the appropriate point during activation, so that I can account for board-driven changes in direction when programming my robot.
 
+### V3-04 - Add boards without programming (`feat/move-maps-to-db`)
+
+As a game maintainer, I want to add new boards through board definitions without changing application code, so that I can expand the available courses without programming each board.
+
 ### V3-11 - Choose my robot and colour
 
 As a player, I want to choose an available robot figure and colour before the game starts, so that I can personalise my robot and recognise it on the board.
 
-
-## V4
-
-### V4-01 - Ride working conveyors
+### V3-19 - Ride working conveyors (`feature/conveyor-activation`)
 
 As a player, I want conveyor belts to move my robot predictably so that I can plan a route that uses them.
+
+
+## V4
 
 ### V4-02 - Choose the number of players
 
@@ -184,10 +188,6 @@ As a player, I want to set the minimum and maximum number of players when creati
 ### V4-03 - See game statuses
 
 As a user, I want to see whether each available game is open, started, or finished, so that I can understand its status before deciding which game to join or view.
-
-### V4-04 - Add boards without programming
-
-As a game maintainer, I want to add new boards through board definitions without changing application code, so that I can expand the available courses without programming each board.
 
 ### V4-05 - Resolve SPAM damage
 
