@@ -1,6 +1,6 @@
 import type { Board } from '@/domain/game/Board'
 import type { RobotId } from '@/domain/game/ids'
-import { neighbour, type Direction, type Position } from '@/domain/game/spatial'
+import { neighbour, samePosition, type Direction, type Position } from '@/domain/game/spatial'
 import { Integer } from '@/numbers'
 
 // Issue #273: a moving robot may push at most this many robots in a single step.
@@ -56,7 +56,7 @@ export class RobotPlacements {
 
   occupantAt(position: Position): RobotId | undefined {
     for (const [robotId, occupiedPosition] of this.#positions) {
-      if (occupiedPosition.x === position.x && occupiedPosition.y === position.y) {
+      if (samePosition(occupiedPosition, position)) {
         return robotId
       }
     }
@@ -101,6 +101,31 @@ export class RobotPlacements {
       this.#moveTo(id, neighbour(this.positionOf(id), direction))
     }
     return chain
+  }
+
+  // Validate against the starting positions before committing any move.
+  moveSimultaneously(moves: readonly { robotId: RobotId; travelDirection: Direction }[]): void {
+    const movers = new Set(moves.map(({ robotId }) => robotId))
+    if (movers.size !== moves.length) throw new Error('Each robot may move only once per batch')
+
+    const destinations = new Set<string>()
+    const placements = moves.map(({ robotId, travelDirection }) => {
+      const origin = this.positionOf(robotId)
+      if (this.#board.blocksMovementFrom(origin, travelDirection)) {
+        throw new Error('Simultaneous moves cannot cross a wall or enter the antenna')
+      }
+      const position = neighbour(origin, travelDirection)
+      const key = this.#keyOf(position)
+      if (destinations.has(key)) throw new Error('Simultaneous moves must have distinct destinations')
+      destinations.add(key)
+
+      const occupant = this.occupantAt(position)
+      if (occupant !== undefined && !movers.has(occupant)) {
+        throw new Error('Simultaneous moves cannot displace a stationary robot')
+      }
+      return { robotId, position }
+    })
+    for (const { robotId, position } of placements) this.#moveTo(robotId, position)
   }
 
   #requirePlaceable(position: Position): void {

@@ -3,10 +3,26 @@ import type { ActivationProgress, Game, NextActionResult } from '@/domain/game/i
 // Resolve register-end steps after the last robot's card.
 export function resolveRobotAction(game: Game): NextActionResult {
   const result = game.executeNextAction()
-  let progress: ActivationProgress = result
+  const environment = resolveEnvironmentProgress(game)
+  return {
+    ...result,
+    roundConcluded: environment.roundConcluded || result.roundConcluded,
+    declaredWinner: environment.declaredWinner ?? result.declaredWinner,
+  }
+}
+
+export function resolveEnvironment(game: Game): boolean {
+  return resolveEnvironmentProgress(game).roundConcluded
+}
+
+function resolveEnvironmentProgress(game: Game): ActivationProgress {
+  let progress: ActivationProgress = { roundConcluded: false, declaredWinner: null }
   while (game.hasPendingEnvironment) {
     const { roundConcluded, declaredWinner } = game.executeNextStep().result
-    progress = { roundConcluded, declaredWinner }
+    progress = {
+      roundConcluded: roundConcluded || progress.roundConcluded,
+      declaredWinner: declaredWinner ?? progress.declaredWinner,
+    }
   }
-  return { ...result, ...progress }
+  return progress
 }
