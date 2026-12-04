@@ -282,7 +282,7 @@ export function presentConveyorStep(
 export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
-  if (kind === 'LASERS') {
+  if (kind === 'LASERS' || kind === 'ROBOT_LASERS') {
     return {
       gameId, kind,
       beams: result.beams.map(({ origin, direction, strength, cells, end, robotId }) => ({

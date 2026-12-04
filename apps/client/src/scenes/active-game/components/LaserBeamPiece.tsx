@@ -12,22 +12,21 @@ import { beamReach, laserAngle } from '../board/laserBeam.ts'
 
 type PieceStyle = CSSProperties & Readonly<{ '--board-piece-angle': string }>
 
-export default function LaserBeamPiece({ board, beam }: Readonly<{
+export default function LaserBeamPiece({ board, beam, robotLaser }: Readonly<{
   board: Pick<BoardRenderModel, 'columns' | 'rows'>
   beam: LaserBeam
+  robotLaser: boolean
 }>) {
-  const { size, startX, thickness, glowBlur, glowInset } = LASER_BEAM
-  const centres = LASER_BEAM.centres[beam.strength]
+  const { size, thickness, glowBlur, glowInset } = LASER_BEAM
+  const startX = robotLaser ? LASER_BEAM.robot.startX : LASER_BEAM.startX
+  const centres = robotLaser ? [size / 2] : LASER_BEAM.centres[beam.strength]
   const centre = tileCentre(beam.origin, board, BOARD_CONFIG)
   const width = BOARD_CONFIG.tile * BOARD_COMPONENTS.laser1.width
   const endX = size / 2 + beamReach(beam, BOARD_CONFIG) / (width / size)
-  const height = LASER_BEAM.layer / BOARD_CONFIG.parallaxReferenceLayer
-  // Lift with the laser's own stack, while retaining the beam's parallax
-  const liftHeight = Math.min(
-    height,
-    (BOARD_RECIPES.laser.stackBaseLayer ?? LASER_BEAM.layer) /
-      BOARD_CONFIG.parallaxReferenceLayer,
-  )
+  const layer = robotLaser ? LASER_BEAM.robot.layer : LASER_BEAM.layer
+  const liftLayer = robotLaser ? LASER_BEAM.robot.liftLayer : BOARD_RECIPES.laser.stackBaseLayer ?? layer
+  const height = layer / BOARD_CONFIG.parallaxReferenceLayer
+  const liftHeight = Math.min(layer, liftLayer) / BOARD_CONFIG.parallaxReferenceLayer
   const id = `laser-beam-${beam.origin.x}-${beam.origin.y}`
   const margin = glowBlur * 3
   const top = centres[0] - margin
@@ -45,6 +44,7 @@ export default function LaserBeamPiece({ board, beam }: Readonly<{
       className="board-piece board-piece--laser-beam"
       data-board-height={height}
       data-board-laser-beam={beam.end}
+      data-board-laser-source={robotLaser ? 'robot' : 'board'}
       data-board-laser-cells={beam.cells}
       data-board-lift-height={liftHeight}
       data-board-tile={`${beam.origin.x},${beam.origin.y}`}

@@ -97,7 +97,7 @@ export type ProgramTimerChanged = Readonly<{
   timer: ProgrammingTimer
 }>
 
-// What a board laser's beam reaches when it fires. A beam leaves its laser's
+// What a laser beam reaches when it fires. A beam leaves its laser's
 // cell and stops at the first robot or the priority antenna in its path, at the
 // first wall, or at the edge of the board.
 export type LaserBeam = Readonly<{
@@ -119,7 +119,7 @@ export type EnvironmentStepResolved = Readonly<{
       robots: readonly Pick<Robot, 'robotId' | 'position'>[]
       checkpointProgress?: never
     }>
-  | Readonly<{ kind: 'LASERS'; beams: readonly LaserBeam[]; robots?: never; checkpointProgress?: never }>
+  | Readonly<{ kind: 'LASERS' | 'ROBOT_LASERS'; beams: readonly LaserBeam[]; robots?: never; checkpointProgress?: never }>
   | Readonly<{
       kind: 'CONVEYORS'
       robots: readonly Pick<Robot, 'robotId' | 'position'>[]

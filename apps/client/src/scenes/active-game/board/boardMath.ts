@@ -8,7 +8,8 @@ export type Camera = Readonly<{ x: number; y: number; zoom: number }>
 export type ScreenPoint = Readonly<{ x: number; y: number }>
 export type TileCentre = Readonly<{ worldX: number; worldY: number }>
 export type ViewportSize = Readonly<{ width: number; height: number }>
-export type Ripple = BoardPoint & Readonly<{ startedAt: number }>
+export type RippleSource = BoardPoint & Readonly<{ amplitudeScale?: number }>
+export type Ripple = RippleSource & Readonly<{ startedAt: number }>
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -134,7 +135,7 @@ export function rippleHeight(
 
     height +=
       Math.cos(behindFront * settings.frequency) *
-      settings.amplitude *
+      settings.amplitude * (ripple.amplitudeScale ?? 1) *
       Math.exp(-distance * settings.distanceFalloff) *
       Math.exp(-behindFront * settings.trailFalloff)
   }

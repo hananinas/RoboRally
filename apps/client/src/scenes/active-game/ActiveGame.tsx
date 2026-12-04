@@ -124,8 +124,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
         <BoardViewport
           board={state.board}
           robots={state.playback.robots}
-          beams={state.playback.active && 'kind' in state.playback.active && state.playback.active.kind === 'LASERS'
-            ? state.playback.active.beams : undefined}
+          laserStep={active && 'beams' in active ? active : undefined}
           focus={winnerFocus}
           celebration={celebration}
         />

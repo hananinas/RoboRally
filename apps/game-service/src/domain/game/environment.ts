@@ -17,12 +17,14 @@ type EnvironmentSnapshot = readonly (EnvironmentRobotState & Readonly<{
   lastCheckpoint: number
   checkpointNumber?: number
   gearRotation?: GearRotation
+  canFire: boolean
 }>)[]
 
 export function captureEnvironmentSnapshot(
   board: Board,
   robotPlacements: RobotPlacements,
   players: readonly Player[],
+  cancelledRobots?: ReadonlySet<RobotId>,
 ): EnvironmentSnapshot {
   return players.map((player) => {
     const position = robotPlacements.positionOf(player.robot.id)
@@ -32,6 +34,7 @@ export function captureEnvironmentSnapshot(
       position,
       direction: player.robot.direction,
       playerId: player.id,
+      canFire: !cancelledRobots?.has(player.robot.id),
       lastCheckpoint: player.lastCheckpoint,
       checkpointNumber: tile?.checkpointNumber,
       gearRotation: tile instanceof GearTile ? tile.rotation : undefined,
@@ -117,6 +120,17 @@ export function calculateLasers(snapshot: EnvironmentSnapshot, board: Board) {
   }
 }
 
+export function calculateRobotLasers(snapshot: EnvironmentSnapshot, board: Board) {
+  return {
+    kind: 'ROBOT_LASERS' as const,
+    beams: snapshot.flatMap(({ robotId, position, direction, canFire }) => {
+      if (!canFire) return []
+      const hit = board.traceBeam(position, direction, snapshot.filter((robot) => robot.robotId !== robotId))
+      return hit.end === 'ROBOT' ? [{ origin: position, direction, strength: 1 as const, ...hit }] : []
+    }),
+  }
+}
+
 export function calculateCheckpoints(snapshot: EnvironmentSnapshot) {
   return {
     kind: 'CHECKPOINTS' as const,
@@ -129,7 +143,7 @@ export function calculateCheckpoints(snapshot: EnvironmentSnapshot) {
 // board lasers, robot lasers, energy, checkpoints. Run only implemented steps.
 const blueConveyors = conveyorPass(2)
 const environmentSteps = [
-  blueConveyors, blueConveyors, conveyorPass(1), calculateGears, calculateLasers, calculateCheckpoints,
+  blueConveyors, blueConveyors, conveyorPass(1), calculateGears, calculateLasers, calculateRobotLasers, calculateCheckpoints,
 ] as const
 
 // Boards without lasers skip the laser step.

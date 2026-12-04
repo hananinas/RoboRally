@@ -20,7 +20,7 @@ function createGame(count = 2, lasers = false) {
 }
 
 describe('environment execution', () => {
-  it('runs a laser step between gears and checkpoints only on boards with lasers', () => {
+  it('runs robot lasers after gears and any board lasers, before checkpoints', () => {
     const kinds = (lasers: boolean) => {
       const { game, players } = createGame(2, lasers)
       for (const _player of players) game.executeNextStep()
@@ -33,8 +33,8 @@ describe('environment execution', () => {
     }
 
     const conveyors = ['CONVEYORS', 'CONVEYORS', 'CONVEYORS']
-    expect(kinds(true)).toEqual([...conveyors, 'GEARS', 'LASERS', 'CHECKPOINTS'])
-    expect(kinds(false)).toEqual([...conveyors, 'GEARS', 'CHECKPOINTS'])
+    expect(kinds(true)).toEqual([...conveyors, 'GEARS', 'LASERS', 'ROBOT_LASERS', 'CHECKPOINTS'])
+    expect(kinds(false)).toEqual([...conveyors, 'GEARS', 'ROBOT_LASERS', 'CHECKPOINTS'])
   })
 
   it('reports each laser beam with where it ends', () => {
@@ -88,6 +88,7 @@ describe('environment execution', () => {
         expect(game.lastActivePhase).toBe('activation')
         expect(players[0].registers.slots.every((card) => card !== null)).toBe(true)
         expect(game.hasPendingEnvironment).toBe(true)
+        expect(game.executeNextStep().result).toMatchObject({ kind: 'ROBOT_LASERS' })
         expect(game.executeNextStep()).toEqual({
           type: 'environment', result: {
             kind: 'CHECKPOINTS', roundConcluded: registerIndex === 4, declaredWinner: null,
