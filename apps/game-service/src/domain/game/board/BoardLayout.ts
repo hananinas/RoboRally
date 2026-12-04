@@ -88,12 +88,6 @@ type DeepReadonly<T> =
 
 export type BoardLayout = DeepReadonly<z.infer<typeof layoutSchema>>
 export type Rectangle = DeepReadonly<z.infer<typeof rectangleSchema>>
-export type WallSpec = DeepReadonly<z.infer<typeof wallSchema>>
-export type GearSpec = DeepReadonly<z.infer<typeof gearSchema>>
-export type ConveyorSpec = DeepReadonly<z.infer<typeof conveyorSchema>>
-export type RebootSpec = DeepReadonly<z.infer<typeof rebootSchema>>
-export type PushPanelSpec = DeepReadonly<z.infer<typeof pushPanelSchema>>
-export type BoardLaserSpec = DeepReadonly<z.infer<typeof boardLaserSchema>>
 
 export function parseBoardLayout(stored: string): Result<BoardLayout, string> {
   let json: unknown
