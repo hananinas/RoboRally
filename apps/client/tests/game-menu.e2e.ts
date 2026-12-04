@@ -213,22 +213,42 @@ test('leaves the game from the menu', async ({ page }) => {
 })
 })
 
-test('keeps a long signed-in name beside the lobby menu on a narrow screen', async ({ page, game }) => {
+test('shows a long signed-in name inside the lobby menu on a narrow screen', async ({ page, game }) => {
   const username = 'A very long signed-in player name for the lobby'
   await page.setViewportSize({ width: 320, height: 568 })
   await page.setExtraHTTPHeaders({ 'x-fixture-id': game.initial.id, 'x-fixture-user': username })
   await page.goto('/')
-  const name = page.locator('.game-menu__username')
   const trigger = page.getByRole('button', { name: 'Game options', exact: true })
-  await expect(name).toHaveText(username)
-  await expect(name).toHaveAttribute('title', username)
-  await expect(name).toBeInViewport({ ratio: 1 })
   await expect(trigger).toBeInViewport({ ratio: 1 })
-  const nameBox = await name.boundingBox()
-  const triggerBox = await trigger.boundingBox()
-  if (!nameBox || !triggerBox) throw new Error('Control positions are unavailable')
-  expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(triggerBox.x)
   await expect(page.locator('.entry-panel').getByText(username, { exact: true })).toHaveCount(0)
+  await expect(page.getByText(username, { exact: true })).toBeHidden()
+  await trigger.click()
+  await expect(page.getByRole('region', { name: 'Game options' }).locator('.game-menu__heading')).toContainText(username)
+})
+
+test('keeps lobby menu options dark and readable', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Game options', exact: true }).click()
+  const options = page.getByRole('region', { name: 'Game options' })
+  for (const option of [options.getByRole('button', { name: 'Account settings' }), options.locator('summary'), options.getByRole('button', { name: 'Log out' })]) {
+    const { background, contrast } = await option.evaluate((element) => {
+      const style = getComputedStyle(element)
+      const luminance = (color: string) => {
+        const channels = color.match(/\d+/g)
+        if (!channels || channels.length < 3) throw new Error(`Unsupported color: ${color}`)
+        const [red, green, blue] = channels.slice(0, 3).map((channel) => {
+          const value = Number(channel) / 255
+          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+      }
+      const background = luminance(style.backgroundColor)
+      const foreground = luminance(style.color)
+      return { background, contrast: (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05) }
+    })
+    expect(background).toBeLessThan(0.1)
+    expect(contrast).toBeGreaterThanOrEqual(4.5)
+  }
 })
 
 for (const view of ['lobby', 'waiting lobby', 'game'] as const) {
@@ -248,15 +268,10 @@ for (const view of ['lobby', 'waiting lobby', 'game'] as const) {
 
       const trigger = page.getByRole('button', { name: 'Game options', exact: true })
       const options = page.getByRole('region', { name: 'Game options' })
-      const username = page.locator('.game-menu__username')
-      await expect(username).toHaveText('Menu Test User')
-      await expect(username).toBeVisible()
       const triggerBox = await trigger.boundingBox()
-      const usernameBox = await username.boundingBox()
-      if (!triggerBox || !usernameBox) throw new Error('Control position is unavailable')
+      if (!triggerBox) throw new Error('Control position is unavailable')
       expect(page.viewportSize()!.width - triggerBox.x - triggerBox.width).toBeLessThan(40)
       expect(triggerBox.y).toBeLessThan(40)
-      expect(usernameBox.x + usernameBox.width).toBeLessThanOrEqual(triggerBox.x)
       if (view === 'lobby') {
         await expect(page.locator('.entry-panel').getByText('Menu Test User', { exact: true })).toHaveCount(0)
       }
