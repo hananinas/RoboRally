@@ -117,6 +117,57 @@ describe('started game membership over Socket.IO', () => {
     return (client.emitWithAck as (event: string, payload: unknown) => Promise<unknown>)(event, payload)
   }
 
+  it('awards private damage for two robot shots and resumes after choosing a substitute', async () => {
+    stageNextGame({
+      startTiles: [[7, 7], [10, 7], [13, 7]],
+      deck: ['TURN_RIGHT', 'U_TURN', 'TURN_LEFT', 'MOVE_1', 'MOVE_1', 'MOVE_1', 'MOVE_1', 'MOVE_1', 'MOVE_1'],
+    })
+    const { members: [left, target, right], initializations } = await startGame(['left', 'target', 'right'])
+    const game = currentGame()
+    while (game['damageSupply'].snapshot.SPAM > 1) game['damageSupply'].draw('SPAM')
+
+    const leftDamage = vi.fn()
+    left.on('cards.damageChanged', leftDamage)
+    const received = vi.fn()
+    target.on('cards.damageChanged', (counts) => received(counts))
+    const decision = new Promise<NonNullable<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]['decisionGroup']>>((resolve) => {
+      target.on('game.decisionsChanged', ({ decisionGroup }) => {
+        if (decisionGroup?.decisions[0].kind === 'damage') resolve(decisionGroup)
+      })
+    })
+    const volley = new Promise<EnvironmentStepResolved>((resolve) => {
+      left.on('environment.stepResolved', (step) => {
+        if (step.kind === 'ROBOT_LASERS') resolve(step)
+      })
+    })
+    for (const [index, member] of [left, target, right].entries()) {
+      const hand = initializations[index].hand
+      const first = hand.find(({ instruction }) => instruction === (['TURN_RIGHT', 'U_TURN', 'TURN_LEFT'] as const)[index])!
+      const cards = [first, ...hand.filter(({ instruction }) => instruction === 'MOVE_1').slice(0, 4)]
+      expect(await member.emitWithAck('program.submit', submitProgramSchema.parse({ cardIds: cards.map(({ id }) => id) })))
+        .toEqual({ outcome: 'ACCEPTED' })
+    }
+
+    const group = await decision
+    const [choice] = group.decisions
+    expect(choice).toMatchObject({ kind: 'damage', instruction: 'SPAM', options: ['TROJAN_HORSE', 'WORM', 'VIRUS'] })
+    expect(game.currentRegister).toBe(0)
+    expect(await target.emitWithAck('game.submitDecisions', {
+      groupId: group.id, answers: [{ decisionId: choice.id, option: 'VIRUS' }],
+    })).toEqual({ outcome: 'ACCEPTED' })
+
+    const hit = { strength: 1, cells: 3, end: 'ROBOT', robotId: initializations[1].assignment.robotId }
+    const step = await volley
+    expect(step).toMatchObject({ kind: 'ROBOT_LASERS', beams: expect.arrayContaining([
+      { ...hit, origin: { x: 7, y: 7 }, orientation: 'EAST' },
+      { ...hit, origin: { x: 13, y: 7 }, orientation: 'WEST' },
+    ]) })
+    expect('beams' in step && step.beams).toHaveLength(2)
+    await vi.waitFor(() => expect(received).toHaveBeenCalledWith({ gameId: game.id, drawPile: 0, discardPile: 2 }))
+    expect(game.players[1].heldDamage).toEqual(['SPAM', 'VIRUS'])
+    expect(leftDamage).not.toHaveBeenCalled()
+  })
+
   it('acknowledges fresh clock samples without game membership or broadcasts', async () => {
     const client = await connect('Dane')
     const broadcasts: string[] = []
@@ -167,6 +218,7 @@ describe('started game membership over Socket.IO', () => {
     )
     expect(await first.emitWithAck('program.submit', submission(initial))).toEqual({ outcome: 'ACCEPTED' })
     const observerCards = other.hand.filter(({ instruction }) => instruction !== routine)
+      .sort((a, b) => Number(a.instruction === 'AGAIN') - Number(b.instruction === 'AGAIN'))
     expect(await observer.emitWithAck('program.submit', submitProgramSchema.parse({
       cardIds: observerCards.map(({ id }) => id),
     }))).toEqual({ outcome: 'ACCEPTED' })
@@ -572,6 +624,8 @@ describe('started game membership over Socket.IO', () => {
       for (const { robot } of game.players) robot.turn(2)
       const actions: RobotActionResolved[] = []
       blocker.on('robot.actionResolved', (action) => actions.push(action))
+      const otherDamageCounts = vi.fn()
+      blocker.on('cards.damageChanged', otherDamageCounts)
       const pending = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) =>
         blocker.once('game.decisionsChanged', resolve))
       await blocker.emitWithAck('program.submit', submission(first))
@@ -590,6 +644,7 @@ describe('started game membership over Socket.IO', () => {
       expect((await getSnapshot(blocker)).state.robots.map((robot) => robot.position.coordinate))
         .toEqual([{ x: 13, y: 2 }, { x: 13, y: 3 }])
       expect(actions).toHaveLength(1)
+      expect(otherDamageCounts).not.toHaveBeenCalled()
 
       await disconnect(faller)
       expect((await getSnapshot(blocker)).state.paused).toBe(true)
@@ -597,6 +652,7 @@ describe('started game membership over Socket.IO', () => {
       const restored = await getSnapshot(reconnected)
       expect(restored.state.rebootDecision).toEqual(choice)
       expect(restored.decisionGroup?.decisions).toEqual([choice])
+      expect(restored.damageCounts).toEqual({ drawPile: 0, discardPile: 2 })
       expect(restored.state.paused).toBe(false)
       const completed = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) =>
         blocker.once('game.decisionsChanged', resolve))
@@ -692,11 +748,15 @@ describe('started game membership over Socket.IO', () => {
       client.on('environment.stepResolved', (payload) => progress.push(payload))
       const hand = new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve))
 
+      const damage = new Promise<Parameters<ServerToClientEvents['cards.damageChanged']>[0]>((resolve) =>
+        client.once('cards.damageChanged', resolve))
+
       const robotId = initial.assignment.robotId
       game.players[0].robot.turn(2) // NORTH -> SOUTH, facing the pit
 
       expect(await client.timeout(1000).emitWithAck('program.submit', submission(initial)))
         .toEqual({ outcome: 'ACCEPTED' })
+      expect(await damage).toEqual({ gameId: game.id, drawPile: 0, discardPile: 2 })
       const dealtHand = await hand
       expect(dealtHand).toMatchObject({ gameId: game.id, playerId: initial.assignment.playerId })
       expect(dealtHand.cards).toHaveLength(HAND_SIZE)
@@ -713,7 +773,7 @@ describe('started game membership over Socket.IO', () => {
       expect(progress.flatMap((step) => step.checkpointProgress ?? [])).toEqual([])
       expect(events).toEqual([
         'program.finalized', 'game.registersChanged', 'program.submitted',
-        'game.decisionsChanged', 'game.decisionsChanged',
+        'cards.damageChanged', 'game.decisionsChanged', 'game.decisionsChanged',
         'robot.actionResolved', 'environment.stepResolved', 'cards.dealt',
       ])
       const snapshot = await getSnapshot(client)
@@ -732,6 +792,7 @@ describe('started game membership over Socket.IO', () => {
       const restored = await getSnapshot(await connect('First'))
       expect(restored.assignment).toEqual(initial.assignment)
       expect(restored.hand).toHaveLength(HAND_SIZE)
+      expect(restored.damageCounts).toEqual(snapshot.damageCounts)
       expect(restored.state.robots).toEqual(snapshot.state.robots)
       expect(restored.state.paused).toBe(false)
     })

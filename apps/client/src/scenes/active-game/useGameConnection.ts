@@ -1,5 +1,6 @@
 import type {
   CardsDealt,
+  DamageCountsChanged,
   GameAborted,
   GameInitialization,
   GameWon,
@@ -133,6 +134,7 @@ export default function useGameConnection(socket: GameSocket) {
       dispatch({ type: 'connect-error', message: error.message })
       if (error.message === 'USER_ALREADY_IN_GAME') socket.disconnect()
     }
+    const handleDamageCounts = (payload: DamageCountsChanged) => receive({ type: 'damage-counts', payload })
     const handleCardsDealt = (hand: CardsDealt) => receive({ type: 'dealt', hand })
     const handleProgramFinalized = (payload: ProgramFinalized) => receive({ type: 'program-finalized', payload })
     const handleTimerChanged = (payload: ProgramTimerChanged) => receive({ type: 'timer-changed', payload })
@@ -161,6 +163,7 @@ export default function useGameConnection(socket: GameSocket) {
     socket.on('disconnect', handleDisconnect)
     socket.on('connect', handleConnect)
     socket.on('connect_error', handleConnectError)
+    socket.on('cards.damageChanged', handleDamageCounts)
     socket.on('cards.dealt', handleCardsDealt)
     socket.on('program.finalized', handleProgramFinalized)
     socket.on('program.timerChanged', handleTimerChanged)
@@ -179,6 +182,7 @@ export default function useGameConnection(socket: GameSocket) {
       socket.off('disconnect', handleDisconnect)
       socket.off('connect', handleConnect)
       socket.off('connect_error', handleConnectError)
+      socket.off('cards.damageChanged', handleDamageCounts)
       socket.off('cards.dealt', handleCardsDealt)
       socket.off('program.finalized', handleProgramFinalized)
       socket.off('program.timerChanged', handleTimerChanged)

@@ -202,6 +202,7 @@ export function presentInitialization(game: Game, player: Player, state: PublicG
     assignment: { gameId: game.id, playerId: player.id, robotId: player.robot.id },
     state,
     hand: presentCardsDealt(game.id, player).cards,
+    damageCounts: player.damageCounts,
     program: presentProgram(player.registers),
     programSubmitted: game.hasSubmittedProgram(player.id),
   }
@@ -252,9 +253,10 @@ function rebootPlaybackStatus(reboots: readonly RebootResult[]): { rebootsStaged
   return reboots.some(({ direction }) => direction !== undefined) ? { rebootsStaged: true } : {}
 }
 
-export function presentRebootEffect({ robotId, fellAt, landedAt, direction, clearance }: RebootResult): RebootEffect {
+export function presentRebootEffect({ robotId, fellAt, landedAt, direction, clearance, cause }: RebootResult): RebootEffect {
   return {
     robotId, fellAt, landedAt,
+    ...(cause ? { cause } : {}),
     ...(direction === undefined ? {} : { orientation: orientationOf(direction) }),
     ...(clearance ? { clearance: {
       robotId: clearance.robotId,
@@ -280,7 +282,7 @@ export function presentConveyorStep(
 export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
-  if (kind === 'LASERS') {
+  if (kind === 'LASERS' || kind === 'ROBOT_LASERS') {
     return {
       gameId, kind,
       beams: result.beams.map(({ origin, direction, strength, cells, end, robotId }) => ({

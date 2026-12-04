@@ -152,6 +152,8 @@ channels:
         $ref: '#/components/messages/GameStarted'
       cardsDealt:
         $ref: '#/components/messages/CardsDealt'
+      damageCountsChanged:
+        $ref: '#/components/messages/DamageCountsChanged'
       programFinalized:
         $ref: '#/components/messages/ProgramFinalized'
       programTimerChanged:
@@ -883,7 +885,7 @@ components:
 
     SubmitDecisions:
       name: game.submitDecisions
-      description: The authenticated chooser submits one answer. The service supports one decision per activation.
+      description: The authenticated chooser submits one answer to the current decision.
       payload:
         type: object
         additionalProperties: false
@@ -996,7 +998,7 @@ components:
           instruction:
             $ref: "#/components/schemas/Instruction"
           resolvedInstruction:
-            description: Concrete movement or rotation selected or repeated by the card; null when a repeat has nothing to repeat.
+            description: Movement or rotation executed for this register, including a command drawn by a damage card. Null when no movement or rotation was executed.
             oneOf:
               - $ref: "#/components/schemas/ResolvedInstruction"
               - type: 'null'
@@ -1084,7 +1086,8 @@ components:
         changes together after the register's robot actions, in event order. Steps
         without changes produce no event. A LASERS step is sent on boards that have
         lasers and lists every beam with the cells it crosses and what stops it;
-        clients only draw the beams while the step plays.
+        clients only draw the beams while the step plays. ROBOT_LASERS follows
+        board lasers and lists only shots that hit a robot.
       payload:
         $ref: '#/components/schemas/EnvironmentStepResolved'
       examples:
@@ -1095,6 +1098,18 @@ components:
             checkpointProgress:
               - playerId: 00000000-0000-4000-8000-000000000002
                 lastCheckpoint: 1
+
+    DamageCountsChanged:
+      name: cards.damageChanged
+      description: Sends updated damage card counts privately to the player.
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/DamageCounts'
+          - type: object
+            required: [gameId]
+            properties:
+              gameId:
+                $ref: '#/components/schemas/GameId'
 
     CardsDealt:
       name: cards.dealt
@@ -1616,6 +1631,8 @@ components:
           $ref: "#/components/schemas/PlayerAssignment"
         decisionGroup:
           $ref: '#/components/schemas/DecisionGroup'
+        damageCounts:
+          $ref: '#/components/schemas/DamageCounts'
         state:
           $ref: "#/components/schemas/PublicGameState"
         hand:
@@ -1965,10 +1982,10 @@ components:
         gameId:
           $ref: '#/components/schemas/GameId'
         kind:
-          const: LASERS
+          enum: [LASERS, ROBOT_LASERS]
         beams:
           type: array
-          description: One beam per laser tile, in reading order (top-to-bottom, then left-to-right).
+          description: One trace per board emitter in reading order, or one beam per successful robot shot.
           items:
             $ref: '#/components/schemas/LaserBeam'
 
@@ -2091,6 +2108,7 @@ components:
           items:
             oneOf:
               - $ref: '#/components/schemas/CardDecision'
+              - $ref: '#/components/schemas/DamageDecision'
               - $ref: '#/components/schemas/RebootDecision'
 
     CardDecision:
@@ -2115,9 +2133,46 @@ components:
           items:
             $ref: '#/components/schemas/ResolvedInstruction'
 
+    DamageDecision:
+      type: object
+      required: [id, kind, registerIndex, instruction, options]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          const: damage
+        registerIndex:
+          type: integer
+          minimum: 0
+          maximum: 4
+        instruction:
+          $ref: '#/components/schemas/DamageInstruction'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/DamageInstruction'
+
+    DamageCounts:
+      type: object
+      description: Damage cards currently in the draw and discard piles.
+      required: [drawPile, discardPile]
+      properties:
+        drawPile:
+          type: integer
+          minimum: 0
+        discardPile:
+          type: integer
+          minimum: 0
+
+    DamageInstruction:
+      type: string
+      enum: [SPAM, TROJAN_HORSE, WORM, VIRUS]
+
     Instruction:
       type: string
-      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE ]
+      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE, SPAM, TROJAN_HORSE, WORM, VIRUS ]
 
     Card:
       type: object
@@ -2180,8 +2235,8 @@ components:
         fellAt:
           type: object
           description: >-
-            The pit the robot entered, or the square just outside the board where
-            it left the board, so x or y can be -1, width or height.
+            The square the robot rebooted from. Its coordinates can be outside
+            the board if the robot drove off an edge.
           required: [ x, y ]
           properties:
             x:
@@ -2192,6 +2247,9 @@ components:
               minimum: -1
         landedAt:
           $ref: "#/components/schemas/Coordinate"
+        cause:
+          type: string
+          enum: [WORM]
         orientation:
           $ref: '#/components/schemas/Orientation'
         clearance:

@@ -52,6 +52,7 @@ export type MapSpec = Readonly<{
   gears?: readonly GearSpec[]
   lasers?: readonly LaserSpec[]
   conveyors?: readonly ConveyorSpec[]
+  startingBoard?: readonly (readonly [x: number, y: number])[]
   startTiles: readonly (readonly [x: number, y: number])[]
   // Four tiles where robots reappear after falling; see Game.rebootRobot.
   rebootTiles: readonly (readonly [x: number, y: number, clearanceDirection: Direction])[]

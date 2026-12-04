@@ -338,7 +338,7 @@ function timeMotion(
   // the approach to contact. Give those early tiles the same speed for the whole chain.
   const staggeredPush = !stagedApproach && actorTiles <= MAX_MOVE_TILES &&
     distances.some((tiles) => tiles > 0 && tiles < actorTiles)
-  const lasers = action && 'kind' in action && action.kind === 'LASERS'
+  const lasers = action && 'beams' in action
   let durationMs = conveyor ? CONVEYOR_MOVE_DURATION_MS
     : lasers ? ROBOT_MOVE_DURATION_MS
     : phase?.kind === 'pit-enter' ? 0 : phase?.durationMs ?? NO_MOTION_DURATION_MS
@@ -384,7 +384,7 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
       continue
     }
     const livePhases = phases.filter((phase) => hasPhaseRobot(phase, state.robots))
-    const showsBeams = 'kind' in action && action.kind === 'LASERS'
+    const showsBeams = 'beams' in action && action.beams.length > 0
     if (livePhases.length === 0 && !showsBeams && !state.robots.some(({ robotId }) => affectedPosition(action, robotId))) continue
     const register = 'kind' in action || action.rebootsStaged || action.handVersion === undefined ||
       !state.robots.some((robot) => robot.robotId === action.robotId)

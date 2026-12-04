@@ -12,5 +12,19 @@ export const effects = {
 // What a register actually did.
 export type ResolvedInstruction = keyof typeof effects
 
-// What a card says. AGAIN has no effect of its own; the server resolves it to a ResolvedInstruction.
-export type Instruction = ResolvedInstruction | 'AGAIN' | 'SANDBOX_ROUTINE' | 'WEASEL_ROUTINE' | 'SPEED_ROUTINE' | 'REPEAT_ROUTINE'
+export const damageInstructions = ['SPAM', 'TROJAN_HORSE', 'WORM', 'VIRUS'] as const
+export type DamageInstruction = (typeof damageInstructions)[number]
+
+// What a card says, before the server resolves its effect.
+export type Instruction =
+  | ResolvedInstruction
+  | DamageInstruction
+  | 'AGAIN'
+  | 'SANDBOX_ROUTINE'
+  | 'WEASEL_ROUTINE'
+  | 'SPEED_ROUTINE'
+  | 'REPEAT_ROUTINE'
+
+export function isDamageInstruction(instruction: Instruction | undefined): instruction is DamageInstruction {
+  return damageInstructions.some((damage) => damage === instruction)
+}

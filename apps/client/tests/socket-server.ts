@@ -174,6 +174,9 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
     case 'registers-changed':
       for (const socket of fixture.sockets) socket.emit('game.registersChanged', control.payload)
       break
+    case 'damage-counts':
+      for (const socket of fixture.sockets) socket.emit('cards.damageChanged', control.payload)
+      break
     case 'hand':
       for (const socket of fixture.sockets) socket.emit('cards.dealt', control.hand)
       if (control.hand.gameId === GAME_ID && control.hand.playerId === PLAYER_ID) timerChanged(fixture, { status: 'IDLE' })

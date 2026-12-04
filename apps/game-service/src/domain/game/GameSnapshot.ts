@@ -1,4 +1,4 @@
-import type { Instruction, Orientation, RobotSpriteId } from '@robo-rally/game-events'
+import type { DamageInstruction, Instruction, Orientation, RobotSpriteId } from '@robo-rally/game-events'
 import type { Card } from '@/domain/game/Card'
 import type { CardId, PlayerId, RobotId } from '@/domain/game/ids'
 
@@ -30,5 +30,7 @@ export type PlayerSnapshot = Readonly<{
 
 export type GameSnapshot = Readonly<{
   completedRounds: number
+  // Snapshots written before damage cards have no supply to record.
+  damageSupply?: Readonly<Record<DamageInstruction, number>>
   players: readonly PlayerSnapshot[]
 }>

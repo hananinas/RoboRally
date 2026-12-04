@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import type { CardsDealt, ClientToServerEvents, RobotActionResolved, ServerToClientEvents, SubmitProgram } from '@robo-rally/game-events'
 import { io as connectSocket, type Socket } from 'socket.io-client'
 import { expect, it, vi, type MockInstance } from 'vitest'
+import { Deck } from '@/domain/game/Deck'
 import { createGameSocketServer } from '@/socket/gameServer.ts'
 import * as gameSessionModule from '@/socket/gameSession/GameSession.ts'
 import { createSessionStore } from '@/auth/sessionStore.ts'
@@ -10,6 +11,9 @@ import { authCookieHeader } from './authTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
 
 it('waits for the roster, broadcasts register-major actions, and deals two private next rounds', async () => {
+  const fromTemplate = Deck.fromTemplate.bind(Deck)
+  const stationaryDeck = vi.spyOn(Deck, 'fromTemplate')
+    .mockImplementation((cards) => fromTemplate(cards.map(() => 'TURN_LEFT')))
   const httpServer = createServer()
   const sessionStore = createSessionStore({
     oidcClient: { refreshToken: () => Promise.reject(new Error('not used in this test')) },
@@ -31,7 +35,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
       clients.push(socket)
       // Finalization routing and privacy are covered by the public-register tests.
       // Checkpoint progress is incidental here (random cards can wander onto one).
-      const ignored = ['program.timerChanged', 'program.finalized', 'game.registersChanged', 'player.checkpointProgress', 'game.decisionsChanged']
+      const ignored = ['program.timerChanged', 'program.finalized', 'game.registersChanged', 'player.checkpointProgress', 'game.decisionsChanged', 'cards.damageChanged']
       socket.onAny((name, payload: unknown) => {
         if (!ignored.includes(name)) events[index].push({ name, payload })
       })
@@ -113,6 +117,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
       ])
     }
   } finally {
+    stationaryDeck.mockRestore()
     for (const socket of clients) socket.disconnect()
     await new Promise<void>((resolve) => server.close(() => resolve()))
     vi.restoreAllMocks()

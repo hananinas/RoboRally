@@ -134,7 +134,7 @@ describe('Game multiplayer activation', () => {
   it('executes every robot in register-major order and resets every hand and barrier for two rounds', () => {
     const { players, deck, game } = createMultiplayerGame([
       { x: Integer(5), y: Integer(4) },
-      { x: Integer(4), y: Integer(5) },
+      { x: Integer(3), y: Integer(4) },
       { x: Integer(4), y: Integer(6) },
     ])
     const expectedOrder = [players[1], players[0], players[2]]

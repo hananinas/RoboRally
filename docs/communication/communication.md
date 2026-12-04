@@ -414,7 +414,9 @@ for the round.
 
 `Robot actions → Board effects → Next register or hand`
 
-The `LASERS` step carries no data and is skipped on boards without lasers. Each laser
-tile (see `laserOrientation` and `laserStrength` in the board snapshot) fires 1, 2 or 3
-beams; the client draws them for one playback slot, stopping at the first robot, the
-priority antenna or a wall. Lasers have no gameplay effect yet.
+On boards with laser tiles, the `LASERS` step reports their beams for playback.
+The `ROBOT_LASERS` step comes after board lasers and before checkpoints, on every
+board. Active robots fire forward at the first robot in range unless a wall or
+the priority antenna blocks the shot. Each hit awards one SPAM card through the
+damage resolution flow. The step emits beams only for hits. Damage counts are
+sent privately through `cards.damageChanged`.
