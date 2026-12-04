@@ -1,6 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { GEAR_ROTATIONS, ORIENTATIONS } from '@robo-rally/game-events'
 import { z } from 'zod'
 import { directionOf, type BoardLayout } from '@/domain/game/index'
+import { CONVEYOR_LAYOUTS, CONVEYOR_SPEEDS } from '@/domain/game/board/Tile'
 import { Integer, PositiveInteger, UnsignedInteger } from '@/numbers'
 
 export type StoredMap = Readonly<{
@@ -17,7 +19,7 @@ export type MapRepository = Readonly<{
 
 const coordinateSchema = z.tuple([z.number().int(), z.number().int()])
 
-const directionSchema = z.enum(['NORTH', 'EAST', 'SOUTH', 'WEST']).transform(directionOf)
+const directionSchema = z.enum(ORIENTATIONS).transform(directionOf)
 
 // Strict, because the layouts are hand-authored: a mistyped optional key such as
 // "pit" would otherwise drop every pit on the board without complaint.
@@ -44,15 +46,12 @@ const layoutSchema = z.strictObject({
   pits: z.array(coordinateSchema).optional(),
   gears: z.array(z.strictObject({
     at: coordinateSchema,
-    rotation: z.enum(['CLOCKWISE', 'COUNTERCLOCKWISE']),
+    rotation: z.enum(GEAR_ROTATIONS),
   })).optional(),
   conveyors: z.array(z.strictObject({
     at: coordinateSchema,
-    speed: z.union([z.literal(1), z.literal(2)]),
-    layout: z.enum([
-      'straight', 'from-left', 'from-right', 'left-right',
-      'straight-left', 'straight-right', 'three-way',
-    ]),
+    speed: z.literal(CONVEYOR_SPEEDS),
+    layout: z.enum(CONVEYOR_LAYOUTS),
     direction: directionSchema,
   })).optional(),
   startTiles: z.array(coordinateSchema),
