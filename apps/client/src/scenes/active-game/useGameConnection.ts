@@ -112,7 +112,7 @@ export default function useGameConnection(socket: GameSocket) {
   const initialize = useCallback((result: GameInitialization) => {
     generation.current += 1
     uncertainRegisters.current = false
-    dispatch({ type: 'joined', result })
+    dispatch({ type: 'joined', result, reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches })
   }, [dispatch])
 
   useEffect(() => {
@@ -154,7 +154,9 @@ export default function useGameConnection(socket: GameSocket) {
     })
     const handleRegistersChanged = (payload: RegistersChanged) => receive({ type: 'registers-changed', payload })
     const handleProgramSubmitted = (payload: ProgramSubmitted) => receive({ type: 'program-submitted', payload })
-    const handleDecisionsChanged = (payload: DecisionsChanged) => receive({ type: 'decisions-changed', payload })
+    const handleDecisionsChanged = (payload: DecisionsChanged) => receive({
+      type: 'decisions-changed', payload, reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    })
 
     socket.on('disconnect', handleDisconnect)
     socket.on('connect', handleConnect)

@@ -60,8 +60,9 @@ export type Tile = Readonly<{
   checkpointNumber?: number
 }> & (
   | Readonly<{
-      type: 'EMPTY' | 'PIT' | 'REBOOT' | 'START'
+      type: 'EMPTY' | 'PIT' | 'START'
     }>
+  | Readonly<{ type: 'REBOOT'; clearanceDirection?: Orientation }>
   | Readonly<{ type: 'GEAR'; rotation: GearRotation }>
   | Readonly<{
     type: 'CONVEYOR'
@@ -104,6 +105,7 @@ export type EnvironmentStepResolved = Readonly<{
       kind: 'CONVEYORS'
       robots: readonly Pick<Robot, 'robotId' | 'position'>[]
       reboots: readonly RebootEffect[]
+      rebootsStaged?: true
       checkpointProgress?: never
     }>
   | Readonly<{
@@ -120,6 +122,7 @@ export type PublicGameState = Readonly<{
   serverTime: number
   programmingTimer: ProgrammingTimer
   decisionPlayerId?: PlayerId | null
+  rebootDecision?: RebootDecision
   checkpointCount: number
   antenna: Antenna
   board: Board
@@ -199,6 +202,18 @@ export type RebootEffect = Readonly<{
   robotId: RobotId
   fellAt: Coordinate
   landedAt: Coordinate
+  orientation?: Orientation
+  clearance?: Readonly<{ robotId: RobotId; from: Position; to: Position }>
+}>
+
+export type RebootDecision = Readonly<{
+  id: string
+  kind: 'reboot'
+  robotId: RobotId
+  registerIndex: number
+  orientation: Orientation
+  options: readonly Orientation[]
+  fellAt: Coordinate
 }>
 
 export type RobotActionResolved = Readonly<{
@@ -213,6 +228,8 @@ export type RobotActionResolved = Readonly<{
   pushedRobots: readonly Pick<Robot, 'robotId' | 'position'>[]
   // Every reboot the action caused, in order.
   reboots: readonly RebootEffect[]
+  // The fall and landing arrived through game.decisionsChanged.
+  rebootsStaged?: true
 }>
 
 export type PublicRegisterStatus = 'EMPTY' | 'HIDDEN' | 'REVEALED'
@@ -267,16 +284,21 @@ export type CardDecision = Readonly<{
   options: readonly ResolvedInstruction[]
 }>
 
+type Decision = CardDecision | RebootDecision
+
 export type DecisionGroup = Readonly<{
   id: string
   playerId: PlayerId
-  decisions: readonly [CardDecision, ...CardDecision[]]
+  decisions: readonly [Decision, ...Decision[]]
 }>
 
 export type DecisionsChanged = Readonly<{
   gameId: GameId
   decisionPlayerId: PlayerId | null
   decisionGroup?: DecisionGroup
+  rebootDecision?: RebootDecision
+  completedReboot?: RebootEffect
+  startedAction?: RobotActionResolved | Extract<EnvironmentStepResolved, { kind: 'CONVEYORS' }>
 }>
 
 export type SubmitDecisions = Readonly<{

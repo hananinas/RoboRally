@@ -83,6 +83,12 @@
     opacity var(--pit-fall-duration) ease-in;
 }
 
+.board-piece--test-tank:is([data-playback-phase='pit-clearance'], [data-playback-phase='pit-waiting']) {
+  scale: 0.35;
+  opacity: 0;
+  transition: none;
+}
+
 /* Respawn places the robot at once on the reboot tile. While the tile's arrows
    spin, the robot pops up out of the tile. The drawing inside the sprite scales,
    so the robot grows in place and the piece transform is untouched. */

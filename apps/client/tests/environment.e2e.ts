@@ -244,3 +244,56 @@ test('plays each conveyor pass in order and reuses pit playback', async ({ page,
   await expect(robot).toHaveAttribute('data-board-tile', '1,9')
   await expect(robot).toHaveAttribute('data-playback-phase', 'pit-respawn')
 })
+
+test('moves the conveyor blocker onto the pad before clearing it along the arrow', async ({ page, game }) => {
+  await page.clock.install()
+  const { state, cards } = game.initial
+  await game.control({ type: 'joined-state', hand: cards, programSubmitted: false, state: {
+    ...state,
+    board: { ...state.board, tiles: state.board.tiles.map((tile) =>
+      tile.position.x === 7 && tile.position.y === 6
+        ? { ...tile, type: 'REBOOT', clearanceDirection: 'EAST' } : tile) },
+  } })
+  await openGame(page)
+  await pauseClock(page)
+  const position = (x: number, y: number) => ({ coordinate: { x, y }, orientation: 'NORTH' as const })
+  const pad = position(7, 6)
+  const cleared = position(8, 6)
+  const inPit = position(5, 4)
+  const id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  const blocker = page.locator(`[data-robot-id="${OTHER_ROBOT_ID}"]`).first()
+  const faller = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
+  const heading = page.getByRole('heading', { name: 'Reboot · Register 1' })
+  await expect(blocker).toHaveAttribute('data-board-tile', '7,5')
+  await game.control({
+    type: 'decision-group',
+    group: { id, playerId: PLAYER_ID, decisions: [{
+      id, kind: 'reboot', robotId: ROBOT_ID, registerIndex: 0,
+      fellAt: inPit.coordinate, orientation: 'NORTH', options: ['NORTH', 'EAST', 'SOUTH', 'WEST'],
+    }] },
+    startedAction: {
+      gameId: GAME_ID, kind: 'CONVEYORS', reboots: [], robots: [
+        { robotId: OTHER_ROBOT_ID, position: pad }, { robotId: ROBOT_ID, position: inPit },
+      ],
+    },
+  })
+  await expect(blocker).toHaveAttribute('data-board-tile', '7,6')
+  const row = await blocker.evaluate((element) => (element as HTMLElement).style.top)
+  await expect(heading).toHaveCount(0)
+  await page.clock.runFor(600)
+  await expect(faller).toHaveAttribute('data-playback-phase', 'pit-fall')
+  await page.clock.runFor(450)
+  await expect(heading).toBeVisible()
+
+  await game.control({ type: 'decision-group', completedReboot: {
+    robotId: ROBOT_ID, fellAt: inPit.coordinate, landedAt: pad.coordinate, orientation: 'WEST',
+    clearance: { robotId: OTHER_ROBOT_ID, from: pad, to: cleared },
+  } })
+  await expect(blocker).toHaveAttribute('data-board-tile', '8,6')
+  await expect(faller).toHaveAttribute('data-playback-phase', 'pit-clearance')
+  expect(await blocker.evaluate((element) => (element as HTMLElement).style.top)).toBe(row)
+  await expect(blocker).toHaveAttribute('style', /--tank-move-duration:\s*350ms/)
+  await page.clock.runFor(350)
+  await expect(faller).toHaveAttribute('data-board-tile', '7,6')
+  await expect(faller).toHaveAttribute('data-playback-phase', 'pit-respawn')
+})

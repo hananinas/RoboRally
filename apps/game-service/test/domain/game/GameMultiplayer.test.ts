@@ -63,7 +63,7 @@ describe('Game fixed-roster programming', () => {
     const empty = createTestGame({ board, players: [], deck: instructionsOf(deck) })
     expect(empty.lastActivePhase).toBe('programming')
     expect(empty.currentRegister).toBe(0)
-    expect(() => empty.executeNextAction()).toThrow()
+    expect(() => empty.executeNextStep()).toThrow()
     expect(empty.submitProgram(player.id, deck.slice(0, 5).map((card) => card.id))._unsafeUnwrapErr()).toBe('PLAYER_NOT_IN_GAME')
   })
 

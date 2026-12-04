@@ -18,6 +18,7 @@ import type {
   User,
   Winner,
   RobotActionResolved,
+  RebootEffect,
   PlayerState,
   Tile as TilePayload,
 } from '@robo-rally/game-events'
@@ -37,8 +38,9 @@ import {
   type Registers,
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import type { EnvironmentStepResult } from '@/domain/game/Game'
-import { ConveyorTile, GearTile } from '@/domain/game/Tile'
+import type { EnvironmentStepResult, RebootResult } from '@/domain/game/Game'
+import type { EnvironmentRobotState } from '@/domain/game/environment'
+import { ConveyorTile, GearTile, RebootTile } from '@/domain/game/Tile'
 
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',
@@ -100,8 +102,9 @@ function presentTile(game: Game, x: number, y: number): TilePayload {
   }
 
   if (tile instanceof GearTile) return { ...common, type: tile.kind, rotation: tile.rotation }
+  if (tile instanceof RebootTile) return { ...common, type: tile.kind, clearanceDirection: orientationOf(tile.clearanceDirection) }
 
-  if (tile.kind === 'EMPTY' || tile.kind === 'PIT' || tile.kind === 'REBOOT' || tile.kind === 'START') {
+  if (tile.kind === 'EMPTY' || tile.kind === 'PIT' || tile.kind === 'START') {
     return {
       ...common,
       type: tile.kind,
@@ -136,6 +139,7 @@ export function presentPublicGameState(
   const tiles = Array.from({ length: game.board.height }, (_, y) =>
     Array.from({ length: game.board.width }, (_, x) => presentTile(game, x, y)),
   ).flat()
+  const decision = game.pendingDecisions?.decisions[0]
 
   return {
     gameId: game.id,
@@ -143,6 +147,7 @@ export function presentPublicGameState(
     programmingTimer,
     decisionPlayerId: game.pendingDecisions?.playerId ?? null,
     proposals,
+    ...(decision?.kind === 'reboot' ? { rebootDecision: decision } : {}),
     checkpointCount: game.board.checkpointCount,
     players: [...seats].map(({ user, player, connectionId }) =>
       presentPlayerState(game, player, user.username, connectionId !== null)),
@@ -152,13 +157,16 @@ export function presentPublicGameState(
       height: game.board.height,
       tiles,
     },
-    robots: game.players.map((player) => ({
-      robotId: player.robot.id,
-      playerId: player.id,
-      robotSpriteId: player.robot.robotSpriteId,
-      colour: player.robot.colour,
-      position: presentPosition(game.getRobotPosition(player.robot.id), player.robot.direction),
-    })),
+    robots: game.players.map((player) => {
+      const { position, direction } = game.robotSnapshot(player.robot)
+      return {
+        robotId: player.robot.id,
+        playerId: player.id,
+        robotSpriteId: player.robot.robotSpriteId,
+        colour: player.robot.colour,
+        position: presentPosition(position, direction),
+      }
+    }),
     phase: phases[game.lastActivePhase],
     paused: game.paused,
     aborted: game.aborted,
@@ -209,17 +217,15 @@ export function presentProgramFinalized(
 }
 
 export function presentRobotActionResolved(
-  game: Game,
+  gameId: GameId,
   result: NextActionResult,
 ): RobotActionResolved {
-  const { action, registerIndex } = result
-  const player = game.players.find((candidate) => candidate.robot.id === action.robotId)
-  if (!player) throw new Error(`Missing owner for robot ${action.robotId}`)
+  const { action, registerIndex, playerId } = result
   return {
-    gameId: game.id,
+    gameId,
     registerIndex,
     robotId: action.robotId,
-    playerId: player.id,
+    playerId,
     instruction: action.card.instruction,
     resolvedInstruction: action.resolvedInstruction ?? null,
     position: presentPosition(action.position, action.direction),
@@ -227,20 +233,45 @@ export function presentRobotActionResolved(
       robotId: robot.robotId,
       position: presentPosition(robot.position, robot.direction),
     })),
-    reboots: result.reboots.map(({ robotId, fellAt, landedAt }) => ({
-      robotId,
-      fellAt: { x: fellAt.x, y: fellAt.y },
-      landedAt: { x: landedAt.x, y: landedAt.y },
-    })),
+    reboots: result.reboots.map(presentRebootEffect),
+    ...(result.rebootsStaged ? { rebootsStaged: result.rebootsStaged } : {}),
+  }
+}
+
+// A chosen facing means the decision event already carried this reboot's animation.
+function rebootPlaybackStatus(reboots: readonly RebootResult[]): { rebootsStaged?: true } {
+  return reboots.some(({ direction }) => direction !== undefined) ? { rebootsStaged: true } : {}
+}
+
+export function presentRebootEffect({ robotId, fellAt, landedAt, direction, clearance }: RebootResult): RebootEffect {
+  return {
+    robotId, fellAt, landedAt,
+    ...(direction === undefined ? {} : { orientation: orientationOf(direction) }),
+    ...(clearance ? { clearance: {
+      robotId: clearance.robotId,
+      from: presentPosition(clearance.from, clearance.direction),
+      to: presentPosition(clearance.to, clearance.direction),
+    } } : {}),
+  }
+}
+
+function presentEnvironmentRobot({ robotId, position, direction }: EnvironmentRobotState) {
+  return { robotId, position: presentPosition(position, direction) }
+}
+
+export function presentConveyorStep(
+  gameId: GameId, result: Extract<EnvironmentStepResult, { kind: 'CONVEYORS' }>,
+): Extract<EnvironmentStepResolved, { kind: 'CONVEYORS' }> {
+  return {
+    gameId, kind: result.kind, robots: result.robots.map(presentEnvironmentRobot),
+    reboots: result.reboots.map(presentRebootEffect), ...rebootPlaybackStatus(result.reboots),
   }
 }
 
 export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
-  const robots = result.robots.map(({ robotId, position, direction }) => ({
-    robotId,
-    position: presentPosition(position, direction),
-  }))
-  return kind === 'CONVEYORS' ? { gameId, kind, robots, reboots: result.reboots } : { gameId, kind, robots }
+  return kind === 'CONVEYORS'
+    ? presentConveyorStep(gameId, result)
+    : { gameId, kind, robots: result.robots.map(presentEnvironmentRobot) }
 }

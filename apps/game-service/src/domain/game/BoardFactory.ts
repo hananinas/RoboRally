@@ -70,12 +70,12 @@ export function createBoard(spec: MapSpec): Board {
     boardTiles[y][x] = new GearTile(rotation, tile.walls)
   }
 
-  for (const [x, y] of rebootTiles) {
+  for (const [x, y, clearanceDirection] of rebootTiles) {
     const tile = boardTiles[y]?.[x]
     if (!(tile instanceof EmptyTile) || tile.checkpointNumber !== undefined) {
       throw new RangeError(`Reboot tile at (${x}, ${y}) in map "${mapName}" must occupy an empty non-checkpoint board tile`)
     }
-    boardTiles[y][x] = new RebootTile(tile.walls)
+    boardTiles[y][x] = new RebootTile(tile.walls, clearanceDirection)
   }
 
   if (startTiles.length === 0) {

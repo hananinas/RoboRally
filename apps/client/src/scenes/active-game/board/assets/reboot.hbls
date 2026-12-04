@@ -31,4 +31,7 @@
       stroke-linejoin="round"
     />
   </symbol>
+  <symbol id="rebootClearance" viewBox="0 0 84 84">
+    <path d="M67.2 38.6 Q67.2 37.2 68.9 37.9 L76 41.3 Q77.3 42 76 42.7 L68.9 46.1 Q67.2 46.8 67.2 45.4 Z" fill="#e5c04d" />
+  </symbol>
 </svg>
