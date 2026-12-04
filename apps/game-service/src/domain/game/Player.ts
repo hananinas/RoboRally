@@ -1,3 +1,4 @@
+import { isDamageInstruction, type DamageInstruction, type Instruction } from '@robo-rally/game-events'
 import type { Card } from '@/domain/game/Card'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
 import { cardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
@@ -5,10 +6,14 @@ import type { PlayerId } from '@/domain/game/ids'
 import { Registers } from '@/domain/game/Registers'
 import type { Robot } from '@/domain/game/Robot'
 import { orientationOf, type Position } from '@/domain/game/spatial'
+import type { UnsignedInteger } from '@/numbers'
 
 export class Player {
   #hand: readonly Card[] = []
   #registers = Registers.empty()
+  #spentDamage = new Set<Card>()
+  #replacements: Card[] = []
+  #repeatSources = new Map<number, Instruction | undefined>()
   private completedCheckpoint = 0
 
   constructor(
@@ -63,12 +68,48 @@ export class Player {
     this.#registers = Registers.of(slots)
   }
 
+  get damageCounts() {
+    return this.deck.damageCounts
+  }
+
+  drawReplacement(): Card | undefined {
+    const [card] = this.deck.draw(1)
+    if (card && !isDamageInstruction(card.instruction)) this.#replacements.push(card)
+    return card
+  }
+
+  rememberRepeatSource(registerIndex: number, instruction: Instruction | undefined): void {
+    this.#repeatSources.set(registerIndex, instruction)
+  }
+
+  instructionToRepeat(registerIndex: UnsignedInteger): Instruction | undefined {
+    if (this.#repeatSources.has(registerIndex)) return this.#repeatSources.get(registerIndex)
+    return this.#registers.cardAt(registerIndex).instruction
+  }
+
+  spendDamage(card: Card): void {
+    this.#spentDamage.add(card)
+  }
+
+  get heldDamage(): readonly DamageInstruction[] {
+    // An editable register can reference a card still in hand.
+    const cards = new Set([...this.deck.cards, ...this.#hand])
+    for (const card of this.#registers.slots) {
+      if (card && !this.#spentDamage.has(card)) cards.add(card)
+    }
+    return [...cards].flatMap(({ instruction }) => isDamageInstruction(instruction) ? [instruction] : [])
+  }
+
   discardProgram(): void {
-    this.discard(this.#registers.program)
+    const program = this.#registers.program.filter((card) => !this.#spentDamage.has(card))
+    this.discard([...program, ...this.#replacements])
   }
 
   resetRegisters(): void {
     this.#registers = Registers.empty()
+    this.#spentDamage.clear()
+    this.#replacements = []
+    this.#repeatSources.clear()
   }
 
   completeCheckpoint(checkpointNumber: number): boolean {

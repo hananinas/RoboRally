@@ -4,6 +4,7 @@ import type {
   DecisionGroup,
   DecisionsChanged,
   CardsDealt,
+  DamageCountsChanged,
   SubmitDecisions,
   EnvironmentStepResolved,
   PlayerLeft,
@@ -92,6 +93,7 @@ export type FixtureControl =
   | { type: 'round'; actions: readonly (RobotActionResolved | EnvironmentStepResolved)[]; deferHand?: boolean }
   | { type: 'deal' }
   | { type: 'hand'; hand: CardsDealt }
+  | { type: 'damage-counts'; payload: DamageCountsChanged }
   | { type: 'submitted'; submission: ProgramSubmitted }
   | { type: 'finalized'; program: ProgramFinalized }
   | { type: 'timer'; timer: ProgrammingTimer; serverTime?: number }

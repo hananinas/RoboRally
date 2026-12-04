@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { effects } from '../src/index.js'
+import { damageInstructions, effects } from '../src/index.js'
 
 describe('instruction contract', () => {
   it('documents every supported instruction in AsyncAPI', () => {
@@ -10,6 +10,7 @@ describe('instruction contract', () => {
     expect(enumValues?.split(',').map(value => value.trim()).sort())
       .toEqual([
         ...Object.keys(effects),
+        ...damageInstructions,
         'AGAIN',
         'REPEAT_ROUTINE',
         'SANDBOX_ROUTINE',

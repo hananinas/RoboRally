@@ -104,6 +104,7 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, queuedAc
           <span
             key={index}
             className={`other-player__slot register-card program-card--register other-player__slot--${slot.status.toLowerCase()}${state ? ` other-player__slot--${state}` : ''}`}
+            data-card-kind={slot.status === 'REVEALED' ? cardPresentation[slot.instruction].kind : undefined}
             data-empty={!filled || undefined}
             data-active={state === 'current' || undefined}
             data-played={state === 'past' || undefined}

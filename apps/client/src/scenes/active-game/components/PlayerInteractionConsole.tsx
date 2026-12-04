@@ -51,7 +51,9 @@ function DecisionPages({ group, robot, disabled, submitting, error, onDone }: Om
           </nav>
         )}
         <h2 className="register-panel__heading" aria-live="polite">
-          {decision.kind === 'reboot' ? 'Reboot' : cardPresentation[decision.instruction].label} · Register {decision.registerIndex + 1}
+          {decision.kind === 'reboot' ? 'Reboot'
+            : decision.kind === 'damage' ? `Replace ${cardPresentation[decision.instruction].label} damage`
+            : cardPresentation[decision.instruction].label} · Register {decision.registerIndex + 1}
         </h2>
         <button
           type="button"
