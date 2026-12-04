@@ -1086,7 +1086,8 @@ components:
         changes together after the register's robot actions, in event order. Steps
         without changes produce no event. A LASERS step is sent on boards that have
         lasers and lists every beam with the cells it crosses and what stops it;
-        clients only draw the beams while the step plays.
+        clients only draw the beams while the step plays. ROBOT_LASERS follows
+        board lasers and lists only shots that hit a robot.
       payload:
         $ref: '#/components/schemas/EnvironmentStepResolved'
       examples:
@@ -1981,10 +1982,10 @@ components:
         gameId:
           $ref: '#/components/schemas/GameId'
         kind:
-          const: LASERS
+          enum: [LASERS, ROBOT_LASERS]
         beams:
           type: array
-          description: One beam per laser tile, in reading order (top-to-bottom, then left-to-right).
+          description: One trace per board emitter in reading order, or one beam per successful robot shot.
           items:
             $ref: '#/components/schemas/LaserBeam'
 

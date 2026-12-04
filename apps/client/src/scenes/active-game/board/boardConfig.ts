@@ -213,6 +213,7 @@ export const LASER_BEAM = {
   layer: 5,
   size: 72,
   startX: 10,
+  robot: { layer: 9, startX: 71, liftLayer: 3 },
   thickness: 3,
   // One beam per emitter box on the mount; see lasers.hbls
   centres: {

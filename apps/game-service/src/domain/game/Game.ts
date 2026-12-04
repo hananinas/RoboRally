@@ -469,7 +469,7 @@ export class Game {
     }
 
     const steps = environmentStepsFor(this.board)
-    const snapshot = captureEnvironmentSnapshot(this.board, this.robotPlacements, this.roster.players)
+    const snapshot = captureEnvironmentSnapshot(this.board, this.robotPlacements, this.roster.players, this.cancelledRobotIds)
     const changes = steps[environment.stepIndex](snapshot, this.board, environment.rebooted)
     let applied: AppliedEnvironmentChanges
     switch (changes.kind) {
@@ -481,6 +481,14 @@ export class Game {
         applied = changes
         break
       case 'LASERS':
+        applied = changes
+        break
+      case 'ROBOT_LASERS':
+        for (const { robotId } of changes.beams) {
+          if (robotId === undefined) continue
+          const target = this.roster.getOwner(robotId)
+          if (target.isOk()) yield* this.awardDamage(target.value, 'SPAM', 1)
+        }
         applied = changes
         break
       case 'CHECKPOINTS':

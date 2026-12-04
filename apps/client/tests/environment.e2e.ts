@@ -297,3 +297,23 @@ test('moves the conveyor blocker onto the pad before clearing it along the arrow
   await expect(faller).toHaveAttribute('data-board-tile', '7,6')
   await expect(faller).toHaveAttribute('data-playback-phase', 'pit-respawn')
 })
+
+test('plays a robot beam from the shooter and shows the damage discard count', async ({ page, game }) => {
+  await page.clock.install()
+  await openGame(page)
+  await pauseClock(page)
+  const beam = page.locator('[data-board-laser-source="robot"]')
+  await expect(beam).toHaveCount(0)
+
+  await game.control({ type: 'inject-environment', result: {
+    gameId: GAME_ID, kind: 'ROBOT_LASERS',
+    beams: [{ origin: { x: 7, y: 5 }, orientation: 'WEST', strength: 1, cells: 2, end: 'ROBOT', robotId: ROBOT_ID }],
+  } })
+  await game.control({ type: 'damage-counts', payload: { gameId: GAME_ID, drawPile: 0, discardPile: 1 } })
+  await expect(beam).toHaveAttribute('data-board-tile', '7,5')
+  await expect(beam).toHaveAttribute('data-board-laser-cells', '2')
+  await expect(page.getByRole('heading', { name: 'Damage', exact: true }).locator('..').locator('dd')).toHaveText(['0', '1'])
+
+  await page.clock.runFor(700)
+  await expect(beam).toHaveCount(0)
+})
