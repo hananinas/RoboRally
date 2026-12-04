@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
 import { expect, test } from './real-game-fixture.ts'
-import { browse, createLobby, reconnect, robotIds } from './browserClient.ts'
+import { browse, createLobby, gameStatus, reconnect, robotIds } from './browserClient.ts'
 
 async function program(page: Page, cards: readonly string[]) {
   const hand = page.getByRole('region', { name: 'Programming hand' })
@@ -29,7 +29,6 @@ test('keeps three clients synchronized through pushing and a fresh snapshot', as
     const pages = [page, ...await Promise.all(contexts.map((context) => context.newPage()))]
     const playerNames = ['bence', 'dane', 'abid']
     for (const [index, client] of pages.entries()) {
-      await client.clock.install()
       await browse(client, playerNames[index])
       if (index === 0) await createLobby(client)
       else {
@@ -42,7 +41,6 @@ test('keeps three clients synchronized through pushing and a fresh snapshot', as
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     await expect.poll(() => robotIds(page)).toHaveLength(3)
     const ids = await robotIds(page)
-    for (const client of pages) await client.clock.pauseAt(await client.evaluate(() => Date.now() + 100))
 
     const initialTiles = ['6,13', '5,13', '3,13']
     for (const client of pages) {
@@ -60,13 +58,7 @@ test('keeps three clients synchronized through pushing and a fresh snapshot', as
       await program(client, ['Turn Right', 'Turn Right', 'Turn Right', 'Turn Right', 'Turn Left'])
     }
 
-    for (let action = 0; action < 5; action++) {
-      for (const client of pages) await client.clock.runFor(200)
-    }
-    for (const client of pages) await client.clock.resume()
-    for (const client of pages) {
-      await expect(client.getByRole('status')).toHaveText('Programming')
-    }
+    await Promise.all(pages.map((client) => expect(gameStatus(client)).toHaveText('Programming', { timeout: 10_000 })))
 
     const finalTiles = ['5,13', '4,13', '3,13']
     for (const [index, id] of ids.entries()) expect(await tileOf(page, id)).toBe(finalTiles[index])
@@ -80,7 +72,7 @@ test('keeps three clients synchronized through pushing and a fresh snapshot', as
     for (const id of ids) {
       await expect(page.locator(`[data-robot-id="${id}"]`).first()).toHaveAttribute('data-board-tile', (await tileOf(pages[1], id))!)
     }
-    await expect(page.getByRole('status')).toHaveText('Programming')
+    await expect(gameStatus(page)).toHaveText('Programming')
   } finally {
     await Promise.all(contexts.map((context) => context.close()))
   }
