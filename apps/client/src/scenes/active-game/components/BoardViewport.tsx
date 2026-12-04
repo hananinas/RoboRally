@@ -1,5 +1,5 @@
 import { useMemo, useRef, type CSSProperties } from 'react'
-import type { LaserBeam } from '@robo-rally/game-events'
+import type { EnvironmentStepResolved } from '@robo-rally/game-events'
 import antennaSprites from '../board/assets/antenna.hbls?raw'
 import laserSprites from '../board/assets/lasers.hbls?raw'
 import { useRobotSprite } from '../../../robotSprites.tsx'
@@ -41,8 +41,7 @@ export type BoardCelebration = Readonly<{
 type BoardViewportProps = Readonly<{
   board: BoardRenderModel
   robots: readonly DisplayRobot[]
-  // Beams of the lasers firing now; lasers that are not firing show only their mount
-  beams?: readonly LaserBeam[]
+  laserStep?: Extract<EnvironmentStepResolved, { beams: unknown }>
   focus?: BoardFocus | null
   celebration?: BoardCelebration | null
   // Energy tiles, as "x,y", whose cube a robot has taken since the board was built.
@@ -322,7 +321,9 @@ function VictoryLabel({ board, robot, colour }: Readonly<{
 
 const NO_TAKEN_CUBES: ReadonlySet<string> = new Set()
 
-function BoardViewport({ board, robots, beams = [], focus = null, celebration = null, takenEnergyCubes = NO_TAKEN_CUBES }: BoardViewportProps) {
+function BoardViewport({ board, robots, laserStep, focus = null, celebration = null, takenEnergyCubes = NO_TAKEN_CUBES }: BoardViewportProps) {
+  const robotLasers = laserStep?.kind === 'ROBOT_LASERS'
+  const beamLayer = robotLasers ? LASER_BEAM.robot.layer : LASER_BEAM.layer
   const viewportRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const scene = useMemo(
@@ -386,8 +387,8 @@ function BoardViewport({ board, robots, beams = [], focus = null, celebration = 
                     takenEnergyCubes.has(`${piece.cell.x},${piece.cell.y}`)}
                 />
               ))}
-              {layer === LASER_BEAM.layer && beams.map((beam) => (
-                <LaserBeamPiece board={board} beam={beam} key={`${beam.origin.x},${beam.origin.y}`} />
+              {layer === beamLayer && laserStep?.beams.map((beam) => (
+                <LaserBeamPiece board={board} beam={beam} robotLaser={robotLasers} key={`${beam.origin.x},${beam.origin.y}`} />
               ))}
               {checkpointTiles.map((tile) => (
                 <CheckpointPiece
