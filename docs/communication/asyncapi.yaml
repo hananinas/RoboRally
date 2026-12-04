@@ -933,6 +933,15 @@ components:
               - type: 'null'
           decisionGroup:
             $ref: '#/components/schemas/DecisionGroup'
+          rebootDecision:
+            $ref: '#/components/schemas/RebootDecision'
+          completedReboot:
+            $ref: '#/components/schemas/RebootEffect'
+          startedAction:
+            description: Play the card movement or simultaneous conveyor arrivals before the first fall.
+            oneOf:
+              - $ref: '#/components/messages/RobotActionResolved/payload'
+              - $ref: '#/components/schemas/ConveyorsResolved'
 
     ProgramTimerChanged:
       name: program.timerChanged
@@ -995,7 +1004,7 @@ components:
             $ref: "#/components/schemas/Position"
           pushedRobots:
             type: array
-            description: Final states of other robots displaced by this instruction, after all movement steps and reboots. Empty when no other robot changed position.
+            description: Final states of other robots whose position or facing changed after movement and reboots.
             items:
               type: object
               required: [robotId, position]
@@ -1010,11 +1019,13 @@ components:
               Every reboot this instruction caused, in the order it happened, for the
               acting robot and pushed robots alike. Use it to show each fall before
               the robot appears on its reboot tile. Empty when no robot rebooted.
-              position and pushedRobots still give the final states. A reboot keeps
-              the robot's facing. A pushed robot that reboots onto the tile it started
-              from is not in pushedRobots, so only this list shows that it fell.
+              position and pushedRobots give the final states. Each reboot supplies
+              its landing orientation and any movement used to clear the pad.
             items:
               $ref: "#/components/schemas/RebootEffect"
+          rebootsStaged:
+            const: true
+            description: Reboot animations were sent through game.decisionsChanged.
           gameId:
             $ref: "#/components/schemas/GameId"
           registerIndex:
@@ -1785,6 +1796,8 @@ components:
           $ref: '#/components/schemas/ServerTime'
         programmingTimer:
           $ref: '#/components/schemas/ProgrammingTimer'
+        rebootDecision:
+          $ref: '#/components/schemas/RebootDecision'
         gameId:
           $ref: "#/components/schemas/GameId"
         board:
@@ -1900,6 +1913,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RebootEffect'
+        rebootsStaged:
+          const: true
+          description: Reboot animations were sent through game.decisionsChanged.
 
     GearsResolved:
       type: object
@@ -2012,7 +2028,9 @@ components:
           type: array
           minItems: 1
           items:
-            $ref: '#/components/schemas/CardDecision'
+            oneOf:
+              - $ref: '#/components/schemas/CardDecision'
+              - $ref: '#/components/schemas/RebootDecision'
 
     CardDecision:
       type: object
@@ -2066,12 +2084,34 @@ components:
           type: integer
           minimum: 0
 
+    RebootDecision:
+      type: object
+      required: [id, kind, robotId, registerIndex, orientation, options, fellAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          const: reboot
+        robotId:
+          $ref: '#/components/schemas/RobotId'
+        registerIndex:
+          type: integer
+          minimum: 0
+          maximum: 4
+        orientation:
+          $ref: '#/components/schemas/Orientation'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/Orientation'
+        fellAt:
+          $ref: '#/components/schemas/RebootEffect/properties/fellAt'
+
     RebootEffect:
       type: object
       additionalProperties: false
-      description: >-
-        One robot rebooting during movement. The robot keeps its facing
-        direction.
+      description: One robot rebooting during an instruction.
       required: [ robotId, fellAt, landedAt ]
       properties:
         robotId:
@@ -2091,6 +2131,18 @@ components:
               minimum: -1
         landedAt:
           $ref: "#/components/schemas/Coordinate"
+        orientation:
+          $ref: '#/components/schemas/Orientation'
+        clearance:
+          type: object
+          required: [robotId, from, to]
+          properties:
+            robotId:
+              $ref: '#/components/schemas/RobotId'
+            from:
+              $ref: '#/components/schemas/Position'
+            to:
+              $ref: '#/components/schemas/Position'
 
     Position:
       type: object
@@ -2145,8 +2197,9 @@ components:
             PIT triggers an immediate server-side reboot on entry during movement,
             discarding the remaining steps of that instruction. Walls can block entry.
             REBOOT is a reboot tile: a robot that falls into a pit or off the board
-            reappears on the free REBOOT tile closest to where it fell. Robots can
-            stand on and move across it like an EMPTY tile.
+            reappears on the nearest empty or clearable REBOOT tile. A blocking
+            robot can move one square along clearanceDirection into a safe, empty space.
+            Robots can stand on and move across it like an EMPTY tile.
             START marks a position where a robot spawns when the game begins; it
             behaves like an EMPTY tile for the rest of the game, and the number of
             START tiles is the map's player capacity.
@@ -2166,6 +2219,8 @@ components:
           type: string
         direction:
           $ref: '#/components/schemas/Orientation'
+        clearanceDirection:
+          $ref: '#/components/schemas/Orientation'
         rotation:
           enum: [ CLOCKWISE, COUNTERCLOCKWISE ]
       allOf:
@@ -2184,6 +2239,12 @@ components:
                 const: CONVEYOR
           then:
             required: [ sprite, direction ]
+        - if:
+            properties:
+              type:
+                const: REBOOT
+          then:
+            required: [ clearanceDirection ]
     Antenna:
       type: object
       additionalProperties: false

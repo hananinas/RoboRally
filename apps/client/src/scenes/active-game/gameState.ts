@@ -19,6 +19,7 @@ import type {
   PublicRegisters,
   RegistersChanged,
   RobotActionResolved,
+  RebootDecision,
   SubmitProgram,
   DecisionsChanged,
   DecisionGroup,
@@ -61,6 +62,7 @@ export type ClientGameState = {
   decisionPlayerId: PlayerId | null
   submittingDecisions: boolean
   programmingTimer: ProgrammingTimer
+  rebootDecision: RebootDecision | null
   paused: boolean
   proposals: readonly VoteProposal[]
   players: readonly Player[]
@@ -84,14 +86,14 @@ export type ClientGameState = {
 }
 
 export type GameStateEvent =
-  | { type: 'joined'; result: GameInitialization }
+  | { type: 'joined'; result: GameInitialization; reducedMotion?: boolean }
   | { type: 'votes-changed'; payload: VotesChanged }
   | { type: 'player-left'; payload: PlayerLeft }
   | { type: 'player-connection-changed'; payload: PlayerConnectionChanged }
   | { type: 'environment'; result: EnvironmentStepResolved; reducedMotion?: boolean }
   | { type: 'registers-changed'; payload: RegistersChanged }
   | { type: 'program-submitted'; payload: ProgramSubmitted }
-  | { type: 'decisions-changed'; payload: DecisionsChanged }
+  | { type: 'decisions-changed'; payload: DecisionsChanged; reducedMotion?: boolean }
   | { type: 'submitting-decisions'}
   | { type: 'disconnected' }
   | { type: 'reconnected' }
@@ -136,6 +138,7 @@ export function createClientGameState(): ClientGameState {
     assignment: null,
     phase: null,
     programmingTimer: { status: 'IDLE' },
+    rebootDecision: null,
     paused: false,
     proposals: [],
     players: [],
@@ -284,6 +287,16 @@ function updatePlayback(state: ClientGameState, playback: RobotPlaybackState): C
   }
 }
 
+function playRebootFall(state: ClientGameState, choice: RebootDecision, reducedMotion?: boolean): ClientGameState {
+  return updatePlayback(state, robotPlaybackReducer(state.playback, {
+    type: 'enqueue', board: reducedMotion ? null : state.board,
+    action: {
+      kind: 'REBOOT', stage: 'fall', robotId: choice.robotId,
+      position: { coordinate: choice.fellAt, orientation: choice.orientation },
+    },
+  }))
+}
+
 function finishPlayback(state: ClientGameState): ClientGameState {
   if (state.playback.active || state.phase !== 'PROGRAMMING') return state
   return activateHand({
@@ -309,20 +322,37 @@ export function gameStateReducer(
         return state
       }
 
-      const { decisionGroup, decisionPlayerId } = event.payload
-      const next = decisionPlayerId ? adoptPendingHand(state) : state
-      return {
-        ...next,
+      const { decisionGroup, decisionPlayerId, rebootDecision, completedReboot, startedAction } = event.payload
+      const ready = decisionPlayerId ? adoptPendingHand(state) : state
+      let next: ClientGameState = {
+        ...ready,
         decisionGroup: decisionGroup ?? null,
         decisionPlayerId,
+        rebootDecision: rebootDecision ?? null,
         submittingDecisions: false,
         error: null,
         ...(decisionPlayerId && {
           phase: 'EXECUTING' as const,
           handReady: false,
-          playbackProgram: next.playback.active ? next.playbackProgram : next.registers,
+          playbackProgram: ready.playback.active ? ready.playbackProgram : ready.registers,
         }),
       }
+      if (startedAction) next = gameStateReducer(next, 'kind' in startedAction
+        ? { type: 'environment', result: startedAction, reducedMotion: event.reducedMotion }
+        : { type: 'action', action: startedAction, reducedMotion: event.reducedMotion })
+      if (completedReboot) {
+        const robot = state.playback.robots.find(({ robotId }) => robotId === completedReboot.robotId)
+        const orientation = completedReboot.orientation ?? robot?.position.orientation
+        if (orientation) next = updatePlayback(next, robotPlaybackReducer(next.playback, {
+          type: 'enqueue', board: event.reducedMotion ? null : state.board,
+          action: {
+            kind: 'REBOOT', stage: 'landing', robotId: completedReboot.robotId, clearance: completedReboot.clearance,
+            position: { coordinate: completedReboot.landedAt, orientation },
+          },
+        }))
+      }
+      return rebootDecision && rebootDecision.id !== state.rebootDecision?.id
+        ? playRebootFall(next, rebootDecision, event.reducedMotion) : next
     }
 
     case 'submitting-decisions':
@@ -405,6 +435,7 @@ export function gameStateReducer(
       return {
         ...state,
         aborted: true,
+        rebootDecision: null,
         programmingTimer: { status: 'CLOSED' },
         error: 'This game has encountered an error and cannot continue.',
       }
@@ -421,7 +452,7 @@ export function gameStateReducer(
     case 'joined': {
       const { result } = event
       const snapshot = result.state
-      return {
+      const joined: ClientGameState = {
         ...createClientGameState(),
         connected: true,
         connectionGeneration: state.connectionGeneration,
@@ -437,6 +468,7 @@ export function gameStateReducer(
         decisionGroup: result.decisionGroup ?? null,
         decisionPlayerId: snapshot.decisionPlayerId ?? null,
         programmingTimer: snapshot.programmingTimer,
+        rebootDecision: snapshot.rebootDecision ?? null,
         paused: snapshot.paused,
         proposals: snapshot.proposals ?? [],
         aborted: snapshot.aborted,
@@ -452,6 +484,7 @@ export function gameStateReducer(
         playback: createRobotPlaybackState(snapshot.robots, snapshot.players),
         board: createBoardFromSnapshot(snapshot.board, snapshot.antenna),
       }
+      return joined.rebootDecision ? playRebootFall(joined, joined.rebootDecision, event.reducedMotion) : joined
     }
     case 'dealt': {
       const hand = event.hand
@@ -486,6 +519,7 @@ export function gameStateReducer(
         ? { ...candidate, registers } : candidate) : next.players
       const action = {
         ...event.action,
+        handVersion: player ? next.handVersion : undefined,
         program: next.registers,
         publicRegisters: new Map(players.map((candidate) => [candidate.playerId, candidate.registers])),
       }

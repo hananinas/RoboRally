@@ -21,7 +21,12 @@ export const TEST_MAP_ID = 'd04a8035-abc8-4a5e-bffb-18f968043095'
 export const EMPTY_MAP_LAYOUT = {
   area: [wholeGrid(21, 15)],
   antenna: { x: Integer(10), y: Integer(0), angle: Math.PI / 2 },
-  rebootTiles: [[3, 3], [17, 3], [3, 11], [17, 11]],
+  rebootTiles: [
+    { at: [3, 3], direction: E },
+    { at: [17, 3], direction: W },
+    { at: [3, 11], direction: E },
+    { at: [17, 11], direction: W },
+  ],
   walls: [],
   startTiles: [[10, 7], [9, 7], [8, 7], [7, 7], [6, 7], [5, 7]],
   checkpoints: [[10, 6], [8, 9]],
@@ -48,7 +53,12 @@ export const TEST_MAP_LAYOUT = {
 
     { at: [4, 8], speed: 1, layout: 'straight', direction: N },
   ],
-  rebootTiles: [[13, 2], [2, 6], [10, 10], [2, 13]],
+  rebootTiles: [
+    { at: [13, 2], direction: W },
+    { at: [2, 6], direction: E },
+    { at: [10, 10], direction: W },
+    { at: [2, 13], direction: E },
+  ],
   antenna: { x: Integer(10), y: Integer(0), angle: Math.PI / 2 },
   checkpoints: [[10, 6], [8, 9]],
   startTiles: [[8, 7], [3, 8], [10, 13], [1, 4], [10, 3], [5, 12]],

@@ -25,6 +25,7 @@ export type BoardCell = BoardPoint &
     walls: BoardTileWalls
     checkpointNumber?: number
     reboot?: true
+    clearanceDirection?: Orientation
   }>
 
 export type BoardRenderModel = Readonly<{
@@ -42,6 +43,7 @@ export type BoardComponentName =
   | `antenna${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10}`
   | 'ground'
   | `reboot${1 | 2 | 3 | 4}`
+  | 'rebootClearance'
   | 'laser1'
   | 'laser2'
   | 'laser3'
@@ -133,7 +135,7 @@ export type BoardAssignments = Readonly<{
   }>)[]
   walls?: readonly BoardWallAssignment[]
   checkpoints?: readonly (BoardPoint & { checkpointNumber: number })[]
-  rebootTiles?: readonly BoardPoint[]
+  rebootTiles?: readonly (BoardPoint & { clearanceDirection?: Orientation })[]
   area: readonly BoardPoint[]
 }>
 
@@ -234,13 +236,13 @@ export function createBoardRenderModel(
     checkpoints.set(key, checkpointNumber)
   }
 
-  const rebootTiles = new Set<string>()
-  for (const { x, y } of assignments.rebootTiles ?? []) {
+  const rebootTiles = new Map<string, Orientation | undefined>()
+  for (const { x, y, clearanceDirection } of assignments.rebootTiles ?? []) {
     const key = positionKey(x, y)
     if (rebootTiles.has(key) || tiles.get(key)?.tile === 'hole') {
       throw new RangeError(`Invalid reboot tile assignment for cell ${key}`)
     }
-    rebootTiles.add(key)
+    rebootTiles.set(key, clearanceDirection)
   }
 
   const area = new Set(assignments.area.map(({ x, y }) => positionKey(x, y)))
@@ -257,7 +259,7 @@ export function createBoardRenderModel(
           ...(tiles.get(`${x},${y}`) ?? { tile: 'empty' as const }),
           walls: walls.get(`${x},${y}`) ?? EMPTY_WALLS,
           ...(checkpoints.has(`${x},${y}`) ? { checkpointNumber: checkpoints.get(`${x},${y}`) } : {}),
-          ...(rebootTiles.has(`${x},${y}`) ? { reboot: true as const } : {}),
+          ...(rebootTiles.has(`${x},${y}`) ? { reboot: true as const, clearanceDirection: rebootTiles.get(`${x},${y}`) } : {}),
         }),
       ),
   )

@@ -56,7 +56,10 @@ const layoutSchema = z.strictObject({
     direction: directionSchema,
   })).optional(),
   startTiles: z.array(coordinateSchema),
-  rebootTiles: z.array(coordinateSchema),
+  rebootTiles: z.array(z.strictObject({
+    at: coordinateSchema,
+    direction: directionSchema,
+  })),
   pushPanels: z.array(z.strictObject({
     at: coordinateSchema,
     direction: directionSchema,

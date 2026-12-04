@@ -25,7 +25,12 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
   '{
     "area": [{ "x": 0, "y": 0, "width": 21, "height": 15 }],
     "antenna": { "x": 10, "y": 0, "angle": 1.5707963267948966 },
-    "rebootTiles": [[3, 3], [17, 3], [3, 11], [17, 11]],
+    "rebootTiles": [
+      { "at": [3, 3], "direction": "EAST" },
+      { "at": [17, 3], "direction": "WEST" },
+      { "at": [3, 11], "direction": "EAST" },
+      { "at": [17, 11], "direction": "WEST" }
+    ],
     "walls": [],
     "startTiles": [[10, 7], [9, 7], [8, 7], [7, 7], [6, 7], [5, 7]],
     "checkpoints": [[10, 6], [8, 9]]
@@ -54,7 +59,12 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
       { "at": [4, 9], "speed": 1, "layout": "from-right", "direction": "NORTH" },
       { "at": [4, 8], "speed": 1, "layout": "straight", "direction": "NORTH" }
     ],
-    "rebootTiles": [[13, 2], [2, 6], [10, 10], [2, 13]],
+    "rebootTiles": [
+      { "at": [13, 2], "direction": "WEST" },
+      { "at": [2, 6], "direction": "EAST" },
+      { "at": [10, 10], "direction": "WEST" },
+      { "at": [2, 13], "direction": "EAST" }
+    ],
     "checkpoints": [[10, 6], [8, 9]],
     "startTiles": [[8, 7], [3, 8], [10, 13], [1, 4], [10, 3], [5, 12]],
     "walls": [

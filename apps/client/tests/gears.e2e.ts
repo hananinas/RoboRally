@@ -1,5 +1,5 @@
 import type { EnvironmentStepResolved, PublicGameState } from '@robo-rally/game-events'
-import { expect, openGame, pauseClock, test, type GameFixture } from './game-fixture.ts'
+import { expect, openGame, pauseClock, playRegisterPreview, test, type GameFixture } from './game-fixture.ts'
 import { GAME_ID, OTHER_ROBOT_ID, ROBOT_ID, ROUND_ACTIONS } from './game-fixture-data.ts'
 
 function setGearState(game: GameFixture) {
@@ -62,12 +62,13 @@ test('plays simultaneous gear turns in place between a card and the next hand', 
   const robot = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
   const other = page.locator(`[data-robot-id="${OTHER_ROBOT_ID}"]`).first()
   const angle = (element: typeof robot) => element.evaluate((node) => node.style.getPropertyValue('--board-piece-angle'))
+  await playRegisterPreview(page, 0)
   await expect(robot).toHaveAttribute('data-board-tile', '5,4')
   expect(await angle(robot)).toBe('0deg')
   expect(await angle(other)).toBe('0deg')
-  await page.clock.runFor(600)
-  expect(await angle(robot)).toBe('90deg')
-  expect(await angle(other)).toBe('-90deg')
+  await page.clock.runFor(350)
+  await expect.poll(() => angle(robot)).toBe('90deg')
+  await expect.poll(() => angle(other)).toBe('-90deg')
   await expect(robot).toHaveAttribute('data-board-tile', '5,4')
   await expect(other).toHaveAttribute('data-board-tile', '7,5')
   await expect(page.locator('.register[data-active]')).toHaveCount(0)

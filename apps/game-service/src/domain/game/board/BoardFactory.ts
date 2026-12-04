@@ -83,7 +83,9 @@ export function createBoard(layout: BoardLayout): Board {
     occupy(grid, 'Conveyor', at, (tile) => new ConveyorTile(speed, layout, direction, tile.walls, tile.checkpointNumber), true)
   }
   for (const { at, rotation } of gears) occupy(grid, 'Gear', at, (tile) => new GearTile(rotation, tile.walls))
-  for (const at of rebootTiles) occupy(grid, 'Reboot tile', at, (tile) => new RebootTile(tile.walls))
+  for (const { at, direction } of rebootTiles) {
+    occupy(grid, 'Reboot tile', at, (tile) => new RebootTile(tile.walls, direction))
+  }
 
   if (startTiles.length === 0) {
     throw new RangeError('A board layout must declare at least one starting tile')

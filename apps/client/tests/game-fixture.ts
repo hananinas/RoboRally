@@ -49,6 +49,11 @@ export async function pauseClock(page: Page) {
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
 }
 
+export async function playRegisterPreview(page: Page, registerIndex: number) {
+  await expect(page.locator('.register[data-active] .register-card__number')).toHaveText(String(registerIndex + 1))
+  await page.clock.runFor(150)
+}
+
 export async function openGame(page: Page, width?: number, height?: number) {
   if (width !== undefined && height !== undefined) await page.setViewportSize({ width, height })
   await page.goto('/')

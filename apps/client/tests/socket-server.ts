@@ -3,6 +3,8 @@ import { createServer } from 'node:http'
 import type {
   Card,
   DecisionGroup,
+  DecisionsChanged,
+  RebootEffect,
   SubmitDecisions,
   ClientToServerEvents,
   LobbyState,
@@ -106,12 +108,16 @@ function snapshot(fixture: Fixture): FixtureSnapshot {
   }
 }
 
-function setDecisionGroup(fixture: Fixture, group?: DecisionGroup) {
+function setDecisionGroup(
+  fixture: Fixture, group?: DecisionGroup, completedReboot?: RebootEffect, startedAction?: DecisionsChanged['startedAction'],
+) {
   fixture.decisionGroup = group
   const decisionPlayerId = group?.playerId ?? null
-  fixture.state = { ...fixture.state, decisionPlayerId, phase: 'EXECUTING' }
+  const decision = group?.decisions[0]
+  const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
+  fixture.state = { ...fixture.state, decisionPlayerId, rebootDecision, phase: 'EXECUTING' }
   const decisionGroup = group?.playerId === PLAYER_ID ? group : undefined
-  for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup })
+  for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup, rebootDecision, completedReboot, startedAction })
 }
 
 function timerChanged(fixture: Fixture, timer: ProgrammingTimer, serverTime = Date.now()) {
@@ -160,7 +166,7 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
     case 'decision-group':
       fixture.rejectDecisionReply = control.rejectFirstReply
       fixture.dropDecisionReply = control.dropReply
-      setDecisionGroup(fixture, control.group)
+      setDecisionGroup(fixture, control.group, control.completedReboot, control.startedAction)
       break
     case 'connection-changed':
       for (const socket of fixture.sockets) socket.emit('game.playerConnectionChanged', control.payload)
@@ -498,7 +504,7 @@ io.on('connection', (socket) => {
     }
     fixture.choices.push(payload)
     acknowledge({ outcome: 'ACCEPTED' })
-    setDecisionGroup(fixture)
+    if (group.decisions[0].kind !== 'reboot') setDecisionGroup(fixture)
   })
 
   socket.on('disconnect', () => {

@@ -75,7 +75,9 @@ export function compose({ boards, checkpoints, rebootTiles }) {
 
   if (layout.antenna === undefined) throw new Error('A course needs a start board')
 
-  const tokens = new Set([...checkpoints, ...rebootTiles].map(([x, y]) => `${x},${y}`))
+  const tokens = new Set(
+    [...checkpoints, ...rebootTiles.map(({ at }) => at)].map(([x, y]) => `${x},${y}`),
+  )
   for (const key of COVERABLE) {
     if (layout[key] === undefined) continue
     layout[key] = layout[key].filter((element) => {

@@ -58,11 +58,15 @@ describe('board factory', () => {
   it.each(LAYOUTS)('places a reboot tile on each of the four %s reboot positions', (_name, layout) => {
     const board = createBoard(layout)
     const { rebootTiles, startTiles } = layout
-    const keys = rebootTiles.map(([x, y]) => `${x},${y}`)
+    const keys = rebootTiles.map(({ at: [x, y] }) => `${x},${y}`)
 
     expect(rebootTiles).toHaveLength(4)
     expect(board.rebootTiles.map(({ x, y }) => `${x},${y}`).toSorted()).toEqual(keys.toSorted())
     for (const { x, y } of board.rebootTiles) expect(board.getTile({ x, y })?.kind).toBe('REBOOT')
+    for (const { at: [x, y], direction } of rebootTiles) {
+      expect(board.getTile({ x: Integer(x), y: Integer(y) }))
+        .toMatchObject({ kind: 'REBOOT', clearanceDirection: direction })
+    }
     expect(startTiles.filter(([x, y]) => keys.includes(`${x},${y}`))).toEqual([])
   })
 

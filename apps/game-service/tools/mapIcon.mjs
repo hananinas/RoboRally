@@ -112,7 +112,7 @@ export function mapIcon(layout) {
       beltChevrons(at, direction, speed),
     ]),
     ...(layout.gears ?? []).map(({ at, rotation }) => gear(at, rotation)),
-    ...layout.rebootTiles.map((at) => dot(at, 0.44, REBOOT)),
+    ...layout.rebootTiles.map(({ at }) => dot(at, 0.44, REBOOT)),
     dot([layout.antenna.x, layout.antenna.y], 0.44, ANTENNA),
     // A checkpoint's place in the list is its number, the way the factory reads it.
     ...layout.checkpoints.flatMap((at, index) => [dot(at, 0.48, CHECKPOINT), numeral(at, index + 1)]),

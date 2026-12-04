@@ -80,6 +80,7 @@ export const BOARD_COMPONENTS: Readonly<
   reboot2: sprite('reboot2', '0 0 84 84', 7 / 6),
   reboot3: sprite('reboot3', '0 0 84 84', 7 / 6),
   reboot4: { ...sprite('reboot4', '0 0 84 84', 7 / 6), label: 'Reboot tile' },
+  rebootClearance: sprite('rebootClearance', '0 0 84 84', 7 / 6),
   ground: { className: 'board-piece--ground', width: 1 },
   surface: { className: 'board-piece--surface', width: 1 },
   wallBlack: { className: 'board-piece--wall-black', width: 0.6 },
@@ -168,6 +169,7 @@ export const BOARD_RECIPES: Readonly<
       { layer: 3, component: 'reboot2', order: 1 },
       { layer: 3, component: 'reboot3', order: 1 },
       { layer: 3, component: 'reboot4', order: 1 },
+      { layer: 3, component: 'rebootClearance', order: 1 },
     ],
   },
   pillar: {

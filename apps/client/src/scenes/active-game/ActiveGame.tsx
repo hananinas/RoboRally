@@ -78,7 +78,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const status = getGameStatus(state, showInteractionConsole ? decisionStatus : null)
   const disconnectedNames = state.players.filter((player) => !player.connected).map((player) => player.username)
   const { active } = state.playback
-  const activeCard = active && !('kind' in active) ? active : null
+  const activeCard = active && !('kind' in active) && !active.rebootsStaged ? active : null
   const lastCheckpoint = state.assignment ? state.playback.checkpoints.get(state.assignment.playerId) ?? 0 : 0
   const player = state.players.find((candidate) => candidate.playerId === state.assignment?.playerId)
   const displayedRegisters = state.playbackProgram ?? state.registers
@@ -89,7 +89,8 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
     card && publicRegisters?.[index]?.status === 'REVEALED' && index !== activeRegister ? [card.id] : [],
   ))
   const gameOver = isGameOver(state) && state.connected
-  const robotColour = state.playback.robots.find((robot) => robot.robotId === state.assignment?.robotId)?.colour
+  const ownRobot = state.playback.robots.find((robot) => robot.robotId === state.assignment?.robotId)
+  const robotColour = ownRobot?.colour
   const winnerRobotId = state.players.find((candidate) => candidate.playerId === state.winner?.playerId)?.robotId
   const winnerRobot = state.playback.robots.find((robot) => robot.robotId === winnerRobotId)
   const winnerColour = winnerRobot?.colour
@@ -170,11 +171,11 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             checkpointCount={state.checkpointCount}
             phase={state.playback.active ? 'EXECUTING' : state.phase}
             activeAction={activeCard}
-            queuedActions={state.playback.pending.flatMap(({ action }) => 'kind' in action ? [] : [action])}
+            queuedActions={state.playback.pending.flatMap(({ action }) => 'kind' in action || action.rebootsStaged ? [] : [action])}
             paused={state.paused || !state.connected}
           />
         )}
-        {hasHand && !gameOver && (
+        {hasHand && !gameOver && !state.rebootDecision && (
           <ProgrammingHand
             key={state.handVersion}
             cards={hand}
@@ -190,6 +191,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
         {showInteractionConsole && (
           <PlayerInteractionConsole
             group={state.decisionGroup}
+            robot={ownRobot}
             waitingFor={decisionPlayerName}
             disabled={leaving || state.paused || !state.connected}
             submitting={state.submittingDecisions}

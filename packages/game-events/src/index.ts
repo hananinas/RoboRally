@@ -44,6 +44,7 @@ export type {
   RobotId,
   RobotActionResolved,
   RebootEffect,
+  RebootDecision,
   Tile,
   UpdateRegisters,
   UpdateRegistersResult,

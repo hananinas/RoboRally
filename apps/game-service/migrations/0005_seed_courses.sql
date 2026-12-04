@@ -29,7 +29,9 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
       { "at": [9, 6], "directions": ["SOUTH"] }
     ],
     "checkpoints": [[12, 3]],
-    "rebootTiles": [[7, 3]],
+    "rebootTiles": [
+      { "at": [7, 3], "direction": "SOUTH" }
+    ],
     "antenna": { "x": 0, "y": 4, "angle": 1.5707963267948966 },
     "conveyors": [
       { "at": [2, 0], "speed": 1, "layout": "straight", "direction": "EAST" },
@@ -106,7 +108,9 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
       { "at": [10, 7], "directions": ["SOUTH"] }
     ],
     "checkpoints": [[8, 1], [9, 8]],
-    "rebootTiles": [[3, 5]],
+    "rebootTiles": [
+      { "at": [3, 5], "direction": "NORTH" }
+    ],
     "antenna": { "x": 0, "y": 4, "angle": 1.5707963267948966 },
     "conveyors": [
       { "at": [2, 0], "speed": 1, "layout": "straight", "direction": "EAST" },
@@ -181,7 +185,9 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
       { "at": [8, 9], "directions": ["EAST"] }
     ],
     "checkpoints": [[8, 6], [12, 9], [8, 3]],
-    "rebootTiles": [[4, 9]],
+    "rebootTiles": [
+      { "at": [4, 9], "direction": "NORTH" }
+    ],
     "antenna": { "x": 0, "y": 4, "angle": 1.5707963267948966 },
     "conveyors": [
       { "at": [2, 0], "speed": 1, "layout": "straight", "direction": "EAST" },
@@ -289,7 +295,11 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
       { "at": [13, 10], "directions": ["SOUTH"] }
     ],
     "checkpoints": [[8, 1], [22, 8], [8, 16], [5, 11], [20, 13]],
-    "rebootTiles": [[4, 2], [3, 16], [17, 14]],
+    "rebootTiles": [
+      { "at": [4, 2], "direction": "NORTH" },
+      { "at": [3, 16], "direction": "EAST" },
+      { "at": [17, 14], "direction": "NORTH" }
+    ],
     "conveyors": [
       { "at": [10, 2], "speed": 2, "layout": "straight", "direction": "WEST" },
       { "at": [9, 2], "speed": 2, "layout": "straight", "direction": "WEST" },
@@ -433,7 +443,9 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
       { "at": [11, 4], "directions": ["EAST"] }
     ],
     "checkpoints": [[11, 4], [4, 5], [8, 2], [8, 7]],
-    "rebootTiles": [[0, 0]],
+    "rebootTiles": [
+      { "at": [0, 0], "direction": "EAST" }
+    ],
     "antenna": { "x": 0, "y": 4, "angle": 1.5707963267948966 },
     "conveyors": [
       { "at": [2, 0], "speed": 1, "layout": "straight", "direction": "EAST" },
@@ -512,7 +524,9 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
       { "at": [3, 5], "directions": ["SOUTH"] }
     ],
     "checkpoints": [[10, 2], [5, 7], [10, 7], [5, 2]],
-    "rebootTiles": [[0, 0]],
+    "rebootTiles": [
+      { "at": [0, 0], "direction": "EAST" }
+    ],
     "antenna": { "x": 0, "y": 4, "angle": 1.5707963267948966 },
     "conveyors": [
       { "at": [2, 0], "speed": 1, "layout": "straight", "direction": "EAST" },
@@ -592,7 +606,9 @@ INSERT INTO maps (id, name, icon, layout) VALUES (
       { "at": [5, 7], "directions": ["WEST"] }
     ],
     "checkpoints": [[11, 5], [3, 0], [12, 9]],
-    "rebootTiles": [[0, 6]],
+    "rebootTiles": [
+      { "at": [0, 6], "direction": "EAST" }
+    ],
     "antenna": { "x": 0, "y": 4, "angle": 1.5707963267948966 },
     "startTiles": [[1, 0], [0, 2], [1, 4], [1, 5], [0, 7], [1, 9]],
     "conveyors": [

@@ -25,6 +25,11 @@ export type ConveyorSpec = Readonly<{
 
 export type GearSpec = Readonly<{ at: readonly [number, number]; rotation: GearRotation }>
 
+export type RebootSpec = Readonly<{
+  at: readonly [x: number, y: number]
+  direction: Direction
+}>
+
 export type PushPanelSpec = Readonly<{
   at: readonly [x: number, y: number]
   direction: Direction
@@ -48,7 +53,7 @@ export type BoardLayout = Readonly<{
   gears?: readonly GearSpec[]
   conveyors?: readonly ConveyorSpec[]
   startTiles: readonly (readonly [x: number, y: number])[]
-  rebootTiles: readonly (readonly [x: number, y: number])[]
+  rebootTiles: readonly RebootSpec[]
   // Recorded so a course is transcribed once; no rule reads them yet.
   pushPanels?: readonly PushPanelSpec[]
   boardLasers?: readonly BoardLaserSpec[]
