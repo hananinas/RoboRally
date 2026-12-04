@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { parseBoardLayout, type BoardLayout } from '@/domain/game/index'
+import { parseBoardLayout, type BoardLayout } from '@/domain/game/board/BoardLayout'
 
 export type StoredMap = Readonly<{
   id: string
