@@ -213,6 +213,24 @@ test('leaves the game from the menu', async ({ page }) => {
 })
 })
 
+test('keeps a long signed-in name beside the lobby menu on a narrow screen', async ({ page, game }) => {
+  const username = 'A very long signed-in player name for the lobby'
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.setExtraHTTPHeaders({ 'x-fixture-id': game.initial.id, 'x-fixture-user': username })
+  await page.goto('/')
+  const name = page.locator('.game-menu__username')
+  const trigger = page.getByRole('button', { name: 'Game options', exact: true })
+  await expect(name).toHaveText(username)
+  await expect(name).toHaveAttribute('title', username)
+  await expect(name).toBeInViewport({ ratio: 1 })
+  await expect(trigger).toBeInViewport({ ratio: 1 })
+  const nameBox = await name.boundingBox()
+  const triggerBox = await trigger.boundingBox()
+  if (!nameBox || !triggerBox) throw new Error('Control positions are unavailable')
+  expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(triggerBox.x)
+  await expect(page.locator('.entry-panel').getByText(username, { exact: true })).toHaveCount(0)
+})
+
 for (const view of ['lobby', 'waiting lobby', 'game'] as const) {
   for (const [action, destination] of [['Account settings', '/auth/settings'], ['Log out', '/auth/logout']] as const) {
     test(`${view} menu shows the signed-in user and ${action} opens ${destination}`, async ({ page, game }) => {
@@ -230,10 +248,18 @@ for (const view of ['lobby', 'waiting lobby', 'game'] as const) {
 
       const trigger = page.getByRole('button', { name: 'Game options', exact: true })
       const options = page.getByRole('region', { name: 'Game options' })
+      const username = page.locator('.game-menu__username')
+      await expect(username).toHaveText('Menu Test User')
+      await expect(username).toBeVisible()
       const triggerBox = await trigger.boundingBox()
-      if (!triggerBox) throw new Error('Control position is unavailable')
+      const usernameBox = await username.boundingBox()
+      if (!triggerBox || !usernameBox) throw new Error('Control position is unavailable')
       expect(page.viewportSize()!.width - triggerBox.x - triggerBox.width).toBeLessThan(40)
       expect(triggerBox.y).toBeLessThan(40)
+      expect(usernameBox.x + usernameBox.width).toBeLessThanOrEqual(triggerBox.x)
+      if (view === 'lobby') {
+        await expect(page.locator('.entry-panel').getByText('Menu Test User', { exact: true })).toHaveCount(0)
+      }
       await trigger.click()
       await expect(options.locator('.game-menu__heading')).toHaveText('👤Menu Test User')
       await expect(options.getByRole('button', { name: 'Profile', exact: true })).toHaveCount(0)

@@ -15,6 +15,7 @@ function GameMenu({ username, onLeave, leaveDisabled, onLogout, onSettings }: {
 
   return (
     <div className="game-menu">
+      <span className="game-menu__username" title={username}>{username}</span>
       <button
         className="game-menu__trigger"
         type="button"

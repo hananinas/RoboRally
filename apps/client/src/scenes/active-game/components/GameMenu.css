@@ -10,7 +10,19 @@
   --menu-option-hover: #e9e9e9;
   --menu-option-active: #e2e2e2;
   --menu-shadow: 0 0.5rem 1.5rem #0002;
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-sm);
   flex: none;
+}
+
+.game-menu__username {
+  max-width: min(16rem, 50vw);
+  overflow: hidden;
+  color: var(--menu-text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .game-menu__trigger {
@@ -18,6 +30,7 @@
   display: grid;
   width: var(--ui-control-size);
   height: var(--ui-control-size);
+  flex: none;
   padding: 0;
   place-items: center;
   border: 0;

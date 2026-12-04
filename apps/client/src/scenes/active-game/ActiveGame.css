@@ -984,6 +984,12 @@
     grid-template-rows: auto minmax(0, 1fr);
   }
 
+  .game-overlay:has(> .interaction-console) .game-hud {
+    /* Reserve space for the console controls and a scrollable decision body. */
+    --console-min-height: 7rem;
+    max-height: min(53dvh, max(0px, calc(100dvh - var(--ui-control-size) - 2 * var(--ui-space-md) - 2 * var(--overlay-gutter) - var(--ui-space-sm) - var(--console-min-height))));
+  }
+
   .programming-hand:has(+ .interaction-console) { display: none; }
 
   .game-overlay > .interaction-console {

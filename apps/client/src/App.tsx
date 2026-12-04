@@ -49,7 +49,7 @@ function App() {
   let content: ReactNode
   if (membership.status === 'browsing' || membership.status === 'joining') {
     content = <LobbyScreen
-      username={membership.user.username} error={error} lobbies={lobbies} maps={maps} mapsLoaded={mapsLoaded}
+      error={error} lobbies={lobbies} maps={maps} mapsLoaded={mapsLoaded}
       pending={busy || membership.status === 'joining'} connected={connection.status === 'connected'}
       onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies}
     />
