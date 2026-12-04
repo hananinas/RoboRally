@@ -166,11 +166,15 @@ Robot movement, turns, pushing, conveyor passes, and reboots are animated. Push-
 
 As a player, I want gears to rotate my robot at the appropriate point during activation, so that I can account for board-driven changes in direction when programming my robot.
 
-### V3-11 - Choose my robot and colour
+### V3-02 - Add a board from a definition
+
+As a game maintainer, I want to add a playable course using a board definition so that players can choose more courses without changes to the game logic.
+
+### V3-03 - Choose my robot and colour
 
 As a player, I want to choose an available robot figure and colour before the game starts, so that I can personalise my robot and recognise it on the board.
 
-### V3-19 - Ride working conveyors
+### V3-04 - Ride working conveyors
 
 As a player, I want conveyor belts to move my robot predictably so that I can plan a route that uses them.
 
@@ -185,10 +189,6 @@ As a returning player, I want to find my unfinished race after a server restart 
 
 As a host, I want to set one target player count within the board's capacity so that I can start the race when the intended number of players has joined.
 
-### V4-03 - Add a board from a definition
+### V4-03 - Fill timed-out registers from the draw pile
 
-As a game maintainer, I want to add a playable course using a board definition so that players can choose more courses without changes to the game logic.
-
-### V4-04 - Draw cards when programming times out
-
-As a player, I want the timer to fill my empty registers from my own programming deck so that the cards I already placed stay in order and the race continues.
+As a player, I want the timer to fill my empty registers with cards from my own draw pile so that the cards I already placed stay in order and the race continues.
