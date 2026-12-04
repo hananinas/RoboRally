@@ -54,8 +54,8 @@ export type BoardLayout = Readonly<{
   conveyors?: readonly ConveyorSpec[]
   startTiles: readonly (readonly [x: number, y: number])[]
   rebootTiles: readonly RebootSpec[]
+  boardLasers?: readonly BoardLaserSpec[]
   // Recorded so a course is transcribed once; no rule reads them yet.
   pushPanels?: readonly PushPanelSpec[]
-  boardLasers?: readonly BoardLaserSpec[]
   energySpaces?: readonly (readonly [x: number, y: number])[]
 }>

@@ -858,6 +858,19 @@ describe('pit playback', () => {
     expect(lastCheckpoint(state, result.assignment.playerId)).toBe(1)
   })
 
+  it('shows a laser step without touching checkpoints', () => {
+    const beams = [{
+      origin: { x: 1, y: 0 }, orientation: 'EAST', strength: 2, cells: 3, end: 'EDGE',
+    }] as const
+    let state = gameStateReducer(joined(), {
+      type: 'environment', result: { gameId: publicState.gameId, kind: 'LASERS', beams },
+    })
+    expect(state.playback.active).toEqual({ gameId: publicState.gameId, kind: 'LASERS', beams })
+    state = gameStateReducer(state, { type: 'advance' })
+    expect(state.playback.active).toBeNull()
+    expect(lastCheckpoint(state, result.assignment.playerId)).toBe(0)
+  })
+
   it('goes straight to the final position with reduced motion', () => {
     const state = gameStateReducer(joined(), { type: 'action', action: fall, reducedMotion: true })
     expect(state.playback.robots[0].phase).toBeUndefined()

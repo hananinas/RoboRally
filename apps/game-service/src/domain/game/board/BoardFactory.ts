@@ -1,7 +1,7 @@
 import { Board } from '@/domain/game/board/Board'
 import type { BoardLayout, Rectangle } from '@/domain/game/board/BoardLayout'
 import type { Direction } from '@/domain/game/spatial'
-import { EmptyTile, PitTile, ConveyorTile, GearTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
+import { EmptyTile, PitTile, ConveyorTile, GearTile, LaserTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
 
 type Coordinate = readonly [x: number, y: number]
 type Grid = (Tile | undefined)[][]
@@ -26,7 +26,7 @@ function coveredCells(area: readonly Rectangle[], width: number, height: number)
   return covered
 }
 
-// Every feature replaces an empty tile, and only conveyors may share a cell
+// Every feature replaces an empty tile, and conveyors and lasers may share a cell
 // with a checkpoint.
 function occupy(
   grid: Grid,
@@ -87,6 +87,10 @@ export function createBoard(layout: BoardLayout): Board {
     occupy(grid, 'Reboot tile', at, (tile) => new RebootTile(tile.walls, direction))
   }
 
+  for (const { at, direction, beams } of boardLasers) {
+    occupy(grid, 'Board laser', at, (tile) => new LaserTile(direction, beams, tile.walls, tile.checkpointNumber), true)
+  }
+
   if (startTiles.length === 0) {
     throw new RangeError('A board layout must declare at least one starting tile')
   }
@@ -97,7 +101,6 @@ export function createBoard(layout: BoardLayout): Board {
   // No rule builds a tile for these yet, but a course still has to place them
   // somewhere real.
   for (const { at } of pushPanels) requireOnBoard('Push panel', at)
-  for (const { at } of boardLasers) requireOnBoard('Board laser', at)
   for (const at of energySpaces) requireOnBoard('Energy space', at)
 
   return new Board(grid, antenna)

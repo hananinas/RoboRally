@@ -413,3 +413,8 @@ the remaining conveyor passes in that register and loses its remaining program
 for the round.
 
 `Robot actions → Board effects → Next register or hand`
+
+The `LASERS` step carries no data and is skipped on boards without lasers. Each laser
+tile (see `laserOrientation` and `laserStrength` in the board snapshot) fires 1, 2 or 3
+beams; the client draws them for one playback slot, stopping at the first robot, the
+priority antenna or a wall. Lasers have no gameplay effect yet.

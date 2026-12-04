@@ -1,4 +1,5 @@
 import { useMemo, useRef, type CSSProperties } from 'react'
+import type { LaserBeam } from '@robo-rally/game-events'
 import antennaSprites from '../board/assets/antenna.hbls?raw'
 import laserSprites from '../board/assets/lasers.hbls?raw'
 import tankSprites from '../board/assets/tanks.hbls?raw'
@@ -10,6 +11,7 @@ import {
   BOARD_COMPONENTS,
   BOARD_CONFIG,
   BOARD_RECIPES,
+  LASER_BEAM,
 } from '../board/boardConfig.ts'
 import { tileCentre } from '../board/boardMath.ts'
 import {
@@ -28,6 +30,7 @@ import type {
 } from '../board/boardModel.ts'
 import useBoardInteraction, { type BoardFocus } from '../board/useBoardInteraction.ts'
 import CheckpointPiece from './CheckpointPiece.tsx'
+import LaserBeamPiece from './LaserBeamPiece.tsx'
 import '../board/BoardViewport.css'
 export type BoardCelebration = Readonly<{
   robotId: string
@@ -38,6 +41,8 @@ export type BoardCelebration = Readonly<{
 type BoardViewportProps = Readonly<{
   board: BoardRenderModel
   robots: readonly DisplayRobot[]
+  // Beams of the lasers firing now; lasers that are not firing show only their mount
+  beams?: readonly LaserBeam[]
   focus?: BoardFocus | null
   celebration?: BoardCelebration | null
 }>
@@ -312,7 +317,7 @@ function VictoryLabel({ board, robot, colour }: Readonly<{
   )
 }
 
-function BoardViewport({ board, robots, focus = null, celebration = null }: BoardViewportProps) {
+function BoardViewport({ board, robots, beams = [], focus = null, celebration = null }: BoardViewportProps) {
   const viewportRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const scene = useMemo(
@@ -373,6 +378,9 @@ function BoardViewport({ board, robots, focus = null, celebration = null }: Boar
                   rebooting={piece.componentName !== 'rebootClearance' &&
                     piece.componentName.startsWith('reboot') && rebootingAt.has(`${piece.cell.x},${piece.cell.y}`)}
                 />
+              ))}
+              {layer === LASER_BEAM.layer && beams.map((beam) => (
+                <LaserBeamPiece board={board} beam={beam} key={`${beam.origin.x},${beam.origin.y}`} />
               ))}
               {checkpointTiles.map((tile) => (
                 <CheckpointPiece
