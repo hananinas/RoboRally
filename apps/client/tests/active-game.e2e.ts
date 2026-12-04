@@ -113,6 +113,8 @@ for (const { kind, color, foreground, instructions, labels } of [
       await expect.poll(() => icon.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
       icons.add(await icon.getAttribute('src'))
       await card.click()
+      // The next card can move under the pointer as the hand closes the gap.
+      await page.mouse.move(0, 0)
       await expect(registers.nth(index).getByRole('button', { name: `${label}, remove from register ${index + 1}` })).toBeVisible()
       await expect(registers.nth(index)).toHaveCSS('background-color', color)
       await expect(registers.nth(index).locator('.program-card__icon')).toHaveCSS('width', '44px')
