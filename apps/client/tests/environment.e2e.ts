@@ -317,3 +317,43 @@ test('plays a robot beam from the shooter and shows the damage discard count', a
   await page.clock.runFor(700)
   await expect(beam).toHaveCount(0)
 })
+
+for (const [kind, reducedMotion] of [
+  ['LASERS', 'no-preference'],
+  ['ROBOT_LASERS', 'no-preference'],
+  ['ROBOT_LASERS', 'reduce'],
+] as const) {
+  test(`${kind} tile ripples with reduced motion set to ${reducedMotion}`, async ({ page, game }) => {
+    await page.emulateMedia({ reducedMotion })
+    await page.clock.install()
+    await setCheckpointState(game, {
+      robots: game.initial.state.robots.map((robot) => ({
+        ...robot,
+        position: { ...robot.position, coordinate: { x: robot.robotId === ROBOT_ID ? 7 : 3, y: 5 } },
+      })),
+    })
+    await openGame(page)
+    await pauseClock(page)
+
+    const tileOffset = (x: number) => page.locator(`[data-board-component="surface"][data-board-tile="${x},5"]`)
+      .evaluate((tile) => Number.parseFloat((tile as HTMLElement).style.getPropertyValue('--board-piece-x')))
+    const [fireBefore, hitBefore] = await Promise.all([tileOffset(3), tileOffset(7)])
+    await game.control({ type: 'inject-environment', result: {
+      gameId: GAME_ID, kind, beams: [
+        { origin: { x: 3, y: 5 }, orientation: 'EAST', strength: 1, cells: 4, end: 'ROBOT', robotId: ROBOT_ID },
+      ],
+    } })
+    await expect(page.locator('[data-board-laser-beam="ROBOT"]')).toBeVisible()
+    await page.clock.runFor(32)
+
+    const fireShift = Math.abs(await tileOffset(3) - fireBefore)
+    const hitShift = Math.abs(await tileOffset(7) - hitBefore)
+    if (reducedMotion === 'reduce') {
+      expect(fireShift).toBe(0)
+      expect(hitShift).toBe(0)
+    } else {
+      expect(fireShift).toBeGreaterThan(0)
+      expect(hitShift).toBeGreaterThan(fireShift * 2)
+    }
+  })
+}

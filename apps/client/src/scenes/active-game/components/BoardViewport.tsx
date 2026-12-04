@@ -28,6 +28,7 @@ import type {
   BoardTileWalls,
   BoardWallSide,
 } from '../board/boardModel.ts'
+import { laserRippleSources } from '../board/laserBeam.ts'
 import useBoardInteraction, { type BoardFocus } from '../board/useBoardInteraction.ts'
 import CheckpointPiece from './CheckpointPiece.tsx'
 import LaserBeamPiece from './LaserBeamPiece.tsx'
@@ -331,7 +332,9 @@ function BoardViewport({ board, robots, laserStep, focus = null, celebration = n
       ),
     [board],
   )
-  useBoardInteraction({ canvasRef, focus, robots, scene, viewportRef })
+  const beams = laserStep?.beams
+  const rippleSources = useMemo(() => beams && laserRippleSources(beams), [beams])
+  useBoardInteraction({ canvasRef, focus, rippleSources, robots, scene, viewportRef })
   const checkpointTiles = scene.tiles.filter((tile) => tile.cell.checkpointNumber !== undefined)
   const fallingInto = new Set(robots.flatMap((robot) => robot.phase === 'pit-fall'
     ? [`${robot.position.coordinate.x},${robot.position.coordinate.y}`] : []))
@@ -380,7 +383,7 @@ function BoardViewport({ board, robots, laserStep, focus = null, celebration = n
                     piece.componentName.startsWith('reboot') && rebootingAt.has(`${piece.cell.x},${piece.cell.y}`)}
                 />
               ))}
-              {layer === beamLayer && laserStep?.beams.map((beam) => (
+              {layer === beamLayer && beams?.map((beam) => (
                 <LaserBeamPiece board={board} beam={beam} robotLaser={robotLasers} key={`${beam.origin.x},${beam.origin.y}`} />
               ))}
               {checkpointTiles.map((tile) => (
