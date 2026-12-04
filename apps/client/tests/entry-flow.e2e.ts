@@ -3,6 +3,7 @@ import { createLobby } from './browserClient.ts'
 
 test('creating a lobby uses the selected map and can return to the lobby list', async ({ page, game }) => {
   await page.goto('/')
+  await expect(page.getByRole('region', { name: 'RoboRally' }).getByRole('heading', { name: 'RoboRally' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Game options', exact: true }).click()
   const settings = page.getByRole('region', { name: 'Game options' })
   await expect(settings.locator('.game-menu__heading')).toContainText('Player 1')

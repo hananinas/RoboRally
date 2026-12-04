@@ -27,11 +27,6 @@
   z-index: 10;
 }
 
-.entry-panel h1 {
-  margin: 0;
-  font-size: 22px;
-}
-
 .entry-panel__eyebrow {
   margin: 0;
   color: var(--entry-muted);
@@ -39,13 +34,6 @@
   font-weight: 600;
   letter-spacing: 1.5px;
   text-transform: uppercase;
-}
-
-.entry-panel__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--entry-space-5);
 }
 
 .entry-validation {

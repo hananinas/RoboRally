@@ -14,10 +14,7 @@ export default function EntryScreen({ children, username, onLogout, onSettings, 
         </div>
       )}
       <div className={`entry-layout${aside ? ' entry-layout--wide' : ''}`}>
-        <section className="entry-panel" aria-labelledby="entry-heading">
-          <div className="entry-panel__header">
-            <h1 id="entry-heading">RoboRally</h1>
-          </div>
+        <section className="entry-panel" aria-label="RoboRally">
           {children}
         </section>
         {aside && <div className="entry-side-panels">{aside}</div>}

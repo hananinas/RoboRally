@@ -153,7 +153,9 @@ test('leaves a paused game through the disconnect overlay and returns to lobby s
     await overlay.getByRole('button', { name: 'Leave game', exact: true }).click()
 
     await expect(page.getByRole('list', { name: 'Lobbies' })).toBeVisible()
-    await expect(page.getByText('bence', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Game options', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Game options' }).locator('.game-menu__heading')).toHaveText('👤bence')
+    await page.getByRole('button', { name: 'Game options', exact: true }).click()
     await expect(page.getByRole('region', { name: 'Programming hand' })).toHaveCount(0)
     await expect(overlay).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Join game', exact: true })).toBeDisabled()
