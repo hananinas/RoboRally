@@ -32,9 +32,9 @@ export async function reconnect(page: Page) {
   await page.reload()
   await expect(page.getByRole('main', { name: 'Game board' })).toBeVisible()
 }
-export async function startTogether(owner: Page, other: Page, ownerName = 'bence', otherName = 'dane') {
+export async function startTogether(owner: Page, other: Page, ownerName = 'bence', otherName = 'dane', map = 'Test Map') {
   await browse(owner, ownerName)
-  await createLobby(owner)
+  await createLobby(owner, 'Test Lobby', map)
   await browse(other, otherName)
   await other.getByRole('list', { name: 'Lobbies' }).getByRole('button', { disabled: false }).first().click()
   await other.getByRole('button', { name: 'Join game', exact: true }).click()

@@ -481,13 +481,11 @@ export class Game {
         applied = changes
         break
       case 'LASERS':
-        applied = changes
-        break
       case 'ROBOT_LASERS':
-        for (const { robotId } of changes.beams) {
+        for (const { robotId, strength } of changes.beams) {
           if (robotId === undefined) continue
           const target = this.roster.getOwner(robotId)
-          if (target.isOk()) yield* this.awardDamage(target.value, 'SPAM', 1)
+          if (target.isOk()) yield* this.awardDamage(target.value, 'SPAM', strength)
         }
         applied = changes
         break

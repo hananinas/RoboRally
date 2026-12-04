@@ -88,6 +88,7 @@ export function createBoard(layout: BoardLayout): Board {
   }
 
   for (const { at, direction, beams } of boardLasers) {
+    requireOnBoard('Board laser', at)
     occupy(grid, 'Board laser', at, (tile) => new LaserTile(direction, beams, tile.walls, tile.checkpointNumber), true)
   }
 

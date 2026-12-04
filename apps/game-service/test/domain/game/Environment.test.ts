@@ -4,11 +4,11 @@ import { Integer } from '@/numbers'
 import { resolveEnvironment } from '../../activationTestHelper.ts'
 import { createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
 
-function createGame(count = 2, lasers = false) {
+function createGame(count = 2, emitter?: { row: number; strength: 1 | 2 | 3 }) {
   const tiles: Tile[][] = Array.from({ length: 3 }, () => Array.from({ length: 5 }, () => new EmptyTile()))
   tiles[1][1] = new EmptyTile([], 1)
   tiles[2][2] = new EmptyTile([], 2)
-  if (lasers) tiles[2][4] = new LaserTile(Direction.WEST, 3)
+  if (emitter) tiles[emitter.row][4] = new LaserTile(Direction.WEST, emitter.strength)
   const board = createTestBoard(tiles, { x: Integer(0), y: Integer(0), angle: 0 }, { x: Integer(0), y: Integer(2) }, [{ x: Integer(3), y: Integer(1) }])
   const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'TURN_LEFT'))
   const placements = Array.from({ length: count }, (_, index) =>
@@ -22,7 +22,7 @@ function createGame(count = 2, lasers = false) {
 describe('environment execution', () => {
   it('runs robot lasers after gears and any board lasers, before checkpoints', () => {
     const kinds = (lasers: boolean) => {
-      const { game, players } = createGame(2, lasers)
+      const { game, players } = createGame(2, lasers ? { row: 2, strength: 3 } : undefined)
       for (const _player of players) game.executeNextStep()
       const steps: string[] = []
       while (game.hasPendingEnvironment) {
@@ -38,7 +38,7 @@ describe('environment execution', () => {
   })
 
   it('reports each laser beam with where it ends', () => {
-    const { game, players } = createGame(2, true)
+    const { game, players } = createGame(2, { row: 2, strength: 3 })
     for (const _player of players) game.executeNextStep()
     for (let step = 0; step < 4; step++) game.executeNextStep()
     expect(game.executeNextStep()).toEqual({
@@ -51,6 +51,20 @@ describe('environment execution', () => {
         }],
       },
     })
+  })
+
+  it.each([1, 2, 3] as const)('deals %i SPAM from the board and one from a robot in the same register', (strength) => {
+    const { game, players: [left, right] } = createGame(2, { row: 1, strength })
+    // Both robots turn west. The board hits the right robot, which then shoots the left robot.
+    while (!game.hasPendingEnvironment) game.executeNextStep()
+    for (const kind of ['CONVEYORS', 'CONVEYORS', 'CONVEYORS', 'GEARS', 'LASERS']) {
+      expect(game.executeNextStep().result).toMatchObject({ kind })
+    }
+    expect(right.heldDamage).toEqual(Array(strength).fill('SPAM'))
+    expect(left.heldDamage).toEqual([])
+    expect(game.executeNextStep().result).toMatchObject({ kind: 'ROBOT_LASERS' })
+    expect(left.heldDamage).toEqual(['SPAM'])
+    expect(right.damageCounts.discardPile).toBe(strength)
   })
 
   it('finishes environment steps before advancing each register across two rounds', () => {

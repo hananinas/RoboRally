@@ -1087,7 +1087,8 @@ components:
         without changes produce no event. A LASERS step is sent on boards that have
         lasers and lists every beam with the cells it crosses and what stops it;
         clients only draw the beams while the step plays. ROBOT_LASERS follows
-        board lasers and lists only shots that hit a robot.
+        board lasers and lists only shots that hit a robot. A robot hit receives one
+        SPAM card per point of beam strength (one for a robot laser).
       payload:
         $ref: '#/components/schemas/EnvironmentStepResolved'
       examples:

@@ -414,7 +414,8 @@ for the round.
 
 `Robot actions → Board effects → Next register or hand`
 
-On boards with laser tiles, the `LASERS` step reports their beams for playback.
+On boards with laser tiles, the `LASERS` step reports their beams for playback. A board
+laser that hits a robot deals one SPAM card per point of emitter strength.
 The `ROBOT_LASERS` step comes after board lasers and before checkpoints, on every
 board. Active robots fire forward at the first robot in range unless a wall or
 the priority antenna blocks the shot. Each hit awards one SPAM card through the

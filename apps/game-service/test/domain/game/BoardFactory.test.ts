@@ -84,8 +84,6 @@ describe('board factory', () => {
     expect(createBoard(TEST_MAP_LAYOUT).maxPlayers).toBe(TEST_MAP_LAYOUT.startTiles.length)
   })
 
-  // No rule builds a tile for these yet, so the factory can only check that a
-  // course puts them somewhere that exists.
   it.each([
     ['Push panel', { pushPanels: [{ at: [99, 0], direction: Direction.NORTH, activeRegisters: [1] }] }],
     ['Board laser', { boardLasers: [{ at: [0, 99], direction: Direction.NORTH, beams: 1 }] }],
@@ -95,16 +93,19 @@ describe('board factory', () => {
       .toThrow(new RegExp(`^${what} at .* is outside the board$`))
   })
 
-  it('builds a board whose elements no rule reads yet', () => {
+  it('builds laser emitters with their strength, walls and checkpoint', () => {
     const board = createBoard({
       ...TEST_MAP_LAYOUT,
+      checkpoints: [[2, 1]],
       pushPanels: [{ at: [1, 1], direction: Direction.NORTH, activeRegisters: [2, 4] }],
       boardLasers: [{ at: [2, 1], direction: Direction.SOUTH, beams: 3 }],
       energySpaces: [[1, 2]],
     })
 
     expect(board.getTile({ x: Integer(1), y: Integer(1) })).toBeInstanceOf(EmptyTile)
-    expect(board.getTile({ x: Integer(2), y: Integer(1) })).toBeInstanceOf(EmptyTile)
+    const emitter = board.getTile({ x: Integer(2), y: Integer(1) })
+    expect(emitter).toMatchObject({ kind: 'LASER', orientation: Direction.SOUTH, strength: 3, checkpointNumber: 1 })
+    expect(emitter?.hasWall(Direction.NORTH)).toBe(true)
     expect(board.getTile({ x: Integer(1), y: Integer(2) })).toBeInstanceOf(EmptyTile)
   })
 
