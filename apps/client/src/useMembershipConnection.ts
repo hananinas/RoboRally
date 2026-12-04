@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BoardMapName, BoardMapSummary, LobbySummary, RobotSpriteId, ServerToClientEvents } from '@robo-rally/game-events'
+import type { LobbySummary, MapId, MapSummary, RobotSpriteId, ServerToClientEvents } from '@robo-rally/game-events'
 import useGameConnection from './scenes/active-game/useGameConnection.ts'
 import { createMembershipState, membershipReducer, type MembershipEvent } from './membershipState.ts'
 import useGameSocket, { ACKNOWLEDGEMENT_TIMEOUT_MS } from './useGameSocket.ts'
@@ -18,7 +18,7 @@ export default function useMembershipConnection() {
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)
   const [lobbies, setLobbies] = useState<readonly LobbySummary[]>([])
-  const [maps, setMaps] = useState<readonly BoardMapSummary[]>([])
+  const [maps, setMaps] = useState<readonly MapSummary[]>([])
   const [mapsLoaded, setMapsLoaded] = useState(false)
   const [listError, setListError] = useState<string | null>(null)
   const listAttempt = useRef(0)
@@ -123,12 +123,12 @@ export default function useMembershipConnection() {
     dispatch({ type: 'lobby-requested', lobbyId })
     void run(async () => ({ type: 'lobby-result', result: await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('lobby.join', { lobbyId }) }))
   }
-  function createLobby(mapName: BoardMapName, name: string) {
+  function createLobby(mapId: MapId, name: string) {
     if (pending.current || !socket.connected) return
     dispatch({ type: 'lobby-requested', lobbyId: null })
     void run(async () => ({
       type: 'lobby-result',
-      result: await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('lobby.create', { mapName, name }),
+      result: await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('lobby.create', { mapId, name }),
     }))
   }
   async function selectRobot(robotSpriteId: RobotSpriteId, colorHex?: string): Promise<boolean> {

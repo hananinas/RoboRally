@@ -2,6 +2,7 @@ import { err, ok, type Result } from 'neverthrow'
 import type { User } from '@robo-rally/game-events'
 import { Lobby, type LobbyMember } from '@/domain/lobby/Lobby'
 import type { GameSocket, GameSocketServer } from '@/socket/gameServer'
+import type { CatalogMap } from '@/maps/MapCatalog'
 import { presentLobby } from '@/socket/presenters/lobbyPresenter'
 import { Seats } from '@/socket/seats'
 
@@ -13,6 +14,7 @@ const LOBBY_RECONNECT_GRACE_MS = 10_000
 export class LobbySession {
   readonly io: GameSocketServer
   readonly lobby: Lobby
+  readonly map: CatalogMap
   readonly room: string
   private readonly seats = new Seats<{ user: User }>()
   /** When to give each unbound seat up. A seat is unbound for exactly as long as a leave is pending. */
@@ -22,9 +24,10 @@ export class LobbySession {
     return `lobby:${lobbyId}`
   }
 
-  constructor(io: GameSocketServer, lobby: Lobby) {
+  constructor(io: GameSocketServer, lobby: Lobby, map: CatalogMap) {
     this.io = io
     this.lobby = lobby
+    this.map = map
     this.room = LobbySession.roomFor(lobby.lobbyId)
   }
 

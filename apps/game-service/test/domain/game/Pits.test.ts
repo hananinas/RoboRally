@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card, Direction, EmptyTile, PitTile, type Player, type Position, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
-import { createBoard } from '@/domain/game/BoardFactory'
-import { boardMaps } from '@/domain/game/boardMaps'
+import { createBoard } from '@/domain/game/board/BoardFactory'
+import { TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { addTestPlayer, createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf, programLeadingWith } from '../../fixtures.ts'
 
 function createGame(
@@ -332,7 +332,7 @@ describe('reboots reported in action results', () => {
 
   // Regression: the reboot tile (13,2) is on the path, so the final position alone hides the fall.
   it('reports the fall when MOVE_3 crosses a reboot tile into a pit on Test Map', () => {
-    const board = createBoard(boardMaps['test-map'])
+    const board = createBoard(TEST_MAP_LAYOUT)
     const cards = moveCards()
     const placement = createTestPlacement({ x: Integer(13), y: Integer(1) }, {
       id: 'robot', direction: Direction.SOUTH, deck: new Deck(cards),

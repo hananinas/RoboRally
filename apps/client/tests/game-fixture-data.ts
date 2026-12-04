@@ -1,8 +1,8 @@
 import type {
   Card,
-  BoardMapName,
   DecisionGroup,
   DecisionsChanged,
+  MapId,
   CardsDealt,
   SubmitDecisions,
   EnvironmentStepResolved,
@@ -112,7 +112,7 @@ export type FixtureSnapshot = {
   registerUpdates: readonly UpdateRegisters[]
   entryRequests: readonly (
     | { event: 'membership.get' | 'lobby.start'; socketId: string; payload: Record<string, never> }
-    | { event: 'lobby.create'; socketId: string; payload: { mapName?: BoardMapName } }
+    | { event: 'lobby.create'; socketId: string; payload: { mapId?: MapId } }
     | { event: 'lobby.join'; socketId: string; payload: { lobbyId: string } }
   )[]
   pendingStarts: number

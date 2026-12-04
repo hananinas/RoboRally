@@ -1,11 +1,13 @@
 import { type Direction, type Position, neighbour, opposite, samePosition } from '@/domain/game/spatial'
-import { allowsPlacement, StartTile, type Tile } from '@/domain/game/Tile'
+import { allowsPlacement, StartTile, type Tile } from '@/domain/game/board/Tile'
 import { Integer } from '@/numbers'
 
 export type Antenna = Readonly<Position & { angle: number }>
 
 export class Board {
-  private readonly tiles: readonly (readonly Tile[])[]
+  // Dense in shape, sparse in content: a cell with no tile is off the board,
+  // exactly as a coordinate past the grid is.
+  private readonly tiles: readonly (readonly (Tile | undefined)[])[]
   private readonly checkpointTotal: number
   readonly width: number
   readonly height: number
@@ -14,7 +16,7 @@ export class Board {
   readonly startTiles: readonly Position[]
 
   constructor(
-    tiles: readonly (readonly Tile[])[],
+    tiles: readonly (readonly (Tile | undefined)[])[],
     antenna: Antenna,
   ) {
     const width = tiles[0]?.length ?? 0
@@ -23,20 +25,20 @@ export class Board {
     }
 
     this.checkpointTotal = tiles.flat()
-      .filter((tile) => tile.checkpointNumber !== undefined).length
+      .filter((tile) => tile?.checkpointNumber !== undefined).length
     this.width = width
     this.height = tiles.length
-    for (const row of tiles) for (const tile of row) Object.freeze(tile)
+    for (const row of tiles) for (const tile of row) if (tile) Object.freeze(tile)
     this.tiles = Object.freeze(tiles.map((row) => Object.freeze([...row])))
 
-    if (!this.contains(antenna) || !Number.isFinite(antenna.angle)) {
+    if (this.getTile(antenna) === undefined || !Number.isFinite(antenna.angle)) {
       throw new RangeError('The antenna must be on the board with a finite angle')
     }
     this.antenna = Object.freeze({ ...antenna })
 
     // Reboot tiles in reading order: top-to-bottom, then left-to-right.
     const rebootTiles = this.tiles.flatMap((row, y) => row.flatMap((tile, x) =>
-      tile.kind === 'REBOOT' ? [{ x: Integer(x), y: Integer(y) }] : []))
+      tile?.kind === 'REBOOT' ? [{ x: Integer(x), y: Integer(y) }] : []))
     if (rebootTiles.length === 0) {
       throw new RangeError('A board requires at least one reboot tile')
     }
@@ -59,17 +61,12 @@ export class Board {
     return this.checkpointTotal
   }
 
-  private contains(position: Position): boolean {
-    return (
-      position.x >= 0 &&
-      position.x < this.width &&
-      position.y >= 0 &&
-      position.y < this.height
-    )
+  get maxPlayers(): number {
+    return this.startTiles.length
   }
 
   getTile(position: Position): Tile | undefined {
-    return this.contains(position) ? this.tiles[position.y][position.x] : undefined
+    return this.tiles[position.y]?.[position.x]
   }
 
   // Tile and obstacle suitability; robot occupancy is checked separately.

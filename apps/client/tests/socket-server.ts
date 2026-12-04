@@ -357,9 +357,11 @@ io.on('connection', (socket) => {
     'empty-map': `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 3"><rect width="3" height="3" fill="#6b7280"/><path d="M1 0V3M2 0V3M0 1H3M0 2H3" stroke="#d1d5db" stroke-width="0.05"/></svg>').toString('base64')}`,
     'test-map': `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="#6b7280"/><path d="M1 0V3M2 0V3M3 0V3M0 1H4M0 2H4" stroke="#d1d5db" stroke-width="0.05"/></svg>').toString('base64')}`,
   } as const
+  // The ids the game-service seeds, so what the client sends back is something
+  // the real server's lobby.create schema would accept.
   const maps = [
-    { mapName: 'empty-map', name: 'Empty Map', icon: mapIcons['empty-map'] },
-    { mapName: 'test-map', name: 'Test Map', icon: mapIcons['test-map'] },
+    { id: 'b5d60245-1b28-4970-ab36-4ed34ea6f621', name: 'Empty Map', icon: mapIcons['empty-map'] },
+    { id: 'd04a8035-abc8-4a5e-bffb-18f968043095', name: 'Test Map', icon: mapIcons['test-map'] },
   ]
   const robots = [
     {
@@ -399,10 +401,10 @@ io.on('connection', (socket) => {
       defaultForLobbyCreation: false,
     },
   ]
-  const lobbyState = (mapName = 'test-map', lobbyName = 'Lobby 1'): LobbyState => {
-    const map = maps.find((candidate) => candidate.mapName === mapName) ?? maps[1]!
+  const lobbyState = (mapId = maps[1]!.id, lobbyName = 'Lobby 1'): LobbyState => {
+    const map = maps.find((candidate) => candidate.id === mapId) ?? maps[1]!
     return {
-      lobbyId: GAME_ID, name: lobbyName, mapName: map.mapName, mapDisplayName: map.name, mapIcon: map.icon, ownerUserId: user.userId,
+      lobbyId: GAME_ID, name: lobbyName, map, ownerUserId: user.userId,
       playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'tank', connected: true }], robots,
       colorPalette: [...COLOR_PALETTE],
     }
@@ -422,7 +424,7 @@ io.on('connection', (socket) => {
   socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()], maps, robots, colorPalette: [...COLOR_PALETTE] }))
   socket.on('lobby.create', (payload, acknowledge) => {
     fixture.entryRequests.push({ event: 'lobby.create', socketId: socket.id, payload })
-    lobby = lobbyState(payload.mapName, payload.name)
+    lobby = lobbyState(payload.mapId, payload.name)
     acknowledge({ outcome: 'LOBBY_JOINED', lobby })
   })
   socket.on('lobby.join', (payload, acknowledge) => {

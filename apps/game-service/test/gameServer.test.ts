@@ -5,12 +5,13 @@ import { submitProgramSchema, type Instruction, type VotesChanged } from '@robo-
 import type { ClientToServerEvents, CardsDealt, GameWon, RobotActionResolved, GameInitialization, PlayerConnectionChanged, EnvironmentStepResolved, ServerToClientEvents } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import { DECK_INSTRUCTIONS, Game, createBoard, type BoardMapName } from '@/domain/game/index'
-import { boardMaps } from '@/domain/game/boardMaps'
+import { DECK_INSTRUCTIONS, Game, createBoard, type BoardLayout } from '@/domain/game/index'
+import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID, TEST_MAP_LAYOUT } from './fixtures/boardLayouts.ts'
 import * as GameFactory from '@/domain/game/GameFactory'
 import { HAND_SIZE } from '@/domain/game/Deck'
 import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
+import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
 import * as gameSessionModule from '@/socket/gameSession/GameSession'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
@@ -30,7 +31,7 @@ describe('started game membership over Socket.IO', () => {
   async function start() {
     const http = createServer()
     sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository())
+    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog())
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
   }
@@ -65,17 +66,18 @@ describe('started game membership over Socket.IO', () => {
   function stageNextGame(options: {
     startTiles: readonly (readonly [x: number, y: number])[]
     deck?: readonly Instruction[]
+    layout?: BoardLayout
   }): void {
-    vi.spyOn(GameFactory, 'createGame').mockImplementationOnce((mapName, name) => new Game({
-      board: createBoard({ ...boardMaps[mapName], startTiles: options.startTiles }),
+    vi.spyOn(GameFactory, 'createGame').mockImplementationOnce((_board, name) => new Game({
+      board: createBoard({ ...(options.layout ?? EMPTY_MAP_LAYOUT), startTiles: options.startTiles }),
       players: [],
       deck: options.deck ?? DECK_INSTRUCTIONS,
       name,
     }))
   }
-  async function startGame(names: string[], mapName: BoardMapName = 'empty-map') {
+  async function startGame(names: string[], mapId: string = EMPTY_MAP_ID) {
     const members = await Promise.all(names.map(connect))
-    const created = await members[0].emitWithAck('lobby.create', { mapName })
+    const created = await members[0].emitWithAck('lobby.create', { mapId })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     const { lobbyId } = created.lobby
     for (const member of members.slice(1)) await member.emitWithAck('lobby.join', { lobbyId })
@@ -388,7 +390,7 @@ describe('started game membership over Socket.IO', () => {
   it('rejects a recovery attempt and withholds buffered updates once the backing session was destroyed while disconnected', async () => {
     const { client: first, sessionId } = await connectWithSessionId('First')
     const second = await connect('Second')
-    const created = await first.emitWithAck('lobby.create', { mapName: 'test-map' })
+    const created = await first.emitWithAck('lobby.create', { mapId: TEST_MAP_ID })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     await second.emitWithAck('lobby.join', { lobbyId: created.lobby.lobbyId })
     await disconnect(first, true)
@@ -405,7 +407,7 @@ describe('started game membership over Socket.IO', () => {
   it('drops a still-connected member and withholds further broadcasts once their session is destroyed', async () => {
     const { client: first, sessionId } = await connectWithSessionId('First')
     const second = await connect('Second')
-    const created = await second.emitWithAck('lobby.create', { mapName: 'test-map' })
+    const created = await second.emitWithAck('lobby.create', { mapId: TEST_MAP_ID })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     await first.emitWithAck('lobby.join', { lobbyId: created.lobby.lobbyId })
     sessionStore.destroy(sessionId)
@@ -422,7 +424,7 @@ describe('started game membership over Socket.IO', () => {
     const { client: first, sessionId } = await connectWithSessionId('First')
     sessionStore.destroy(sessionId)
     const disconnected = new Promise<void>((resolve) => first.once('disconnect', () => resolve()))
-    await expect(first.timeout(500).emitWithAck('lobby.create', { mapName: 'test-map' })).rejects.toThrow()
+    await expect(first.timeout(500).emitWithAck('lobby.create', { mapId: TEST_MAP_ID })).rejects.toThrow()
     await disconnected
   })
   it('rejects a command from a still-connected socket once its session naturally expires and disconnects it', async () => {
@@ -430,13 +432,13 @@ describe('started game membership over Socket.IO', () => {
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(sessionStore.get(sessionId)).toBeUndefined()
     const disconnected = new Promise<void>((resolve) => first.once('disconnect', () => resolve()))
-    await expect(first.timeout(500).emitWithAck('lobby.create', { mapName: 'test-map' })).rejects.toThrow()
+    await expect(first.timeout(500).emitWithAck('lobby.create', { mapId: TEST_MAP_ID })).rejects.toThrow()
     await disconnected
   })
   it('drops a still-connected member and withholds further broadcasts once their session naturally expires', async () => {
     const { client: first, sessionId } = await connectWithSessionId('First', 0.05)
     const second = await connect('Second')
-    const created = await second.emitWithAck('lobby.create', { mapName: 'test-map' })
+    const created = await second.emitWithAck('lobby.create', { mapId: TEST_MAP_ID })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     await first.emitWithAck('lobby.join', { lobbyId: created.lobby.lobbyId })
     await new Promise((resolve) => setTimeout(resolve, 100))
@@ -566,8 +568,8 @@ describe('started game membership over Socket.IO', () => {
 
   describe('pit results over Socket.IO', () => {
     it('holds activation for the reboot owner, restores the decision on reconnect, and uses the chosen facing', async () => {
-      stageNextGame({ startTiles: [[13, 1], [13, 3]] })
-      const { members: [blocker, faller], initializations: [first, second] } = await startGame(['Blocker', 'Faller'], 'test-map')
+      stageNextGame({ startTiles: [[13, 1], [13, 3]], layout: TEST_MAP_LAYOUT })
+      const { members: [blocker, faller], initializations: [first, second] } = await startGame(['Blocker', 'Faller'], TEST_MAP_ID)
       const game = currentGame()
       for (const { robot } of game.players) robot.turn(2)
       const actions: RobotActionResolved[] = []
@@ -620,8 +622,8 @@ describe('started game membership over Socket.IO', () => {
       const pitY = 9
       // Distance from the antenna (10,0) is monotonic in y for a fixed x, so the
       // topmost robot always has priority. The dealt MOVE_1 card moves it 1 step.
-      stageNextGame({ startTiles: [[column, pitY - 2], [column, pitY - 1]] })
-      const { members: sockets, initializations } = await startGame(['Pusher', 'Falling'], 'test-map')
+      stageNextGame({ startTiles: [[column, pitY - 2], [column, pitY - 1]], layout: TEST_MAP_LAYOUT })
+      const { members: sockets, initializations } = await startGame(['Pusher', 'Falling'], TEST_MAP_ID)
       const members = sockets.map((client, index) => ({ client, joined: initializations[index] }))
       const game = currentGame()
       const robotIds = members.map(({ joined }) => joined.assignment.robotId)
@@ -674,8 +676,8 @@ describe('started game membership over Socket.IO', () => {
 
     it('broadcasts rebooted positions before progress and hands and restores them on rejoining', async () => {
       // (3,2) is one tile north of the pit at (3,3).
-      stageNextGame({ startTiles: [[3, 2]] })
-      const { members: [client], initializations: [initial] } = await startGame(['First'], 'test-map')
+      stageNextGame({ startTiles: [[3, 2]], layout: TEST_MAP_LAYOUT })
+      const { members: [client], initializations: [initial] } = await startGame(['First'], TEST_MAP_ID)
       keepRebootFacing(client, initial)
       expect(initial.state.board.tiles.find((tile) => tile.type === 'PIT'))
         .toEqual({ position: { x: 3, y: 3 }, type: 'PIT' })
@@ -741,8 +743,8 @@ describe('started game membership over Socket.IO', () => {
       // each one step. (3,2) is 9 from the antenna at (10,0) and (2,3) is 11, so the
       // first faller claims (2,6), then the second faller moves it east to clear the pad.
       // (10,13) is 13 away, so the third robot acts last.
-      stageNextGame({ startTiles: [[3, 2], [2, 3], [10, 13]] })
-      const { members: sockets, initializations } = await startGame(['First', 'Second', 'Third'], 'test-map')
+      stageNextGame({ startTiles: [[3, 2], [2, 3], [10, 13]], layout: TEST_MAP_LAYOUT })
+      const { members: sockets, initializations } = await startGame(['First', 'Second', 'Third'], TEST_MAP_ID)
       const members = sockets.map((client, index) => ({ client, joined: initializations[index] }))
       const game = currentGame()
       const robotIds = members.map(({ joined }) => joined.assignment.robotId)

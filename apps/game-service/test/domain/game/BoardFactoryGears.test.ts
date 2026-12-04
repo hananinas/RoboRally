@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { boardMaps, type GearSpec } from '@/domain/game/boardMaps'
+import type { GearSpec } from '@/domain/game/board/BoardLayout'
+import { TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { Direction, GearTile, createBoard } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 
 function boardWithGears(gears: readonly GearSpec[]) {
-  return createBoard({ ...boardMaps['test-map'], gears })
+  return createBoard({ ...TEST_MAP_LAYOUT, gears })
 }
 
 describe('board factory gear fixtures', () => {

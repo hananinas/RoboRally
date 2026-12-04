@@ -1,32 +1,37 @@
 import { describe, expect, it } from 'vitest'
-import { boardMaps } from '@/domain/game/boardMaps'
 import { Direction, EmptyTile, PitTile, createBoard } from '@/domain/game/index'
 import { Integer } from '@/numbers'
+import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
+
+const LAYOUTS = [
+  ['empty map', EMPTY_MAP_LAYOUT],
+  ['test map', TEST_MAP_LAYOUT],
+] as const
 
 describe('board factory', () => {
   it('keeps test pits within the resized map and preserves their walls', () => {
-    const board = createBoard(boardMaps['test-map'])
-    for (const [x, y] of boardMaps['test-map'].pits) {
+    const board = createBoard(TEST_MAP_LAYOUT)
+    for (const [x, y] of TEST_MAP_LAYOUT.pits) {
       expect(board.getTile({ x: Integer(x), y: Integer(y) })).toBeInstanceOf(PitTile)
     }
     expect(board.getTile({ x: Integer(12), y: Integer(7) })?.walls).toEqual(new Set([Direction.NORTH, Direction.WEST]))
   })
 
   it('creates the empty map with the size specified by the map and no walls', () => {
-    const board = createBoard(boardMaps['empty-map'])
+    const board = createBoard(EMPTY_MAP_LAYOUT)
 
-    expect(board.width).toBe(boardMaps['empty-map'].width)
-    expect(board.height).toBe(boardMaps['empty-map'].height)
+    expect(board.width).toBe(EMPTY_MAP_LAYOUT.area[0].width)
+    expect(board.height).toBe(EMPTY_MAP_LAYOUT.area[0].height)
     expect(board.getTile({ x: Integer(0), y: Integer(0) })).toBeInstanceOf(EmptyTile)
     expect(board.getTile({ x: Integer(board.width - 1), y: Integer(board.height - 1) })).toBeInstanceOf(EmptyTile)
     expect(board.getTile({ x: Integer(1), y: Integer(1) })?.walls.size).toBe(0)
   })
 
   it('applies the walls specified by the map', () => {
-    const board = createBoard(boardMaps['test-map'])
+    const board = createBoard(TEST_MAP_LAYOUT)
 
-    expect(board.width).toBe(boardMaps['test-map'].width)
-    expect(board.height).toBe(boardMaps['test-map'].height)
+    expect(board.width).toBe(TEST_MAP_LAYOUT.area[0].width)
+    expect(board.height).toBe(TEST_MAP_LAYOUT.area[0].height)
     expect(board.getTile({ x: Integer(1), y: Integer(1) })?.walls).toEqual(new Set([Direction.NORTH, Direction.EAST]))
     expect(board.getTile({ x: Integer(4), y: Integer(2) })?.walls).toEqual(
       new Set([Direction.NORTH, Direction.WEST, Direction.SOUTH]),
@@ -38,59 +43,72 @@ describe('board factory', () => {
     expect(board.getTile({ x: Integer(0), y: Integer(0) })?.walls.size).toBe(0)
   })
 
-  it('places the checkpoints specified by each map', () => {
-    for (const mapName of ['empty-map', 'test-map'] as const) {
-      const board = createBoard(boardMaps[mapName])
+  it.each(LAYOUTS)('places the checkpoints specified by the %s', (_name, layout) => {
+    const board = createBoard(layout)
 
-      expect(board.checkpointCount).toBe(2)
-      expect(board.getTile({ x: Integer(10), y: Integer(6) })?.checkpointNumber).toBe(1)
-      expect(board.getTile({ x: Integer(8), y: Integer(9) })?.checkpointNumber).toBe(2)
-    }
+    expect(board.checkpointCount).toBe(2)
+    expect(board.getTile({ x: Integer(10), y: Integer(6) })?.checkpointNumber).toBe(1)
+    expect(board.getTile({ x: Integer(8), y: Integer(9) })?.checkpointNumber).toBe(2)
   })
 
-  it('uses distinct map artwork for the empty and test maps', () => {
-    const emptyMapSvg = Buffer.from(
-      boardMaps['empty-map'].icon.split(',')[1],
-      'base64',
-    ).toString()
-    const testMapSvg = Buffer.from(
-      boardMaps['test-map'].icon.split(',')[1],
-      'base64',
-    ).toString()
-
-    expect(emptyMapSvg).toContain('viewBox="0 0 3 3"')
-    expect(testMapSvg).toContain('>TEST</text>')
+  it.each(LAYOUTS)('reads the priority antenna location from the %s', (_name, layout) => {
+    expect(createBoard(layout).antenna).toEqual(layout.antenna)
   })
 
-  it('reads the priority antenna location from the map', () => {
-    expect(createBoard(boardMaps['test-map']).antenna).toEqual(boardMaps['test-map'].antenna)
-    expect(createBoard(boardMaps['empty-map']).antenna).toEqual(boardMaps['empty-map'].antenna)
-  })
-
-  it.each(['empty-map', 'test-map'] as const)('places a reboot tile on each of the four %s reboot positions', (mapName) => {
-    const board = createBoard(boardMaps[mapName])
-    const { rebootTiles, startTiles } = boardMaps[mapName]
-    const keys = rebootTiles.map(([x, y]) => `${x},${y}`)
+  it.each(LAYOUTS)('places a reboot tile on each of the four %s reboot positions', (_name, layout) => {
+    const board = createBoard(layout)
+    const { rebootTiles, startTiles } = layout
+    const keys = rebootTiles.map(({ at: [x, y] }) => `${x},${y}`)
 
     expect(rebootTiles).toHaveLength(4)
     expect(board.rebootTiles.map(({ x, y }) => `${x},${y}`).toSorted()).toEqual(keys.toSorted())
     for (const { x, y } of board.rebootTiles) expect(board.getTile({ x, y })?.kind).toBe('REBOOT')
+    for (const { at: [x, y], direction } of rebootTiles) {
+      expect(board.getTile({ x: Integer(x), y: Integer(y) }))
+        .toMatchObject({ kind: 'REBOOT', clearanceDirection: direction })
+    }
     expect(startTiles.filter(([x, y]) => keys.includes(`${x},${y}`))).toEqual([])
   })
 
   it('gives each board its own antenna object', () => {
-    expect(createBoard(boardMaps['test-map']).antenna).not.toBe(createBoard(boardMaps['test-map']).antenna)
+    expect(createBoard(TEST_MAP_LAYOUT).antenna).not.toBe(createBoard(TEST_MAP_LAYOUT).antenna)
   })
-  
-  it('derives each map\'s starting tiles from the grid in spec order', () => {
-    for (const mapName of ['empty-map', 'test-map'] as const) {
-      const board = createBoard(boardMaps[mapName])
 
-      expect(board.startTiles).toEqual(boardMaps[mapName].startTiles.map(([x, y]) => ({ x, y })))
-    }
+  it.each(LAYOUTS)('derives the %s starting tiles from the grid in spec order', (_name, layout) => {
+    const board = createBoard(layout)
+
+    expect(board.startTiles).toEqual(layout.startTiles.map(([x, y]) => ({ x, y })))
+  })
+
+  it('reports how many players a board seats', () => {
+    expect(createBoard(TEST_MAP_LAYOUT).maxPlayers).toBe(TEST_MAP_LAYOUT.startTiles.length)
+  })
+
+  // No rule builds a tile for these yet, so the factory can only check that a
+  // course puts them somewhere that exists.
+  it.each([
+    ['Push panel', { pushPanels: [{ at: [99, 0], direction: Direction.NORTH, activeRegisters: [1] }] }],
+    ['Board laser', { boardLasers: [{ at: [0, 99], direction: Direction.NORTH, beams: 1 }] }],
+    ['Energy space', { energySpaces: [[99, 99]] }],
+  ] as const)('rejects a %s placed off the board', (what, elements) => {
+    expect(() => createBoard({ ...TEST_MAP_LAYOUT, ...elements }))
+      .toThrow(new RegExp(`^${what} at .* is outside the board$`))
+  })
+
+  it('builds a board whose elements no rule reads yet', () => {
+    const board = createBoard({
+      ...TEST_MAP_LAYOUT,
+      pushPanels: [{ at: [1, 1], direction: Direction.NORTH, activeRegisters: [2, 4] }],
+      boardLasers: [{ at: [2, 1], direction: Direction.SOUTH, beams: 3 }],
+      energySpaces: [[1, 2]],
+    })
+
+    expect(board.getTile({ x: Integer(1), y: Integer(1) })).toBeInstanceOf(EmptyTile)
+    expect(board.getTile({ x: Integer(2), y: Integer(1) })).toBeInstanceOf(EmptyTile)
+    expect(board.getTile({ x: Integer(1), y: Integer(2) })).toBeInstanceOf(EmptyTile)
   })
 
   it('creates an independent board for each call', () => {
-    expect(createBoard(boardMaps['test-map'])).not.toBe(createBoard(boardMaps['test-map']))
+    expect(createBoard(TEST_MAP_LAYOUT)).not.toBe(createBoard(TEST_MAP_LAYOUT))
   })
 })

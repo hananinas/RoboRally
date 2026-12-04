@@ -8,6 +8,8 @@ import * as gameSessionModule from '@/socket/gameSession/GameSession.ts'
 import { createSessionStore } from '@/auth/sessionStore.ts'
 import { authCookieHeader } from './authTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
+import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import { TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 
 it('waits for the roster, broadcasts register-major actions, and deals two private next rounds', async () => {
   const httpServer = createServer()
@@ -16,7 +18,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
     refreshBufferSeconds: 0,
   })
   const contexts: MockInstance<typeof gameSessionModule.GameSession> = vi.spyOn(gameSessionModule, 'GameSession')
-  const server = createGameSocketServer(httpServer, sessionStore, createFakeGameRepository())
+  const server = createGameSocketServer(httpServer, sessionStore, createFakeGameRepository(), createFakeMapCatalog())
   const clients: Socket<ServerToClientEvents, ClientToServerEvents>[] = []
   const events: { name: string; payload: unknown }[][] = [[], []]
   try {
@@ -39,7 +41,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
       socket.connect()
       await connected
     }
-    const created = await clients[0].emitWithAck('lobby.create', { mapName: 'test-map' })
+    const created = await clients[0].emitWithAck('lobby.create', { mapId: TEST_MAP_ID })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     await clients[1].emitWithAck('lobby.join', { lobbyId: created.lobby.lobbyId })
     await clients[0].emitWithAck('lobby.start', {})

@@ -6,7 +6,9 @@ import { Card, EmptyTile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
 import { Integer } from '@/numbers'
 import { createGame } from '@/domain/game/GameFactory'
+import { createBoard } from '@/domain/game/index'
 import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
+import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 
 const selection = (player: Player) => [player.hand[0].id, null, player.hand[2].id, null, player.hand[4].id] as const
 const empty = Array.from({ length: 5 }, () => ({ kind: 'empty' }))
@@ -41,7 +43,7 @@ function expectRejectedWithoutMutation(game: Game, playerId: string, error: Upda
 describe('public register lifecycle', () => {
 
   it('stores private selections without submitting them', () => {
-    const game = createGame('empty-map', 'Test game')
+    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
     const first = addTestPlayer(game, 'red')
     const second = addTestPlayer(game, 'blue')
     const hand = first.hand
@@ -63,7 +65,7 @@ describe('public register lifecycle', () => {
   })
 
   it('rejects unavailable writes without changing slots or stored programs', () => {
-    const game = createGame('empty-map', 'Test game')
+    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
     const first = addTestPlayer(game, 'red')
     const second = addTestPlayer(game, 'blue')
     game.updateRegisters(first.id, selection(first))._unsafeUnwrap()
@@ -81,7 +83,7 @@ describe('public register lifecycle', () => {
   })
 
   it('rejects register updates after aborting', () => {
-    const game = createGame('empty-map', 'Test game')
+    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
     const player = addTestPlayer(game, 'red')
     game.updateRegisters(player.id, selection(player))._unsafeUnwrap()
     game.abort()
@@ -91,7 +93,7 @@ describe('public register lifecycle', () => {
   })
 
   it('checks lifecycle restrictions before membership and submission without mutating state', () => {
-    const game = createGame('empty-map', 'Test game')
+    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
     const first = addTestPlayer(game, 'red')
     const second = addTestPlayer(game, 'blue')
     for (const player of [first, second]) game.updateRegisters(player.id, selection(player))._unsafeUnwrap()
@@ -119,7 +121,7 @@ describe('public register lifecycle', () => {
   })
 
   it('reveals only the executed instruction and clears slots when the next hand is dealt', () => {
-    const game = createGame('empty-map', 'Test game')
+    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
     const player = addTestPlayer(game, 'red')
     const hand = player.hand
     game.updateRegisters(player.id, hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
@@ -183,7 +185,7 @@ describe('public register lifecycle', () => {
   })
 
   it('preserves colours across departure', () => {
-    const game = createGame('empty-map', 'Test game')
+    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
     const first = addTestPlayer(game, 'red')
     const second = addTestPlayer(game, '#4d8deb')
     expect(first.robot.colour).not.toBe(second.robot.colour)

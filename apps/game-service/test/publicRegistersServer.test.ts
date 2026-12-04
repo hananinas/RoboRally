@@ -11,6 +11,8 @@ import * as actionScheduler from '@/socket/gameSession/actionScheduler'
 import type { Game } from '@/domain/game/Game'
 import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
+import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import { EMPTY_MAP_ID, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 import * as gameSessionModule from '@/socket/gameSession/GameSession'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
@@ -34,7 +36,7 @@ describe('public registers over Socket.IO', () => {
     contexts = vi.spyOn(gameSessionModule, 'GameSession')
     const http = createServer()
     sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository())
+    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog())
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
   })
@@ -65,8 +67,8 @@ describe('public registers over Socket.IO', () => {
     return client
   }
 
-  async function start(members: Client[], mapName: 'test-map' | 'empty-map' = 'test-map'): Promise<GameInitialization[]> {
-    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapName })
+  async function start(members: Client[], mapId: string = TEST_MAP_ID): Promise<GameInitialization[]> {
+    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapId })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     const { lobbyId } = created.lobby
     for (const member of members.slice(1)) {
@@ -291,7 +293,7 @@ describe('public registers over Socket.IO', () => {
       scheduler = createScheduler(deps)
       return scheduler
     })
-    const [a, b] = await start([first, second], 'empty-map')
+    const [a, b] = await start([first, second], EMPTY_MAP_ID)
     for (const [index, client] of [first, second].entries()) {
       expect(await raw(client, update([a, b][index], full))).toEqual({ outcome: 'ACCEPTED' })
     }

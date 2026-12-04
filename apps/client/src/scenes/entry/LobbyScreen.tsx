@@ -1,48 +1,50 @@
-import type { BoardMapName, BoardMapSummary, LobbySummary } from '@robo-rally/game-events'
+import type { LobbySummary, MapId, MapSummary } from '@robo-rally/game-events'
 import { useState } from 'react'
+import MapLegend from './MapLegend.tsx'
 
 type LobbyScreenProps = {
   username: string
   lobbies: readonly LobbySummary[]
-  maps: readonly BoardMapSummary[]
+  maps: readonly MapSummary[]
   mapsLoaded: boolean
   pending: boolean
   connected: boolean
   error: string | null
   onJoin: (lobbyId: string) => void
-  onCreate: (mapName: BoardMapName, name: string) => void
+  onCreate: (mapId: MapId, name: string) => void
   onRefresh: () => void
 }
 
 export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pending, connected, error, onJoin, onCreate, onRefresh }: LobbyScreenProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [creatingLobby, setCreatingLobby] = useState(false)
-  const [selectedMap, setSelectedMap] = useState<BoardMapName | null>(null)
+  const [selectedMap, setSelectedMap] = useState<MapId | null>(null)
   const [lobbyName, setLobbyName] = useState('')
   const selected = lobbies.find((lobby) => lobby.lobbyId === selectedId)
   const firstJoinable = lobbies.find((lobby) => lobby.playerCount < lobby.maxPlayers)
-  const selectedMapInfo = maps.find((map) => map.mapName === selectedMap)
+  const selectedMapInfo = maps.find((map) => map.id === selectedMap)
 
   if (creatingLobby) {
     return (
-      <section aria-labelledby="map-selection-title">
+      <section className="map-picker" aria-labelledby="map-selection-title">
         <h2 id="map-selection-title">Choose a map</h2>
         <div className="map-options" role="group" aria-label="Available maps">
           {maps.map((map) => (
             <button
-              className={map.mapName === selectedMap ? 'map-option map-option--selected' : 'map-option'}
+              className={map.id === selectedMap ? 'map-option map-option--selected' : 'map-option'}
               type="button"
-              key={map.mapName}
-              aria-pressed={map.mapName === selectedMap}
+              key={map.id}
+              aria-pressed={map.id === selectedMap}
               aria-label={map.name}
               disabled={pending || !connected}
-              onClick={() => setSelectedMap(map.mapName)}
+              onClick={() => setSelectedMap(map.id)}
             >
               <img src={map.icon} alt="" />
-              {map.name}
+              <span className="map-option__name">{map.name}</span>
             </button>
           ))}
         </div>
+        {maps.length > 0 && <MapLegend />}
         {maps.length === 0 && <p role="status">No maps are available.</p>}
         {selectedMapInfo && <p>Selected map: {selectedMapInfo.name}</p>}
         <label htmlFor="lobby-name">Lobby name</label>
@@ -99,7 +101,7 @@ export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pendi
       {!mapsLoaded && <p role="status">Loading maps…</p>}
       {mapsLoaded && maps.length === 0 && <p role="status">No maps are available.</p>}
       <button className="entry-secondary-button" type="button" disabled={pending || !connected || !mapsLoaded || maps.length === 0} onClick={() => {
-        setSelectedMap(maps[0]?.mapName ?? null)
+        setSelectedMap(maps[0]?.id ?? null)
         setCreatingLobby(true)
       }}>Create lobby</button>
       <button className="entry-secondary-button" type="button" disabled={pending || !connected} onClick={onRefresh}>Refresh</button>

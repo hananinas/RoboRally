@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card } from '@/domain/game/Card'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
-import { DECK_INSTRUCTIONS, Direction, EmptyTile, createGame } from '@/domain/game/index'
+import { DECK_INSTRUCTIONS, Direction, EmptyTile, createBoard, createGame } from '@/domain/game/index'
+import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { Integer } from '@/numbers'
 import { addTestPlayer, createTestBoard, createTestGame, createTestPlayer, createTestRobot, instructionsOf } from '../../fixtures.ts'
 
@@ -81,7 +82,7 @@ describe('Deck.remove', () => {
 
 describe('Game card cycle', () => {
   it('gives each player a private hand of nine and cycles cards through the discard pile', () => {
-    const game = createGame('empty-map', 'Test game')
+    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
     const first = addTestPlayer(game, 'red')
     const second = addTestPlayer(game, 'blue')
     expect(first.hand).toHaveLength(HAND_SIZE)
