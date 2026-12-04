@@ -480,4 +480,12 @@ describe('reboot playback', () => {
     ])
     expect(robotPlaybackReducer(reset, { type: 'advance' })).toBe(reset)
   })
+
+  it('shows a laser step for a full move, then settles', () => {
+    const lasers = { gameId: 'demo', kind: 'LASERS', beams: [] } as const
+    const state = robotPlaybackReducer(createRobotPlaybackState(DEMO_ROBOTS), { type: 'enqueue', action: lasers })
+    expect(state.active).toEqual(lasers)
+    expect(state.durationMs).toBe(700)
+    expect(robotPlaybackReducer(state, { type: 'advance' }).active).toBeNull()
+  })
 })

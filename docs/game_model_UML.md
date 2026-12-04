@@ -216,28 +216,16 @@ Later, directional board elements such as lasers or conveyor belts can use Direc
 ```
 # submitProgram enters activation once all players have submitted.
 while game is actively executing:
-    publish(game.executeNextStep())  # Robot actions, gears, then checkpoints.
+    publish(game.executeNextStep())  # Robot actions, gears, lasers, then checkpoints.
 ```
 
 ## Laser obstacle:
 
-```
-calculateLasers(stepStart):                       # Illustrative future step before checkpoints
-    calculate every laser hit against stepStart
-    return the resulting damage batch
-
-board.firstRobotHit(position, direction):
-    while board.isInBounds(position):
-        if robotId = board.occupantAt(position):
-            return robotId
-        next = board.getNeighbour(position, direction)
-        if not board.isInBounds(next):
-            return none
-        if board.hasWallBetween(position, direction):  # Wall on either side blocks the laser
-            return none
-        position = next
-    return none
-```
+A laser tile has an orientation and a strength (1, 2 or 3 beams). Currently lasers
+do no damage: `calculateLasers` runs between gears and checkpoints on boards
+that have lasers. It traces every laser's beam on the server with `Board.traceBeam`,
+stopping at the first robot, the priority antenna or a wall, and reports where each
+beam ends and which robot it hits. The client only draws the beams it is given.
 
 ## Robot priority (TypeScript reference implementation):
 

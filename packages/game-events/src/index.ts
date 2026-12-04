@@ -14,6 +14,8 @@ export type {
   EnvironmentStepKind,
   EnvironmentStepResolved,
   GearRotation,
+  LaserStrength,
+  LaserBeam,
   GameAborted,
   GameWon,
   Winner,

@@ -1,8 +1,15 @@
+import type { LaserBeam, LaserStrength } from '@robo-rally/game-events'
 import { type Direction, type Position, neighbour, opposite, samePosition } from '@/domain/game/spatial'
-import { allowsPlacement, StartTile, type Tile } from '@/domain/game/Tile'
+import type { RobotId } from '@/domain/game/ids'
+import { allowsPlacement, LaserTile, StartTile, type Tile } from '@/domain/game/Tile'
 import { Integer } from '@/numbers'
 
 export type Antenna = Readonly<Position & { angle: number }>
+
+export type Laser = Readonly<{ position: Position; direction: Direction; strength: LaserStrength }>
+
+// Where a beam ends and what it hits; same vocabulary as the LASERS event
+type BeamTrace = Pick<LaserBeam, 'cells' | 'end' | 'robotId'>
 
 export class Board {
   private readonly tiles: readonly (readonly Tile[])[]
@@ -12,6 +19,7 @@ export class Board {
   readonly antenna: Antenna
   readonly rebootTiles: readonly Position[]
   readonly startTiles: readonly Position[]
+  readonly lasers: readonly Laser[]
 
   constructor(
     tiles: readonly (readonly Tile[])[],
@@ -53,6 +61,14 @@ export class Board {
     this.startTiles = Object.freeze(numberedStarts
       .sort((first, second) => first.number - second.number)
       .map(({ position }) => Object.freeze(position)))
+
+    // Lasers in reading order: top-to-bottom, then left-to-right.
+    this.lasers = Object.freeze(this.tiles.flatMap((row, y) => row.flatMap((tile, x) =>
+      tile instanceof LaserTile ? [Object.freeze({
+        position: Object.freeze({ x: Integer(x), y: Integer(y) }),
+        direction: tile.orientation,
+        strength: tile.strength,
+      })] : [])))
   }
 
   get checkpointCount(): number {
@@ -81,10 +97,34 @@ export class Board {
     return samePosition(position, this.antenna)
   }
 
-  blocksMovementFrom(position: Position, direction: Direction): boolean {
-    const nextPosition = neighbour(position, direction)
+  // A wall on either side of the boundary blocks it.
+  private hasWallBetween(position: Position, direction: Direction): boolean {
     return this.getTile(position)?.hasWall(direction) === true ||
-      this.getTile(nextPosition)?.hasWall(opposite(direction)) === true ||
-      this.isAntenna(nextPosition)
+      this.getTile(neighbour(position, direction))?.hasWall(opposite(direction)) === true
+  }
+
+  blocksMovementFrom(position: Position, direction: Direction): boolean {
+    return this.hasWallBetween(position, direction) || this.isAntenna(neighbour(position, direction))
+  }
+
+  // A beam leaves the cell it starts in and stops at the first robot or the
+  // priority antenna (in the cell it occupies), the first wall on either side of
+  // a cell boundary (before the wall), or the edge of the board.
+  traceBeam(
+    origin: Position,
+    direction: Direction,
+    robots: readonly Readonly<{ robotId: RobotId; position: Position }>[],
+  ): BeamTrace {
+    let position = origin
+    for (let cells = 0; ; cells += 1) {
+      const robot = robots.find((candidate) => samePosition(candidate.position, position))
+      if (robot) return { cells, end: 'ROBOT', robotId: robot.robotId }
+      if (this.isAntenna(position)) return { cells, end: 'ANTENNA' }
+
+      if (this.hasWallBetween(position, direction)) return { cells, end: 'WALL' }
+      const next = neighbour(position, direction)
+      if (!this.contains(next)) return { cells, end: 'EDGE' }
+      position = next
+    }
   }
 }

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { Card, Deck, Direction, EmptyTile } from '@/domain/game/index'
+import { Card, Deck, Direction, EmptyTile, LaserTile, type Tile } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { resolveEnvironment } from '../../activationTestHelper.ts'
 import { createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
 
-function createGame(count = 2) {
-  const tiles = Array.from({ length: 3 }, () => Array.from({ length: 5 }, () => new EmptyTile()))
+function createGame(count = 2, lasers = false) {
+  const tiles: Tile[][] = Array.from({ length: 3 }, () => Array.from({ length: 5 }, () => new EmptyTile()))
   tiles[1][1] = new EmptyTile([], 1)
   tiles[2][2] = new EmptyTile([], 2)
+  if (lasers) tiles[2][4] = new LaserTile(Direction.WEST, 3)
   const board = createTestBoard(tiles, { x: Integer(0), y: Integer(0), angle: 0 }, { x: Integer(0), y: Integer(2) }, [{ x: Integer(3), y: Integer(1) }])
   const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'TURN_LEFT'))
   const placements = Array.from({ length: count }, (_, index) =>
@@ -19,6 +20,39 @@ function createGame(count = 2) {
 }
 
 describe('environment execution', () => {
+  it('runs a laser step between gears and checkpoints only on boards with lasers', () => {
+    const kinds = (lasers: boolean) => {
+      const { game, players } = createGame(2, lasers)
+      for (const _player of players) game.executeNextStep()
+      const steps: string[] = []
+      while (game.hasPendingEnvironment) {
+        const step = game.executeNextStep()
+        if (step.type === 'environment') steps.push(step.result.kind)
+      }
+      return steps
+    }
+
+    const conveyors = ['CONVEYORS', 'CONVEYORS', 'CONVEYORS']
+    expect(kinds(true)).toEqual([...conveyors, 'GEARS', 'LASERS', 'CHECKPOINTS'])
+    expect(kinds(false)).toEqual([...conveyors, 'GEARS', 'CHECKPOINTS'])
+  })
+
+  it('reports each laser beam with where it ends', () => {
+    const { game, players } = createGame(2, true)
+    for (const _player of players) game.executeNextStep()
+    for (let step = 0; step < 4; step++) game.executeNextStep()
+    expect(game.executeNextStep()).toEqual({
+      type: 'environment',
+      result: {
+        kind: 'LASERS', roundConcluded: false, declaredWinner: null,
+        beams: [{
+          origin: { x: 4, y: 2 }, direction: Direction.WEST, strength: 3,
+          cells: 4, end: 'EDGE',
+        }],
+      },
+    })
+  })
+
   it('finishes environment steps before advancing each register across two rounds', () => {
     const { game, players, cards } = createGame()
     for (let roundNumber = 1; roundNumber <= 2; roundNumber++) {

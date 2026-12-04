@@ -1,11 +1,11 @@
 import { Board } from '@/domain/game/Board'
 import { boardMaps, type BoardMapName, type MapSpec } from '@/domain/game/boardMaps'
 import type { Direction } from '@/domain/game/spatial'
-import { EmptyTile, PitTile, ConveyorTile, GearTile, RebootTile, StartTile, type Tile } from '@/domain/game/Tile'
+import { EmptyTile, PitTile, ConveyorTile, GearTile, LaserTile, RebootTile, StartTile, type Tile } from '@/domain/game/Tile'
 export type { BoardMapName } from '@/domain/game/boardMaps'
 
 export function createBoard(spec: MapSpec): Board {
-  const { name: mapName, width, height, walls, checkpoints, antenna, rebootTiles, pits = [], conveyors = [], gears = [], startTiles } = spec
+  const { name: mapName, width, height, walls, checkpoints, antenna, rebootTiles, pits = [], lasers = [], conveyors = [], gears = [], startTiles } = spec
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     throw new RangeError(`Map "${mapName}" must have a positive integer width and height`)
   }
@@ -42,6 +42,13 @@ export function createBoard(spec: MapSpec): Board {
       throw new RangeError(`Pit at (${x}, ${y}) in map "${mapName}" must occupy a non-checkpoint board tile`)
     }
     boardTiles[y][x] = new PitTile(tiles[y][x])
+  }
+  for (const { at: [x, y], direction, strength } of lasers) {
+    const tile = boardTiles[y]?.[x]
+    if (!(tile instanceof EmptyTile) || tile.checkpointNumber !== undefined) {
+      throw new RangeError(`Laser at (${x}, ${y}) in map "${mapName}" must occupy a plain board tile`)
+    }
+    boardTiles[y][x] = new LaserTile(direction, strength, tile.walls)
   }
 
   for (const { at: [x, y], speed, layout, direction } of conveyors) {

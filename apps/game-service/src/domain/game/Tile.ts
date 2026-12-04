@@ -1,7 +1,7 @@
-import type { GearRotation } from '@robo-rally/game-events'
+import type { GearRotation, LaserStrength } from '@robo-rally/game-events'
 import { Direction } from '@/domain/game/spatial'
 
-export type TileKind = 'EMPTY' | 'PIT' | 'CONVEYOR' | 'GEAR' | 'REBOOT' | 'START'
+export type TileKind = 'EMPTY' | 'PIT' | 'CONVEYOR' | 'GEAR' | 'REBOOT' | 'START' | 'LASER'
 export type TileEntryEffect = 'reboot'
 
 // Tile suitability only; Board checks robot occupancy separately.
@@ -98,6 +98,18 @@ export class GearTile extends Tile {
   readonly kind = 'GEAR'
 
   constructor(readonly rotation: GearRotation, walls: Iterable<Direction> = []) {
+    super(walls)
+  }
+}
+
+export class LaserTile extends Tile {
+  readonly kind = 'LASER'
+
+  constructor(
+    readonly orientation: Direction,
+    readonly strength: LaserStrength,
+    walls: Iterable<Direction> = [],
+  ) {
     super(walls)
   }
 }

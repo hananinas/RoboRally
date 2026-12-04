@@ -1080,8 +1080,11 @@ components:
     EnvironmentStepResolved:
       name: environment.stepResolved
       description: >-
-        Reports changed robots or checkpoint progress. Apply changes together after
-        the register's robot actions, in event order. Steps without changes produce no event.
+        Reports changed robots, checkpoint progress or fired laser beams. Apply
+        changes together after the register's robot actions, in event order. Steps
+        without changes produce no event. A LASERS step is sent on boards that have
+        lasers and lists every beam with the cells it crosses and what stops it;
+        clients only draw the beams while the step plays.
       payload:
         $ref: '#/components/schemas/EnvironmentStepResolved'
       examples:
@@ -1906,6 +1909,7 @@ components:
       oneOf:
         - $ref: '#/components/schemas/ConveyorsResolved'
         - $ref: '#/components/schemas/GearsResolved'
+        - $ref: '#/components/schemas/LasersResolved'
         - $ref: '#/components/schemas/CheckpointsResolved'
 
     ConveyorsResolved:
@@ -1952,6 +1956,52 @@ components:
             $ref: '#/components/schemas/RobotId'
           position:
             $ref: '#/components/schemas/Position'
+
+    LasersResolved:
+      type: object
+      additionalProperties: false
+      required: [gameId, kind, beams]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        kind:
+          const: LASERS
+        beams:
+          type: array
+          description: One beam per laser tile, in reading order (top-to-bottom, then left-to-right).
+          items:
+            $ref: '#/components/schemas/LaserBeam'
+
+    LaserBeam:
+      type: object
+      additionalProperties: false
+      required: [origin, orientation, strength, cells, end]
+      description: >-
+        A beam leaves its laser's cell and stops at the first robot or the priority
+        antenna in its path, at the first wall on either side of a cell boundary,
+        or at the edge of the board.
+      properties:
+        origin:
+          $ref: '#/components/schemas/Coordinate'
+        orientation:
+          $ref: '#/components/schemas/Orientation'
+        strength:
+          type: integer
+          enum: [1, 2, 3]
+          description: Number of parallel beams the laser fires.
+        cells:
+          type: integer
+          minimum: 0
+          description: Cells the beam crosses beyond the laser's own cell.
+        end:
+          type: string
+          enum: [WALL, EDGE, ROBOT, ANTENNA]
+          description: >-
+            What stops the beam. ROBOT and ANTENNA are hit in the cell the beam
+            reaches; WALL stops it at the edge of the last cell.
+        robotId:
+          $ref: '#/components/schemas/RobotId'
+          description: The robot that is hit. Present only when end is ROBOT.
 
     CheckpointsResolved:
       type: object
@@ -2203,7 +2253,7 @@ components:
           $ref: '#/components/schemas/Coordinate'
         type:
           type: string
-          enum: [ EMPTY, PIT, CONVEYOR, GEAR, REBOOT, START ]
+          enum: [ EMPTY, PIT, CONVEYOR, GEAR, REBOOT, START, LASER ]
           description: >-
             PIT triggers an immediate server-side reboot on entry during movement,
             discarding the remaining steps of that instruction. Walls can block entry.
@@ -2214,6 +2264,9 @@ components:
             START marks a position where a robot spawns when the game begins; it
             behaves like an EMPTY tile for the rest of the game, and the number of
             START tiles is the map's player capacity.
+            LASER is a wall-mounted laser emitter on an otherwise ordinary tile; it
+            does not affect movement and always carries laserOrientation and
+            laserStrength.
         walls:
           type: array
           uniqueItems: true
@@ -2234,6 +2287,13 @@ components:
           $ref: '#/components/schemas/Orientation'
         rotation:
           enum: [ CLOCKWISE, COUNTERCLOCKWISE ]
+        laserOrientation:
+          $ref: '#/components/schemas/Orientation'
+          description: Firing direction of a LASER tile. Omitted for other tile types.
+        laserStrength:
+          type: integer
+          enum: [ 1, 2, 3 ]
+          description: Number of beams a LASER tile fires. Omitted for other tile types.
       allOf:
         - if:
             properties:

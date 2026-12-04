@@ -686,7 +686,7 @@ describe('started game membership over Socket.IO', () => {
       const actions: RobotActionResolved[] = []
       const progress: EnvironmentStepResolved[] = []
       const events: string[] = []
-      // Only changed environment steps are broadcast.
+      // Only changed environment steps are broadcast; test-map's lasers always are.
       client.onAny((name) => { if (name !== 'program.timerChanged' && name !== 'player.checkpointProgress') events.push(name) })
       client.on('robot.actionResolved', (action) => actions.push(action))
       client.on('environment.stepResolved', (payload) => progress.push(payload))
@@ -714,7 +714,7 @@ describe('started game membership over Socket.IO', () => {
       expect(events).toEqual([
         'program.finalized', 'game.registersChanged', 'program.submitted',
         'game.decisionsChanged', 'game.decisionsChanged',
-        'robot.actionResolved', 'cards.dealt',
+        'robot.actionResolved', 'environment.stepResolved', 'cards.dealt',
       ])
       const snapshot = await getSnapshot(client)
       expect(snapshot.outcome).toBe('JOINED')

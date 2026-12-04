@@ -1,4 +1,4 @@
-import type { Orientation } from '@robo-rally/game-events'
+import type { LaserStrength, Orientation } from '@robo-rally/game-events'
 import type { Antenna } from '@robo-rally/game-events'
 
 export type BoardPoint = Readonly<{ x: number; y: number }>
@@ -7,7 +7,12 @@ export type BoardTileWalls = Readonly<Record<BoardWallSide, boolean>>
 
 export type BoardTile =
   | Readonly<{
-      tile: 'empty' | 'hole' | 'laser' | 'gearClockwise' | 'gearCounterclockwise'
+      tile: 'empty' | 'hole' | 'gearClockwise' | 'gearCounterclockwise'
+    }>
+  | Readonly<{
+      tile: 'laser'
+      laserOrientation: Orientation
+      laserStrength: LaserStrength
     }>
   | Readonly<{
       tile: 'conveyor'
@@ -45,7 +50,6 @@ export type BoardComponentName =
   | `reboot${1 | 2 | 3 | 4}`
   | 'rebootClearance'
   | 'laser1'
-  | 'laser2'
   | 'laser3'
   | 'testTank1'
   | 'testTank2'
@@ -128,7 +132,7 @@ type BoardAssignments = Readonly<{
   gearClockwise?: readonly (readonly [number, number])[]
   gearCounterclockwise?: readonly (readonly [number, number])[]
   hole?: readonly (readonly [number, number])[]
-  laser?: readonly (readonly [number, number])[]
+  laser?: readonly (BoardPoint & Readonly<{ orientation: Orientation; strength: LaserStrength }>)[]
   conveyor?: readonly (BoardPoint & Readonly<{
     sprite: string
     direction: Orientation
@@ -194,7 +198,7 @@ export function createBoardRenderModel(
   }
 
   const tiles = new Map<string, BoardTile>()
-  for (const tile of ['hole', 'laser', 'gearClockwise', 'gearCounterclockwise'] as const) {
+  for (const tile of ['hole', 'gearClockwise', 'gearCounterclockwise'] as const) {
     const positions = assignments[tile] ?? []
     for (const [x, y] of positions) {
       const key = positionKey(x, y)
@@ -203,6 +207,14 @@ export function createBoardRenderModel(
       }
       tiles.set(key, { tile })
     }
+  }
+
+  for (const { x, y, orientation, strength } of assignments.laser ?? []) {
+    const key = positionKey(x, y)
+    if (tiles.has(key)) {
+      throw new RangeError(`Board cell ${key} is assigned twice`)
+    }
+    tiles.set(key, { tile: 'laser', laserOrientation: orientation, laserStrength: strength })
   }
 
   for (const { x, y, sprite, direction } of assignments.conveyor ?? []) {

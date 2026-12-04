@@ -1,4 +1,4 @@
-import type { GearRotation } from '@robo-rally/game-events'
+import type { GearRotation, LaserStrength } from '@robo-rally/game-events'
 import type { ConveyorLayout, ConveyorSpeed } from '@/domain/game/Tile'
 import type { Antenna } from '@/domain/game/Board'
 import { Direction } from '@/domain/game/spatial'
@@ -32,6 +32,12 @@ export type ConveyorSpec = Readonly<{
   direction: Direction
 }>
 
+export type LaserSpec = Readonly<{
+  at: readonly [x: number, y: number]
+  direction: Direction
+  strength: LaserStrength
+}>
+
 export type GearSpec = Readonly<{ at: readonly [number, number]; rotation: GearRotation }>
 
 export type MapSpec = Readonly<{
@@ -44,6 +50,7 @@ export type MapSpec = Readonly<{
   checkpoints: readonly (readonly [x: number, y: number])[]
   pits?: readonly (readonly [x: number, y: number])[]
   gears?: readonly GearSpec[]
+  lasers?: readonly LaserSpec[]
   conveyors?: readonly ConveyorSpec[]
   startTiles: readonly (readonly [x: number, y: number])[]
   // Four tiles where robots reappear after falling; see Game.rebootRobot.
@@ -68,6 +75,12 @@ export const boardMaps = {
     width: 16,
     height: 15,
     pits: [[3, 3], [13, 4], [12, 7], [15, 9], [5, 10], [12, 11]],
+    lasers: [
+      { at: [2, 8], direction: S, strength: 1 },
+      { at: [10, 5], direction: N, strength: 2 },
+      { at: [15, 10], direction: W, strength: 3 },
+      { at: [0, 7], direction: E, strength: 2 },
+    ],
     gears: [
       { at: [9, 6], rotation: 'CLOCKWISE' },
       { at: [11, 8], rotation: 'COUNTERCLOCKWISE' },
