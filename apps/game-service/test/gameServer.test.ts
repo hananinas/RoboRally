@@ -167,6 +167,7 @@ describe('started game membership over Socket.IO', () => {
     )
     expect(await first.emitWithAck('program.submit', submission(initial))).toEqual({ outcome: 'ACCEPTED' })
     const observerCards = other.hand.filter(({ instruction }) => instruction !== routine)
+      .sort((a, b) => Number(a.instruction === 'AGAIN') - Number(b.instruction === 'AGAIN'))
     expect(await observer.emitWithAck('program.submit', submitProgramSchema.parse({
       cardIds: observerCards.map(({ id }) => id),
     }))).toEqual({ outcome: 'ACCEPTED' })
@@ -572,6 +573,8 @@ describe('started game membership over Socket.IO', () => {
       for (const { robot } of game.players) robot.turn(2)
       const actions: RobotActionResolved[] = []
       blocker.on('robot.actionResolved', (action) => actions.push(action))
+      const otherDamageCounts = vi.fn()
+      blocker.on('cards.damageChanged', otherDamageCounts)
       const pending = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) =>
         blocker.once('game.decisionsChanged', resolve))
       await blocker.emitWithAck('program.submit', submission(first))
@@ -590,6 +593,7 @@ describe('started game membership over Socket.IO', () => {
       expect((await getSnapshot(blocker)).state.robots.map((robot) => robot.position.coordinate))
         .toEqual([{ x: 13, y: 2 }, { x: 13, y: 3 }])
       expect(actions).toHaveLength(1)
+      expect(otherDamageCounts).not.toHaveBeenCalled()
 
       await disconnect(faller)
       expect((await getSnapshot(blocker)).state.paused).toBe(true)
@@ -597,6 +601,7 @@ describe('started game membership over Socket.IO', () => {
       const restored = await getSnapshot(reconnected)
       expect(restored.state.rebootDecision).toEqual(choice)
       expect(restored.decisionGroup?.decisions).toEqual([choice])
+      expect(restored.damageCounts).toEqual({ drawPile: 0, discardPile: 2 })
       expect(restored.state.paused).toBe(false)
       const completed = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) =>
         blocker.once('game.decisionsChanged', resolve))
@@ -692,11 +697,15 @@ describe('started game membership over Socket.IO', () => {
       client.on('environment.stepResolved', (payload) => progress.push(payload))
       const hand = new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve))
 
+      const damage = new Promise<Parameters<ServerToClientEvents['cards.damageChanged']>[0]>((resolve) =>
+        client.once('cards.damageChanged', resolve))
+
       const robotId = initial.assignment.robotId
       game.players[0].robot.turn(2) // NORTH -> SOUTH, facing the pit
 
       expect(await client.timeout(1000).emitWithAck('program.submit', submission(initial)))
         .toEqual({ outcome: 'ACCEPTED' })
+      expect(await damage).toEqual({ gameId: game.id, drawPile: 0, discardPile: 2 })
       const dealtHand = await hand
       expect(dealtHand).toMatchObject({ gameId: game.id, playerId: initial.assignment.playerId })
       expect(dealtHand.cards).toHaveLength(HAND_SIZE)
@@ -713,7 +722,7 @@ describe('started game membership over Socket.IO', () => {
       expect(progress.flatMap((step) => step.checkpointProgress ?? [])).toEqual([])
       expect(events).toEqual([
         'program.finalized', 'game.registersChanged', 'program.submitted',
-        'game.decisionsChanged', 'game.decisionsChanged',
+        'cards.damageChanged', 'game.decisionsChanged', 'game.decisionsChanged',
         'robot.actionResolved', 'environment.stepResolved', 'cards.dealt',
       ])
       const snapshot = await getSnapshot(client)
@@ -732,6 +741,7 @@ describe('started game membership over Socket.IO', () => {
       const restored = await getSnapshot(await connect('First'))
       expect(restored.assignment).toEqual(initial.assignment)
       expect(restored.hand).toHaveLength(HAND_SIZE)
+      expect(restored.damageCounts).toEqual(snapshot.damageCounts)
       expect(restored.state.robots).toEqual(snapshot.state.robots)
       expect(restored.state.paused).toBe(false)
     })

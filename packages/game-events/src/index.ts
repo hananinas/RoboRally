@@ -52,7 +52,10 @@ export type {
   UpdateRegistersResult,
   User,
   UserId,
+  DamageDecision,
   CardDecision,
+  DamageCounts,
+  DamageCountsChanged,
   DecisionGroup,
   DecisionsChanged,
   SubmitDecisions,
@@ -67,7 +70,7 @@ export type { RegisterCardIds } from './updateRegisters.js'
 export { voteSchema } from './vote.js'
 export type { Vote, VoteAction, VoteProposal, VoteResult, VotesChanged } from './vote.js'
 
-export { effects } from './instructions.js'
-export type { Instruction, ResolvedInstruction } from './instructions.js'
+export { damageInstructions, effects, isDamageInstruction } from './instructions.js'
+export type { DamageInstruction, Instruction, ResolvedInstruction } from './instructions.js'
 
 export * from './lobby.js'

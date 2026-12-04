@@ -138,6 +138,31 @@
   border-top: 1px solid var(--hud-border);
 }
 
+.player-panel__damage {
+  display: flex;
+  gap: var(--ui-space-sm);
+  margin: 0;
+  font-size: var(--hud-font-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.player-panel__damage > div {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-xs);
+}
+
+.player-panel__damage dd {
+  min-width: 1.4em;
+  margin: 0;
+  padding-inline: var(--ui-space-xs);
+  border-radius: var(--ui-control-radius);
+  background: var(--hud-damage-card-surface);
+  color: var(--hud-damage-card-foreground);
+  font-weight: 700;
+  text-align: center;
+}
+
 .player-panel__detail h2 {
   margin: 0;
   font-size: 0.95rem;
@@ -301,6 +326,18 @@
   min-width: 0;
 }
 
+[data-card-kind='damage'] {
+  --card-surface: var(--hud-damage-card-surface);
+  --card-border: var(--hud-damage-card-border);
+  --card-foreground: var(--hud-damage-card-foreground);
+}
+
+[data-card-kind='routine'] {
+  --card-surface: var(--hud-routine-card-surface);
+  --card-border: var(--hud-routine-card-border);
+  --card-foreground: var(--hud-routine-card-foreground);
+}
+
 .register-card {
   --card-width: var(--register-width, var(--hud-register-width));
 
@@ -309,9 +346,9 @@
   width: var(--card-width);
   height: calc(var(--card-width) / (var(--hud-card-aspect-ratio)));
   place-items: center;
-  border: 1px solid var(--hud-border);
+  border: 1px solid var(--card-border, var(--hud-border));
   border-radius: var(--ui-control-radius);
-  background: var(--hud-surface-raised);
+  background: var(--card-surface, var(--hud-surface-raised));
   color: var(--hud-text);
 }
 
@@ -322,7 +359,7 @@
 
 [data-registers-locked] .register-card:not([data-empty]) {
   border-color: var(--hud-accent);
-  background-color: var(--hud-register-locked-surface);
+  background-color: var(--card-surface, var(--hud-register-locked-surface));
 }
 
 .register-card[data-drop-target] {
@@ -357,7 +394,7 @@
   inset-block-start: var(--ui-space-xs);
   inset-inline-start: var(--ui-space-xs);
   z-index: 1;
-  color: var(--hud-text-muted);
+  color: var(--card-foreground, var(--hud-text-muted));
   font-size: var(--hud-font-small);
   line-height: 1;
   pointer-events: none;
@@ -454,13 +491,13 @@
 
 :is(.programming-hand__slot, .card-choice__slot) > .program-card:focus-visible {
   translate: 0 calc(-1 * var(--hud-hand-hover-lift));
-  background-color: var(--hud-surface);
+  background-color: color-mix(in srgb, var(--card-surface, var(--hud-surface)) 90%, var(--hud-surface));
 }
 
 @media (hover: hover) {
   :is(.programming-hand__slot, .card-choice__slot):hover > .program-card:enabled {
     translate: 0 calc(-1 * var(--hud-hand-hover-lift));
-    background-color: var(--hud-surface);
+    background-color: color-mix(in srgb, var(--card-surface, var(--hud-surface)) 90%, var(--hud-surface));
   }
 
   /* Keep the original lower edge clickable as the card lifts. */
@@ -487,8 +524,8 @@
   box-sizing: border-box;
   padding: var(--ui-space-sm);
   border: 0;
-  background: var(--hud-surface-raised);
-  color: var(--hud-text);
+  background: var(--card-surface, var(--hud-surface-raised));
+  color: var(--card-foreground, var(--hud-text));
   cursor: pointer;
   touch-action: none;
 }
@@ -520,11 +557,16 @@
 }
 
 .program-card--hand {
+  display: grid;
+  grid-template-rows: var(--hud-hand-icon) 2lh;
+  align-content: center;
+  justify-items: center;
   width: var(--hud-hand-width);
   height: var(--hud-hand-height);
-  border: 1px solid var(--hud-border);
+  border: 1px solid var(--card-border, var(--hud-border));
   box-shadow: var(--hud-hand-card-shadow);
   font-size: var(--hud-font-small);
+  line-height: 1.15;
   border-radius: var(--hud-radius);
 }
 
@@ -761,17 +803,6 @@
   visibility: hidden;
 }
 
-.dragged-card .program-card__icon {
-  translate: 0 calc(-1 * var(--ui-space-sm));
-}
-
-.dragged-card .program-card__label {
-  display: block;
-  position: absolute;
-  inset: auto var(--ui-space-xs) var(--ui-space-sm);
-  font-size: var(--hud-font-small);
-}
-
 @container (width < 36rem) {
   .programming-hand__slot .program-card__icon {
     position: absolute;
@@ -944,7 +975,7 @@
   .game {
     --hud-opponent-column-width: 100vw;
     --hud-hand-width: 4.5rem;
-    --hud-hand-icon: 1.75rem;
+    --hud-hand-icon: 2.25rem;
   }
 
   .game-overlay {

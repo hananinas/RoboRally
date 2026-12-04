@@ -23,7 +23,7 @@ function createGame(
 ) {
   const board = createTestBoard(tiles, antenna, reboot)
   const directions = [Direction.EAST, Direction.NORTH, Direction.WEST, Direction.SOUTH]
-  const instructions: Instruction[] = ['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN', 'AGAIN']
+  const instructions: Instruction[] = ['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN', 'REPEAT_ROUTINE']
   const cards = instructions.map((instruction) => new Card(instruction, instruction))
   const placements = starts.map((start, index) =>
     createTestPlacement(start, { direction: directions[index % directions.length], deck: new Deck(cards) }))
@@ -66,11 +66,11 @@ describe('robot pushing', () => {
     robots[0].turn([Direction.EAST, Direction.NORTH, Direction.WEST, Direction.SOUTH].indexOf(direction))
     const facing = robots.map((robot) => robot.direction)
     const moveProgram = programLeadingWith(cards, 'MOVE_1')
-    const waitProgram = programLeadingWith(cards, 'AGAIN')
+    const waitProgram = programLeadingWith(cards, 'REPEAT_ROUTINE')
     game.submitProgram(players[0].id, moveProgram.map((card) => card.id))._unsafeUnwrap()
     for (const player of players.slice(1)) game.submitProgram(player.id, waitProgram.map((card) => card.id))._unsafeUnwrap()
 
-    // Priority (distance to antenna) can put a waiting robot's no-op AGAIN ahead of robots[0]'s move.
+    // Priority (distance to antenna) can put a waiting robot's no-op Repeat Routine ahead of robots[0]'s move.
     let action = playRobotAction(game).action
     while (action.robotId !== robots[0].id) action = playRobotAction(game).action
 
@@ -88,7 +88,7 @@ describe('robot pushing', () => {
     robots[0].turn([Direction.EAST, Direction.NORTH, Direction.WEST, Direction.SOUTH].indexOf(direction))
     const facing = robots.map((robot) => robot.direction)
     const moveProgram = programLeadingWith(cards, 'MOVE_1')
-    const waitProgram = programLeadingWith(cards, 'AGAIN')
+    const waitProgram = programLeadingWith(cards, 'REPEAT_ROUTINE')
     game.submitProgram(players[0].id, moveProgram.map((card) => card.id))._unsafeUnwrap()
     for (const player of players.slice(1)) game.submitProgram(player.id, waitProgram.map((card) => card.id))._unsafeUnwrap()
 
@@ -121,7 +121,7 @@ describe('robot pushing', () => {
     const starts = [position(1), position(2)]
     const { robots, players, cards, game } = createGame(starts, grid(), { ...position(3), angle: 0 })
     const moveProgram = programLeadingWith(cards, 'MOVE_1')
-    const waitProgram = programLeadingWith(cards, 'AGAIN')
+    const waitProgram = programLeadingWith(cards, 'REPEAT_ROUTINE')
     game.submitProgram(players[0].id, moveProgram.map((card) => card.id))._unsafeUnwrap()
     for (const player of players.slice(1)) game.submitProgram(player.id, waitProgram.map((card) => card.id))._unsafeUnwrap()
 
@@ -252,9 +252,9 @@ describe('robot pushing', () => {
     const moverPlacement = createTestPlacement(position(1), { direction: Direction.EAST, deck: new Deck(moverDeck) })
     const mover = moverPlacement.player
     const bystanderDeck = [
-      new Card('wait-a', 'AGAIN'),
-      new Card('wait-b', 'AGAIN'),
-      new Card('wait-c', 'AGAIN'),
+      new Card('wait-a', 'REPEAT_ROUTINE'),
+      new Card('wait-b', 'REPEAT_ROUTINE'),
+      new Card('wait-c', 'REPEAT_ROUTINE'),
       new Card('filler-c', 'TURN_RIGHT'),
       new Card('filler-d', 'U_TURN'),
     ]

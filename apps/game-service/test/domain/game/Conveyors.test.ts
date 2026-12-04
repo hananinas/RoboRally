@@ -15,7 +15,7 @@ function startRegister(
   clearanceDirection = WEST,
 ) {
   const board = createTestBoard(tiles, { ...at(0, 0), angle: 0 }, { ...at(0, tiles.length - 1), clearanceDirection })
-  const programs = starts.map(({ x, y = 1, direction = EAST, instruction = 'AGAIN' }, playerIndex) => {
+  const programs = starts.map(({ x, y = 1, direction = EAST, instruction = 'REPEAT_ROUTINE' }, playerIndex) => {
     const cards = Array.from({ length: 5 }, (_, i) => new Card(`card-${playerIndex}-${i}`, instruction))
     return { cards, placement: createTestPlacement(at(x, y), { direction, deck: new Deck(cards) }) }
   })
