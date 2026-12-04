@@ -69,6 +69,7 @@ describe('checkpoint activation', () => {
     expect(game.lastActivePhase).toBe('activation')
     expect(game.currentRegister).toBe(1)
     expect(player.registers.slots).toEqual(program)
+    expect(game.snapshot.players[0].deck.discardPile).toEqual(expect.arrayContaining(program))
     expect(game.submitProgram(player.id, program.map((card) => card.id))._unsafeUnwrapErr()).toBe('GAME_FINISHED')
   })
 

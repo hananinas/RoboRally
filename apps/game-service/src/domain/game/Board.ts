@@ -16,6 +16,7 @@ export class Board {
   constructor(
     tiles: readonly (readonly Tile[])[],
     antenna: Antenna,
+    private readonly startingBoard: readonly Position[] = [],
   ) {
     const width = tiles[0]?.length ?? 0
     if (width === 0 || tiles.some((row) => row.length !== width)) {
@@ -57,6 +58,10 @@ export class Board {
 
   get checkpointCount(): number {
     return this.checkpointTotal
+  }
+
+  isOnStartingBoard(position: Position): boolean {
+    return this.startingBoard.some((tile) => samePosition(tile, position))
   }
 
   private contains(position: Position): boolean {

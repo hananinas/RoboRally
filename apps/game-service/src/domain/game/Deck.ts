@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Instruction } from '@robo-rally/game-events'
+import { isDamageInstruction, type DamageCounts, type Instruction } from '@robo-rally/game-events'
 import { Card } from '@/domain/game/Card'
 import { cardSnapshot, type DeckSnapshot } from '@/domain/game/GameSnapshot'
 import type { CardId } from '@/domain/game/ids'
@@ -24,6 +24,15 @@ export class Deck {
       drawPile: this.#drawPile.map(cardSnapshot),
       discardPile: this.#discardPile.map(cardSnapshot),
     }
+  }
+
+  get damageCounts(): DamageCounts {
+    const count = (pile: readonly Card[]) => pile.filter(({ instruction }) => isDamageInstruction(instruction)).length
+    return { drawPile: count(this.#drawPile), discardPile: count(this.#discardPile) }
+  }
+
+  get cards(): readonly Card[] {
+    return [...this.#drawPile, ...this.#discardPile]
   }
 
   add(cards: readonly Card[]): void {

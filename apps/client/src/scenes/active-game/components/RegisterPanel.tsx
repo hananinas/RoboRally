@@ -62,6 +62,7 @@ function RegisterSlot({
       <div
         className="register__card register-card"
         data-register-index={registerIndex}
+        data-card-kind={card && !dragging ? cardPresentation[card.instruction].kind : undefined}
         data-empty={!card || dragging || undefined}
         data-drop-target={dropTarget || undefined}
         data-active={active || undefined}
