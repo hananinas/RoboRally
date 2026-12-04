@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/board/Board'
-import { effects, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
+import { effects, isDamageInstruction, type CardDecision, type DamageDecision, type DamageInstruction, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentStepsFor, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
+import { DAMAGE_CARD_COUNT, DamageSupply } from '@/domain/game/DamageSupply'
 import { Deck } from '@/domain/game/Deck'
 import type { GameSnapshot } from '@/domain/game/GameSnapshot'
 import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
@@ -40,6 +41,7 @@ export type RebootResult = Readonly<{
   fellAt: Position
   landedAt: Position
   direction?: Direction
+  cause?: 'WORM'
   clearance?: Readonly<{ robotId: RobotId; from: Position; to: Position; direction: Direction }>
 }>
 
@@ -123,9 +125,20 @@ export type GameOptions = Readonly<{
 }>
 
 type RegisterInstruction = Exclude<Instruction, 'AGAIN' | 'REPEAT_ROUTINE'>
+type ActivationInstruction = Exclude<RegisterInstruction, DamageInstruction>
 
-// Card activation consumes exactly one answer. Change the execution path before adding a multi-answer card.
-type ActivationDecisionGroup = DecisionGroup & { decisions: readonly [CardDecision] }
+type ChoiceRequest = Readonly<{
+  playerId: PlayerId
+  choice: Omit<CardDecision, 'id' | 'registerIndex'> | Omit<DamageDecision, 'id' | 'registerIndex'>
+}>
+type Resolution<T> = Generator<ChoiceRequest, T, string>
+type ResolvingStep = {
+  iterator: Resolution<ActivationStep>
+  actorId?: PlayerId
+  before?: PendingRebootAction['before']
+  choice?: { group: DecisionGroup; answer?: string }
+  ready?: ActivationStep
+}
 
 export class Game {
   readonly id: GameId
@@ -137,7 +150,9 @@ export class Game {
   private readonly lifecycle = new GameLifecycle('programming')
   private registerIndex = 0
   #completedRounds = 0
-  private decisionState: { group: ActivationDecisionGroup; answer?: ResolvedInstruction } | null = null
+  private resolution: ResolvingStep | null = null
+  private readonly damageSupply = new DamageSupply()
+  private readonly startPositions = new Map<RobotId, Position>()
   private environment: EnvironmentProgress | null = null
   private pendingRebootAction: PendingRebootAction | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
@@ -160,7 +175,10 @@ export class Game {
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
     this.deck = [...deck]
-    for (const { player, position } of players) this.robotPlacements.place(player.robot.id, position)
+    for (const { player, position } of players) {
+      this.robotPlacements.place(player.robot.id, position)
+      this.startPositions.set(player.robot.id, position)
+    }
     this.dealInitialHands()
   }
 
@@ -177,11 +195,12 @@ export class Game {
   }
 
   get snapshot(): GameSnapshot {
-    if (this.roster.players.some((player) => player.registers.slots.some((card) => card !== null))) {
+    if (this.winner === undefined && this.roster.players.some((player) => player.registers.slots.some((card) => card !== null))) {
       throw new Error('Cannot snapshot a game while cards sit in registers')
     }
     return {
       completedRounds: this.#completedRounds,
+      damageSupply: this.damageSupply.snapshot,
       players: this.roster.players.map((player) =>
         player.snapshot(this.robotPlacements.positionOf(player.robot.id))),
     }
@@ -192,8 +211,8 @@ export class Game {
   }
 
   get pendingDecisions(): DecisionGroup | null {
-    return this.nextReboot?.group ??
-      (this.decisionState?.answer === undefined ? this.decisionState?.group ?? null : null)
+    const choice = this.resolution?.choice
+    return this.nextReboot?.group ?? (choice?.answer === undefined ? choice?.group ?? null : null)
   }
 
   get players(): readonly Player[] {
@@ -223,13 +242,13 @@ export class Game {
   resume(): Result<ActivationProgress, ResumeError> {
     return this.lifecycle.resume().map(() => {
       this.recheckProgrammingPhase()
-      return this.recheckActivationPhase()
+      return this.resolution ? NO_PROGRESS : this.recheckActivationPhase()
     })
   }
 
   abort(): Result<void, AbortError> {
     return this.lifecycle.abort().map(() => {
-      this.decisionState = null
+      this.resolution = null
       this.pendingRebootAction = null
     })
   }
@@ -253,13 +272,13 @@ export class Game {
       ? started.robots.find(({ robotId }) => robotId === robot.id)
       : started.action.robotId === robot.id ? started.action : started.pushedRobots.find(({ robotId }) => robotId === robot.id))
     if (visible) return { position: visible.position, direction: visible.direction }
-    return pending?.before.get(robot.id) ?? { position: this.getRobotPosition(robot.id), direction: robot.direction }
+    return pending?.before.get(robot.id) ?? this.resolution?.before?.get(robot.id) ?? { position: this.getRobotPosition(robot.id), direction: robot.direction }
   }
 
   registerViewsFor(player: Player): readonly RegisterView[] {
     return player.registers.publicView(
       this.registerIndex,
-      this.activatedRobotIds.has(player.robot.id) || this.decisionState?.group.playerId === player.id,
+      this.activatedRobotIds.has(player.robot.id) || this.resolution?.actorId === player.id,
     )
   }
 
@@ -281,6 +300,7 @@ export class Game {
       const player = new Player(randomUUID(), robot, Deck.fromTemplate(this.deck))
       player.drawHand()
       this.robotPlacements.place(robot.id, position)
+      this.startPositions.set(robot.id, position)
       this.roster.add(player)
       return player
     })
@@ -291,17 +311,20 @@ export class Game {
     if (removed.isErr()) return NO_PROGRESS
     const player = removed.value
     this.robotPlacements.remove(player.robot.id)
+    this.startPositions.delete(player.robot.id)
     this.submittedPlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
-    if (this.decisionState?.group.playerId === playerId) this.decisionState = null
+    const choice = this.resolution?.choice
+    if (choice?.group.playerId === playerId && choice.answer === undefined) choice.answer = ''
+    for (const instruction of player.heldDamage) this.damageSupply.replenish(instruction)
     if (this.pendingRebootAction) {
       this.pendingRebootAction.reboots = this.pendingRebootAction.reboots.filter(
         ({ group, result }) => group.playerId !== playerId || result.direction !== undefined,
       )
       if (this.roster.players.length === 0) this.pendingRebootAction = null
     }
-    const progress = this.recheckActivationPhase()
+    const progress = this.resolution ? NO_PROGRESS : this.recheckActivationPhase()
     this.recheckProgrammingPhase()
     return progress
   }
@@ -320,7 +343,7 @@ export class Game {
     }
     const hand = new Map(player.hand.map((card) => [card.id, card]))
     const program = cardIds.map((id) => hand.get(id))
-    if (!program.every((card): card is Card => card !== undefined)) {
+    if (!program.every((card): card is Card => card !== undefined) || program[0].instruction === 'AGAIN') {
       return err('INVALID_PROGRAM')
     }
     return ok(program)
@@ -354,9 +377,22 @@ export class Game {
     const validatedPrograms: { player: Player; cards: readonly Card[] }[] = []
     for (const player of this.players) {
       if (this.submittedPlayerIds.has(player.id)) continue
-      const selectedIds = new Set(player.registers.slots.map((card) => card?.id))
+      const slots = [...player.registers.slots]
+      if (slots[0]?.instruction === 'AGAIN') slots[0] = null
+      const selectedIds = new Set(slots.map((card) => card?.id))
       const available = player.hand.filter((card) => !selectedIds.has(card.id))
-      const cards = player.registers.slots.map((card) => card ?? available.shift())
+      if (!slots[0]) {
+        const first = available.findIndex(({ instruction }) => instruction !== 'AGAIN')
+        if (first >= 0) {
+          slots[0] = available.splice(first, 1)[0]
+        } else {
+          const selected = slots.findIndex((card) => card !== null && card.instruction !== 'AGAIN')
+          if (selected < 0) return err('INVALID_PROGRAM')
+          slots[0] = slots[selected]
+          slots[selected] = null
+        }
+      }
+      const cards = slots.map((card) => card ?? available.shift())
       if (!cards.every((card): card is Card => card !== undefined)) return err('INVALID_PROGRAM')
       const checked = this.checkProgram(player, cards.map((card) => card.id))
       if (checked.isErr()) return err(checked.error)
@@ -379,6 +415,7 @@ export class Game {
         return err('INVALID_PROGRAM')
       }
       const program: readonly (Card | null)[] = cardIds.map((id) => id === null ? null : hand.get(id)!)
+      if (program[0]?.instruction === 'AGAIN') return err('INVALID_PROGRAM')
       player.updateRegisters(program)
       return ok(undefined)
     })
@@ -411,14 +448,24 @@ export class Game {
   }
 
   executeNextStep(): ActivationStep {
-    if (this.requirePhase('activation').isErr()) throw new Error('Game is not executing')
-    if (this.pendingRebootAction) return this.continueRebootAction(this.pendingRebootAction)
+    if (!this.resolution && this.pendingRebootAction) return this.continueRebootAction(this.pendingRebootAction)
+    const group = this.prepareNextDecisions()
+    if (group?.decisions[0].kind === 'card') throw new Error('An interactive card requires a choice before execution')
+    if (group) throw new Error('A damage card requires a choice before execution')
+    const step = this.resolution?.ready
+    if (!step) throw new Error('Game is not executing')
+    this.resolution = null
+    return step
+  }
+
+  private *resolveStep(player: Player | undefined): Resolution<ActivationStep> {
     const before = new Map(this.roster.players.map(({ robot }) => [robot.id, this.robotSnapshot(robot)]))
     const environment = this.environment
     if (environment === null) {
+      if (!player) throw new Error('No robots remain to activate')
       const movement: CardMovement = { reboots: [] }
-      const result = this.executeNextAction(movement)
-      return this.stageReboots({ type: 'robot', result }, before, movement.beforeFall)
+      const result = yield* this.resolveRobotAction(player, movement)
+      return yield* this.prepareReboots({ type: 'robot', result }, before, movement.beforeFall)
     }
 
     const steps = environmentStepsFor(this.board)
@@ -445,7 +492,7 @@ export class Game {
     environment.stepIndex++
     const progress = environment.stepIndex === steps.length
       ? this.concludeRegister() : NO_PROGRESS
-    return this.stageReboots(
+    return yield* this.prepareReboots(
       { type: 'environment', result: { ...applied, ...progress } }, before,
       changes.kind === 'CONVEYORS' ? changes : undefined,
     )
@@ -456,10 +503,10 @@ export class Game {
     this.robotPlacements.moveSimultaneously(changes.robots)
     // Assign reboot destinations in fall-square reading order.
     const arrivals = [...changes.robots].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
-    for (const { robotId, position, direction } of arrivals) {
+    for (const { robotId, position, direction, travelDirection } of arrivals) {
       const robot = this.roster.requireOwner(robotId).robot
       robot.turn(direction - robot.direction)
-      this.resolveMovementEntry(robot, position, reboots)
+      this.resolveMovementEntry(robot, position, neighbour(position, opposite(travelDirection)), reboots)
     }
 
     if (reboots.length > 0) {
@@ -476,10 +523,24 @@ export class Game {
     return { kind: changes.kind, robots, reboots }
   }
 
+  private *prepareReboots(
+    step: ResolvedActivationStep, before: PendingRebootAction['before'], movement?: Position | ConveyorChanges,
+  ): Resolution<ActivationStep> {
+    if (!('reboots' in step.result) || step.result.reboots.length === 0) return step
+    this.resolution!.before = before
+    for (const { robotId, cause } of step.result.reboots) {
+      const owner = this.roster.getOwner(robotId)
+      if (owner.isOk()) yield* this.awardDamage(owner.value, 'SPAM', 2)
+      if (cause === 'WORM') this.damageSupply.replenish(cause)
+    }
+    return this.stageReboots(step, before, movement)
+  }
+
   private stageReboots(
     step: ResolvedActivationStep, before: PendingRebootAction['before'], movement?: Position | ConveyorChanges,
   ): ActivationStep {
-    const reboots = 'reboots' in step.result ? step.result.reboots : []
+    const reboots = 'reboots' in step.result
+      ? step.result.reboots.filter(({ robotId }) => this.roster.getOwner(robotId).isOk()) : []
     if (!reboots.length) return step
     const first = reboots[0]
     const facing = before.get(first.robotId)?.direction
@@ -605,7 +666,8 @@ export class Game {
 
       for (const id of movedRobotIds) {
         const movedRobot = this.roster.requireOwner(id).robot
-        const entry = this.resolveMovementEntry(movedRobot, this.getRobotPosition(id), movement.reboots)
+        const position = this.getRobotPosition(id)
+        const entry = this.resolveMovementEntry(movedRobot, position, neighbour(position, opposite(direction)), movement.reboots)
         if (entry === 'stop') {
           movement.beforeFall ??= id === robot.id ? start : movedTo
           if (id === robot.id) return
@@ -614,36 +676,27 @@ export class Game {
     }
   }
 
-  private executeNextAction(movement: CardMovement): NextActionResult {
-    const player = this.nextPlayerByPriority()
-    if (!player) throw new Error('No robots remain to activate')
-
+  private *resolveRobotAction(player: Player, movement: CardMovement): Resolution<NextActionResult> {
     const robot = player.robot
     const registerIndex = this.registerIndex
+    const start = this.getRobotPosition(robot.id)
     const card = player.registers.cardAt(UnsignedInteger(registerIndex))
-    const instruction = this.instructionForRegister(player, card, registerIndex)
-    if (
-      (instruction === 'SANDBOX_ROUTINE'
-        || instruction === 'WEASEL_ROUTINE')
-      && this.decisionState?.answer === undefined
-    ) {
-      throw new Error('An interactive card requires a choice before execution')
-    }
-    const previousPositions = this.roster.players.map((player) => this.robotPlacements.positionOf(player.robot.id))
-    const resolvedInstruction = this.executeCard(robot, instruction, movement)
-    this.activatedRobotIds.add(robot.id)
+    const previousPositions = new Map(this.players.map(({ robot }) => [robot.id, this.getRobotPosition(robot.id)]))
+    const resolvedInstruction = yield* this.resolveRegister(player, card, movement)
+    const present = this.roster.getPlayer(player.id).isOk()
+    if (present) this.activatedRobotIds.add(robot.id)
     const action: RobotActionResult = {
       robotId: robot.id,
       card,
       resolvedInstruction,
-      position: this.robotPlacements.positionOf(robot.id),
+      position: present ? this.getRobotPosition(robot.id) : start,
       direction: robot.direction,
     }
-    const pushedRobots = this.roster.players.flatMap(({ robot: other }, index) => {
+    const pushedRobots = this.roster.players.flatMap(({ robot: other }) => {
       if (other.id === robot.id) return []
       const position = this.robotPlacements.positionOf(other.id)
-      const previous = previousPositions[index]
-      if (samePosition(position, previous)) return []
+      const previous = previousPositions.get(other.id)
+      if (previous && samePosition(position, previous)) return []
       return [{ robotId: other.id, position, direction: other.direction }]
     })
 
@@ -652,31 +705,26 @@ export class Game {
   }
 
   prepareNextDecisions(): DecisionGroup | null {
-    if (this.requirePhase('activation').isErr()) return null
-    if (this.pendingRebootAction || this.decisionState) return this.pendingDecisions
-    if (this.hasPendingEnvironment) return null
-
-    const player = this.nextPlayerByPriority()
-    if (!player) return null
-
-    const card = player.registers.cardAt(UnsignedInteger(this.registerIndex))
-    const instruction = this.instructionForRegister(player, card, this.registerIndex)
-    if (instruction !== 'SANDBOX_ROUTINE' && instruction !== 'WEASEL_ROUTINE') return null
-
-    const group: ActivationDecisionGroup = {
-      id: randomUUID(),
-      playerId: player.id,
-      decisions: [{
-        id: randomUUID(),
-        kind: 'card',
-        registerIndex: this.registerIndex,
-        instruction,
-        options: instruction === 'SANDBOX_ROUTINE'
-          ? Object.keys(effects) as ResolvedInstruction[]
-          : ['TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
-      }],
+    if (this.resolution?.ready) return null
+    if (this.requirePhase('activation').isErr() || this.pendingDecisions || this.pendingRebootAction) {
+      return this.pendingDecisions
     }
-    this.decisionState = { group }
+    if (!this.resolution) {
+      const player = this.hasPendingEnvironment ? undefined : this.nextPlayerByPriority()
+      if (!this.hasPendingEnvironment && !player) return null
+      this.resolution = { iterator: this.resolveStep(player), actorId: player?.id }
+    }
+    const resolution = this.resolution
+    const next = resolution.iterator.next(resolution.choice?.answer ?? '')
+    resolution.choice = undefined
+    if (next.done) {
+      resolution.ready = next.value
+      return null
+    }
+    const { playerId, choice } = next.value
+    const decision = { ...choice, id: randomUUID(), registerIndex: this.registerIndex }
+    const group = { id: randomUUID(), playerId, decisions: [decision] } satisfies DecisionGroup
+    resolution.choice = { group }
     return group
   }
 
@@ -696,7 +744,7 @@ export class Game {
       const answer = decision.options.find((option) => option === submission.option)
       if (answer === undefined) return err('INVALID_DECISIONS')
 
-      this.decisionState = { group: this.decisionState!.group, answer }
+      this.resolution!.choice!.answer = answer
       return ok(undefined)
     })
   }
@@ -720,7 +768,7 @@ export class Game {
     this.registerIndex = 0
     this.activatedRobotIds.clear()
     this.cancelledRobotIds.clear()
-    this.decisionState = null
+    this.resolution = null
   }
 
   private nextPlayerByPriority(): Player | undefined {
@@ -751,41 +799,107 @@ export class Game {
     return nextPlayer
   }
 
-  private instructionForRegister(
-    player: Player,
-    card: Card,
-    registerIndex: number,
-  ): RegisterInstruction | undefined {
+  private *resolveRegister(player: Player, card: Card, movement: CardMovement): Resolution<ResolvedInstruction | undefined> {
+    let repeatedDamage = false
+    let current: Card | undefined = card
+    let damagePlayed = 0
+    while (current && this.roster.getPlayer(player.id).isOk()) {
+      if (this.registerIndex === 0 && current.instruction === 'AGAIN') {
+        current = player.drawReplacement()
+        continue
+      }
+      const instruction = this.instructionForRegister(player, current.instruction)
+      if (!isDamageInstruction(instruction)) {
+        if (repeatedDamage) player.rememberRepeatSource(this.registerIndex, instruction)
+        return yield* this.executeCard(player, instruction, movement)
+      }
+      if (isDamageInstruction(current.instruction)) {
+        if (damagePlayed++ === DAMAGE_CARD_COUNT) {
+          // A depleted supply can keep recycling fallback damage during a draw.
+          player.discard([current])
+          break
+        }
+        if (current === card) player.spendDamage(card)
+        const type = current.instruction
+        if (type === 'WORM') {
+          const position = this.getRobotPosition(player.robot.id)
+          movement.beforeFall = position
+          movement.reboots.push(this.rebootRobot(player.robot, position, position, 'WORM'))
+          return undefined
+        }
+        yield* this.applyDamageCard(player, type)
+        this.damageSupply.replenish(type)
+      } else if (current === card) {
+        repeatedDamage = true
+      }
+      if (this.roster.getPlayer(player.id).isErr()) break
+      current = player.drawReplacement()
+    }
+    if (repeatedDamage) player.rememberRepeatSource(this.registerIndex, undefined)
+    return undefined
+  }
+
+  private *awardDamage(player: Player, preferred: DamageInstruction, count: number): Resolution<void> {
+    for (let i = 0; i < count && this.roster.getPlayer(player.id).isOk(); i++) {
+      let card = this.damageSupply.draw(preferred)
+      if (!card) {
+        const options = this.damageSupply.available
+        if (options.length === 0) break
+        const answer = options.length === 1 ? options[0] : yield {
+          playerId: player.id, choice: { kind: 'damage', instruction: preferred, options },
+        }
+        if (this.roster.getPlayer(player.id).isErr()) break
+        const selected = options.find((option) => option === answer)
+        if (selected) card = this.damageSupply.draw(selected)
+      }
+      if (card) player.discard([card])
+    }
+  }
+
+  private *applyDamageCard(player: Player, instruction: Exclude<DamageInstruction, 'WORM'>): Resolution<void> {
+    if (instruction === 'TROJAN_HORSE') yield* this.awardDamage(player, 'SPAM', 2)
+    if (instruction !== 'VIRUS') return
+    const origin = this.getRobotPosition(player.robot.id)
+    for (const other of this.players) {
+      if (other === player || this.roster.getPlayer(other.id).isErr()) continue
+      const target = this.getRobotPosition(other.robot.id)
+      if (Math.abs(origin.x - target.x) + Math.abs(origin.y - target.y) <= 6) {
+        yield* this.awardDamage(other, 'VIRUS', 1)
+      }
+    }
+  }
+
+  private instructionForRegister(player: Player, instruction: Instruction | undefined): RegisterInstruction | undefined {
+    let index = this.registerIndex
     // Again and Repeat Routine follow the previous register so interactive cards ask again.
-    // TODO: Again after a damage card draws the top card of the player's deck.
-    let instruction = card.instruction
     while (instruction === 'AGAIN' || instruction === 'REPEAT_ROUTINE') {
-      if (registerIndex === 0) return undefined
-      registerIndex -= 1
-      instruction = player.registers.cardAt(UnsignedInteger(registerIndex)).instruction
+      if (index === 0) return undefined
+      instruction = player.instructionToRepeat(UnsignedInteger(--index))
     }
     return instruction
   }
 
-  private executeCard(
-    robot: Robot,
-    instruction: RegisterInstruction | undefined,
-    movement: CardMovement,
-  ): ResolvedInstruction | undefined {
+  private *executeCard(player: Player, instruction: ActivationInstruction | undefined, movement: CardMovement): Resolution<ResolvedInstruction | undefined> {
+    const robot = player.robot
     let resolved: ResolvedInstruction | undefined
     switch (instruction) {
       case 'SPEED_ROUTINE':
         resolved = 'MOVE_3'
         break
       case 'SANDBOX_ROUTINE':
-      case 'WEASEL_ROUTINE':
-        resolved = this.decisionState?.answer
+      case 'WEASEL_ROUTINE': {
+        const options: ResolvedInstruction[] = instruction === 'SANDBOX_ROUTINE'
+          ? Object.keys(effects) as ResolvedInstruction[] : ['TURN_LEFT', 'TURN_RIGHT', 'U_TURN']
+        const answer = yield {
+          playerId: player.id, choice: { kind: 'card', instruction, options },
+        }
+        resolved = options.find((option) => option === answer)
         break
+      }
       default:
         resolved = instruction
     }
-    this.decisionState = null
-    if (resolved === undefined) return undefined
+    if (resolved === undefined || this.roster.getPlayer(player.id).isErr()) return undefined
     const effect = effects[resolved]
     if (effect.kind === 'move') {
       const direction = effect.steps < 0 ? opposite(robot.direction) : robot.direction
@@ -796,14 +910,14 @@ export class Game {
     return resolved
   }
 
-  private resolveMovementEntry(robot: Robot, position: Position, reboots: RebootResult[]): 'continue' | 'stop' {
+  private resolveMovementEntry(robot: Robot, position: Position, from: Position, reboots: RebootResult[]): 'continue' | 'stop' {
     const tile = this.board.getTile(position)
     const effect = tile === undefined ? 'reboot' : tile.entryEffect
     switch (effect) {
       case undefined:
         return 'continue'
       case 'reboot':
-        reboots.push(this.rebootRobot(robot, position))
+        reboots.push(this.rebootRobot(robot, position, from))
         return 'stop'
       default: {
         const unexpectedEffect: never = effect
@@ -813,14 +927,17 @@ export class Game {
   }
 
   // Reboots on the free reboot tile closest to where the robot fell; ties keep board order.
-  private rebootRobot(robot: Robot, fellAt: Position): RebootResult {
+  private rebootRobot(robot: Robot, fellAt: Position, from: Position, cause?: 'WORM'): RebootResult {
     const distance = (tile: Position) => Math.abs(tile.x - fellAt.x) + Math.abs(tile.y - fellAt.y)
-    const closestFirst = [...this.board.rebootTiles].sort((a, b) => distance(a) - distance(b))
+    const start = this.startPositions.get(robot.id)
+    const rebootBoardPosition = this.board.getTile(fellAt) ? fellAt : from
+    const closestFirst = start && this.board.isOnStartingBoard(rebootBoardPosition) ? [start]
+      : [...this.board.rebootTiles].sort((a, b) => distance(a) - distance(b))
     let destination: Position | undefined
     let clearance: RebootResult['clearance']
     for (const position of closestFirst) {
       const blockerId = this.robotPlacements.occupantAt(position)
-      if (blockerId === undefined) {
+      if (blockerId === undefined || blockerId === robot.id) {
         destination = position
         break
       }
@@ -838,7 +955,6 @@ export class Game {
     if (destination === undefined) throw new Error('No safe reboot destination is available')
     if (clearance) this.robotPlacements.relocate(clearance.robotId, clearance.to)
     this.robotPlacements.relocate(robot.id, destination)
-    // TODO: Add two SPAM cards.
     this.cancelledRobotIds.add(robot.id)
     const player = this.roster.requireOwner(robot.id)
     player.discardProgram()
@@ -846,6 +962,7 @@ export class Game {
     return {
       robotId: robot.id, fellAt: { ...fellAt }, landedAt: { ...destination },
       ...(clearance ? { clearance } : {}),
+      ...(cause ? { cause } : {}),
     }
   }
 

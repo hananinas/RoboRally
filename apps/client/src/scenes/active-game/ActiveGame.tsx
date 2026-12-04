@@ -137,6 +137,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               player={{ name: username, lastCheckpoint }}
               robotColour={robotColour}
               checkpointCount={state.checkpointCount}
+              damageCounts={state.damageCounts}
               onLeave={onLeave}
               leaveDisabled={leaving || !state.connected}
               onLogout={onLogout}

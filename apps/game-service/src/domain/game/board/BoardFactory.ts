@@ -103,5 +103,8 @@ export function createBoard(layout: BoardLayout): Board {
   for (const { at } of pushPanels) requireOnBoard('Push panel', at)
   for (const at of energySpaces) requireOnBoard('Energy space', at)
 
-  return new Board(grid, antenna)
+  // Rulebook courses store one rectangle per physical board. Standalone maps have no separate start board.
+  const startingBoard = area.length > 1 ? area.find(({ x, y, width, height }) =>
+    startTiles.every(([sx, sy]) => sx >= x && sx < x + width && sy >= y && sy < y + height)) : undefined
+  return new Board(grid, antenna, startingBoard)
 }

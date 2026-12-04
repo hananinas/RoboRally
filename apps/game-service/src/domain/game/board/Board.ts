@@ -2,6 +2,7 @@ import type { LaserBeam, LaserStrength } from '@robo-rally/game-events'
 import { type Direction, type Position, neighbour, opposite, samePosition } from '@/domain/game/spatial'
 import type { RobotId } from '@/domain/game/ids'
 import { allowsPlacement, LaserTile, StartTile, type Tile } from '@/domain/game/board/Tile'
+import type { Rectangle } from '@/domain/game/board/BoardLayout'
 import { Integer } from '@/numbers'
 
 export type Antenna = Readonly<Position & { angle: number }>
@@ -26,6 +27,7 @@ export class Board {
   constructor(
     tiles: readonly (readonly (Tile | undefined)[])[],
     antenna: Antenna,
+    private readonly startingBoard?: Rectangle,
   ) {
     const width = tiles[0]?.length ?? 0
     if (width === 0 || tiles.some((row) => row.length !== width)) {
@@ -79,6 +81,11 @@ export class Board {
 
   get maxPlayers(): number {
     return this.startTiles.length
+  }
+
+  isOnStartingBoard({ x, y }: Position): boolean {
+    const area = this.startingBoard
+    return area !== undefined && x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height
   }
 
   getTile(position: Position): Tile | undefined {

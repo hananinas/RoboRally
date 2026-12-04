@@ -23,6 +23,8 @@ import type {
   SubmitProgram,
   DecisionsChanged,
   DecisionGroup,
+  DamageCounts,
+  DamageCountsChanged,
   VoteProposal,
   VotesChanged,
 } from '@robo-rally/game-events'
@@ -67,6 +69,7 @@ export type ClientGameState = {
   proposals: readonly VoteProposal[]
   players: readonly Player[]
   checkpointCount: number
+  damageCounts: DamageCounts
   board: BoardRenderModel | null
   playback: RobotPlaybackState
   playbackRegisters: ReadonlyMap<PlayerId, PublicRegisters> | null
@@ -100,6 +103,7 @@ export type GameStateEvent =
   | { type: 'connect-error'; message: string }
   | { type: 'aborted' }
   | { type: 'won'; payload: GameWon }
+  | { type: 'damage-counts'; payload: DamageCountsChanged }
   | { type: 'dealt'; hand: CardsDealt }
   | { type: 'reset' }
   | { type: 'error'; message: string }
@@ -143,6 +147,7 @@ export function createClientGameState(): ClientGameState {
     proposals: [],
     players: [],
     checkpointCount: 0,
+    damageCounts: { drawPile: 0, discardPile: 0 },
     board: null,
     playback: createRobotPlaybackState([]),
     playbackRegisters: null,
@@ -235,7 +240,7 @@ export function getFinalStandings(state: ClientGameState): readonly Standing[] {
 export function createSubmission(state: ClientGameState): SubmitProgram | null {
   if (!canProgram(state) || state.assignment === null) return null
   const [first, second, third, fourth, fifth] = state.registers
-  if (!first || !second || !third || !fourth || !fifth) return null
+  if (!first || first.instruction === 'AGAIN' || !second || !third || !fourth || !fifth) return null
   return {
     cardIds: [first.id, second.id, third.id, fourth.id, fifth.id],
   }
@@ -458,6 +463,7 @@ export function gameStateReducer(
         connectionGeneration: state.connectionGeneration,
         assignment: result.assignment,
         hand: result.hand,
+        damageCounts: result.damageCounts ?? { drawPile: 0, discardPile: 0 },
         registers: result.program,
         playbackProgram: snapshot.phase === 'EXECUTING' ? result.program : null,
         handVersion: result.hand.length > 0 ? 1 : 0,
@@ -486,6 +492,10 @@ export function gameStateReducer(
       }
       return joined.rebootDecision ? playRebootFall(joined, joined.rebootDecision, event.reducedMotion) : joined
     }
+    case 'damage-counts': {
+      const { gameId, drawPile, discardPile } = event.payload
+      return gameId === state.assignment?.gameId ? { ...state, damageCounts: { drawPile, discardPile } } : state
+    }
     case 'dealt': {
       const hand = event.hand
       if (!isHandEligible(state, hand) ||
@@ -512,15 +522,23 @@ export function gameStateReducer(
           event.action.registerIndex >= REGISTER_COUNT ||
           !state.playback.robots.some((robot) => robot.robotId === event.action.robotId ||
             event.action.pushedRobots.some((pushed) => pushed.robotId === robot.robotId))) return state
+      const { robotId, registerIndex, instruction, reboots } = event.action
+      const wormReboot = reboots.some((reboot) => reboot.robotId === robotId && reboot.cause === 'WORM')
       const registers: [...PublicRegisters] | null = player ? [...player.registers] : null
-      if (registers) registers[event.action.registerIndex] = { status: 'REVEALED', instruction: event.action.instruction }
+      if (registers) {
+        registers[registerIndex] = { status: 'REVEALED', instruction }
+        if (wormReboot) registers.fill({ status: 'EMPTY' }, registerIndex + 1)
+      }
       const next = adoptPendingHand(state)
+      const program = wormReboot && next.assignment?.robotId === robotId
+        ? next.registers.map((card, index) => index <= registerIndex ? card : null)
+        : next.registers
       const players = player && registers ? next.players.map((candidate) => candidate.playerId === player.playerId
         ? { ...candidate, registers } : candidate) : next.players
       const action = {
         ...event.action,
         handVersion: player ? next.handVersion : undefined,
-        program: next.registers,
+        program,
         publicRegisters: new Map(players.map((candidate) => [candidate.playerId, candidate.registers])),
       }
       return updatePlayback({
@@ -528,6 +546,7 @@ export function gameStateReducer(
         phase: 'EXECUTING',
         handReady: false,
         pendingHand: null,
+        registers: program,
         playbackProgram: state.playbackProgram ??
           (state.registers.some((card) => card !== null) ? state.registers : null),
         players,
@@ -545,10 +564,14 @@ export function gameStateReducer(
       if (!canProgram(state)) return state
       const card = state.hand.find((candidate) => candidate.id === event.cardId)
       if (!card) return state
+      if (event.registerIndex === 0 && card.instruction === 'AGAIN') {
+        return { ...state, error: 'Again needs a previous register.' }
+      }
       const registers = placeCard(state.registers, card, event.registerIndex)
       return registers === state.registers ? state : {
         ...state,
         registers,
+        error: null,
         registersPast: [...state.registersPast, state.registers],
         registersFuture: [],
       }
@@ -668,6 +691,7 @@ export function placeCard(
     !Number.isInteger(registerIndex) ||
     registerIndex < 0 ||
     registerIndex >= registers.length ||
+    (registerIndex === 0 && card.instruction === 'AGAIN') ||
     registers.some((registeredCard) => registeredCard?.id === card.id)
 
   if (cannotPlace) return registers
@@ -705,6 +729,8 @@ export function moveCard(
     !isRegister(fromIndex) ||
     !isRegister(toIndex) ||
     fromIndex === toIndex ||
+    (toIndex === 0 && registers[fromIndex]?.instruction === 'AGAIN') ||
+    (fromIndex === 0 && registers[toIndex]?.instruction === 'AGAIN') ||
     registers[fromIndex] === null
 
   if (cannotMove) return registers
