@@ -1,9 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { GEAR_ROTATIONS, ORIENTATIONS } from '@robo-rally/game-events'
-import { z } from 'zod'
-import { directionOf, type BoardLayout } from '@/domain/game/index'
-import { CONVEYOR_LAYOUTS, CONVEYOR_SPEEDS } from '@/domain/game/board/Tile'
-import { Integer, PositiveInteger, UnsignedInteger } from '@/numbers'
+import { parseBoardLayout, type BoardLayout } from '@/domain/game/index'
 
 export type StoredMap = Readonly<{
   id: string
@@ -17,63 +13,6 @@ export type MapRepository = Readonly<{
   loadAll: () => readonly StoredMap[]
 }>
 
-const coordinateSchema = z.tuple([z.number().int(), z.number().int()])
-
-const directionSchema = z.enum(ORIENTATIONS).transform(directionOf)
-
-// Strict, because the layouts are hand-authored: a mistyped optional key such as
-// "pit" would otherwise drop every pit on the board without complaint.
-const layoutSchema = z.strictObject({
-  area: z.array(z.strictObject({
-    x: z.number().int(),
-    y: z.number().int(),
-    width: z.number().int(),
-    height: z.number().int(),
-  }).transform(({ x, y, width, height }) => ({
-    x: UnsignedInteger(x), y: UnsignedInteger(y),
-    width: PositiveInteger(width), height: PositiveInteger(height),
-  }))).min(1),
-  antenna: z.strictObject({
-    x: z.number().int(),
-    y: z.number().int(),
-    angle: z.number(),
-  }).transform(({ x, y, angle }) => ({ x: Integer(x), y: Integer(y), angle })),
-  walls: z.array(z.strictObject({
-    at: coordinateSchema,
-    directions: z.array(directionSchema),
-  })),
-  checkpoints: z.array(coordinateSchema),
-  pits: z.array(coordinateSchema).optional(),
-  gears: z.array(z.strictObject({
-    at: coordinateSchema,
-    rotation: z.enum(GEAR_ROTATIONS),
-  })).optional(),
-  conveyors: z.array(z.strictObject({
-    at: coordinateSchema,
-    speed: z.literal(CONVEYOR_SPEEDS),
-    layout: z.enum(CONVEYOR_LAYOUTS),
-    direction: directionSchema,
-  })).optional(),
-  startTiles: z.array(coordinateSchema),
-  rebootTiles: z.array(z.strictObject({
-    at: coordinateSchema,
-    direction: directionSchema,
-  })),
-  pushPanels: z.array(z.strictObject({
-    at: coordinateSchema,
-    direction: directionSchema,
-    activeRegisters: z.array(z.union([
-      z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5),
-    ])).min(1),
-  })).optional(),
-  boardLasers: z.array(z.strictObject({
-    at: coordinateSchema,
-    direction: directionSchema,
-    beams: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  })).optional(),
-  energySpaces: z.array(coordinateSchema).optional(),
-})
-
 type MapRow = Readonly<{
   id: string
   name: string
@@ -83,11 +22,11 @@ type MapRow = Readonly<{
 }>
 
 function parseLayout(id: string, stored: string): BoardLayout {
-  const parsed = layoutSchema.safeParse(JSON.parse(stored))
-  if (!parsed.success) {
-    throw new Error(`Map ${id} has an unreadable layout: ${parsed.error.message}`)
+  const parsed = parseBoardLayout(stored)
+  if (parsed.isErr()) {
+    throw new Error(`Map ${id} has an unreadable layout: ${parsed.error}`)
   }
-  return parsed.data
+  return parsed.value
 }
 
 export function createMapRepository(database: DatabaseSync): MapRepository {
