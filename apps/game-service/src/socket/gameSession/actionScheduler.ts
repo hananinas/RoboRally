@@ -36,13 +36,13 @@ export function createActionScheduler(
 
   const damageCounts = new Map<PlayerId, DamageCounts>()
 
-  function announceDamage(): void {
+  function announceDamage(laserVolley = false): void {
     for (const player of game.players) {
       const previous = damageCounts.get(player.id) ?? { drawPile: 0, discardPile: 0 }
       const counts = player.damageCounts
       if (previous.drawPile === counts.drawPile && previous.discardPile === counts.discardPile) continue
       damageCounts.set(player.id, counts)
-      io.to(playerRoom(player.id)).emit('cards.damageChanged', { gameId: game.id, ...counts })
+      io.to(playerRoom(player.id)).emit('cards.damageChanged', { gameId: game.id, ...counts, ...(laserVolley && { laserVolley: true }) })
     }
   }
 
@@ -104,7 +104,8 @@ export function createActionScheduler(
         const group = game.prepareNextDecisions()
         if (group) {
           announceDecisions(group)
-          announceDamage()
+          // Finish any substitute-card choices before announcing the volley total.
+          if (group.decisions[0].kind !== 'damage') announceDamage()
           return
         }
 
@@ -117,7 +118,7 @@ export function createActionScheduler(
             : 'beams' in result ? result.beams.length > 0 : result.robots.length > 0
           if (changed) io.to(publicRoom).emit('environment.stepResolved', result)
         }
-        announceDamage()
+        announceDamage(step.type === 'environment' && 'beams' in step.result)
         announceProgress(step.result, step.type === 'reboot' ? step.startedAction : undefined)
         scheduleNextAction()
       } catch (error) {

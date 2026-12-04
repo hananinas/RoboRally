@@ -1111,6 +1111,10 @@ components:
             properties:
               gameId:
                 $ref: '#/components/schemas/GameId'
+              laserVolley:
+                type: boolean
+                enum: [true]
+                description: Apply these counts at the start of the immediately preceding laser volley.
 
     CardsDealt:
       name: cards.dealt

@@ -182,7 +182,7 @@ export type LeaveResult = Readonly<{
 }>
 
 export type DamageCounts = Readonly<{ drawPile: number; discardPile: number }>
-export type DamageCountsChanged = DamageCounts & Readonly<{ gameId: GameId }>
+export type DamageCountsChanged = DamageCounts & Readonly<{ gameId: GameId; laserVolley?: true }>
 
 export type CardsDealt = Readonly<{
   gameId: GameId

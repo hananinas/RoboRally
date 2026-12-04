@@ -1,5 +1,6 @@
 import type {
   Card,
+  DamageCounts,
   EnvironmentStepResolved,
   Orientation,
   PlayerId,
@@ -35,6 +36,7 @@ type RebootAnimation = Readonly<{
   | Readonly<{ stage: 'fall' }>
   | Readonly<{ stage: 'landing'; clearance?: RebootEffect['clearance'] }>
 )
+type DamageUpdate = Readonly<{ kind: 'DAMAGE_COUNTS'; counts: DamageCounts }>
 export type PlaybackResult = ResolvedRobotAction | EnvironmentStepResolved | RebootAnimation
 
 type PlacedRobot = Readonly<{ robotId: string; position: Position }>
@@ -51,7 +53,7 @@ export type DisplayRobot = Robot & Readonly<{
   motion?: Readonly<{ durationMs: number; delayMs?: number; moveEasing?: string; turnDurationMs?: number }>
 }>
 export type PlaybackAction = Readonly<{
-  action: PlaybackResult
+  action: PlaybackResult | DamageUpdate
   phases: readonly PlaybackPhase[]
   showRegister: boolean
 }>
@@ -86,10 +88,12 @@ export type RobotPlaybackState = Readonly<{
   revealingRegister: boolean
   lastRegister: Readonly<{ handVersion: number; index: number }> | null
   durationMs: number
+  damageCounts: DamageCounts
   checkpoints: ReadonlyMap<PlayerId, number>
 }>
 
 export type RobotPlaybackEvent =
+  | Readonly<{ type: 'damage-counts'; counts: DamageCounts; laserVolley?: boolean }>
   | Readonly<{ type: 'enqueue'; action: PlaybackResult; board?: BoardRenderModel | null }>
   | Readonly<{ type: 'advance' }>
   | Readonly<{ type: 'complete' }>
@@ -242,6 +246,7 @@ function stagedRebootPhases(action: RebootAnimation, from: Position): readonly P
 // Where the robot stands once every action already in playback has finished.
 function settledPosition(state: RobotPlaybackState, robotId: string): Position | undefined {
   for (const { action } of [...state.pending].reverse()) {
+    if ('kind' in action && action.kind === 'DAMAGE_COUNTS') continue
     const position = affectedPosition(action, robotId)
     if (position) return position
   }
@@ -252,6 +257,7 @@ function settledPosition(state: RobotPlaybackState, robotId: string): Position |
 export function createRobotPlaybackState(
   robots: readonly Robot[],
   progress: readonly { playerId: PlayerId; lastCheckpoint: number }[] = [],
+  damageCounts: DamageCounts = { drawPile: 0, discardPile: 0 },
 ): RobotPlaybackState {
   return {
     robots: robots.map((robot) => ({
@@ -264,6 +270,7 @@ export function createRobotPlaybackState(
     revealingRegister: false,
     lastRegister: null,
     durationMs: 0,
+    damageCounts,
     checkpoints: new Map(progress.map(({ playerId, lastCheckpoint }) => [playerId, lastCheckpoint])),
   }
 }
@@ -375,8 +382,13 @@ function startAction(state: RobotPlaybackState, action: PlaybackResult): RobotPl
 }
 
 function startNext(state: RobotPlaybackState): RobotPlaybackState {
+  let damageCounts = state.damageCounts
   const checkpoints = new Map(state.checkpoints)
   for (const [index, { action, phases, showRegister }] of state.pending.entries()) {
+    if ('kind' in action && action.kind === 'DAMAGE_COUNTS') {
+      damageCounts = action.counts
+      continue
+    }
     if ('kind' in action && action.kind === 'CHECKPOINTS') {
       for (const { playerId, lastCheckpoint } of action.checkpointProgress) {
         if (lastCheckpoint > (checkpoints.get(playerId) ?? 0)) checkpoints.set(playerId, lastCheckpoint)
@@ -396,6 +408,7 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
       phases: livePhases,
       lastRegister: register ?? state.lastRegister,
       checkpoints,
+      damageCounts,
     }, action)
     // A card with no motion already gets a short hold of its own.
     const revealingRegister = showRegister && register !== null &&
@@ -413,6 +426,7 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
     phases: [],
     revealingRegister: false,
     durationMs: 0,
+    damageCounts,
     checkpoints,
   }
 }
@@ -441,6 +455,20 @@ export function robotPlaybackReducer(
   state: RobotPlaybackState,
   event: RobotPlaybackEvent,
 ): RobotPlaybackState {
+  if (event.type === 'damage-counts') {
+    // Socket.IO delivers a private volley total immediately after its public beams.
+    // Apply it when those beams start. Other totals (including a new deal) follow
+    // everything the server has already sent.
+    const last = state.pending.at(-1)
+    if (!state.active || (event.laserVolley && !last)) return { ...state, damageCounts: event.counts }
+    const update: PlaybackAction = {
+      action: { kind: 'DAMAGE_COUNTS', counts: event.counts }, phases: [], showRegister: false,
+    }
+    const pending = event.laserVolley && last && 'beams' in last.action
+      ? [...state.pending.slice(0, -1), update, last]
+      : [...state.pending, update]
+    return { ...state, pending }
+  }
   if (event.type === 'reset') return createRobotPlaybackState(event.robots)
   if (event.type === 'remove') {
     const robots = state.robots.filter((robot) => robot.robotId !== event.robotId)

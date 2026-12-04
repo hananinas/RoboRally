@@ -154,6 +154,7 @@ describe('started game membership over Socket.IO', () => {
     const [choice] = group.decisions
     expect(choice).toMatchObject({ kind: 'damage', instruction: 'SPAM', options: ['TROJAN_HORSE', 'WORM', 'VIRUS'] })
     expect(game.currentRegister).toBe(0)
+    expect(received).not.toHaveBeenCalled()
     expect(await target.emitWithAck('game.submitDecisions', {
       groupId: group.id, answers: [{ decisionId: choice.id, option: 'VIRUS' }],
     })).toEqual({ outcome: 'ACCEPTED' })
@@ -165,7 +166,7 @@ describe('started game membership over Socket.IO', () => {
       { ...hit, origin: { x: 13, y: 7 }, orientation: 'WEST' },
     ]) })
     expect('beams' in step && step.beams).toHaveLength(2)
-    await vi.waitFor(() => expect(received).toHaveBeenCalledWith({ gameId: game.id, drawPile: 0, discardPile: 2 }))
+    await vi.waitFor(() => expect(received).toHaveBeenCalledWith({ gameId: game.id, drawPile: 0, discardPile: 2, laserVolley: true }))
     expect(game.players[1].heldDamage).toEqual(['SPAM', 'VIRUS'])
     expect(leftDamage).not.toHaveBeenCalled()
   })

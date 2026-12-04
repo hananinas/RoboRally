@@ -23,7 +23,6 @@ import type {
   SubmitProgram,
   DecisionsChanged,
   DecisionGroup,
-  DamageCounts,
   DamageCountsChanged,
   VoteProposal,
   VotesChanged,
@@ -69,7 +68,6 @@ export type ClientGameState = {
   proposals: readonly VoteProposal[]
   players: readonly Player[]
   checkpointCount: number
-  damageCounts: DamageCounts
   board: BoardRenderModel | null
   playback: RobotPlaybackState
   playbackRegisters: ReadonlyMap<PlayerId, PublicRegisters> | null
@@ -147,7 +145,6 @@ export function createClientGameState(): ClientGameState {
     proposals: [],
     players: [],
     checkpointCount: 0,
-    damageCounts: { drawPile: 0, discardPile: 0 },
     board: null,
     playback: createRobotPlaybackState([]),
     playbackRegisters: null,
@@ -463,7 +460,6 @@ export function gameStateReducer(
         connectionGeneration: state.connectionGeneration,
         assignment: result.assignment,
         hand: result.hand,
-        damageCounts: result.damageCounts ?? { drawPile: 0, discardPile: 0 },
         registers: result.program,
         playbackProgram: snapshot.phase === 'EXECUTING' ? result.program : null,
         handVersion: result.hand.length > 0 ? 1 : 0,
@@ -487,14 +483,17 @@ export function gameStateReducer(
           programSubmitted: player.programSubmitted,
           registers: player.registers,
         })),
-        playback: createRobotPlaybackState(snapshot.robots, snapshot.players),
+        playback: createRobotPlaybackState(snapshot.robots, snapshot.players, result.damageCounts),
         board: createBoardFromSnapshot(snapshot.board, snapshot.antenna),
       }
       return joined.rebootDecision ? playRebootFall(joined, joined.rebootDecision, event.reducedMotion) : joined
     }
     case 'damage-counts': {
-      const { gameId, drawPile, discardPile } = event.payload
-      return gameId === state.assignment?.gameId ? { ...state, damageCounts: { drawPile, discardPile } } : state
+      const { gameId, drawPile, discardPile, laserVolley } = event.payload
+      if (gameId !== state.assignment?.gameId) return state
+      return { ...state, playback: robotPlaybackReducer(state.playback, {
+        type: 'damage-counts', counts: { drawPile, discardPile }, laserVolley,
+      }) }
     }
     case 'dealt': {
       const hand = event.hand

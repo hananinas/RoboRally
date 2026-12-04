@@ -420,4 +420,5 @@ The `ROBOT_LASERS` step comes after board lasers and before checkpoints, on ever
 board. Active robots fire forward at the first robot in range unless a wall or
 the priority antenna blocks the shot. Each hit awards one SPAM card through the
 damage resolution flow. The step emits beams only for hits. Damage counts are
-sent privately through `cards.damageChanged`.
+sent privately through `cards.damageChanged`. A count update marked `laserVolley`
+follows its beam event and takes effect when that volley appears on screen.
