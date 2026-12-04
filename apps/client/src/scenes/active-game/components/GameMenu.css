@@ -36,14 +36,6 @@
   background: var(--menu-option-active);
 }
 
-.entry-panel .game-menu__trigger {
-  color: var(--menu-surface);
-}
-
-.entry-panel .game-menu__trigger:is(:hover, :active, [aria-expanded='true']) {
-  color: var(--menu-text);
-}
-
 .game-menu__popover {
   position: fixed;
   position-anchor: --game-menu-trigger;
@@ -70,6 +62,7 @@
   padding: var(--ui-space-sm) 0;
   font-size: 1.75rem;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .game-menu__heading span {
@@ -188,13 +181,29 @@
   --menu-shadow: var(--hud-panel-shadow);
 }
 
-.game .game-menu__popover {
-  max-height: min(32rem, 68dvh);
+.entry .game-menu {
+  --menu-surface: var(--entry-panel);
+  --menu-text: var(--entry-text);
+  --menu-muted: var(--entry-muted);
+  --menu-border: var(--entry-border);
+  --menu-option-surface: var(--entry-inset);
+  --menu-option-hover: var(--entry-background);
+  --menu-option-active: var(--entry-background);
+}
+
+.entry .game-menu__trigger,
+.game .game-menu__trigger {
+  background: var(--menu-surface);
   border: 1px solid var(--menu-border);
 }
 
-.game .game-menu__trigger {
-  background: transparent;
+.entry .game-menu__popover {
+  border: 1px solid var(--menu-border);
+}
+
+.game .game-menu__popover {
+  max-height: min(32rem, 68dvh);
+  border: 1px solid var(--menu-border);
 }
 
 .game .game-menu__trigger-icon {

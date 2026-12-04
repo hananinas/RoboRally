@@ -20,9 +20,11 @@
   box-shadow: var(--theme-panel-shadow);
 }
 
-.entry-panel h1 {
-  margin: 0;
-  font-size: 22px;
+.entry-topbar {
+  position: fixed;
+  top: var(--entry-space-3);
+  right: var(--entry-space-3);
+  z-index: 10;
 }
 
 .entry-panel__eyebrow {
@@ -32,13 +34,6 @@
   font-weight: 600;
   letter-spacing: 1.5px;
   text-transform: uppercase;
-}
-
-.entry-panel__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--entry-space-5);
 }
 
 .entry-validation {
@@ -194,7 +189,7 @@
   gap: var(--entry-space-4);
   width: min(100% - 32px, 420px);
   margin-block: auto;
-  padding-block: var(--entry-space-5);
+  padding-block: calc(var(--ui-control-size) + 2 * var(--entry-space-3)) var(--entry-space-5);
 }
 
 .entry-layout--wide {

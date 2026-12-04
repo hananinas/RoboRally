@@ -1,20 +1,15 @@
 import { useId, useState } from 'react'
 import CheckpointProgress from './CheckpointProgress.tsx'
-import GameMenu from './GameMenu.tsx'
 import Panel from './Panel.tsx'
 
 type PlayerPanelProps = {
   player: { name: string; lastCheckpoint: number }
   robotColour?: string
   checkpointCount: number
-  onLeave?: () => void
-  leaveDisabled?: boolean
-  onLogout: () => void
-  onSettings: () => void
 }
 
 // Shows collapsible player details.
-function PlayerPanel({ player, robotColour, checkpointCount, onLeave, leaveDisabled, onLogout, onSettings }: PlayerPanelProps) {
+function PlayerPanel({ player, robotColour, checkpointCount }: PlayerPanelProps) {
   const [expanded, setExpanded] = useState(true)
   const detailsId = useId()
 
@@ -41,7 +36,6 @@ function PlayerPanel({ player, robotColour, checkpointCount, onLeave, leaveDisab
             aria-label={expanded ? 'Collapse player details' : 'Expand player details'}
             onClick={() => setExpanded((current) => !current)}
           />
-          <GameMenu onLeave={onLeave} leaveDisabled={leaveDisabled} onLogout={onLogout} onSettings={onSettings} />
         </div>
       </header>
       <div id={detailsId} className="player-panel__details" hidden={!expanded}>

@@ -2,7 +2,6 @@ import type { BoardMapName, BoardMapSummary, LobbySummary } from '@robo-rally/ga
 import { useState } from 'react'
 
 type LobbyScreenProps = {
-  username: string
   lobbies: readonly LobbySummary[]
   maps: readonly BoardMapSummary[]
   mapsLoaded: boolean
@@ -14,7 +13,7 @@ type LobbyScreenProps = {
   onRefresh: () => void
 }
 
-export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pending, connected, error, onJoin, onCreate, onRefresh }: LobbyScreenProps) {
+export default function LobbyScreen({ lobbies, maps, mapsLoaded, pending, connected, error, onJoin, onCreate, onRefresh }: LobbyScreenProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [creatingLobby, setCreatingLobby] = useState(false)
   const [selectedMap, setSelectedMap] = useState<BoardMapName | null>(null)
@@ -68,7 +67,6 @@ export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pendi
 
   return (
     <>
-      <p>{username}</p>
       <ul className="lobby-list" aria-label="Lobbies">
         {lobbies.length === 0 && !error && (
           <li><p className="lobby lobby--message" role="status">No lobby is open right now.</p></li>

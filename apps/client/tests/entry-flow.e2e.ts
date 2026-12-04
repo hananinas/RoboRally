@@ -3,12 +3,13 @@ import { createLobby } from './browserClient.ts'
 
 test('creating a lobby uses the selected map and can return to the lobby list', async ({ page, game }) => {
   await page.goto('/')
+  await expect(page.getByRole('region', { name: 'RoboRally' }).getByRole('heading', { name: 'RoboRally' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Game options', exact: true }).click()
   const settings = page.getByRole('region', { name: 'Game options' })
-  await expect(settings.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
-  await expect(settings.getByRole('button', { name: 'Account Settings' })).toBeEnabled()
+  await expect(settings.locator('.game-menu__heading')).toContainText('Player 1')
+  await expect(settings.getByRole('button', { name: 'Account settings' })).toBeEnabled()
   await expect(settings.getByRole('button', { name: 'Leave game' })).toHaveCount(0)
-  await expect(settings.getByText('Keybindings', { exact: true })).toHaveCount(0)
+  await expect(settings.locator('summary')).toContainText('Hotkeys (gameplay only)')
   await page.keyboard.press('Escape')
   await expect(settings).toBeHidden()
 
