@@ -93,6 +93,7 @@ export function createBoardScene(
       sliceIndex: number,
       stackBaseLayer?: number,
     ) {
+      if (slice.component === 'rebootClearance' && cell.clearanceDirection === undefined) return
       const height = slice.layer / config.parallaxReferenceLayer
       const liftHeight =
         stackBaseLayer === undefined

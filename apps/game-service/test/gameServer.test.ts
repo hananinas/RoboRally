@@ -104,6 +104,13 @@ describe('started game membership over Socket.IO', () => {
   const submission = (initial: GameInitialization) => submitProgramSchema.parse({
     cardIds: initial.hand.slice(0, 5).map((card) => card.id),
   })
+  function keepRebootFacing(client: Client, joined: GameInitialization) {
+    client.on('game.decisionsChanged', ({ rebootDecision: choice, decisionPlayerId }) => {
+      if (choice && decisionPlayerId === joined.assignment.playerId) client.emit(
+        'game.submitDecisions', { groupId: choice.id, answers: [{ decisionId: choice.id, option: choice.orientation }] }, () => {},
+      )
+    })
+  }
   // Deck.draw is fixed to always take the front of the pile (see test/setup.ts), so
   // the first card of every freshly dealt hand is deterministically a MOVE_1.
   function raw(client: Client, event: string, payload: unknown): Promise<unknown> {
@@ -325,7 +332,7 @@ describe('started game membership over Socket.IO', () => {
     const ctx = contexts.mock.results.at(-1)!.value as gameSessionModule.GameSession
     for (const player of game.players) game.submitProgram(player.id, player.hand.slice(0, 5).map((card) => card.id))
     for (let action = 0; action < 9; action++) resolveRobotAction(game)
-    const execute = vi.spyOn(game, 'executeNextAction')
+    const execute = vi.spyOn(game, 'executeNextStep')
     const actions: unknown[] = []
     second.on('robot.actionResolved', (payload) => actions.push(payload))
 
@@ -340,7 +347,7 @@ describe('started game membership over Socket.IO', () => {
     const hand = new Promise((resolve) => second.once('cards.dealt', resolve))
     await getSnapshot(await connect('First'))
     await hand
-    expect(execute).toHaveBeenCalledOnce()
+    expect(execute.mock.results.filter(({ value }) => value?.type === 'robot')).toHaveLength(1)
     expect(actions).toHaveLength(1)
     expect(game.lastActivePhase).toBe('programming')
     expect(game.paused).toBe(false)
@@ -544,7 +551,7 @@ describe('started game membership over Socket.IO', () => {
     const game = currentGame()
 
     const aborted = new Promise((resolve) => first.once('game.aborted', resolve))
-    vi.spyOn(game, 'executeNextAction').mockImplementationOnce(() => { throw new Error('boom') })
+    vi.spyOn(game, 'executeNextStep').mockImplementationOnce(() => { throw new Error('boom') })
     await first.timeout(1000).emitWithAck('program.submit', submission(initial))
     await second.timeout(1000).emitWithAck('program.submit', submission(other))
     await aborted
@@ -558,6 +565,56 @@ describe('started game membership over Socket.IO', () => {
   })
 
   describe('pit results over Socket.IO', () => {
+    it('holds activation for the reboot owner, restores the decision on reconnect, and uses the chosen facing', async () => {
+      stageNextGame({ startTiles: [[13, 1], [13, 3]] })
+      const { members: [blocker, faller], initializations: [first, second] } = await startGame(['Blocker', 'Faller'], 'test-map')
+      const game = currentGame()
+      for (const { robot } of game.players) robot.turn(2)
+      const actions: RobotActionResolved[] = []
+      blocker.on('robot.actionResolved', (action) => actions.push(action))
+      const pending = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) =>
+        blocker.once('game.decisionsChanged', resolve))
+      await blocker.emitWithAck('program.submit', submission(first))
+      await faller.emitWithAck('program.submit', submission(second))
+
+      const { rebootDecision: choice, decisionPlayerId } = await pending
+      expect(decisionPlayerId).toBe(second.assignment.playerId)
+      expect(choice).toMatchObject({
+        robotId: second.assignment.robotId,
+        orientation: 'SOUTH', registerIndex: 0, fellAt: { x: 13, y: 4 },
+      })
+      if (!choice) throw new Error('Expected reboot choice')
+      const answer = { groupId: choice.id, answers: [{ decisionId: choice.id, option: 'WEST' }] }
+      expect(await blocker.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'INVALID_DECISIONS' })
+      expect(await raw(faller, 'game.submitDecisions', { ...answer, answers: [{ decisionId: choice.id, option: 'LEFT' }] })).toEqual({ outcome: 'INVALID_DECISIONS' })
+      expect((await getSnapshot(blocker)).state.robots.map((robot) => robot.position.coordinate))
+        .toEqual([{ x: 13, y: 2 }, { x: 13, y: 3 }])
+      expect(actions).toHaveLength(1)
+
+      await disconnect(faller)
+      expect((await getSnapshot(blocker)).state.paused).toBe(true)
+      const reconnected = await connect('Faller')
+      const restored = await getSnapshot(reconnected)
+      expect(restored.state.rebootDecision).toEqual(choice)
+      expect(restored.decisionGroup?.decisions).toEqual([choice])
+      expect(restored.state.paused).toBe(false)
+      const completed = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) =>
+        blocker.once('game.decisionsChanged', resolve))
+      expect(await reconnected.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'ACCEPTED' })
+      expect(await completed).toMatchObject({
+        decisionPlayerId: null,
+        completedReboot: {
+          robotId: second.assignment.robotId, landedAt: { x: 13, y: 2 }, orientation: 'WEST',
+          clearance: {
+            robotId: first.assignment.robotId,
+            to: { coordinate: { x: 12, y: 2 }, orientation: 'SOUTH' },
+          },
+        },
+      })
+      expect(await reconnected.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'INVALID_DECISIONS' })
+      expect(actions[1]?.position).toEqual({ coordinate: { x: 13, y: 2 }, orientation: 'WEST' })
+    })
+
     it('broadcasts a push and its rebooted robot to every client in one action', async () => {
       const column = 15
       const pitY = 9
@@ -570,14 +627,25 @@ describe('started game membership over Socket.IO', () => {
       const robotIds = members.map(({ joined }) => joined.assignment.robotId)
       game.players[0].robot.turn(2) // NORTH -> SOUTH, facing the pit
       game.players[1].robot.turn(3) // NORTH -> EAST
+      const starts: RobotActionResolved[] = []
+      sockets[0].on('game.decisionsChanged', ({ startedAction }) => {
+        if (startedAction && !('kind' in startedAction)) starts.push(startedAction)
+      })
       const actions: RobotActionResolved[][] = members.map(() => [])
-      members.forEach(({ client }, index) => client.on('robot.actionResolved', (action) => actions[index].push(action)))
+      members.forEach(({ client, joined }, index) => {
+        keepRebootFacing(client, joined)
+        client.on('robot.actionResolved', (action) => actions[index].push(action))
+      })
       const hands = members.map(({ client }) => new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve)))
       for (const { client, joined } of members) {
         expect(await client.timeout(1000).emitWithAck('program.submit', submission(joined))).toEqual({ outcome: 'ACCEPTED' })
       }
       await Promise.all(hands)
 
+      expect(starts[0]).toMatchObject({
+        robotId: robotIds[0], instruction: 'MOVE_1', registerIndex: 0, reboots: [],
+        position: { coordinate: { x: 15, y: 8 }, orientation: 'SOUTH' },
+      })
       expect(actions[0][0]).toEqual({
         gameId: game.id, registerIndex: 0, robotId: robotIds[0], instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1',
         playerId: initializations[0].assignment.playerId,
@@ -586,7 +654,8 @@ describe('started game membership over Socket.IO', () => {
           // (10,10) is the reboot tile closest to the pit at (15,9).
           { robotId: robotIds[1], position: { coordinate: { x: 10, y: 10 }, orientation: 'EAST' } },
         ],
-        reboots: [{ robotId: robotIds[1], fellAt: { x: column, y: pitY }, landedAt: { x: 10, y: 10 } }],
+        reboots: [{ robotId: robotIds[1], fellAt: { x: column, y: pitY }, landedAt: { x: 10, y: 10 }, orientation: 'EAST' }],
+        rebootsStaged: true,
       })
       // A cancelled robot sits out the rest of the round: the pushed robot never acts, and
       // the pusher drives into the same pit in register 1 and then stops acting too.
@@ -595,7 +664,10 @@ describe('started game membership over Socket.IO', () => {
       expect(registersOf(robotIds[0])).toEqual([0, 1])
       expect(registersOf(robotIds[1])).toEqual([])
       expect(actions[0].find((action) => action.robotId === robotIds[0] && action.registerIndex === 1)?.reboots)
-        .toEqual([{ robotId: robotIds[0], fellAt: { x: column, y: pitY }, landedAt: { x: 13, y: 2 } }])
+        .toMatchObject([{
+          robotId: robotIds[0], fellAt: { x: column, y: pitY }, landedAt: { x: 10, y: 10 }, orientation: 'SOUTH',
+          clearance: { robotId: robotIds[1], to: { coordinate: { x: 9, y: 10 }, orientation: 'EAST' } },
+        }])
       expect(actions[0]).toHaveLength(2)
       expect(actions[1]).toEqual(actions[0])
     })
@@ -604,6 +676,7 @@ describe('started game membership over Socket.IO', () => {
       // (3,2) is one tile north of the pit at (3,3).
       stageNextGame({ startTiles: [[3, 2]] })
       const { members: [client], initializations: [initial] } = await startGame(['First'], 'test-map')
+      keepRebootFacing(client, initial)
       expect(initial.state.board.tiles.find((tile) => tile.type === 'PIT'))
         .toEqual({ position: { x: 3, y: 3 }, type: 'PIT' })
       const game = currentGame()
@@ -632,13 +705,15 @@ describe('started game membership over Socket.IO', () => {
         pushedRobots: [], instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1',
         // (2,6) is the reboot tile closest to the pit at (3,3).
         position: { coordinate: { x: 2, y: 6 }, orientation: 'SOUTH' },
-        reboots: [{ robotId, fellAt: { x: 3, y: 3 }, landedAt: { x: 2, y: 6 } }],
+        reboots: [{ robotId, fellAt: { x: 3, y: 3 }, landedAt: { x: 2, y: 6 }, orientation: 'SOUTH' }],
+        rebootsStaged: true,
       })
       // Falling in register 0 cancels the only robot, so the round ends after one action.
       expect(actions).toHaveLength(1)
       expect(progress.flatMap((step) => step.checkpointProgress ?? [])).toEqual([])
       expect(events).toEqual([
         'program.finalized', 'game.registersChanged', 'program.submitted',
+        'game.decisionsChanged', 'game.decisionsChanged',
         'robot.actionResolved', 'environment.stepResolved', 'cards.dealt',
       ])
       const snapshot = await getSnapshot(client)
@@ -661,12 +736,11 @@ describe('started game membership over Socket.IO', () => {
       expect(restored.state.paused).toBe(false)
     })
 
-    it('broadcasts the next closest reboot tile to every member when the closest one is taken', async () => {
+    it('broadcasts pad clearance and the respawn to every member when the closest pad is taken', async () => {
       // Two robots fall into the pit at (3,3) in register 0, the dealt MOVE_1 carrying
       // each one step. (3,2) is 9 from the antenna at (10,0) and (2,3) is 11, so the
-      // first faller claims (2,6), the reboot tile closest to the pit, and the second
-      // must take the next one. (13,2) and (2,13) are both 11 away; (13,2) wins the tie
-      // because it comes first in reading order. (10,13) is 13 away, so robot2 acts last.
+      // first faller claims (2,6), then the second faller moves it east to clear the pad.
+      // (10,13) is 13 away, so the third robot acts last.
       stageNextGame({ startTiles: [[3, 2], [2, 3], [10, 13]] })
       const { members: sockets, initializations } = await startGame(['First', 'Second', 'Third'], 'test-map')
       const members = sockets.map((client, index) => ({ client, joined: initializations[index] }))
@@ -676,8 +750,9 @@ describe('started game membership over Socket.IO', () => {
       game.players[1].robot.turn(3) // NORTH -> EAST, also facing the pit
       const actions: RobotActionResolved[][] = members.map(() => [])
       const dealt: CardsDealt[][] = members.map(() => [])
-      for (const [index, { client }] of members.entries()) {
+      for (const [index, { client, joined }] of members.entries()) {
         await getSnapshot(client)
+        keepRebootFacing(client, joined)
         client.on('robot.actionResolved', (action) => actions[index].push(action))
         client.on('cards.dealt', (hand) => dealt[index].push(hand))
       }
@@ -700,12 +775,21 @@ describe('started game membership over Socket.IO', () => {
         playerId: initializations[0].assignment.playerId,
         pushedRobots: [],
         position: { coordinate: { x: 2, y: 6 }, orientation: 'SOUTH' },
-        reboots: [{ robotId: robotIds[0], fellAt: { x: 3, y: 3 }, landedAt: { x: 2, y: 6 } }],
+        reboots: [{ robotId: robotIds[0], fellAt: { x: 3, y: 3 }, landedAt: { x: 2, y: 6 }, orientation: 'SOUTH' }],
+        rebootsStaged: true,
       })
       expect(actions[0][1]).toMatchObject({
         registerIndex: 0, robotId: robotIds[1],
-        position: { coordinate: { x: 13, y: 2 }, orientation: 'EAST' },
-        reboots: [{ robotId: robotIds[1], fellAt: { x: 3, y: 3 }, landedAt: { x: 13, y: 2 } }],
+        position: { coordinate: { x: 2, y: 6 }, orientation: 'EAST' },
+        pushedRobots: [{ robotId: robotIds[0], position: { coordinate: { x: 3, y: 6 }, orientation: 'SOUTH' } }],
+        reboots: [{
+          robotId: robotIds[1], fellAt: { x: 3, y: 3 }, landedAt: { x: 2, y: 6 }, orientation: 'EAST',
+          clearance: {
+            robotId: robotIds[0],
+            from: { coordinate: { x: 2, y: 6 }, orientation: 'SOUTH' },
+            to: { coordinate: { x: 3, y: 6 }, orientation: 'SOUTH' },
+          },
+        }],
       })
       expect(actions[0].slice(0, 3).map((action) => action.robotId)).toEqual([robotIds[0], robotIds[1], robotIds[2]])
       expect(actions[0].slice(3).map((action) => action.robotId)).toEqual(Array(4).fill(robotIds[2]))

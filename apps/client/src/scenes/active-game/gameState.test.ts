@@ -572,6 +572,11 @@ describe('client game state', () => {
 
     const displayedAngles = [0, -90, -90, -180, -180]
     for (const [index, action] of actions.entries()) {
+      expect(state.playback.active).toMatchObject(action)
+      expect(state.playback.revealingRegister).toBe(true)
+      expect(state.playback.robots.find((robot) => robot.robotId === robotId)?.position)
+        .toEqual(actions[index - 1]?.position ?? publicState.robots[0].position)
+      state = gameStateReducer(state, { type: 'advance' })
       expect(state.playback.robots.find((robot) => robot.robotId === robotId))
         .toMatchObject({ position: action.position, angle: displayedAngles[index] })
       expect(state.playback.robots.find((robot) => robot.robotId === stationaryRobotId)?.position)
@@ -839,6 +844,8 @@ describe('pit playback', () => {
 
   it('runs the pit sequence before the action completes', () => {
     let state = gameStateReducer(joined(), { type: 'action', action: fall })
+    expect(state.playback.robots[0].position).toEqual(pitState.robots[0].position)
+    state = gameStateReducer(state, { type: 'advance' })
     expect(state.playback.robots[0]).toMatchObject({ phase: 'pit-enter', position: { coordinate: { x: 2, y: 1 } } })
     state = gameStateReducer(state, progress(result.assignment.playerId))
     state = gameStateReducer(state, { type: 'advance' })
@@ -881,6 +888,7 @@ describe('pit playback', () => {
     state = gameStateReducer(state, { type: 'action', action: turn })
     state = gameStateReducer(state, progress(second))
     state = gameStateReducer(state, { type: 'advance' })
+    state = gameStateReducer(state, { type: 'advance' })
     expect(state.playback.robots[0].phase).toBe('pit-fall')
 
     state = gameStateReducer(state, { type: 'player-left', payload: {
@@ -891,6 +899,7 @@ describe('pit playback', () => {
     expect(lastCheckpoint(state, second)).toBe(0)
 
     state = gameStateReducer(state, { type: 'advance' })
+    state = gameStateReducer(state, { type: 'advance' })
     expect(state.playback.active).toBeNull()
     expect(lastCheckpoint(state, second)).toBe(1)
   })
@@ -898,6 +907,7 @@ describe('pit playback', () => {
   it('drops the fall and its held progress on reset', () => {
     let state = gameStateReducer(joined(), { type: 'action', action: fall })
     state = gameStateReducer(state, progress(result.assignment.playerId))
+    state = gameStateReducer(state, { type: 'advance' })
     state = gameStateReducer(state, { type: 'advance' })
     expect(state.playback.robots[0].phase).toBe('pit-fall')
 
@@ -908,6 +918,7 @@ describe('pit playback', () => {
 
     state = gameStateReducer(gameStateReducer(state, { type: 'joined', result: { ...result, state: pitState } }),
       { type: 'action', action: fall })
+    state = gameStateReducer(state, { type: 'advance' })
     expect(state.playback.robots[0].phase).toBe('pit-enter')
     for (let phase = 0; phase < 3; phase++) state = gameStateReducer(state, { type: 'advance' })
     expect(state.playback.active).toBeNull()

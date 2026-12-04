@@ -34,6 +34,7 @@ describe('Game activation loop', () => {
     for (let registerIndex = 0; registerIndex < 5; registerIndex++) {
       const result = resolveRobotAction(game)
       expect(result).toEqual({
+        playerId: player.id,
         registerIndex,
         pushedRobots: [],
         reboots: [],

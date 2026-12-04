@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, openGame, test } from './game-fixture.ts'
-import { GAME_ID, OTHER_ROBOT_ID, PLAYER_ID, ROBOT_ID, type FixtureControl, type FixtureSnapshot } from './game-fixture-data.ts'
+import { expect, openGame, playRegisterPreview, test } from './game-fixture.ts'
+import { GAME_ID, OTHER_PLAYER_ID, OTHER_ROBOT_ID, PLAYER_ID, ROBOT_ID, type FixtureControl, type FixtureSnapshot } from './game-fixture-data.ts'
 
 const ROUND = [
   {
@@ -35,20 +35,29 @@ const PUSH_INTO_PIT = [{
 
 type Game = Readonly<{ initial: FixtureSnapshot; control: (control: FixtureControl) => Promise<FixtureSnapshot> }>
 
-async function openPitBoard(page: Page, game: Game, pit = { x: 5, y: 3 }, otherRobotAt?: { x: number; y: number }) {
+async function openPitBoard(page: Page, game: Game, pit = { x: 5, y: 3 }, otherRobotAt?: { x: number; y: number }, turntable = false) {
   await page.clock.install()
   const state = {
     ...game.initial.state,
+    players: [...game.initial.state.players, {
+      ...game.initial.state.players[0], playerId: OTHER_PLAYER_ID, username: 'Pusher',
+    }],
     board: {
       ...game.initial.state.board,
-      tiles: game.initial.state.board.tiles.map((tile) =>
-        tile.position.x === pit.x && tile.position.y === pit.y ? { ...tile, type: 'PIT' as const } : tile),
+      tiles: game.initial.state.board.tiles.map((tile) => {
+        if (tile.position.x === pit.x && tile.position.y === pit.y) return { ...tile, type: 'PIT' as const }
+        return turntable && tile.type === 'REBOOT' ? { ...tile, clearanceDirection: 'EAST' as const } : tile
+      }),
     },
-    robots: game.initial.state.robots.map((robot) => robot.robotId === OTHER_ROBOT_ID && otherRobotAt
-      ? { ...robot, position: { ...robot.position, coordinate: otherRobotAt } } : robot),
+    robots: game.initial.state.robots.map((robot) => {
+      if (turntable && robot.robotId === ROBOT_ID) return { ...robot, robotSpriteId: 'fork-clamp', colour: '#4d8deb' }
+      return robot.robotId === OTHER_ROBOT_ID && otherRobotAt
+        ? { ...robot, position: { ...robot.position, coordinate: otherRobotAt } } : robot
+    }),
   }
   await game.control({ type: 'joined-state', state, hand: game.initial.cards, programSubmitted: false })
-  await openGame(page)
+  if (turntable) await openGame(page, 320, 700)
+  else await openGame(page)
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
 }
 
@@ -86,6 +95,94 @@ async function expectStill(tank: Locator) {
   expect(midway).toBe(start)
 }
 
+test('plays the pushing card and movement before the pushed robot falls', async ({ page, game }) => {
+  await openPitBoard(page, game, { x: 5, y: 4 }, { x: 5, y: 6 })
+  const pusher = page.locator(`[data-robot-id="${OTHER_ROBOT_ID}"]`).first()
+  const faller = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
+  const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+  const id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  await game.control({
+    type: 'decision-group',
+    group: { id, playerId: PLAYER_ID, decisions: [{
+      id, kind: 'reboot', robotId: ROBOT_ID, registerIndex: 0,
+      orientation: 'NORTH', options: ['NORTH', 'EAST', 'SOUTH', 'WEST'], fellAt: { x: 5, y: 4 },
+    }] },
+    startedAction: { ...ROUND[0], robotId: OTHER_ROBOT_ID, playerId: OTHER_PLAYER_ID,
+      position: { coordinate: { x: 5, y: 5 }, orientation: 'NORTH' },
+      pushedRobots: [{ robotId: ROBOT_ID, position: { coordinate: { x: 5, y: 4 }, orientation: 'NORTH' } }] },
+  })
+  await expect(page.getByRole('group', { name: /Pusher.*Register 1: Move 1.*executing/i })).toBeVisible()
+  await page.clock.runFor(150)
+  await expect(pusher).toHaveAttribute('data-board-tile', '5,5')
+  await expectDriving(pusher)
+  await expect(faller).toHaveAttribute('data-board-tile', '5,4')
+  await expectDriving(faller)
+  await expect(panel).toHaveCount(0)
+  await page.clock.runFor(350)
+  await expect(faller).toHaveAttribute('data-playback-phase', 'pit-fall')
+  await page.clock.runFor(450)
+  await expect(panel.getByRole('heading')).toHaveText('Reboot · Register 1')
+})
+
+test('opens the choice after the fall, then clears the pad and plays the respawn once', async ({ page, game }) => {
+  const pad = { x: 1, y: 9 }
+  await openPitBoard(page, game, { x: 5, y: 3 }, pad, true)
+  const tank = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
+  const blocker = page.locator(`[data-robot-id="${OTHER_ROBOT_ID}"]`).first()
+  const from = { coordinate: pad, orientation: 'NORTH' } as const
+  const to = { coordinate: { x: 2, y: 9 }, orientation: 'NORTH' } as const
+  const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+  const choice = {
+    id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', kind: 'reboot', options: ['NORTH', 'EAST', 'SOUTH', 'WEST'], robotId: ROBOT_ID,
+    orientation: 'NORTH', registerIndex: 1, fellAt: { x: 5, y: 3 },
+  } as const
+  const completed = {
+    robotId: choice.robotId, fellAt: choice.fellAt, landedAt: pad, orientation: 'WEST',
+    clearance: { robotId: OTHER_ROBOT_ID, from, to },
+  } as const
+  await game.control({ type: 'decision-group', group: { id: choice.id, playerId: PLAYER_ID, decisions: [choice] } })
+  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-enter')
+  await expect(panel).toHaveCount(0)
+  await expect(blocker).toHaveAttribute('data-board-tile', '1,9')
+  await page.clock.runFor(525)
+  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-fall')
+  await expect(panel).toHaveCount(0)
+  await expect(blocker).toHaveAttribute('data-board-tile', '1,9')
+  await page.clock.runFor(450)
+  await expect(panel.getByRole('heading')).toHaveText('Reboot · Register 2')
+  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-waiting')
+  await expect(panel.locator('.robot-preview')).toHaveAttribute('style', /--robot-colour:\s*#4d8deb/)
+  await expect(panel.locator('.robot-preview svg').first()).toHaveAttribute('viewBox', '0 0 84 84')
+  await expect(page.getByRole('img', { name: 'Reboot clearance: east' }).first()).toBeVisible()
+  const rotor = panel.locator('.reboot-facing__rotor')
+  const left = panel.getByRole('button', { name: 'Turn left 90 degrees' })
+  await left.click()
+  await expect(rotor).toHaveAttribute('style', /-90deg/)
+  await left.press('ArrowRight')
+  await expect(rotor).toHaveAttribute('style', /:\s*0deg/)
+  await left.click()
+  await panel.getByRole('button', { name: 'Done' }).click()
+  expect((await game.snapshot()).choices).toEqual([{ groupId: choice.id, answers: [{ decisionId: choice.id, option: 'WEST' }] }])
+  await game.control({ type: 'decision-group', completedReboot: completed })
+  await game.control({ type: 'round', actions: [{
+    ...ROUND[1], rebootsStaged: true,
+    position: { coordinate: pad, orientation: 'WEST' },
+    pushedRobots: [{ robotId: OTHER_ROBOT_ID, position: to }],
+    reboots: [completed],
+  }] })
+  await expect(panel).toHaveCount(0)
+  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-clearance')
+  await expect(blocker).toHaveAttribute('data-board-tile', '2,9')
+  await expectDriving(blocker)
+  await page.clock.runFor(350)
+  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-respawn')
+  await expect(tank).toHaveAttribute('style', /--board-piece-angle:\s*-90deg/)
+  await expectStill(tank)
+  await page.clock.runFor(1500)
+  await expect(tank).not.toHaveAttribute('data-playback-phase')
+  await expect(tank).toHaveAttribute('data-board-tile', '1,9')
+})
+
 test('falls into the pit and pops up on the reboot tile while its arrows spin', async ({ page, game }) => {
   await openPitBoard(page, game)
   const tank = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
@@ -93,16 +190,18 @@ test('falls into the pit and pops up on the reboot tile while its arrows spin', 
   const arrows = page.locator('[data-board-component="reboot3"][data-board-tile="1,9"]')
   await game.control({ type: 'round', actions: [...ROUND] })
 
+  await playRegisterPreview(page, 0)
   await expect(tank).toHaveAttribute('data-board-tile', '5,4')
   await expect(tank).not.toHaveAttribute('data-playback-phase')
   await expectDriving(tank)
-  await page.clock.runFor(600)
+  await page.clock.runFor(350)
 
+  await playRegisterPreview(page, 1)
   await expect(tank).toHaveAttribute('data-playback-phase', 'pit-enter')
   await expect(tank).toHaveAttribute('data-board-tile', '5,3')
   await expectDriving(tank)
   await expect(hole).not.toHaveAttribute('data-pit-active')
-  await page.clock.runFor(600)
+  await page.clock.runFor(350)
 
   await expect(tank).toHaveAttribute('data-playback-phase', 'pit-fall')
   await expect(tank).toHaveAttribute('data-board-tile', '5,3')
@@ -133,10 +232,11 @@ test('shows the fall when the robot reboots on a tile it drove over', async ({ p
   const hole = page.locator('[data-board-tile-type="hole"][data-board-tile="5,3"]')
   await game.control({ type: 'round', actions: [...REBOOT_ON_PATH] })
 
+  await playRegisterPreview(page, 0)
   await expect(tank).toHaveAttribute('data-playback-phase', 'pit-enter')
   await expect(tank).toHaveAttribute('data-board-tile', '5,3')
   await expectDriving(tank)
-  await page.clock.runFor(600)
+  await page.clock.runFor(525)
 
   await expect(tank).toHaveAttribute('data-playback-phase', 'pit-fall')
   await expect(hole).toHaveAttribute('data-pit-active', 'true')
@@ -157,17 +257,19 @@ test('animates only the robot that is rebooting when a push sends two robots int
   const pushed = page.locator(`[data-robot-id="${OTHER_ROBOT_ID}"]`).first()
   await game.control({ type: 'round', actions: [...PUSH_INTO_PIT] })
 
+  await playRegisterPreview(page, 0)
   await expect(pushed).toHaveAttribute('data-playback-phase', 'pit-enter')
   await expect(pushed).toHaveAttribute('data-board-tile', '5,2')
   await expect(actor).not.toHaveAttribute('data-playback-phase')
   await expect(actor).toHaveAttribute('data-board-tile', '5,5')
-  await page.clock.runFor(600)
+  await page.clock.runFor(525)
 
   await expect(pushed).toHaveAttribute('data-playback-phase', 'pit-fall')
   await expect(actor).not.toHaveAttribute('data-playback-phase')
   await expect.poll(() => opacity(pushed)).toBe('0')
   expect(await opacity(actor)).toBe('1')
-  await page.clock.runFor(450)
+  await expect(actor).toHaveAttribute('data-board-tile', '5,3')
+  await page.clock.runFor(525)
 
   await expect(pushed).toHaveAttribute('data-playback-phase', 'pit-respawn')
   await expect(pushed).toHaveAttribute('data-board-tile', '5,4')
@@ -178,7 +280,7 @@ test('animates only the robot that is rebooting when a push sends two robots int
   await expect(actor).toHaveAttribute('data-board-tile', '5,2')
   await expect(pushed).not.toHaveAttribute('data-playback-phase')
   await expect.poll(() => opacity(pushed)).toBe('1')
-  await page.clock.runFor(600)
+  await page.clock.runFor(350)
 
   await expect(actor).toHaveAttribute('data-playback-phase', 'pit-fall')
   await expect(pushed).not.toHaveAttribute('data-playback-phase')

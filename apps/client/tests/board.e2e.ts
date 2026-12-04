@@ -74,7 +74,7 @@ test('plays rapid server results one robot at a time without replacing its sprit
   const transitionDurations = await red.first().evaluate((element) =>
     getComputedStyle(element).transitionDuration.split(',').map((duration) => duration.trim()),
   )
-  expect(transitionDurations).toContain('0.6s')
+  expect(transitionDurations).toContain('0.7s')
   const original = await red.first().elementHandle()
   if (!original) throw new Error('Robot sprite is unavailable')
 
@@ -89,7 +89,7 @@ test('plays rapid server results one robot at a time without replacing its sprit
     (window as Window & { boardFixture: BoardHarnessApi }).boardFixture.enqueue(actions)
   }, steps)
 
-  for (const [index, step] of steps.entries()) {
+  for (const step of steps) {
     await expect(red.first()).toHaveAttribute(
       'data-board-tile',
       `${step.position.coordinate.x},${step.position.coordinate.y}`,
@@ -98,11 +98,7 @@ test('plays rapid server results one robot at a time without replacing its sprit
       .toEqual([`${step.position.coordinate.x},${step.position.coordinate.y}`])
     expect(await red.first().evaluate((element, first) => element === first, original)).toBe(true)
     await expect(blue.first()).toHaveAttribute('data-board-tile', '9,7')
-    if (index === 0) {
-      await page.clock.runFor(600)
-    } else {
-      await page.clock.runFor(step.instruction === 'TURN_LEFT' ? 300 : 600)
-    }
+    await page.clock.runFor(step.instruction === 'TURN_LEFT' ? 300 : 350)
   }
   await expect.poll(() => computedStyleNumber(red.first(), '--board-piece-angle'))
     .toBeCloseTo(-180, 1)

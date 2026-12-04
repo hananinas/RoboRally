@@ -1,3 +1,4 @@
+import { playRobotAction } from '../../activationTestHelper.ts'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card, Deck, Direction, EmptyTile, GearTile, RobotPlacements, type Game, type Position, type Tile } from '@/domain/game/index'
@@ -31,7 +32,7 @@ describe('gear tiles', () => {
         const { player } = placement
         const game = createTestGame({ board, players: [placement], deck: instructionsOf(cards) })
         game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
-        game.executeNextAction()
+        playRobotAction(game)
         return { game, robot: player.robot }
       }
 

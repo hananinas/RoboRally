@@ -72,7 +72,6 @@ describe('environment execution', () => {
         expect(players[0].registers.slots.every((card) => card !== null)).toBe(true)
         expect(game.hasPendingEnvironment).toBe(true)
         if (roundNumber === 1 && registerIndex === 0) expect(players[0].lastCheckpoint).toBe(0)
-        expect(() => game.executeNextAction()).toThrow()
         for (let pass = 0; pass < 3; pass++) {
           expect(game.executeNextStep()).toEqual({
             type: 'environment', result: { kind: 'CONVEYORS', robots: [], reboots: [], roundConcluded: false, declaredWinner: null },
@@ -89,7 +88,6 @@ describe('environment execution', () => {
         expect(game.lastActivePhase).toBe('activation')
         expect(players[0].registers.slots.every((card) => card !== null)).toBe(true)
         expect(game.hasPendingEnvironment).toBe(true)
-        expect(() => game.executeNextAction()).toThrow()
         expect(game.executeNextStep()).toEqual({
           type: 'environment', result: {
             kind: 'CHECKPOINTS', roundConcluded: registerIndex === 4, declaredWinner: null,
@@ -113,7 +111,6 @@ describe('environment execution', () => {
     const before = game.hasPendingEnvironment
     game.pause()
     expect(() => game.executeNextStep()).toThrow()
-    expect(() => game.executeNextAction()).toThrow()
     expect(game.hasPendingEnvironment).toBe(before)
     expect(players[0].lastCheckpoint).toBe(0)
     game.resume()
@@ -127,7 +124,6 @@ describe('environment execution', () => {
     game.abort()
     game.resume()
     expect(() => game.executeNextStep()).toThrow()
-    expect(() => game.executeNextAction()).toThrow()
     expect(game.hasPendingEnvironment).toBe(before)
     expect(players[0].lastCheckpoint).toBe(0)
   })

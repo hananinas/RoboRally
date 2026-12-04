@@ -20,9 +20,10 @@
   --board-wall-black-end: #1c2124;
   --board-wall-yellow-start: #e2cc04;
   --board-wall-yellow-end: #b4a301;
-  --tank-move-duration: 600ms;
+  --tank-move-duration: 700ms;
   --tank-turn-duration: 300ms;
-  --tank-motion-easing: cubic-bezier(0.4, 0, 0.2, 1);
+  --tank-move-easing: cubic-bezier(0.35, 0, 0.65, 1);
+  --tank-turn-easing: cubic-bezier(0.4, 0, 0.2, 1);
 
   overflow: hidden;
   background: var(--board-background);
@@ -68,9 +69,9 @@
 
 .board-piece--test-tank {
   transition:
-    left var(--tank-move-duration) var(--tank-motion-easing),
-    top var(--tank-move-duration) var(--tank-motion-easing),
-    --board-piece-angle var(--tank-turn-duration) var(--tank-motion-easing);
+    left var(--tank-move-duration) var(--tank-move-easing) var(--tank-move-delay, 0s),
+    top var(--tank-move-duration) var(--tank-move-easing) var(--tank-move-delay, 0s),
+    --board-piece-angle var(--tank-turn-duration) var(--tank-turn-easing);
 }
 
 /* The tank sinks into the hole, then appears at its reboot position. */
@@ -80,6 +81,12 @@
   transition:
     scale var(--pit-fall-duration) ease-in,
     opacity var(--pit-fall-duration) ease-in;
+}
+
+.board-piece--test-tank:is([data-playback-phase='pit-clearance'], [data-playback-phase='pit-waiting']) {
+  scale: 0.35;
+  opacity: 0;
+  transition: none;
 }
 
 /* Respawn places the robot at once on the reboot tile. While the tile's arrows
@@ -276,6 +283,7 @@
   .board-victory-glow,
   .board-piece[data-board-component='reboot3'][data-reboot-active] use {
     transition-duration: 0s;
+    transition-delay: 0s;
     animation: none;
   }
 

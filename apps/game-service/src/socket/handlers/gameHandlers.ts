@@ -133,7 +133,7 @@ export function handleSubmitDecisions(
       const result = gameSession.game.submitDecisions(player.id, choice)
       if (result.isErr()) return ack({ outcome: result.error })
       ack({ outcome: 'ACCEPTED' })
-      gameSession.actionScheduler.scheduleNextAction()
+      gameSession.actionScheduler.scheduleNextAction(result.value)
     },
   })
 }
