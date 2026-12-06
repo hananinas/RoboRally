@@ -82,7 +82,7 @@ describe('activation scheduler', () => {
     vi.runAllTimers()
     expect(events().map((event) => event.name)).toEqual([
       'robot.actionResolved', 'environment.stepResolved',
-      ...Array.from({ length: 4 }, () => 'robot.actionResolved'), 'upgrade.started',
+      ...Array.from({ length: 4 }, () => 'robot.actionResolved'), 'upgrade.started', 'upgrade.shopChanged',
     ])
     expect(events().filter((event) => event.name === 'environment.stepResolved').map((event) => event.payload.kind))
       .toEqual(['CHECKPOINTS'])
@@ -94,7 +94,7 @@ describe('activation scheduler', () => {
     scheduler.scheduleNextAction()
     scheduler.announceProgress(NO_PROGRESS)
     vi.runAllTimers()
-    expect(events()).toHaveLength(8)
+    expect(events()).toHaveLength(9)
   })
 
   it('broadcasts gear changes before the next action and deals after the last register', () => {
@@ -103,7 +103,7 @@ describe('activation scheduler', () => {
     vi.runAllTimers()
     expect(events().map(({ name }) => name)).toEqual([
       ...Array.from({ length: 5 }, () => ['robot.actionResolved', 'environment.stepResolved']).flat(),
-      'upgrade.started',
+      'upgrade.started', 'upgrade.shopChanged',
     ])
     expect(events().filter(({ name }) => name === 'environment.stepResolved').map(({ payload }) => payload.kind))
       .toEqual(Array.from({ length: 5 }, () => 'GEARS'))
@@ -122,7 +122,7 @@ describe('activation scheduler', () => {
     onRoundConcluded.mockImplementation(() => recordedHands.push(game.snapshot.players[0].hand.length))
     scheduler.scheduleNextAction()
     vi.runAllTimers()
-    expect(events().at(-1)?.name).toBe('upgrade.started')
+    expect(events().map(({ name }) => name).slice(-2)).toEqual(['upgrade.started', 'upgrade.shopChanged'])
     expect(recordedHands).toEqual([])
 
     scheduler.announceProgress(completeUpgrade(game))

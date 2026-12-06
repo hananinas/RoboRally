@@ -821,7 +821,7 @@ describe('started game membership over Socket.IO', () => {
       expect(events).toEqual([
         'program.finalized', 'game.registersChanged', 'program.submitted',
         'game.decisionsChanged', 'game.decisionsChanged',
-        'robot.actionResolved', 'upgrade.started', 'upgrade.playerDone', 'cards.dealt',
+        'robot.actionResolved', 'upgrade.started', 'upgrade.shopChanged', 'upgrade.playerDone', 'cards.dealt',
       ])
       const snapshot = await getSnapshot(client)
       expect(snapshot.outcome).toBe('JOINED')

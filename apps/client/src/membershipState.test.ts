@@ -27,6 +27,7 @@ const joined: GameInitialization = {
     aborted: false,
     checkpointCount: 0,
     winner: null,
+    upgradeShop: null,
   },
   hand: [],
   program: [null, null, null, null, null],

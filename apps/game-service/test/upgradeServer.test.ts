@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { ClientToServerEvents, GameInitialization, PlayerState, ServerToClientEvents, UpgradeUsed } from '@robo-rally/game-events'
+import type {
+  Card, ClientToServerEvents, GameInitialization, Instruction, PlayerState, ProgramCardIds, ServerToClientEvents,
+  UpgradeBought, UpgradeShopChanged, UpgradeStarted, UpgradeUsed,
+} from '@robo-rally/game-events'
 import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { UpgradeCard, type Game } from '@/domain/game/index'
@@ -10,11 +13,30 @@ import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
-import { TEST_MAP_ID } from './fixtures/boardLayouts.ts'
+import { withAddableMaps } from './mapCatalogTestHelper.ts'
+import { EMPTY_MAP_LAYOUT } from './fixtures/boardLayouts.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
 type GameStarted = Parameters<ServerToClientEvents['game.started']>[0]
+
+const UPGRADE_MAP_ID = '7f4a1d52-0c1e-4a26-9a53-6a3a2b9c1d10'
+// The empty map with its checkpoints moved into the far corners: a single test round
+// always ends in the upgrade phase instead of winning the game.
+const UPGRADE_MAP_LAYOUT = { ...EMPTY_MAP_LAYOUT, checkpoints: [[20, 14], [0, 14]] as const }
+
+// How far a card moves the robot, so a program can be built from the calmest cards in hand.
+// Routines come last: they would ask the player for a decision and stall the round.
+const DISPLACEMENT: Partial<Record<Instruction, number>> = {
+  TURN_LEFT: 0, TURN_RIGHT: 0, U_TURN: 0, POWER_UP: 0,
+  MOVE_1: 1, BACK_UP: 1, MOVE_2: 2, MOVE_3: 3, AGAIN: 4, REPEAT_ROUTINE: 4,
+}
+
+function calmestProgram(hand: readonly Card[]): ProgramCardIds {
+  const [first, second, third, fourth, fifth] = [...hand]
+    .sort((a, b) => (DISPLACEMENT[a.instruction] ?? 9) - (DISPLACEMENT[b.instruction] ?? 9))
+    .map(({ id }) => id)
+  return [first, second, third, fourth, fifth]
+}
 
 // Real Socket.IO connections exercise validation, acknowledgements and the public broadcast.
 describe('upgrade.use over Socket.IO', () => {
@@ -29,7 +51,13 @@ describe('upgrade.use over Socket.IO', () => {
     sessions = vi.spyOn(gameSessionModule, 'GameSession')
     const http = createServer()
     sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog())
+    const maps = withAddableMaps()
+    maps.add({
+      id: UPGRADE_MAP_ID, name: 'Upgrade test map', icon: `icon:${UPGRADE_MAP_ID}`, layout: UPGRADE_MAP_LAYOUT,
+      retiredAt: null, difficulty: 'Ungraded', gameLength: 'Ungraded',
+    })
+    maps.catalog.refresh()
+    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), maps.catalog)
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
   })
@@ -55,7 +83,7 @@ describe('upgrade.use over Socket.IO', () => {
   }
 
   async function start(members: Client[]): Promise<{ game: Game; joined: GameInitialization[] }> {
-    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapId: TEST_MAP_ID })
+    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapId: UPGRADE_MAP_ID })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     for (const member of members.slice(1)) {
       await member.timeout(1000).emitWithAck('lobby.join', { lobbyId: created.lobby.lobbyId })
@@ -64,6 +92,23 @@ describe('upgrade.use over Socket.IO', () => {
     expect((await members[0].timeout(1000).emitWithAck('lobby.start', {})).outcome).toBe('STARTED')
     const joined = (await Promise.all(started)).map((payload) => payload.initialization)
     return { game: sessions.mock.results[0].value.game as Game, joined }
+  }
+
+  // Plays one round over the socket, which ends in the upgrade phase with the shop open.
+  async function enterUpgradePhase(
+    members: Client[], joined: readonly GameInitialization[],
+  ): Promise<{ started: UpgradeStarted; shop: UpgradeShopChanged['shop'] }> {
+    // Every member awaits both broadcasts, so no opening event is left in flight for a later listener.
+    const announced = Promise.all(members.map((member) => Promise.all([
+      new Promise<UpgradeStarted>((resolve) => member.once('upgrade.started', resolve)),
+      new Promise<UpgradeShopChanged>((resolve) => member.once('upgrade.shopChanged', resolve)),
+    ])))
+    for (const [index, member] of members.entries()) {
+      expect((await member.timeout(1000).emitWithAck('program.submit', { cardIds: calmestProgram(joined[index].hand) })).outcome)
+        .toBe('ACCEPTED')
+    }
+    const [[started, changed]] = await announced
+    return { started, shop: changed.shop }
   }
 
   it('uses a Recharge, acknowledges it, and tells every player the new energy', async () => {
@@ -112,6 +157,74 @@ describe('upgrade.use over Socket.IO', () => {
     const emit = first.timeout(1000).emitWithAck.bind(first.timeout(1000)) as unknown as
       (event: string, payload: unknown) => Promise<unknown>
     expect(await emit('upgrade.use', { cardId: 'not-a-uuid' })).toEqual({ outcome: 'INVALID_REQUEST' })
+  })
+
+  it('opens the shop for every player when the upgrade phase starts', async () => {
+    const first = await connect('First')
+    const second = await connect('Second')
+    const { game, joined } = await start([first, second])
+    const opening = new Promise<UpgradeShopChanged>((resolve) => second.once('upgrade.shopChanged', resolve))
+
+    const { started, shop } = await enterUpgradePhase([first, second], joined)
+
+    expect(started).toEqual({ gameId: game.id })
+    expect(shop.cards).toHaveLength(2)
+    expect(joined.map(({ assignment }) => assignment.playerId)).toContain(shop.buyerId)
+    expect((await opening).shop).toEqual(shop)
+  })
+
+  it('lets the player whose turn it is buy, and tells everyone about the purchase and the shop', async () => {
+    const first = await connect('First')
+    const second = await connect('Second')
+    const { game, joined } = await start([first, second])
+    const shop = (await enterUpgradePhase([first, second], joined)).shop
+    const buyerIndex = joined.findIndex(({ assignment }) => assignment.playerId === shop.buyerId)
+    const [buyer, other] = buyerIndex === 0 ? [first, second] : [second, first]
+    game.players.find(({ id }) => id === shop.buyerId)!.gainEnergy(2)
+    const card = shop.cards[0]
+    const bought = [first, second].map((client) => new Promise<UpgradeBought>((resolve) => client.once('upgrade.bought', resolve)))
+    const changed = [first, second].map((client) => new Promise<UpgradeShopChanged>((resolve) => client.once('upgrade.shopChanged', resolve)))
+
+    expect(await other.timeout(1000).emitWithAck('upgrade.buy', { cardId: card.cardId })).toEqual({ outcome: 'NOT_YOUR_TURN' })
+    expect(await buyer.timeout(1000).emitWithAck('upgrade.buy', { cardId: card.cardId })).toEqual({ outcome: 'ACCEPTED' })
+
+    const expectedCard = card
+    for (const event of await Promise.all(bought)) {
+      expect(event).toEqual({ gameId: game.id, playerId: shop.buyerId, card: expectedCard, energy: 2 - card.cost })
+    }
+    const otherPlayerId = joined[1 - buyerIndex].assignment.playerId
+    for (const event of await Promise.all(changed)) {
+      expect(event.shop.buyerId).toBe(otherPlayerId)
+      expect(event.shop.cards.map(({ cardId }) => cardId)).toEqual(shop.cards.slice(1).map(({ cardId }) => cardId))
+    }
+    const snapshot = await other.timeout(1000).emitWithAck('membership.get', {})
+    if (snapshot.outcome !== 'IN_GAME') throw new Error(snapshot.outcome)
+    expect(snapshot.initialization.state.upgradeShop).toMatchObject({ buyerId: otherPlayerId })
+    expect(snapshot.initialization.state.players.find((player: PlayerState) => player.playerId === shop.buyerId)?.upgrades)
+      .toEqual([expectedCard])
+  })
+
+  it('rejects buying while the shop is closed', async () => {
+    const first = await connect('First')
+    const second = await connect('Second')
+    const { joined } = await start([first, second])
+    expect(joined[0].state.upgradeShop).toBeNull()
+
+    expect(await first.timeout(1000).emitWithAck('upgrade.buy', { cardId: randomUUID() })).toEqual({ outcome: 'WRONG_PHASE' })
+  })
+
+  it('hands the shop turn on when the buyer presses Done', async () => {
+    const first = await connect('First')
+    const second = await connect('Second')
+    const { joined } = await start([first, second])
+    const { shop } = await enterUpgradePhase([first, second], joined)
+    const [buyer, other] = joined[0].assignment.playerId === shop.buyerId ? [first, second] : [second, first]
+    const otherPlayerId = joined.find(({ assignment }) => assignment.playerId !== shop.buyerId)!.assignment.playerId
+    const changed = new Promise<UpgradeShopChanged>((resolve) => other.once('upgrade.shopChanged', resolve))
+
+    expect(await buyer.timeout(1000).emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+
+    expect((await changed).shop).toEqual({ cards: shop.cards, buyerId: otherPlayerId })
   })
 
   it('rejects a player who is not in a game', async () => {

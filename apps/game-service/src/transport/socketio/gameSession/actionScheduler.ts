@@ -1,7 +1,7 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
 import type { Game, GameProgress, PlayerId } from '@/domain/game/index'
 import type { RebootResult, StartedAction } from '@/domain/game/Game'
-import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/transport/socketio/presenters/gamePresenter'
+import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved, presentUpgradeShopChanged } from '@/transport/socketio/presenters/gamePresenter'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { logError } from '@/logger'
 
@@ -20,6 +20,7 @@ export type ActionSchedulerDeps = {
 export type ActionScheduler = {
   scheduleNextAction: (completed?: RebootResult) => void
   announceProgress: (progress: GameProgress) => void
+  announceShop: () => void
   stop: () => void
 }
 
@@ -30,8 +31,18 @@ export function createActionScheduler(
   }: ActionSchedulerDeps,
 ): ActionScheduler {
   let announcedGroupId: string | null = null
+  let announcedShop: string | null = null
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
+
+  // The shop opens with the upgrade phase and changes as players buy, finish or leave.
+  function announceShop(): void {
+    const shop = game.upgradeShopState
+    const state = shop && `${shop.buyerId ?? ''}|${shop.cards.map(({ id }) => id).join(',')}`
+    if (state === announcedShop) return
+    announcedShop = state
+    if (shop) io.to(publicRoom).emit('upgrade.shopChanged', presentUpgradeShopChanged(game.id, shop))
+  }
 
   function announceHands(): void {
     for (const player of game.players) {
@@ -77,6 +88,7 @@ export function createActionScheduler(
     if (progress.roundConcluded && game.lastActivePhase === 'upgrade') {
       io.to(publicRoom).emit('upgrade.started', { gameId: game.id })
     }
+    announceShop()
     // New hands are dealt once every player has finished the upgrade phase.
     if (progress.programmingStarted) {
       announceHands()
@@ -130,5 +142,5 @@ export function createActionScheduler(
     onStop()
   }
 
-  return { scheduleNextAction, announceProgress, stop }
+  return { scheduleNextAction, announceProgress, announceShop, stop }
 }

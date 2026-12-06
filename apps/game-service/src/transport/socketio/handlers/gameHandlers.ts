@@ -13,6 +13,9 @@ import {
   type UpdateRegistersResult,
   type UpgradeDoneResult,
   type User,
+  buyUpgradeSchema,
+  type BuyUpgrade,
+  type BuyUpgradeResult,
   type UseUpgrade,
   type UseUpgradeResult,
   useUpgradeSchema,
@@ -24,7 +27,7 @@ import { z } from 'zod'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { publishProgramFinalized } from '@/transport/socketio/gameSession/programFinalization'
-import { presentRegistersChanged, presentUpgradeUsed } from '@/transport/socketio/presenters/gamePresenter'
+import { presentRegistersChanged, presentUpgradeBought, presentUpgradeUsed } from '@/transport/socketio/presenters/gamePresenter'
 
 function resolveActiveMember(context: SocketContext, socket: GameSocket, user: User) {
   const gameSession = context.registry.getCurrentGame(user.userId)
@@ -175,6 +178,26 @@ export function handleUseUpgrade(
       if (result.isErr()) return ack({ outcome: result.error })
       ack({ outcome: 'ACCEPTED' })
       gameSession.io.to(gameSession.publicRoom).emit('upgrade.used', presentUpgradeUsed(gameSession.game.id, result.value))
+    },
+  })
+}
+
+export function handleBuyUpgrade(
+  context: SocketContext,
+  socket: GameSocket,
+  payload: BuyUpgrade,
+  acknowledge: (result: BuyUpgradeResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'upgrade.buy', schema: buyUpgradeSchema, payload, acknowledge,
+    resolve: (user) => resolveActiveMember(context, socket, user),
+    run: ({ gameSession, player }, ack) => {
+      const { game } = gameSession
+      const result = game.buyUpgrade(player.id, payload.cardId)
+      if (result.isErr()) return ack({ outcome: result.error })
+      ack({ outcome: 'ACCEPTED' })
+      gameSession.io.to(gameSession.publicRoom).emit('upgrade.bought', presentUpgradeBought(game.id, result.value))
+      gameSession.actionScheduler.announceShop()
     },
   })
 }
