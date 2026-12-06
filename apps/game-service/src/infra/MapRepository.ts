@@ -1,24 +1,31 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { parseBoardLayout, type BoardLayout } from '@/domain/game/board/BoardLayout'
 
-export type StoredMap = Readonly<{
+export type MapIndexEntry = Readonly<{
   id: string
   name: string
-  icon: string
-  layout: BoardLayout
   retiredAt: number | null
 }>
 
-export type MapRepository = Readonly<{
-  loadAll: () => readonly StoredMap[]
+export type MapContent = Readonly<{
+  icon: string
+  layout: BoardLayout
 }>
 
-type MapRow = Readonly<{
+export type MapRepository = Readonly<{
+  loadIndex: () => readonly MapIndexEntry[]
+  load: (id: string) => MapContent | undefined
+}>
+
+type IndexRow = Readonly<{
   id: string
   name: string
+  retired_at: number | null
+}>
+
+type ContentRow = Readonly<{
   icon: string
   layout: string
-  retired_at: number | null
 }>
 
 function parseLayout(id: string, stored: string): BoardLayout {
@@ -32,19 +39,26 @@ function parseLayout(id: string, stored: string): BoardLayout {
 export function createMapRepository(database: DatabaseSync): MapRepository {
   // Every row, retired included: a game is rebuilt from the layout it was played
   // on, which may since have been superseded.
-  const loadAllQuery = database.prepare(`
-    SELECT id, name, icon, layout, retired_at FROM maps ORDER BY name
+  const indexQuery = database.prepare(`
+    SELECT id, name, retired_at FROM maps ORDER BY name
+  `)
+  const contentQuery = database.prepare(`
+    SELECT icon, layout FROM maps WHERE id = ?
   `)
 
   return {
-    loadAll() {
-      return (loadAllQuery.all() as MapRow[]).map((row) => ({
+    loadIndex() {
+      return (indexQuery.all() as IndexRow[]).map((row) => ({
         id: row.id,
         name: row.name,
-        icon: row.icon,
-        layout: parseLayout(row.id, row.layout),
         retiredAt: row.retired_at,
       }))
+    },
+
+    load(id) {
+      const row = contentQuery.get(id) as ContentRow | undefined
+      if (row === undefined) return undefined
+      return { icon: row.icon, layout: parseLayout(id, row.layout) }
     },
   }
 }

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createBoard } from '@/domain/game/index'
-import type { MapRepository, StoredMap } from '@/infra/MapRepository'
+import type { MapRepository } from '@/infra/MapRepository'
 import { MapCatalog } from '@/maps/MapCatalog'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../fixtures/boardLayouts.ts'
+import { fakeMapRepository, type FakeMap } from '../mapCatalogTestHelper.ts'
 
-function storedMap(overrides: Partial<StoredMap> = {}): StoredMap {
+function storedMap(overrides: Partial<FakeMap> = {}): FakeMap {
   return {
     id: 'map-1',
     name: 'Test Map',
@@ -15,13 +16,13 @@ function storedMap(overrides: Partial<StoredMap> = {}): StoredMap {
   }
 }
 
-function repositoryOf(...maps: readonly StoredMap[]): MapRepository {
-  return { loadAll: () => maps }
+function repositoryOf(...maps: readonly FakeMap[]): MapRepository {
+  return fakeMapRepository(maps)
 }
 
-function growableRepository(...maps: readonly StoredMap[]) {
+function growableRepository(...maps: readonly FakeMap[]) {
   const stored = [...maps]
-  return { repository: { loadAll: () => stored } satisfies MapRepository, stored }
+  return { repository: fakeMapRepository(stored), stored }
 }
 
 describe('MapCatalog', () => {
@@ -71,6 +72,16 @@ describe('MapCatalog', () => {
     expect(catalog.offered.map((map) => map.id)).toEqual(['intact'])
   })
 
+  it('skips an id the index offers but the content no longer has', () => {
+    const catalog = new MapCatalog({
+      loadIndex: () => [{ id: 'vanished', name: 'Vanished', retiredAt: null }],
+      load: () => undefined,
+    })
+
+    expect(catalog.get('vanished')).toBeUndefined()
+    expect(catalog.offered).toEqual([])
+  })
+
   describe('refreshing', () => {
     it('picks up a map added after startup', () => {
       const { repository, stored } = growableRepository(storedMap())
@@ -96,13 +107,42 @@ describe('MapCatalog', () => {
       expect(catalog.get('map-1')!.board).toBe(before)
     })
 
+    // The icon and the layout are the expensive columns, and only a build reads
+    // them: discovering that nothing changed must not touch them at all.
+    it('reads the content of a map only once, however often it refreshes', () => {
+      const working = fakeMapRepository([storedMap()])
+      const load = vi.fn(working.load)
+      const catalog = new MapCatalog({ ...working, load })
+
+      catalog.refresh()
+      catalog.refresh()
+
+      expect(load).toHaveBeenCalledTimes(1)
+      expect(catalog.offered.map((map) => map.id)).toEqual(['map-1'])
+    })
+
+    it('stops offering a map retired after startup', () => {
+      const { repository, stored } = growableRepository(
+        storedMap(),
+        storedMap({ id: 'map-2', name: 'Other', layout: EMPTY_MAP_LAYOUT }),
+      )
+      const catalog = new MapCatalog(repository)
+      stored[1] = { ...stored[1], retiredAt: 1_700_000_000_000 }
+
+      catalog.refresh()
+
+      expect(catalog.offered.map((map) => map.id)).toEqual(['map-1'])
+      expect(catalog.get('map-2')!.name).toBe('Other')
+    })
+
     it('keeps serving the maps it has when the database fails', () => {
-      const stored = [storedMap()]
+      const working = fakeMapRepository([storedMap()])
       let failing = false
       const catalog = new MapCatalog({
-        loadAll: () => {
+        ...working,
+        loadIndex: () => {
           if (failing) throw new Error('database is locked')
-          return stored
+          return working.loadIndex()
         },
       })
       failing = true
@@ -112,7 +152,10 @@ describe('MapCatalog', () => {
     })
 
     it('does not swallow a database failure at startup', () => {
-      const repository = { loadAll: vi.fn(() => { throw new Error('no such table: maps') }) }
+      const repository = {
+        loadIndex: vi.fn(() => { throw new Error('no such table: maps') }),
+        load: vi.fn(() => undefined),
+      }
 
       expect(() => new MapCatalog(repository)).toThrow('no such table: maps')
     })
