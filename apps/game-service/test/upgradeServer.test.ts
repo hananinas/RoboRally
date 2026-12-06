@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { ClientToServerEvents, GameInitialization, PlayerState, ServerToClientEvents, UpgradeUsed } from '@robo-rally/game-events'
+import type {
+  ClientToServerEvents, GameInitialization, PlayerState, ServerToClientEvents, UpgradeBought, UpgradeShopChanged, UpgradeUsed,
+} from '@robo-rally/game-events'
 import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { UpgradeCard, type Game } from '@/domain/game/index'
@@ -112,6 +114,46 @@ describe('upgrade.use over Socket.IO', () => {
     const emit = first.timeout(1000).emitWithAck.bind(first.timeout(1000)) as unknown as
       (event: string, payload: unknown) => Promise<unknown>
     expect(await emit('upgrade.use', { cardId: 'not-a-uuid' })).toEqual({ outcome: 'INVALID_REQUEST' })
+  })
+
+  it('lets the player whose turn it is buy, and tells everyone about the purchase and the shop', async () => {
+    const first = await connect('First')
+    const second = await connect('Second')
+    const { game, joined } = await start([first, second])
+    const shop = game.openUpgradeShop()
+    const buyerIndex = joined.findIndex(({ assignment }) => assignment.playerId === shop.buyerId)
+    const [buyer, other] = buyerIndex === 0 ? [first, second] : [second, first]
+    game.players.find(({ id }) => id === shop.buyerId)!.gainEnergy(2)
+    const card = shop.cards[0]
+    const bought = [first, second].map((client) => new Promise<UpgradeBought>((resolve) => client.once('upgrade.bought', resolve)))
+    const changed = [first, second].map((client) => new Promise<UpgradeShopChanged>((resolve) => client.once('upgrade.shopChanged', resolve)))
+
+    expect(await other.timeout(1000).emitWithAck('upgrade.buy', { cardId: card.id })).toEqual({ outcome: 'NOT_YOUR_TURN' })
+    expect(await buyer.timeout(1000).emitWithAck('upgrade.buy', { cardId: card.id })).toEqual({ outcome: 'ACCEPTED' })
+
+    const expectedCard = { cardId: card.id, upgrade: card.upgrade, kind: card.kind, cost: card.cost }
+    for (const event of await Promise.all(bought)) {
+      expect(event).toEqual({ gameId: game.id, playerId: shop.buyerId, card: expectedCard, energy: 2 - card.cost })
+    }
+    const otherPlayerId = joined[1 - buyerIndex].assignment.playerId
+    for (const event of await Promise.all(changed)) {
+      expect(event.shop.buyerId).toBe(otherPlayerId)
+      expect(event.shop.cards.map(({ cardId }) => cardId)).toEqual(shop.cards.slice(1).map(({ id }) => id))
+    }
+    const snapshot = await other.timeout(1000).emitWithAck('membership.get', {})
+    if (snapshot.outcome !== 'IN_GAME') throw new Error(snapshot.outcome)
+    expect(snapshot.initialization.state.upgradeShop).toMatchObject({ buyerId: otherPlayerId })
+    expect(snapshot.initialization.state.players.find((player: PlayerState) => player.playerId === shop.buyerId)?.upgrades)
+      .toEqual([expectedCard])
+  })
+
+  it('rejects buying while the shop is closed', async () => {
+    const first = await connect('First')
+    const second = await connect('Second')
+    const { joined } = await start([first, second])
+    expect(joined[0].state.upgradeShop).toBeNull()
+
+    expect(await first.timeout(1000).emitWithAck('upgrade.buy', { cardId: randomUUID() })).toEqual({ outcome: 'WRONG_PHASE' })
   })
 
   it('rejects a player who is not in a game', async () => {

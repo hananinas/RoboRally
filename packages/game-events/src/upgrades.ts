@@ -37,3 +37,41 @@ export type UpgradeUsed = Readonly<{
   card: UpgradeCard
   energy: number
 }>
+
+// The cards for sale and the player whose turn it is to buy or pass, in priority order;
+// buyerId is null once every player has had a turn.
+export type UpgradeShop = Readonly<{
+  cards: readonly UpgradeCard[]
+  buyerId: PlayerId | null
+}>
+
+export type UpgradeShopChanged = Readonly<{ gameId: GameId; shop: UpgradeShop }>
+
+export const buyUpgradeSchema = z.strictObject({ cardId: z.uuid() }).readonly()
+export type BuyUpgrade = z.infer<typeof buyUpgradeSchema>
+
+export type BuyUpgradeResult = Readonly<{
+  outcome:
+    | 'ACCEPTED'
+    | 'INVALID_REQUEST'
+    | 'NOT_A_MEMBER'
+    | 'PLAYER_NOT_IN_GAME'
+    | 'WRONG_PHASE'
+    | 'NOT_YOUR_TURN'
+    | 'CARD_NOT_IN_SHOP'
+    | 'NOT_ENOUGH_ENERGY'
+    | 'UPGRADE_SLOTS_FULL'
+    | 'ALREADY_OWNED'
+    | 'GAME_PAUSED'
+    | 'GAME_ABORTED'
+    | 'GAME_FINISHED'
+    | 'INTERNAL_ERROR'
+}>
+
+// A bought upgrade, with the buyer's energy after paying for it.
+export type UpgradeBought = Readonly<{
+  gameId: GameId
+  playerId: PlayerId
+  card: UpgradeCard
+  energy: number
+}>

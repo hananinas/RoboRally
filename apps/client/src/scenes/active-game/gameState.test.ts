@@ -56,6 +56,7 @@ const publicState: PublicGameState = {
   aborted: false,
   checkpointCount: 0,
   winner: null,
+  upgradeShop: null,
   players: [
     { playerId: '50000000-0000-4000-8000-000000000001', lastCheckpoint: 0, energy: 0, upgrades: [], username: 'First', connected: true, programSubmitted: false, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] },
     { playerId: '50000000-0000-4000-8000-000000000002', lastCheckpoint: 0, energy: 0, upgrades: [], username: 'Second', connected: true, programSubmitted: false, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] },
@@ -1050,6 +1051,31 @@ describe('upgrades', () => {
     for (const event of [used(4, first, 'another-game'), used(4, 'stranger'), used(-1), used(1.5)]) {
       expect(gameStateReducer(before, event)).toBe(before)
     }
+  })
+
+  it('keeps the open shop from the game state and replaces it when it changes', () => {
+    const shop = { cards: [recharge], buyerId: first }
+    let state = joined({ ...upgradeState, upgradeShop: shop })
+    expect(state.upgradeShop).toEqual(shop)
+
+    state = gameStateReducer(state, { type: 'upgrade-shop-changed', payload: { gameId: publicState.gameId, shop: { cards: [], buyerId: null } } })
+    expect(state.upgradeShop).toEqual({ cards: [], buyerId: null })
+
+    const ignored = gameStateReducer(state, { type: 'upgrade-shop-changed', payload: { gameId: 'another-game', shop } })
+    expect(ignored).toBe(state)
+  })
+
+  it('gives a bought upgrade to its buyer and shows the energy left', () => {
+    const bought = { cardId: '60000000-0000-4000-8000-000000000003', upgrade: 'RECHARGE', kind: 'TEMPORARY', cost: 0 } as const
+    const payload = { gameId: publicState.gameId, playerId: second, card: bought, energy: 0 }
+
+    const state = gameStateReducer(joined(), { type: 'upgrade-bought', payload })
+
+    expect(state.players[1].upgrades).toEqual([hoverUnit, bought])
+    expect(state.playback.energy.get(second)).toBe(0)
+    // The same purchase arriving twice is not counted twice.
+    expect(gameStateReducer(state, { type: 'upgrade-bought', payload }).players[1].upgrades).toHaveLength(2)
+    expect(gameStateReducer(state, { type: 'upgrade-bought', payload: { ...payload, energy: -1 } })).toBe(state)
   })
 
   it('allows upgrades while programming or executing, but not while paused or over', () => {

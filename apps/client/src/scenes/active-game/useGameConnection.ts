@@ -14,6 +14,8 @@ import type {
   ProgramSubmitted,
   DecisionsChanged,
   SubmitDecisions,
+  UpgradeBought,
+  UpgradeShopChanged,
   UpgradeUsed,
   VotesChanged,
 } from '@robo-rally/game-events'
@@ -35,6 +37,16 @@ const upgradeRejections: Partial<Record<string, string>> = {
   ROBOT_REBOOTED: 'A rebooting robot cannot use upgrades this round.',
   WRONG_PHASE: 'Upgrades can only be used while programming or executing.',
   UPGRADE_NOT_OWNED: 'That upgrade is no longer yours to use.',
+  GAME_PAUSED: 'The game is paused.',
+}
+
+const buyRejections: Partial<Record<string, string>> = {
+  NOT_YOUR_TURN: 'It is not your turn to buy.',
+  NOT_ENOUGH_ENERGY: 'You do not have enough energy for that upgrade.',
+  UPGRADE_SLOTS_FULL: 'You already hold three upgrades of that kind.',
+  ALREADY_OWNED: 'You already have that upgrade.',
+  CARD_NOT_IN_SHOP: 'That upgrade is no longer for sale.',
+  WRONG_PHASE: 'The upgrade shop is closed.',
   GAME_PAUSED: 'The game is paused.',
 }
 
@@ -163,6 +175,8 @@ export default function useGameConnection(socket: GameSocket) {
     const handleRegistersChanged = (payload: RegistersChanged) => receive({ type: 'registers-changed', payload })
     const handleProgramSubmitted = (payload: ProgramSubmitted) => receive({ type: 'program-submitted', payload })
     const handleUpgradeUsed = (payload: UpgradeUsed) => receive({ type: 'upgrade-used', payload })
+    const handleUpgradeShopChanged = (payload: UpgradeShopChanged) => receive({ type: 'upgrade-shop-changed', payload })
+    const handleUpgradeBought = (payload: UpgradeBought) => receive({ type: 'upgrade-bought', payload })
     const handleDecisionsChanged = (payload: DecisionsChanged) => receive({
       type: 'decisions-changed', payload, reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     })
@@ -184,6 +198,8 @@ export default function useGameConnection(socket: GameSocket) {
     socket.on('program.submitted', handleProgramSubmitted)
     socket.on('game.decisionsChanged', handleDecisionsChanged)
     socket.on('upgrade.used', handleUpgradeUsed)
+    socket.on('upgrade.shopChanged', handleUpgradeShopChanged)
+    socket.on('upgrade.bought', handleUpgradeBought)
     return () => {
       generation.current += 1
       socket.off('disconnect', handleDisconnect)
@@ -203,6 +219,8 @@ export default function useGameConnection(socket: GameSocket) {
       socket.off('program.submitted', handleProgramSubmitted)
       socket.off('game.decisionsChanged', handleDecisionsChanged)
       socket.off('upgrade.used', handleUpgradeUsed)
+      socket.off('upgrade.shopChanged', handleUpgradeShopChanged)
+      socket.off('upgrade.bought', handleUpgradeBought)
     }
   }, [dispatch, socket, needsReconciliation])
 
@@ -271,5 +289,20 @@ export default function useGameConnection(socket: GameSocket) {
     })
   }, [dispatch, socket])
 
-  return { state, localDeadline, dispatch, submit, vote, submitDecisions, activateUpgrade, initialize, needsReconciliation }
+  const buyUpgrade = useCallback((cardId: string) => {
+    if (!socket.connected) return
+    const requestGeneration = generation.current
+    socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emit('upgrade.buy', { cardId }, (error, result) => {
+      if (!socket.connected || generation.current !== requestGeneration) return
+      if (error) {
+        dispatch({ type: 'error', message: 'No acknowledgement. Check the shop, then try again.' })
+      } else if (result.outcome !== 'ACCEPTED') {
+        dispatch({ type: 'error', message: buyRejections[result.outcome] ?? 'Could not buy the upgrade.' })
+      }
+    })
+  }, [dispatch, socket])
+
+  return {
+    state, localDeadline, dispatch, submit, vote, submitDecisions, activateUpgrade, buyUpgrade, initialize, needsReconciliation,
+  }
 }

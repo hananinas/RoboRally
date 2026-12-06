@@ -41,6 +41,7 @@ export function createPublicState(): PublicGameState {
     aborted: false,
     checkpointCount: 0,
     winner: null,
+    upgradeShop: null,
     antenna: { x: 5, y: 0, angle: Math.PI / 2 },
     board: {
       width: 11,

@@ -21,7 +21,10 @@ import type {
   RebootEffect,
   PlayerState,
   Tile as TilePayload,
+  UpgradeBought,
   UpgradeCard as UpgradeCardPayload,
+  UpgradeShop as UpgradeShopPayload,
+  UpgradeShopChanged,
   UpgradeUsed,
 } from '@robo-rally/game-events'
 import {
@@ -38,7 +41,9 @@ import {
   type PlayerId,
   type RegisterView,
   type Registers,
+  type BoughtUpgrade,
   type UpgradeCard,
+  type UpgradeShopState,
   type UsedUpgrade,
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
@@ -188,7 +193,20 @@ export function presentPublicGameState(
     paused: game.paused,
     aborted: game.aborted,
     winner,
+    upgradeShop: presentUpgradeShop(game.upgradeShopState),
   }
+}
+
+export function presentUpgradeShop(shop: UpgradeShopState | null): UpgradeShopPayload | null {
+  return shop && { cards: shop.cards.map(presentUpgradeCard), buyerId: shop.buyerId }
+}
+
+export function presentUpgradeShopChanged(gameId: GameId, shop: UpgradeShopState): UpgradeShopChanged {
+  return { gameId, shop: presentUpgradeShop(shop)! }
+}
+
+export function presentUpgradeBought(gameId: GameId, bought: BoughtUpgrade): UpgradeBought {
+  return { gameId, playerId: bought.playerId, card: presentUpgradeCard(bought.card), energy: bought.energy }
 }
 
 export function presentProgrammingTimer(gameId: GameId, timer: ProgrammingTimer): ProgramTimerChanged {

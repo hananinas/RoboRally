@@ -1,6 +1,6 @@
 import { handleListLobbies, handleCreateLobby, handleJoinLobby, handleSelectRobot, handleLeaveLobby, handleStartLobby } from '@/socket/handlers/lobbyHandlers'
 import { handleGetMembership, handleSocketDisconnect } from '@/socket/handlers/membershipHandlers'
-import { handleSubmitDecisions, handleLeaveGame, handleSubmitProgram, handleUpdateRegisters, handleUseUpgrade, handleVote } from '@/socket/handlers/gameHandlers'
+import { handleSubmitDecisions, handleLeaveGame, handleSubmitProgram, handleUpdateRegisters, handleBuyUpgrade, handleUseUpgrade, handleVote } from '@/socket/handlers/gameHandlers'
 import { handleClockGet } from '@/socket/handlers/clockHandlers'
 import { authenticateSocket, rejectExpiredSession, validateSocketSession, recoverSocketSession } from '@/socket/connection/socketConnection'
 import { MembershipRegistry } from '@/membership/MembershipRegistry'
@@ -81,6 +81,7 @@ export function createGameSocketServer(
     socket.on('program.submit', (payload, ack) => handleSubmitProgram(context, socket, payload, ack))
     socket.on('game.updateRegisters', (payload, ack) => handleUpdateRegisters(context, socket, payload, ack))
     socket.on('upgrade.use', (payload, ack) => handleUseUpgrade(context, socket, payload, ack))
+    socket.on('upgrade.buy', (payload, ack) => handleBuyUpgrade(context, socket, payload, ack))
   })
 
   return io

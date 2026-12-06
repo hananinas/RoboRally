@@ -23,7 +23,10 @@ import type {
   SubmitProgram,
   DecisionsChanged,
   DecisionGroup,
+  UpgradeBought,
   UpgradeCard,
+  UpgradeShop,
+  UpgradeShopChanged,
   UpgradeUsed,
   VoteProposal,
   VotesChanged,
@@ -85,6 +88,8 @@ export type ClientGameState = {
   submission: 'idle' | 'pending' | 'accepted' | 'uncertain'
   aborted: boolean
   winner: Winner | null
+  // The upgrade shop while the upgrade phase has it open, otherwise null.
+  upgradeShop: UpgradeShop | null
   error: string | null
 }
 
@@ -121,6 +126,8 @@ export type GameStateEvent =
   | { type: 'program-finalized'; payload: ProgramFinalized }
   | { type: 'timer-changed'; payload: ProgramTimerChanged }
   | { type: 'upgrade-used'; payload: UpgradeUsed }
+  | { type: 'upgrade-shop-changed'; payload: UpgradeShopChanged }
+  | { type: 'upgrade-bought'; payload: UpgradeBought }
 
 export const USER_ALREADY_IN_GAME_MESSAGE =
   'This username is already participating from another connection.'
@@ -164,6 +171,7 @@ export function createClientGameState(): ClientGameState {
     submission: 'idle',
     aborted: false,
     winner:null,
+    upgradeShop: null,
     error: null,
   }
 }
@@ -440,6 +448,25 @@ export function gameStateReducer(
         type: 'enqueue', action: { kind: 'ENERGY_TOTAL', playerId, energy },
       }))
     }
+    case 'upgrade-shop-changed': {
+      const { gameId, shop } = event.payload
+      if (gameId !== state.assignment?.gameId) return state
+      return { ...state, upgradeShop: shop }
+    }
+    case 'upgrade-bought': {
+      const { gameId, playerId, card, energy } = event.payload
+      if (gameId !== state.assignment?.gameId || !Number.isSafeInteger(energy) || energy < 0 ||
+        !state.players.some((player) => player.playerId === playerId)) return state
+      return updatePlayback({
+        ...state,
+        players: state.players.map((player) => player.playerId === playerId &&
+          !player.upgrades.some(({ cardId }) => cardId === card.cardId)
+          ? { ...player, upgrades: [...player.upgrades, card] }
+          : player),
+      }, robotPlaybackReducer(state.playback, {
+        type: 'enqueue', action: { kind: 'ENERGY_TOTAL', playerId, energy },
+      }))
+    }
     case 'player-connection-changed': {
       const { gameId, playerId, connected, paused } = event.payload
       if (gameId !== state.assignment?.gameId) return state
@@ -506,6 +533,7 @@ export function gameStateReducer(
         proposals: snapshot.proposals ?? [],
         aborted: snapshot.aborted,
         winner: snapshot.winner,
+        upgradeShop: snapshot.upgradeShop,
         error: snapshot.aborted ? 'This game has encountered an error and cannot continue.' : null,
         checkpointCount: snapshot.checkpointCount,
         players: snapshot.players.map((player) => ({

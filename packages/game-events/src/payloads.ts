@@ -1,6 +1,6 @@
 import type { Instruction, ResolvedInstruction } from './instructions.js'
 import type { RobotSpriteId } from './lobby.js'
-import type { UpgradeCard } from './upgrades.js'
+import type { UpgradeCard, UpgradeShop } from './upgrades.js'
 import type { VoteProposal } from './vote.js'
 
 export type { UpdateRegisters } from './updateRegisters.js'
@@ -156,6 +156,8 @@ export type PublicGameState = Readonly<{
   paused: boolean
   aborted: boolean
   winner : Winner | null
+  // The upgrade shop while it is open, otherwise null.
+  upgradeShop: UpgradeShop | null
 }>
 
 export type PlayerState = Readonly<{
