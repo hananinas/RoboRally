@@ -23,6 +23,7 @@ import LeaveGameButton from './components/LeaveGameButton.tsx'
 import VoteControl from './components/VoteControl.tsx'
 import GameOverBanner from './components/GameOverBanner.tsx'
 import FinalStandings from './components/FinalStandings.tsx'
+import UpgradeShopPanel from './components/UpgradeShopPanel.tsx'
 
 
 function isGameOver(state: ClientGameState): boolean {
@@ -55,7 +56,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   onLogout: () => void
   onSettings: () => void
 }) {
-  const { state, dispatch, submit, activateUpgrade } = game
+  const { state, dispatch, submit, activateUpgrade, buyUpgrade } = game
   const [handOrder, setHandOrder] = useState<{
     deal: readonly ProgramCard[]
     cards: readonly ProgramCard[]
@@ -145,6 +146,17 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               onLogout={onLogout}
               onSettings={onSettings}
             />
+            {state.upgradeShop && !gameOver && (
+              <UpgradeShopPanel
+                shop={state.upgradeShop}
+                playerId={state.assignment?.playerId ?? null}
+                energy={energy}
+                owned={player?.upgrades ?? []}
+                buyerName={state.players.find(({ playerId }) => playerId === state.upgradeShop?.buyerId)?.username ?? 'another player'}
+                disabled={leaving || !state.connected || state.paused || state.aborted}
+                onBuy={(card) => buyUpgrade(card.cardId)}
+              />
+            )}
             {/* Once the race is over there is nothing left to program. */}
             {!gameOver && (
               <RegisterPanel
