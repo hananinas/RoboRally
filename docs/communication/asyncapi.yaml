@@ -2079,7 +2079,7 @@ components:
 
     ResolvedInstruction:
       type: string
-      enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN]
+      enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, POWER_UP]
 
     DecisionGroup:
       type: object
@@ -2123,7 +2123,7 @@ components:
 
     Instruction:
       type: string
-      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE ]
+      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, POWER_UP, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE ]
 
     Card:
       type: object

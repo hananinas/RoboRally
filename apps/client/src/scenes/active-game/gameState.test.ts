@@ -966,6 +966,27 @@ describe('energy', () => {
     expect(state.playback.takenEnergyCubes).toEqual(new Set())
   })
 
+  it('shows the energy a Power Up gave as its card plays', () => {
+    const powerUp: RobotActionResolved = {
+      ...actions[0], instruction: 'POWER_UP', resolvedInstruction: 'POWER_UP',
+      position: publicState.robots[0].position, energy: 4,
+    }
+    let state = gameStateReducer(joined(), { type: 'action', action: actions[0] })
+    state = gameStateReducer(state, { type: 'action', action: { ...powerUp, registerIndex: 1 } })
+    expect(state.playback.energy.get(first)).toBe(3)
+
+    state = gameStateReducer(state, { type: 'complete' })
+
+    expect(state.playback.energy.get(first)).toBe(4)
+  })
+
+  it('ignores an impossible Power Up total', () => {
+    const state = gameStateReducer(joined(), { type: 'action', action: { ...actions[0], energy: 1.5 } })
+
+    expect(state.playback.energy.get(first)).toBe(3)
+    expect(state.playback.active).not.toHaveProperty('energy')
+  })
+
   it('shows opponents their energy', () => {
     const state = gameStateReducer(joined(), collected([{ playerId: second, position: { x: 2, y: 2 }, source: 'SPACE', energy: 1 }]))
 

@@ -523,8 +523,10 @@ export function gameStateReducer(
       const next = adoptPendingHand(state)
       const players = player && registers ? next.players.map((candidate) => candidate.playerId === player.playerId
         ? { ...candidate, registers } : candidate) : next.players
+      const { energy, ...resolved } = event.action
       const action = {
-        ...event.action,
+        ...resolved,
+        ...(energy !== undefined && Number.isSafeInteger(energy) && energy >= 0 ? { energy } : {}),
         handVersion: player ? next.handVersion : undefined,
         program: next.registers,
         publicRegisters: new Map(players.map((candidate) => [candidate.playerId, candidate.registers])),

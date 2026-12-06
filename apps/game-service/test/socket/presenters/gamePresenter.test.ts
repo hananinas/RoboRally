@@ -56,6 +56,22 @@ describe('game presenter', () => {
     })
   })
 
+  it('presents the energy a Power Up gave, and nothing for other actions', () => {
+    const { game, player } = createGameWithPlayer()
+    const result = {
+      playerId: player.id, registerIndex: 0, pushedRobots: [], reboots: [], roundConcluded: false, declaredWinner: null,
+      action: {
+        robotId: player.robot.id, card: new Card('power-up', 'POWER_UP'), resolvedInstruction: 'POWER_UP' as const,
+        position: { x: Integer(2), y: Integer(3) }, direction: Direction.EAST,
+      },
+    }
+
+    expect(presentRobotActionResolved(game.id, { ...result, energy: 4 })).toMatchObject({
+      instruction: 'POWER_UP', resolvedInstruction: 'POWER_UP', energy: 4,
+    })
+    expect(presentRobotActionResolved(game.id, result)).not.toHaveProperty('energy')
+  })
+
   it('presents collected energy with plain coordinates', () => {
     const resolved = presentEnvironmentStepResolved('game', {
       roundConcluded: false, declaredWinner: null, kind: 'ENERGY',

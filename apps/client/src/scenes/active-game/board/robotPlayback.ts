@@ -395,6 +395,10 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
       }
       continue
     }
+    // A Power Up shows its energy as its card plays.
+    if (!('kind' in action) && action.energy !== undefined) {
+      energy.set(action.playerId, action.energy)
+    }
     const livePhases = phases.filter((phase) => hasPhaseRobot(phase, state.robots))
     if (livePhases.length === 0 && !state.robots.some(({ robotId }) => affectedPosition(action, robotId))) continue
     const register = 'kind' in action || action.rebootsStaged || action.handVersion === undefined ||

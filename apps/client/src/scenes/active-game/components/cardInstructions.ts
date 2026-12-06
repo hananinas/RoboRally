@@ -8,6 +8,7 @@ import arrowUp2 from './svg/arrow-up-2.svg'
 import arrowUp3 from './svg/arrow-up-3.svg'
 import repeat from './svg/repeat.svg'
 import uTurn from './svg/u-turn.svg'
+import powerUp from './svg/power-up.svg'
 
 export const cardPresentation: Record<Instruction, { label: string; icon: string }> = {
   MOVE_1: { label: 'Move 1', icon: arrowUp1 },
@@ -17,6 +18,7 @@ export const cardPresentation: Record<Instruction, { label: string; icon: string
   TURN_LEFT: { label: 'Turn Left', icon: arrowLeft },
   TURN_RIGHT: { label: 'Turn Right', icon: arrowRight },
   U_TURN: { label: 'U-Turn', icon: uTurn },
+  POWER_UP: { label: 'Power Up', icon: powerUp },
   AGAIN: { label: 'Again', icon: repeat },
   SANDBOX_ROUTINE: { label: 'Sandbox Routine', icon: arrowUp1 },
   WEASEL_ROUTINE: { label: 'Weasel Routine', icon: uTurn },

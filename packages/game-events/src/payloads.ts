@@ -254,6 +254,8 @@ export type RobotActionResolved = Readonly<{
   reboots: readonly RebootEffect[]
   // The fall and landing arrived through game.decisionsChanged.
   rebootsStaged?: true
+  // The acting player's energy after a Power Up; absent when energy did not change.
+  energy?: number
 }>
 
 export type PublicRegisterStatus = 'EMPTY' | 'HIDDEN' | 'REVEALED'
@@ -305,7 +307,7 @@ export type CardDecision = Readonly<{
   kind: 'card'
   registerIndex: number
   instruction: Extract<Instruction, 'SANDBOX_ROUTINE' | 'WEASEL_ROUTINE'>
-  options: readonly ResolvedInstruction[]
+  options: readonly Exclude<ResolvedInstruction, 'POWER_UP'>[]
 }>
 
 type Decision = CardDecision | RebootDecision
