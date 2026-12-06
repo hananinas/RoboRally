@@ -2,7 +2,7 @@
 The Client and Game Service use Socket.IO to communicate with each other. 
 Client requests receive acknowledgement callbacks. Game state changes and gameplay updates are delivered as events.
 
-This document describes the v1.3.0 communication flow. [AsyncAPI](asyncapi.yaml) defines the exact payloads and rejection codes, with a [rendered reference](asyncapi.html).
+This document describes the v1.4.0 communication flow. [AsyncAPI](asyncapi.yaml) defines the exact payloads and rejection codes, with a [rendered reference](asyncapi.html).
 
 
 ## Rooms
@@ -290,6 +290,17 @@ The priority algorithm calculates the activation order based on the game rules.
 Some tiles hold checkpoints. The demo board places checkpoint 1 at `(10, 6)` and checkpoint 2 at `(8, 9)`.
 
 The `CHECKPOINTS` step of `environment.stepResolved` replaces `player.checkpointProgress`.
+
+### Energy
+Some tiles are energy spaces (`Tile.type` `ENERGY`). Each starts the game with one energy cube, shown by `energyCube: true`. Players start with 0 energy, a house rule: the rulebook gives each player 5. `PlayerState.energy` holds a player's current energy, so reconnecting players see it too.
+
+After gears and before checkpoints, the `ENERGY` step of `environment.stepResolved` lists every robot that took a cube that register (2016 Game Guide, pages 8 and 13):
+
+- A robot that ends a register on an energy space that still holds its cube takes it (`source: SPACE`). The space stays empty for the rest of the game.
+- A robot that ends the fifth register on an empty energy space takes a cube from the energy bank (`source: BANK`). The bank never runs out.
+- A robot takes at most one cube per register.
+
+Each entry carries the player's new `energy` total. A Power Up card gives the acting player one energy; `robot.actionResolved` then carries the new total in `energy`. Nothing spends energy yet; upgrades will.
 
 ### Winning
 A player wins when their robot completes the final checkpoint, so `lastCheckpoint` reaches `checkpointCount`. Checkpoints use each robot’s final position. Robots cannot share a space, so only one robot can win. A board without checkpoints has no winner.
