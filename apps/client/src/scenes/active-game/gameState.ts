@@ -23,6 +23,7 @@ import type {
   SubmitProgram,
   DecisionsChanged,
   DecisionGroup,
+  UpgradeCard,
   VoteProposal,
   VotesChanged,
   UpgradePlayerDone,
@@ -49,6 +50,7 @@ export type Player = {
   programSubmitted: boolean
   upgradeDone: boolean
   registers: PublicRegisters
+  upgrades: readonly UpgradeCard[]
 }
 
 // Presentation metadata is client-only, never part of PlayerState on the wire.
@@ -564,6 +566,7 @@ export function gameStateReducer(
           programSubmitted: player.programSubmitted,
           upgradeDone: player.upgradeDone,
           registers: player.registers,
+          upgrades: player.upgrades,
         })),
         playback: createRobotPlaybackState(snapshot.robots, snapshot.players),
         board: createBoardFromSnapshot(snapshot.board, snapshot.antenna),
