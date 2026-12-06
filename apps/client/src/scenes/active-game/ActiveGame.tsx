@@ -11,6 +11,7 @@ import OtherPlayersPanel from './components/OtherPlayersPanel.tsx'
 import useGameKeybinds from './components/useGameKeybinds.ts'
 import { 
   canProgram, 
+  canUseUpgrades,
   registersAreFilled, 
   getOtherPlayers,
   getFinalStandings,
@@ -22,6 +23,7 @@ import LeaveGameButton from './components/LeaveGameButton.tsx'
 import VoteControl from './components/VoteControl.tsx'
 import GameOverBanner from './components/GameOverBanner.tsx'
 import FinalStandings from './components/FinalStandings.tsx'
+import UpgradeShopPanel from './components/UpgradeShopPanel.tsx'
 
 
 function isGameOver(state: ClientGameState): boolean {
@@ -54,7 +56,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   onLogout: () => void
   onSettings: () => void
 }) {
-  const { state, dispatch, submit } = game
+  const { state, dispatch, submit, activateUpgrade, buyUpgrade } = game
   const [handOrder, setHandOrder] = useState<{
     deal: readonly ProgramCard[]
     cards: readonly ProgramCard[]
@@ -80,6 +82,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const { active } = state.playback
   const activeCard = active && !('kind' in active) && !active.rebootsStaged ? active : null
   const lastCheckpoint = state.assignment ? state.playback.checkpoints.get(state.assignment.playerId) ?? 0 : 0
+  const energy = state.assignment ? state.playback.energy.get(state.assignment.playerId) ?? 0 : 0
   const player = state.players.find((candidate) => candidate.playerId === state.assignment?.playerId)
   const displayedRegisters = state.playbackProgram ?? state.registers
   const publicRegisters = player && (state.playbackRegisters?.get(player.playerId) ?? player.registers)
@@ -126,13 +129,16 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
           robots={state.playback.robots}
           focus={winnerFocus}
           celebration={celebration}
+          takenEnergyCubes={state.playback.takenEnergyCubes}
         />
       )}
       <div className="game-overlay">
         <aside className="game-hud" aria-label="Game controls">
           <div className="game-hud__content">
             <PlayerPanel
-              player={{ name: username, lastCheckpoint }}
+              player={{ name: username, lastCheckpoint, energy, upgrades: player?.upgrades ?? [] }}
+              onUseUpgrade={(card) => activateUpgrade(card.cardId)}
+              useUpgradeDisabled={leaving || !canUseUpgrades(state)}
               robotColour={robotColour}
               checkpointCount={state.checkpointCount}
               onLeave={onLeave}
@@ -140,6 +146,17 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               onLogout={onLogout}
               onSettings={onSettings}
             />
+            {state.upgradeShop && !gameOver && (
+              <UpgradeShopPanel
+                shop={state.upgradeShop}
+                playerId={state.assignment?.playerId ?? null}
+                energy={energy}
+                owned={player?.upgrades ?? []}
+                buyerName={state.players.find(({ playerId }) => playerId === state.upgradeShop?.buyerId)?.username ?? 'another player'}
+                disabled={leaving || !state.connected || state.paused || state.aborted}
+                onBuy={(card) => buyUpgrade(card.cardId)}
+              />
+            )}
             {/* Once the race is over there is nothing left to program. */}
             {!gameOver && (
               <RegisterPanel

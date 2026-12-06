@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { Card, ConveyorTile, Deck, Direction, EmptyTile, GearTile } from '@/domain/game/index'
+import { Card, ConveyorTile, Deck, Direction, EmptyTile, EnergySpaceTile, GearTile } from '@/domain/game/index'
 import { createActionScheduler, type ActionScheduler } from '@/socket/gameSession/actionScheduler'
 import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
 import { createSessionStore } from '@/auth/sessionStore'
@@ -22,10 +22,12 @@ describe('activation scheduler', () => {
     vi.useRealTimers()
   })
 
-  function createGame(start: 'checkpoint' | 'gear' | 'conveyor' = 'checkpoint') {
+  function createGame(start: 'checkpoint' | 'gear' | 'conveyor' | 'energy' = 'checkpoint') {
     const middle = start === 'conveyor'
       ? [new ConveyorTile(2, 'straight', Direction.EAST), new ConveyorTile(2, 'straight', Direction.EAST, [], 1), new EmptyTile()]
-      : [new GearTile('CLOCKWISE'), new EmptyTile([], 1), new EmptyTile()]
+      : start === 'energy'
+        ? [new EnergySpaceTile(), new EmptyTile([], 1), new EmptyTile()]
+        : [new GearTile('CLOCKWISE'), new EmptyTile([], 1), new EmptyTile()]
     const board = createTestBoard([
       [new EmptyTile(), new EmptyTile(), new EmptyTile()],
       middle,
@@ -102,6 +104,20 @@ describe('activation scheduler', () => {
     expect(player.robot.direction).toBe(Direction.NORTH)
     expect(game.lastActivePhase).toBe('programming')
     expect(onRoundConcluded).toHaveBeenCalledTimes(1)
+  })
+
+  it('broadcasts energy only in the registers where a robot takes a cube', () => {
+    const { game, player, events } = createGame('energy')
+    scheduler.scheduleNextAction()
+    vi.runAllTimers()
+
+    // The space's cube in register 1, a bank cube in register 5, nothing in between.
+    expect(events().filter(({ name }) => name === 'environment.stepResolved').map(({ payload }) => payload))
+      .toEqual([['SPACE', 1], ['BANK', 2]].map(([source, energy]) => ({
+        gameId: game.id, kind: 'ENERGY',
+        energyCollected: [{ playerId: player.id, position: { x: 0, y: 1 }, source, energy }],
+      })))
+    expect(player.energy).toBe(2)
   })
 
   it('broadcasts each blue move before the next action and omits empty conveyor passes', () => {

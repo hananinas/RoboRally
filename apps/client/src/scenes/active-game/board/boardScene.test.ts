@@ -69,6 +69,17 @@ describe('createBoardScene', () => {
     expect(scene.holes).toEqual([])
   })
 
+  it('stands an energy cube on a full energy space, under the robots', () => {
+    const board = rectangularBoard(2, 1, { energySpaces: [{ x: 0, y: 0, energyCube: true }, { x: 1, y: 0, energyCube: false }] })
+    const scene = createBoardScene(board, BOARD_CONFIG, BOARD_COMPONENTS, BOARD_RECIPES)
+    const at = (x: number) => scene.planes.flat().filter(({ cell }) => cell.x === x)
+      .map(({ componentName, slice }) => `${componentName}@${slice.layer}`)
+    const space = ['ground@0', 'energy1@1', 'energy2@2', 'energy3@3', 'energy4@3', 'energy5@3', 'energy6@3', 'energy7@3']
+
+    expect(at(0)).toEqual([...space, 'energyCube1@4', 'energyCube2@5', 'energyCube3@6', 'energyCube4@6'])
+    expect(at(1)).toEqual(space)
+  })
+
   it('adds eight wall slices for every enabled edge', () => {
     const westWall = scene.planes
       .flat()

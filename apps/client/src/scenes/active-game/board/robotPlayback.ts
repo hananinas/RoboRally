@@ -35,7 +35,10 @@ type RebootAnimation = Readonly<{
   | Readonly<{ stage: 'fall' }>
   | Readonly<{ stage: 'landing'; clearance?: RebootEffect['clearance'] }>
 )
-export type PlaybackResult = ResolvedRobotAction | EnvironmentStepResolved | RebootAnimation
+// A player's new energy total from outside activation, such as a used Recharge. It is queued
+// like an action so that totals from earlier actions, still playing, cannot overwrite it.
+export type EnergyUpdate = Readonly<{ kind: 'ENERGY_TOTAL'; playerId: PlayerId; energy: number; robots?: never }>
+export type PlaybackResult = ResolvedRobotAction | EnvironmentStepResolved | RebootAnimation | EnergyUpdate
 
 type PlacedRobot = Readonly<{ robotId: string; position: Position }>
 // Robots in the same phase animate together. Waiting robots hold their listed positions.
@@ -87,6 +90,9 @@ export type RobotPlaybackState = Readonly<{
   lastRegister: Readonly<{ handVersion: number; index: number }> | null
   durationMs: number
   checkpoints: ReadonlyMap<PlayerId, number>
+  energy: ReadonlyMap<PlayerId, number>
+  // Energy spaces, as "x,y", whose cube a robot has taken since the board was built.
+  takenEnergyCubes: ReadonlySet<string>
 }>
 
 export type RobotPlaybackEvent =
@@ -251,7 +257,7 @@ function settledPosition(state: RobotPlaybackState, robotId: string): Position |
 
 export function createRobotPlaybackState(
   robots: readonly Robot[],
-  progress: readonly { playerId: PlayerId; lastCheckpoint: number }[] = [],
+  progress: readonly { playerId: PlayerId; lastCheckpoint: number; energy?: number }[] = [],
 ): RobotPlaybackState {
   return {
     robots: robots.map((robot) => ({
@@ -265,6 +271,8 @@ export function createRobotPlaybackState(
     lastRegister: null,
     durationMs: 0,
     checkpoints: new Map(progress.map(({ playerId, lastCheckpoint }) => [playerId, lastCheckpoint])),
+    energy: new Map(progress.map(({ playerId, energy }) => [playerId, energy ?? 0])),
+    takenEnergyCubes: new Set(),
   }
 }
 
@@ -374,12 +382,29 @@ function startAction(state: RobotPlaybackState, action: PlaybackResult): RobotPl
 
 function startNext(state: RobotPlaybackState): RobotPlaybackState {
   const checkpoints = new Map(state.checkpoints)
+  const energy = new Map(state.energy)
+  const takenEnergyCubes = new Set(state.takenEnergyCubes)
   for (const [index, { action, phases, showRegister }] of state.pending.entries()) {
     if ('kind' in action && action.kind === 'CHECKPOINTS') {
       for (const { playerId, lastCheckpoint } of action.checkpointProgress) {
         if (lastCheckpoint > (checkpoints.get(playerId) ?? 0)) checkpoints.set(playerId, lastCheckpoint)
       }
       continue
+    }
+    if ('kind' in action && action.kind === 'ENERGY_TOTAL') {
+      energy.set(action.playerId, action.energy)
+      continue
+    }
+    if ('kind' in action && action.kind === 'ENERGY') {
+      for (const { playerId, position, source, energy: total } of action.energyCollected) {
+        energy.set(playerId, total)
+        if (source === 'SPACE') takenEnergyCubes.add(`${position.x},${position.y}`)
+      }
+      continue
+    }
+    // A Power Up shows its energy as its card plays.
+    if (!('kind' in action) && action.energy !== undefined) {
+      energy.set(action.playerId, action.energy)
     }
     const livePhases = phases.filter((phase) => hasPhaseRobot(phase, state.robots))
     if (livePhases.length === 0 && !state.robots.some(({ robotId }) => affectedPosition(action, robotId))) continue
@@ -393,6 +418,8 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
       phases: livePhases,
       lastRegister: register ?? state.lastRegister,
       checkpoints,
+      energy,
+      takenEnergyCubes,
     }, action)
     // A card with no motion already gets a short hold of its own.
     const revealingRegister = showRegister && register !== null &&
@@ -411,6 +438,8 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
     revealingRegister: false,
     durationMs: 0,
     checkpoints,
+    energy,
+    takenEnergyCubes,
   }
 }
 

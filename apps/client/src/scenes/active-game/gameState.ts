@@ -23,6 +23,11 @@ import type {
   SubmitProgram,
   DecisionsChanged,
   DecisionGroup,
+  UpgradeBought,
+  UpgradeCard,
+  UpgradeShop,
+  UpgradeShopChanged,
+  UpgradeUsed,
   VoteProposal,
   VotesChanged,
 } from '@robo-rally/game-events'
@@ -45,6 +50,7 @@ export type Player = {
   robotId: string | null
   programSubmitted: boolean
   registers: PublicRegisters
+  upgrades: readonly UpgradeCard[]
 }
 
 // Presentation metadata is client-only, never part of PlayerState on the wire.
@@ -82,6 +88,8 @@ export type ClientGameState = {
   submission: 'idle' | 'pending' | 'accepted' | 'uncertain'
   aborted: boolean
   winner: Winner | null
+  // The upgrade shop while the upgrade phase has it open, otherwise null.
+  upgradeShop: UpgradeShop | null
   error: string | null
 }
 
@@ -117,6 +125,9 @@ export type GameStateEvent =
   | { type: 'submission-unknown'; handVersion: number }
   | { type: 'program-finalized'; payload: ProgramFinalized }
   | { type: 'timer-changed'; payload: ProgramTimerChanged }
+  | { type: 'upgrade-used'; payload: UpgradeUsed }
+  | { type: 'upgrade-shop-changed'; payload: UpgradeShopChanged }
+  | { type: 'upgrade-bought'; payload: UpgradeBought }
 
 export const USER_ALREADY_IN_GAME_MESSAGE =
   'This username is already participating from another connection.'
@@ -160,6 +171,7 @@ export function createClientGameState(): ClientGameState {
     submission: 'idle',
     aborted: false,
     winner:null,
+    upgradeShop: null,
     error: null,
   }
 }
@@ -179,6 +191,16 @@ export function canProgram(state: ClientGameState): boolean {
 }
 
 
+// Temporary upgrades can be used during the programming or activation phase (2016 Game Guide, p. 5).
+export function canUseUpgrades(state: ClientGameState): boolean {
+  return state.connected &&
+    !state.paused &&
+    !state.aborted &&
+    state.winner === null &&
+    state.assignment !== null &&
+    (state.phase === 'PROGRAMMING' || state.phase === 'EXECUTING')
+}
+
 export function getOtherPlayers(state: ClientGameState): readonly OpponentPlayer[] {
   return state.players.flatMap((player) => {
     const registers = state.playbackRegisters?.get(player.playerId) ?? player.registers
@@ -190,6 +212,7 @@ export function getOtherPlayers(state: ClientGameState): readonly OpponentPlayer
       robotId: robot.robotId,
       colour: robot.colour,
       lastCheckpoint: state.playback.checkpoints.get(player.playerId) ?? 0,
+      energy: state.playback.energy.get(player.playerId) ?? 0,
     }] : []
   })
 }
@@ -402,9 +425,46 @@ export function gameStateReducer(
         checkpointProgress: result.checkpointProgress.filter(({ playerId, lastCheckpoint }) =>
           Number.isSafeInteger(lastCheckpoint) && lastCheckpoint > 0 && lastCheckpoint <= state.checkpointCount &&
           state.players.some((player) => player.playerId === playerId)),
+      } : result.kind === 'ENERGY' ? {
+        ...result,
+        energyCollected: result.energyCollected.filter(({ playerId, energy }) =>
+          Number.isSafeInteger(energy) && energy > 0 &&
+          state.players.some((player) => player.playerId === playerId)),
       } : result
       return updatePlayback(state, robotPlaybackReducer(state.playback, {
         type: 'enqueue', action, board: event.reducedMotion ? null : state.board,
+      }))
+    }
+    case 'upgrade-used': {
+      const { gameId, playerId, card, energy } = event.payload
+      if (gameId !== state.assignment?.gameId || !Number.isSafeInteger(energy) || energy < 0 ||
+        !state.players.some((player) => player.playerId === playerId)) return state
+      return updatePlayback({
+        ...state,
+        players: state.players.map((player) => player.playerId === playerId
+          ? { ...player, upgrades: player.upgrades.filter(({ cardId }) => cardId !== card.cardId) }
+          : player),
+      }, robotPlaybackReducer(state.playback, {
+        type: 'enqueue', action: { kind: 'ENERGY_TOTAL', playerId, energy },
+      }))
+    }
+    case 'upgrade-shop-changed': {
+      const { gameId, shop } = event.payload
+      if (gameId !== state.assignment?.gameId) return state
+      return { ...state, upgradeShop: shop }
+    }
+    case 'upgrade-bought': {
+      const { gameId, playerId, card, energy } = event.payload
+      if (gameId !== state.assignment?.gameId || !Number.isSafeInteger(energy) || energy < 0 ||
+        !state.players.some((player) => player.playerId === playerId)) return state
+      return updatePlayback({
+        ...state,
+        players: state.players.map((player) => player.playerId === playerId &&
+          !player.upgrades.some(({ cardId }) => cardId === card.cardId)
+          ? { ...player, upgrades: [...player.upgrades, card] }
+          : player),
+      }, robotPlaybackReducer(state.playback, {
+        type: 'enqueue', action: { kind: 'ENERGY_TOTAL', playerId, energy },
       }))
     }
     case 'player-connection-changed': {
@@ -473,6 +533,7 @@ export function gameStateReducer(
         proposals: snapshot.proposals ?? [],
         aborted: snapshot.aborted,
         winner: snapshot.winner,
+        upgradeShop: snapshot.upgradeShop,
         error: snapshot.aborted ? 'This game has encountered an error and cannot continue.' : null,
         checkpointCount: snapshot.checkpointCount,
         players: snapshot.players.map((player) => ({
@@ -480,6 +541,7 @@ export function gameStateReducer(
           robotId: snapshot.robots.find((robot) => robot.playerId === player.playerId)?.robotId ?? null,
           programSubmitted: player.programSubmitted,
           registers: player.registers,
+          upgrades: player.upgrades,
         })),
         playback: createRobotPlaybackState(snapshot.robots, snapshot.players),
         board: createBoardFromSnapshot(snapshot.board, snapshot.antenna),
@@ -517,8 +579,10 @@ export function gameStateReducer(
       const next = adoptPendingHand(state)
       const players = player && registers ? next.players.map((candidate) => candidate.playerId === player.playerId
         ? { ...candidate, registers } : candidate) : next.players
+      const { energy, ...resolved } = event.action
       const action = {
-        ...event.action,
+        ...resolved,
+        ...(energy !== undefined && Number.isSafeInteger(energy) && energy >= 0 ? { energy } : {}),
         handVersion: player ? next.handVersion : undefined,
         program: next.registers,
         publicRegisters: new Map(players.map((candidate) => [candidate.playerId, candidate.registers])),

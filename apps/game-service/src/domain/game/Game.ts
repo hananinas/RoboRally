@@ -6,8 +6,10 @@ import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges, 
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
 import type { GameSnapshot } from '@/domain/game/GameSnapshot'
-import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
-import { Player } from '@/domain/game/Player'
+import type { UpgradeCard } from '@/domain/game/UpgradeCard'
+import { UpgradeShop } from '@/domain/game/UpgradeShop'
+import type { CardId, GameId, PlayerId, RobotId, UpgradeCardId } from '@/domain/game/ids'
+import { Player, type AddUpgradeError } from '@/domain/game/Player'
 import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
 import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
 import { RobotPlacements } from '@/domain/game/RobotPlacements'
@@ -61,6 +63,10 @@ export type ActivationProgress = Readonly<{
   declaredWinner: PlayerId | null
 }>
 
+function energyKey({ x, y }: Position): string {
+  return `${x},${y}`
+}
+
 const NO_PROGRESS: ActivationProgress = Object.freeze({ roundConcluded: false, declaredWinner: null })
 
 export type NextActionResult = ActivationProgress & Readonly<{
@@ -75,12 +81,24 @@ export type NextActionResult = ActivationProgress & Readonly<{
   }>[]
   // Every reboot the action caused, in the order it happened.
   reboots: readonly RebootResult[]
+  // The acting player's energy after a Power Up; absent when energy did not change.
+  energy?: number
+}>
+
+// One robot taking an energy cube; see Game.applyEnergy.
+export type EnergyCollection = Readonly<{
+  playerId: PlayerId
+  position: Position
+  source: 'SPACE' | 'BANK'
+  energy: number
 }>
 
 type ConveyorChanges = Extract<EnvironmentChanges, { kind: 'CONVEYORS' }>
+type EnergyChanges = Extract<EnvironmentChanges, { kind: 'ENERGY' }>
 type AppliedEnvironmentChanges =
-  | Exclude<EnvironmentChanges, ConveyorChanges>
+  | Exclude<EnvironmentChanges, ConveyorChanges | EnergyChanges>
   | Readonly<{ kind: 'CONVEYORS'; robots: readonly EnvironmentRobotState[]; reboots: readonly RebootResult[] }>
+  | Readonly<{ kind: 'ENERGY'; energyCollected: readonly EnergyCollection[] }>
 
 type EnvironmentProgress = { stepIndex: number; rebooted?: Set<RobotId> }
 
@@ -103,6 +121,23 @@ export type SubmitProgramError =
 
 export type UpdateRegistersError = SubmitProgramError
 
+export type UseUpgradeError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'UPGRADE_NOT_OWNED' | 'ROBOT_REBOOTED'
+
+export type UpgradeTurnError = Exclude<PhaseError, 'WRONG_PHASE'> | 'SHOP_CLOSED' | 'PLAYER_NOT_IN_GAME' | 'NOT_YOUR_TURN'
+export type BuyUpgradeError = UpgradeTurnError | 'CARD_NOT_IN_SHOP' | 'NOT_ENOUGH_ENERGY' | AddUpgradeError
+
+// The cards for sale and whose turn it is to buy; buyerId is null once every player has had a turn.
+export type UpgradeShopState = Readonly<{ cards: readonly UpgradeCard[]; buyerId: PlayerId | null }>
+
+// A purchase, with the buyer's energy after paying.
+export type BoughtUpgrade = Readonly<{ playerId: PlayerId; card: UpgradeCard; energy: number }>
+
+// A temporary upgrade that was used and discarded, with the player's energy afterwards.
+export type UsedUpgrade = Readonly<{ playerId: PlayerId; card: UpgradeCard; energy: number }>
+
+// Energy a Recharge gives (2016 Game Guide, p. 30).
+export const RECHARGE_ENERGY = 3
+
 export type CompletedProgram = Readonly<{
   playerId: PlayerId
   cards: readonly Card[]
@@ -120,6 +155,8 @@ export type GameOptions = Readonly<{
   // Composition of each private deck created by addPlayer.
   deck: readonly Instruction[]
   name: string
+  // Defaults to a full upgrade deck; tests pass a shop with chosen cards.
+  upgradeShop?: UpgradeShop
 }>
 
 type RegisterInstruction = Exclude<Instruction, 'AGAIN' | 'REPEAT_ROUTINE'>
@@ -137,18 +174,26 @@ export class Game {
   private readonly lifecycle = new GameLifecycle('programming')
   private registerIndex = 0
   #completedRounds = 0
-  private decisionState: { group: ActivationDecisionGroup; answer?: ResolvedInstruction } | null = null
+  private decisionState: { group: ActivationDecisionGroup; answer?: CardDecision['options'][number] } | null = null
   private environment: EnvironmentProgress | null = null
   private pendingRebootAction: PendingRebootAction | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
   private readonly cancelledRobotIds = new Set<RobotId>()
+  // Energy spaces that still hold their cube, as "x,y". Kept here rather than on the
+  // tiles, since every game on a map shares its Board.
+  readonly #energyCubes: Set<string>
+  // The upgrade deck, its discard pile and the cards for sale.
+  readonly #upgradeShop: UpgradeShop
+  // While the shop is open: the players still to buy or pass, in priority order.
+  #upgradeBuyers: PlayerId[] | null = null
 
   constructor({
     board,
     players,
     deck,
     name,
+    upgradeShop,
   }: GameOptions) {
     if (deck.length < REGISTER_COUNT) {
       throw new RangeError('The deck must contain at least five cards')
@@ -160,6 +205,8 @@ export class Game {
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
     this.deck = [...deck]
+    this.#energyCubes = new Set(board.energySpaces.map(energyKey))
+    this.#upgradeShop = upgradeShop ?? UpgradeShop.withFullDeck()
     for (const { player, position } of players) this.robotPlacements.place(player.robot.id, position)
     this.dealInitialHands()
   }
@@ -184,6 +231,99 @@ export class Game {
       completedRounds: this.#completedRounds,
       players: this.roster.players.map((player) =>
         player.snapshot(this.robotPlacements.positionOf(player.robot.id))),
+      energyCubes: this.board.energySpaces.filter((position) => this.hasEnergyCube(position))
+        .map(({ x, y }) => ({ x, y })),
+      upgradeShop: this.#upgradeShop.snapshot,
+    }
+  }
+
+  // The upgrade cards for sale; empty until the first upgrade phase opens the shop.
+  get upgradeShop(): readonly UpgradeCard[] {
+    return this.#upgradeShop.cards
+  }
+
+  // The open shop, or null while it is closed.
+  get upgradeShopState(): UpgradeShopState | null {
+    if (!this.#upgradeBuyers) return null
+    return { cards: this.#upgradeShop.cards, buyerId: this.#upgradeBuyers[0] ?? null }
+  }
+
+  // Start of the upgrade phase (2016 Game Guide, p. 5): refills the shop to one card per player,
+  // and players take turns to buy or pass in priority order.
+  openUpgradeShop(): UpgradeShopState {
+    this.#upgradeShop.refill(this.players.length)
+    this.#upgradeBuyers = this.playersByPriority().map(({ id }) => id)
+    return this.upgradeShopState!
+  }
+
+  closeUpgradeShop(): void {
+    this.#upgradeBuyers = null
+  }
+
+  // Buys one card for the player whose turn it is; buying ends the turn.
+  buyUpgrade(playerId: PlayerId, cardId: UpgradeCardId): Result<BoughtUpgrade, BuyUpgradeError> {
+    return this.requireUpgradeTurn(playerId).andThen((player): Result<BoughtUpgrade, BuyUpgradeError> => {
+      const card = this.#upgradeShop.cards.find(({ id }) => id === cardId)
+      if (!card) return err('CARD_NOT_IN_SHOP')
+      const fits = player.canAddUpgrade(card)
+      if (fits.isErr()) return err(fits.error)
+      const paid = player.spendEnergy(card.cost)
+      if (paid.isErr()) return err(paid.error)
+      this.#upgradeShop.take(card.id)
+      player.addUpgrade(card)._unsafeUnwrap()
+      this.#upgradeBuyers!.shift()
+      return ok({ playerId: player.id, card, energy: player.energy })
+    })
+  }
+
+  // Ends the player's turn without buying.
+  passUpgrade(playerId: PlayerId): Result<void, UpgradeTurnError> {
+    return this.requireUpgradeTurn(playerId).map(() => {
+      this.#upgradeBuyers!.shift()
+    })
+  }
+
+  private requireUpgradeTurn(playerId: PlayerId): Result<Player, UpgradeTurnError> {
+    // Any phase passes, so this only rejects a paused, aborted or finished game.
+    const active = this.requirePhase(this.lastActivePhase)
+    if (active.isErr()) return err(active.error as Exclude<PhaseError, 'WRONG_PHASE'>)
+    if (!this.#upgradeBuyers) return err('SHOP_CLOSED')
+    return this.roster.getPlayer(playerId).andThen((player) =>
+      this.#upgradeBuyers![0] === player.id ? ok(player) : err('NOT_YOUR_TURN' as const))
+  }
+
+  // Uses one of the player's temporary upgrades during the programming or activation phase
+  // (2016 Game Guide, p. 5); the card then goes to the upgrade discard pile. A robot that
+  // rebooted this round may not use upgrades (p. 15).
+  useUpgrade(playerId: PlayerId, cardId: UpgradeCardId): Result<UsedUpgrade, UseUpgradeError> {
+    const phase = this.requirePhase('programming')
+      .orElse((error) => error === 'WRONG_PHASE' ? this.requirePhase('activation') : err(error))
+    return phase
+      .andThen(() => this.roster.getPlayer(playerId))
+      .andThen((player) => {
+        const card = player.upgrades.find((owned) => owned.id === cardId && owned.kind === 'TEMPORARY')
+        if (!card) return err('UPGRADE_NOT_OWNED' as const)
+        if (this.requirePhase('activation').isOk() && this.cancelledRobotIds.has(player.robot.id)) {
+          return err('ROBOT_REBOOTED' as const)
+        }
+        this.applyTemporaryUpgrade(player, card)
+        player.removeUpgrade(card.id)
+        this.#upgradeShop.discard(card)
+        return ok({ playerId: player.id, card, energy: player.energy })
+      })
+  }
+
+  private applyTemporaryUpgrade(player: Player, card: UpgradeCard): void {
+    switch (card.upgrade) {
+      case 'RECHARGE':
+        player.gainEnergy(RECHARGE_ENERGY)
+        return
+      case 'HOVER_UNIT':
+        throw new Error('Hover Unit is a permanent upgrade')
+      default: {
+        const unexpected: never = card.upgrade
+        throw new Error(`Unsupported upgrade: ${String(unexpected)}`)
+      }
     }
   }
 
@@ -236,6 +376,10 @@ export class Game {
 
   hasSubmittedProgram(playerId: PlayerId): boolean {
     return this.submittedPlayerIds.has(playerId)
+  }
+
+  hasEnergyCube(position: Position): boolean {
+    return this.#energyCubes.has(energyKey(position))
   }
 
   getRobotPosition(robotId: RobotId): Position {
@@ -294,6 +438,7 @@ export class Game {
     this.submittedPlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
+    if (this.#upgradeBuyers) this.#upgradeBuyers = this.#upgradeBuyers.filter((id) => id !== playerId)
     if (this.decisionState?.group.playerId === playerId) this.decisionState = null
     if (this.pendingRebootAction) {
       this.pendingRebootAction.reboots = this.pendingRebootAction.reboots.filter(
@@ -432,6 +577,9 @@ export class Game {
         this.applyGears(changes.robots)
         applied = changes
         break
+      case 'ENERGY':
+        applied = { kind: changes.kind, energyCollected: this.applyEnergy(changes.robotsOnEnergySpaces) }
+        break
       case 'CHECKPOINTS':
         this.applyCheckpoints(changes.checkpointProgress)
         applied = changes
@@ -561,6 +709,22 @@ export class Game {
     }
   }
 
+  // 2016 Game Guide, pages 8 and 13: a robot ending a register on an energy space
+  // takes its cube, and the space stays empty for the rest of the game. Ending
+  // the fifth register on an empty energy space takes a cube from the bank
+  // instead, which never runs out. One cube per robot per register.
+  private applyEnergy(robots: EnergyChanges['robotsOnEnergySpaces']): EnergyCollection[] {
+    const finalRegister = this.registerIndex === REGISTER_COUNT - 1
+    return robots.flatMap(({ playerId, position }) => {
+      const source = this.#energyCubes.delete(energyKey(position)) ? 'SPACE'
+        : finalRegister ? 'BANK' : undefined
+      if (source === undefined) return []
+      const player = this.roster.requirePlayer(playerId)
+      player.gainEnergy()
+      return [{ playerId, position, source, energy: player.energy }]
+    })
+  }
+
   private applyCheckpoints(progress: Extract<EnvironmentChanges, { kind: 'CHECKPOINTS' }>['checkpointProgress']): void {
     for (const { playerId, lastCheckpoint } of progress) {
       this.roster.requirePlayer(playerId).completeCheckpoint(lastCheckpoint)
@@ -593,13 +757,24 @@ export class Game {
 
   // Gameplay movement resolves entry effects; Board movement only changes positions.
   private moveRobot(robot: Robot, direction: Direction, steps: PositiveInteger, movement: CardMovement): void {
+    // Hover Unit (2016 Game Guide, p. 27): the moving robot passes over pits, but falls in if it
+    // ends its move on one. Robots it pushes still fall, as do robots moved by board elements.
+    const hovers = this.roster.requireOwner(robot.id).hasUpgrade('HOVER_UNIT')
+    let hoveringFrom: Position | undefined
     for (let step = 0; step < steps; step++) {
       const start = this.getRobotPosition(robot.id)
       const movedRobotIds = this.robotPlacements.push(robot.id, direction)
-      if (movedRobotIds.length === 0) return
+      if (movedRobotIds.length === 0) break
       const movedTo = this.getRobotPosition(robot.id)
 
       for (const id of movedRobotIds) {
+        if (id === robot.id) {
+          if (hovers && step < steps - 1 && this.board.getTile(movedTo)?.kind === 'PIT') {
+            hoveringFrom = start
+            continue
+          }
+          hoveringFrom = undefined
+        }
         const movedRobot = this.roster.requireOwner(id).robot
         const entry = this.resolveMovementEntry(movedRobot, this.getRobotPosition(id), movement.reboots)
         if (entry === 'stop') {
@@ -607,6 +782,11 @@ export class Game {
           if (id === robot.id) return
         }
       }
+    }
+    // A wall or a blocked push ended the move while the robot hovered above a pit.
+    if (hoveringFrom !== undefined) {
+      movement.beforeFall ??= hoveringFrom
+      this.resolveMovementEntry(robot, this.getRobotPosition(robot.id), movement.reboots)
     }
   }
 
@@ -626,6 +806,7 @@ export class Game {
       throw new Error('An interactive card requires a choice before execution')
     }
     const previousPositions = this.roster.players.map((player) => this.robotPlacements.positionOf(player.robot.id))
+    const previousEnergy = player.energy
     const resolvedInstruction = this.executeCard(robot, instruction, movement)
     this.activatedRobotIds.add(robot.id)
     const action: RobotActionResult = {
@@ -644,7 +825,11 @@ export class Game {
     })
 
     const progress = this.recheckActivationPhase()
-    return { playerId: player.id, registerIndex, action, pushedRobots, reboots: movement.reboots, ...progress }
+    return {
+      playerId: player.id, registerIndex, action, pushedRobots, reboots: movement.reboots,
+      ...(player.energy === previousEnergy ? {} : { energy: player.energy }),
+      ...progress,
+    }
   }
 
   prepareNextDecisions(): DecisionGroup | null {
@@ -668,7 +853,7 @@ export class Game {
         registerIndex: this.registerIndex,
         instruction,
         options: instruction === 'SANDBOX_ROUTINE'
-          ? Object.keys(effects) as ResolvedInstruction[]
+          ? Object.keys(effects) as CardDecision['options'][number][]
           : ['TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
       }],
     }
@@ -719,32 +904,28 @@ export class Game {
     this.decisionState = null
   }
 
+  // Recheck current positions every action.
   private nextPlayerByPriority(): Player | undefined {
-    let nextPlayer: Player | undefined
-    let nearestDistance = Infinity
-    let smallestOffset = Infinity
+    return this.playersByPriority().find((player) =>
+      !this.activatedRobotIds.has(player.robot.id) && !this.cancelledRobotIds.has(player.robot.id))
+  }
+
+  // Players in priority order from the robots' current positions (2016 Game Guide, p. 4):
+  // closest to the antenna first, ties clockwise from the antenna's dish, exact ties in roster order.
+  playersByPriority(): Player[] {
     const fullTurn = 2 * Math.PI
     const antenna = this.board.antenna
     const antennaAngle = antenna.angle % fullTurn
-
     // Radians start east and increase clockwise because board y increases south.
-    // Recheck current positions every action; exact ties retain roster order.
-    for (const player of this.players) {
-      if (this.activatedRobotIds.has(player.robot.id) || this.cancelledRobotIds.has(player.robot.id)) continue
+    const keyed = this.players.map((player) => {
       const position = this.robotPlacements.positionOf(player.robot.id)
       const dx = position.x - antenna.x
       const dy = position.y - antenna.y
-      const distance = Math.abs(dx) + Math.abs(dy)
-      if (distance > nearestDistance) continue
-      const angle = Math.atan2(dy, dx)
-      const offset = ((angle - antennaAngle) % fullTurn + fullTurn) % fullTurn
-      if (distance < nearestDistance || (distance === nearestDistance && offset < smallestOffset)) {
-        nextPlayer = player
-        nearestDistance = distance
-        smallestOffset = offset
-      }
-    }
-    return nextPlayer
+      const offset = ((Math.atan2(dy, dx) - antennaAngle) % fullTurn + fullTurn) % fullTurn
+      return { player, distance: Math.abs(dx) + Math.abs(dy), offset }
+    })
+    // Array.prototype.sort is stable, so exact ties keep roster order.
+    return keyed.sort((a, b) => a.distance - b.distance || a.offset - b.offset).map(({ player }) => player)
   }
 
   private instructionForRegister(
@@ -782,6 +963,10 @@ export class Game {
     }
     this.decisionState = null
     if (resolved === undefined) return undefined
+    if (resolved === 'POWER_UP') {
+      this.roster.requireOwner(robot.id).gainEnergy()
+      return resolved
+    }
     const effect = effects[resolved]
     if (effect.kind === 'move') {
       const direction = effect.steps < 0 ? opposite(robot.direction) : robot.direction

@@ -55,6 +55,9 @@ describe('environment execution', () => {
         expect(players[0].registers.slots.every((card) => card !== null)).toBe(true)
         expect(game.hasPendingEnvironment).toBe(true)
         expect(game.executeNextStep()).toEqual({
+          type: 'environment', result: { kind: 'ENERGY', energyCollected: [], roundConcluded: false, declaredWinner: null },
+        })
+        expect(game.executeNextStep()).toEqual({
           type: 'environment', result: {
             kind: 'CHECKPOINTS', roundConcluded: registerIndex === 4, declaredWinner: null,
             checkpointProgress: roundNumber === 1 && registerIndex === 0

@@ -111,7 +111,7 @@ test('shows checkpoint counts from snapshots and broadcasts once queued playback
         index < 2 ? { ...tile, checkpointNumber: index + 1 } : tile),
     },
     players: [...game.initial.state.players, {
-      playerId: OTHER_PLAYER_ID, username: 'Other player', connected: true, programSubmitted: false, lastCheckpoint: 0,
+      playerId: OTHER_PLAYER_ID, username: 'Other player', connected: true, programSubmitted: false, lastCheckpoint: 0, energy: 0, upgrades: [],
       registers: game.initial.state.players[0].registers,
     }],
   }

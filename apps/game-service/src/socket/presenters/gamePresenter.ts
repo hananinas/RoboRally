@@ -21,6 +21,11 @@ import type {
   RebootEffect,
   PlayerState,
   Tile as TilePayload,
+  UpgradeBought,
+  UpgradeCard as UpgradeCardPayload,
+  UpgradeShop as UpgradeShopPayload,
+  UpgradeShopChanged,
+  UpgradeUsed,
 } from '@robo-rally/game-events'
 import {
   orientationOf,
@@ -36,11 +41,15 @@ import {
   type PlayerId,
   type RegisterView,
   type Registers,
+  type BoughtUpgrade,
+  type UpgradeCard,
+  type UpgradeShopState,
+  type UsedUpgrade,
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import type { EnvironmentStepResult, RebootResult } from '@/domain/game/Game'
 import type { EnvironmentRobotState } from '@/domain/game/environment'
-import { ConveyorTile, GearTile, RebootTile } from '@/domain/game/board/Tile'
+import { ConveyorTile, EnergySpaceTile, GearTile, RebootTile } from '@/domain/game/board/Tile'
 
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',
@@ -103,6 +112,9 @@ function presentTile(game: Game, x: number, y: number): TilePayload | undefined 
 
   if (tile instanceof GearTile) return { ...common, type: tile.kind, rotation: tile.rotation }
   if (tile instanceof RebootTile) return { ...common, type: tile.kind, clearanceDirection: orientationOf(tile.clearanceDirection) }
+  if (tile instanceof EnergySpaceTile) {
+    return { ...common, type: tile.kind, energyCube: game.hasEnergyCube({ x: Integer(x), y: Integer(y) }) }
+  }
 
   if (tile.kind === 'EMPTY' || tile.kind === 'PIT' || tile.kind === 'START') {
     return {
@@ -118,11 +130,21 @@ export function presentPlayerState(game: Game, player: Player, username: string,
   return {
     playerId: player.id,
     lastCheckpoint: player.lastCheckpoint,
+    energy: player.energy,
+    upgrades: player.upgrades.map(presentUpgradeCard),
     username,
     programSubmitted: game.hasSubmittedProgram(player.id),
     connected,
     registers: presentRegisters(game, player),
   }
+}
+
+export function presentUpgradeCard(card: UpgradeCard): UpgradeCardPayload {
+  return { cardId: card.id, upgrade: card.upgrade, kind: card.kind, cost: card.cost }
+}
+
+export function presentUpgradeUsed(gameId: GameId, used: UsedUpgrade): UpgradeUsed {
+  return { gameId, playerId: used.playerId, card: presentUpgradeCard(used.card), energy: used.energy }
 }
 
 export function presentWinner(playerId: PlayerId, username: string): Winner {
@@ -171,7 +193,20 @@ export function presentPublicGameState(
     paused: game.paused,
     aborted: game.aborted,
     winner,
+    upgradeShop: presentUpgradeShop(game.upgradeShopState),
   }
+}
+
+export function presentUpgradeShop(shop: UpgradeShopState | null): UpgradeShopPayload | null {
+  return shop && { cards: shop.cards.map(presentUpgradeCard), buyerId: shop.buyerId }
+}
+
+export function presentUpgradeShopChanged(gameId: GameId, shop: UpgradeShopState): UpgradeShopChanged {
+  return { gameId, shop: presentUpgradeShop(shop)! }
+}
+
+export function presentUpgradeBought(gameId: GameId, bought: BoughtUpgrade): UpgradeBought {
+  return { gameId, playerId: bought.playerId, card: presentUpgradeCard(bought.card), energy: bought.energy }
 }
 
 export function presentProgrammingTimer(gameId: GameId, timer: ProgrammingTimer): ProgramTimerChanged {
@@ -235,6 +270,7 @@ export function presentRobotActionResolved(
     })),
     reboots: result.reboots.map(presentRebootEffect),
     ...(result.rebootsStaged ? { rebootsStaged: result.rebootsStaged } : {}),
+    ...(result.energy === undefined ? {} : { energy: result.energy }),
   }
 }
 
@@ -271,6 +307,14 @@ export function presentConveyorStep(
 export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
+  if (kind === 'ENERGY') {
+    return {
+      gameId, kind,
+      energyCollected: result.energyCollected.map(({ playerId, position: { x, y }, source, energy }) => ({
+        playerId, position: { x, y }, source, energy,
+      })),
+    }
+  }
   return kind === 'CONVEYORS'
     ? presentConveyorStep(gameId, result)
     : { gameId, kind, robots: result.robots.map(presentEnvironmentRobot) }

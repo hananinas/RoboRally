@@ -21,6 +21,8 @@ export function createBoardFromSnapshot(board: Board, antenna: Antenna): BoardRe
         ? [] : [{ ...tile.position, checkpointNumber: tile.checkpointNumber }]),
       rebootTiles: board.tiles.flatMap((tile) => tile.type === 'REBOOT'
         ? [{ ...tile.position, clearanceDirection: tile.clearanceDirection }] : []),
+      energySpaces: board.tiles.flatMap((tile) => tile.type === 'ENERGY'
+        ? [{ ...tile.position, energyCube: tile.energyCube }] : []),
       walls: board.tiles.map((tile) => ({
         ...tile.position,
         north: tile.walls?.includes('NORTH'),

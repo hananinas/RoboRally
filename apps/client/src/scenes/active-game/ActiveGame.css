@@ -210,6 +210,27 @@
   fill: currentColor;
 }
 
+.energy-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.energy-count__cube {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+
+.energy-count__cube rect {
+  fill: var(--hud-accent);
+}
+
+.energy-count__cube path {
+  fill: var(--hud-accent-text);
+}
+
 /* Registers */
 .register-panel {
   justify-self: end;
@@ -996,4 +1017,154 @@
   .game-over-banner {
     animation: none;
   }
+}
+
+.upgrade-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ui-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upgrade-list__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-sm);
+}
+
+.upgrade-list__item[data-kind='temporary'] .upgrade-list__name {
+  font-style: italic;
+}
+
+.upgrade-list__empty {
+  opacity: 0.7;
+}
+
+.upgrade-list__use {
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--hud-accent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.upgrade-list__use:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.upgrade-shop__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.upgrade-shop__header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.upgrade-shop__status {
+  margin: var(--ui-space-xs) 0 var(--ui-space-sm);
+  font-size: var(--hud-font-small);
+}
+
+.upgrade-shop__cards {
+  display: grid;
+  gap: var(--ui-space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upgrade-shop__card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas:
+    'cost name buy'
+    'cost kind buy'
+    'cost effect buy';
+  column-gap: var(--ui-space-sm);
+  align-items: center;
+  padding: var(--ui-space-sm);
+  border: 1px solid var(--hud-border);
+  border-left: 4px solid var(--upgrade-kind-colour);
+  border-radius: var(--ui-control-radius);
+  background: var(--hud-surface-raised);
+}
+
+/* Permanent upgrade cards are yellow and temporary ones are red (2016 Game Guide, p. 5). */
+.upgrade-shop__card[data-kind='permanent'] {
+  --upgrade-kind-colour: #e0b72f;
+}
+
+.upgrade-shop__card[data-kind='temporary'] {
+  --upgrade-kind-colour: #d8483c;
+}
+
+.upgrade-shop__cost {
+  grid-area: cost;
+  display: grid;
+  place-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--hud-accent);
+  color: var(--hud-accent-text);
+  font-weight: 700;
+}
+
+.upgrade-shop__name {
+  grid-area: name;
+  font-weight: 600;
+}
+
+.upgrade-shop__kind,
+.upgrade-shop__effect {
+  font-size: var(--hud-font-small);
+  opacity: 0.85;
+}
+
+.upgrade-shop__kind {
+  grid-area: kind;
+}
+
+.upgrade-shop__effect {
+  grid-area: effect;
+}
+
+.upgrade-shop__buy,
+.upgrade-shop__pass {
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--hud-accent);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.upgrade-shop__buy {
+  grid-area: buy;
+}
+
+.upgrade-shop__pass {
+  margin-top: var(--ui-space-sm);
+  width: 100%;
+}
+
+.upgrade-shop__buy:disabled,
+.upgrade-shop__pass:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.upgrade-shop__empty {
+  margin: 0;
+  opacity: 0.7;
 }

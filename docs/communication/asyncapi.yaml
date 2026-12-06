@@ -2,7 +2,7 @@ asyncapi: 3.1.0
 
 info:
   title: Game Service
-  version: 1.3.0
+  version: 1.5.0
   description: |-
     This document describes RoboRally's client-server communication. No code change
     regarding communication should be made without updating this document.
@@ -42,6 +42,10 @@ channels:
         $ref: '#/components/messages/UpdateRegisters'
       getClock:
         $ref: '#/components/messages/ClockGet'
+      buyUpgrade:
+        $ref: '#/components/messages/BuyUpgrade'
+      useUpgrade:
+        $ref: '#/components/messages/UseUpgrade'
 
   lobbyListReplies:
     address: null
@@ -140,6 +144,20 @@ channels:
       result:
         $ref: '#/components/messages/DecisionResult'
 
+  buyUpgradeReplies:
+    address: null
+    description: Delivered through the acknowledgement of upgrade.buy.
+    messages:
+      result:
+        $ref: '#/components/messages/BuyUpgradeResult'
+
+  useUpgradeReplies:
+    address: null
+    description: Delivered through the acknowledgement of upgrade.use.
+    messages:
+      result:
+        $ref: '#/components/messages/UseUpgradeResult'
+
   player:
     address: 'game:{gameId}:player:{playerId}'
     parameters:
@@ -185,6 +203,12 @@ channels:
         $ref: '#/components/messages/GameAborted'
       gameWon:
         $ref: '#/components/messages/GameWon'
+      upgradeShopChanged:
+        $ref: '#/components/messages/UpgradeShopChanged'
+      upgradeBought:
+        $ref: '#/components/messages/UpgradeBought'
+      upgradeUsed:
+        $ref: '#/components/messages/UpgradeUsed'
 
   clockReplies:
     address: null
@@ -194,6 +218,34 @@ channels:
         $ref: '#/components/messages/ClockResult'
 
 operations:
+  handleBuyUpgrade:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/buyUpgrade'
+    reply:
+      channel:
+        $ref: '#/channels/buyUpgradeReplies'
+      messages:
+        - $ref: '#/channels/buyUpgradeReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
+  handleUseUpgrade:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/useUpgrade'
+    reply:
+      channel:
+        $ref: '#/channels/useUpgradeReplies'
+      messages:
+        - $ref: '#/channels/useUpgradeReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
   handleLeaveGame:
     action: receive
     channel:
@@ -522,6 +574,7 @@ components:
                   - playerId: 00000000-0000-4000-8000-000000000002
                     username: Dane
                     lastCheckpoint: 0
+                    energy: 0
                     programSubmitted: false
                     connected: true
                     registers:
@@ -616,6 +669,182 @@ components:
             playerId: 00000000-0000-4000-8000-000000000002
             robotId: 00000000-0000-4000-8000-000000000003
             paused: false
+
+    BuyUpgrade:
+      name: upgrade.buy
+      description: >-
+        Buys one card from the upgrade shop for the player identified by the
+        authenticated session, during that player's turn in the upgrade phase.
+        Buying ends the player's turn.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ cardId ]
+        properties:
+          cardId:
+            $ref: '#/components/schemas/UpgradeCardId'
+      examples:
+        - name: buyHoverUnit
+          payload:
+            cardId: 00000000-0000-4000-8000-000000000020
+
+    BuyUpgradeResult:
+      name: upgrade.buyResult
+      description: |
+        ACCEPTED: the player paid the card's cost and now owns the card.
+        INVALID_REQUEST: the request did not match the expected shape.
+        NOT_A_MEMBER: this connection does not own a membership for this game.
+        PLAYER_NOT_IN_GAME: the player is no longer part of the game.
+        WRONG_PHASE: the game is not in the upgrade phase.
+        NOT_YOUR_TURN: another player is buying (UpgradeShop.buyerId).
+        CARD_NOT_IN_SHOP: no card with this cardId is in the shop.
+        NOT_ENOUGH_ENERGY: the card costs more energy than the player has.
+        UPGRADE_SLOTS_FULL: the player already holds three upgrades of the card's kind.
+        ALREADY_OWNED: the player already holds this permanent upgrade.
+        GAME_PAUSED: rejected because the game is paused.
+        GAME_ABORTED: rejected because the game has stopped irrecoverably after an unexpected service failure.
+        GAME_FINISHED: rejected because a player has won and the game has ended.
+        INTERNAL_ERROR: unexpected service failure.
+        No acknowledgement means the outcome is unknown.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ outcome ]
+        properties:
+          outcome:
+            type: string
+            enum: [ ACCEPTED, INVALID_REQUEST, NOT_A_MEMBER, PLAYER_NOT_IN_GAME, WRONG_PHASE, NOT_YOUR_TURN, CARD_NOT_IN_SHOP, NOT_ENOUGH_ENERGY, UPGRADE_SLOTS_FULL, ALREADY_OWNED, GAME_PAUSED, GAME_ABORTED, GAME_FINISHED, INTERNAL_ERROR ]
+
+    UseUpgrade:
+      name: upgrade.use
+      description: >-
+        Uses one of the authenticated player's temporary upgrades. The card is
+        discarded after its effect resolves.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ cardId ]
+        properties:
+          cardId:
+            $ref: '#/components/schemas/UpgradeCardId'
+      examples:
+        - name: useRecharge
+          payload:
+            cardId: 00000000-0000-4000-8000-000000000021
+
+    UseUpgradeResult:
+      name: upgrade.useResult
+      description: |
+        ACCEPTED: the upgrade's effect resolved and the card was discarded.
+        INVALID_REQUEST: the request did not match the expected shape.
+        NOT_A_MEMBER: this connection does not own a membership for this game.
+        PLAYER_NOT_IN_GAME: the player is no longer part of the game.
+        WRONG_PHASE: the game is not in the programming or activation phase.
+        UPGRADE_NOT_OWNED: the player holds no temporary upgrade with this cardId.
+        ROBOT_REBOOTED: the player's robot rebooted this round; robots on a reboot token may not use upgrades.
+        GAME_PAUSED: rejected because the game is paused.
+        GAME_ABORTED: rejected because the game has stopped irrecoverably after an unexpected service failure.
+        GAME_FINISHED: rejected because a player has won and the game has ended.
+        INTERNAL_ERROR: unexpected service failure.
+        No acknowledgement means the outcome is unknown.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ outcome ]
+        properties:
+          outcome:
+            type: string
+            enum: [ ACCEPTED, INVALID_REQUEST, NOT_A_MEMBER, PLAYER_NOT_IN_GAME, WRONG_PHASE, UPGRADE_NOT_OWNED, ROBOT_REBOOTED, GAME_PAUSED, GAME_ABORTED, GAME_FINISHED, INTERNAL_ERROR ]
+
+    UpgradeShopChanged:
+      name: upgrade.shopChanged
+      description: >-
+        Replaces the upgrade shop and names the player whose turn it is to buy.
+        Sent when the upgrade phase opens the shop and after every purchase or pass.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ gameId, shop ]
+        properties:
+          gameId:
+            $ref: '#/components/schemas/GameId'
+          shop:
+            $ref: '#/components/schemas/UpgradeShop'
+      examples:
+        - name: firstBuyer
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+            shop:
+              cards:
+                - cardId: 00000000-0000-4000-8000-000000000020
+                  upgrade: HOVER_UNIT
+                  kind: PERMANENT
+                  cost: 1
+                - cardId: 00000000-0000-4000-8000-000000000021
+                  upgrade: RECHARGE
+                  kind: TEMPORARY
+                  cost: 0
+              buyerId: 00000000-0000-4000-8000-000000000002
+
+    UpgradeBought:
+      name: upgrade.bought
+      description: >-
+        Announces that a player bought a card from the shop, with the player's
+        energy after paying for it.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ gameId, playerId, card, energy ]
+        properties:
+          gameId:
+            $ref: '#/components/schemas/GameId'
+          playerId:
+            $ref: '#/components/schemas/PlayerId'
+          card:
+            $ref: '#/components/schemas/UpgradeCard'
+          energy:
+            $ref: '#/components/schemas/Energy'
+      examples:
+        - name: boughtHoverUnit
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+            playerId: 00000000-0000-4000-8000-000000000002
+            card:
+              cardId: 00000000-0000-4000-8000-000000000020
+              upgrade: HOVER_UNIT
+              kind: PERMANENT
+              cost: 1
+            energy: 2
+
+    UpgradeUsed:
+      name: upgrade.used
+      description: >-
+        Announces that a player used a temporary upgrade, which is now discarded,
+        with the player's energy after its effect.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ gameId, playerId, card, energy ]
+        properties:
+          gameId:
+            $ref: '#/components/schemas/GameId'
+          playerId:
+            $ref: '#/components/schemas/PlayerId'
+          card:
+            $ref: '#/components/schemas/UpgradeCard'
+          energy:
+            $ref: '#/components/schemas/Energy'
+      examples:
+        - name: usedRecharge
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+            playerId: 00000000-0000-4000-8000-000000000002
+            card:
+              cardId: 00000000-0000-4000-8000-000000000021
+              upgrade: RECHARGE
+              kind: TEMPORARY
+              cost: 0
+            energy: 5
 
     Vote:
       name: game.vote
@@ -996,7 +1225,9 @@ components:
           instruction:
             $ref: "#/components/schemas/Instruction"
           resolvedInstruction:
-            description: Concrete movement or rotation selected or repeated by the card; null when a repeat has nothing to repeat.
+            description: >-
+              Concrete movement, rotation or POWER_UP selected or repeated by the card;
+              null when a repeat has nothing to repeat.
             oneOf:
               - $ref: "#/components/schemas/ResolvedInstruction"
               - type: 'null'
@@ -1026,6 +1257,11 @@ components:
           rebootsStaged:
             const: true
             description: Reboot animations were sent through game.decisionsChanged.
+          energy:
+            $ref: '#/components/schemas/Energy'
+            description: >-
+              The acting player's energy after a Power Up (or an Again repeating one).
+              Absent when the action did not change energy.
           gameId:
             $ref: "#/components/schemas/GameId"
           registerIndex:
@@ -1080,11 +1316,22 @@ components:
     EnvironmentStepResolved:
       name: environment.stepResolved
       description: >-
-        Reports changed robots or checkpoint progress. Apply changes together after
+        Reports changed robots, collected energy or checkpoint progress. Apply changes together after
         the register's robot actions, in event order. Steps without changes produce no event.
       payload:
         $ref: '#/components/schemas/EnvironmentStepResolved'
       examples:
+        - name: energyStep
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+            kind: ENERGY
+            energyCollected:
+              - playerId: 00000000-0000-4000-8000-000000000002
+                position:
+                  x: 5
+                  y: 2
+                source: SPACE
+                energy: 1
         - name: firstCheckpointStep
           payload:
             gameId: 00000000-0000-4000-8000-000000000001
@@ -1701,6 +1948,8 @@ components:
         - programSubmitted
         - connected
         - lastCheckpoint
+        - energy
+        - upgrades
         - registers
       properties:
         playerId:
@@ -1714,10 +1963,18 @@ components:
           type: boolean
         lastCheckpoint:
           $ref: '#/components/schemas/LastCheckpoint'
+        energy:
+          $ref: '#/components/schemas/Energy'
+        upgrades:
+          type: array
+          maxItems: 6
+          items:
+            $ref: '#/components/schemas/UpgradeCard'
+          description: Installed permanent and held temporary upgrades, at most three of each kind.
         registers:
           $ref: '#/components/schemas/PublicRegisters'
       description: >-
-        Public participation and submission status; never contains cards.
+        Public participation and submission status; never contains programming cards.
 
     RegistersChanged:
       type: object
@@ -1791,6 +2048,7 @@ components:
         - aborted
         - checkpointCount
         - winner
+        - upgradeShop
       properties:
         serverTime:
           $ref: '#/components/schemas/ServerTime'
@@ -1834,6 +2092,11 @@ components:
           description: The winning player, or null while the game runs.
           oneOf:
             - $ref: '#/components/schemas/Winner'
+            - type: 'null'
+        upgradeShop:
+          description: The upgrade shop while the upgrade phase is open, otherwise null.
+          oneOf:
+            - $ref: '#/components/schemas/UpgradeShop'
             - type: 'null'
 
     ServerTime:
@@ -1895,6 +2158,7 @@ components:
       oneOf:
         - $ref: '#/components/schemas/ConveyorsResolved'
         - $ref: '#/components/schemas/GearsResolved'
+        - $ref: '#/components/schemas/EnergyResolved'
         - $ref: '#/components/schemas/CheckpointsResolved'
 
     ConveyorsResolved:
@@ -1941,6 +2205,96 @@ components:
             $ref: '#/components/schemas/RobotId'
           position:
             $ref: '#/components/schemas/Position'
+
+    EnergyResolved:
+      type: object
+      additionalProperties: false
+      description: >-
+        Robots that ended the register on an energy space (RoboRally 2016 Game Guide,
+        pages 8 and 13). A robot takes the space's cube if it is still there, and the
+        space stays empty for the rest of the game. A robot that ends the fifth register
+        on an empty energy space takes a cube from the energy bank instead. A robot takes
+        at most one cube per register.
+      required: [gameId, kind, energyCollected]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        kind:
+          const: ENERGY
+        energyCollected:
+          type: array
+          description: One entry per robot that took a cube. Each playerId appears at most once.
+          items:
+            type: object
+            additionalProperties: false
+            required: [ playerId, position, source, energy ]
+            properties:
+              playerId:
+                $ref: '#/components/schemas/PlayerId'
+              position:
+                $ref: '#/components/schemas/Coordinate'
+                description: The energy space.
+              source:
+                type: string
+                enum: [ SPACE, BANK ]
+                description: SPACE empties the energy space; BANK leaves the board unchanged.
+              energy:
+                $ref: '#/components/schemas/Energy'
+
+    Energy:
+      type: integer
+      minimum: 0
+      description: >-
+        Energy cubes in a player's reserve. Every player starts with 0 (a house rule:
+        the rulebook starts with 5). Gained from energy spaces, Power Up cards and
+        Recharge; spent on upgrades in the upgrade shop.
+
+    UpgradeCardId:
+      type: string
+      format: uuid
+      description: Identifies one upgrade card instance in a game.
+
+    UpgradeCard:
+      type: object
+      additionalProperties: false
+      required: [ cardId, upgrade, kind, cost ]
+      properties:
+        cardId:
+          $ref: '#/components/schemas/UpgradeCardId'
+        upgrade:
+          type: string
+          enum: [ RECHARGE, HOVER_UNIT ]
+          description: >-
+            RECHARGE gains three energy (2016 Game Guide, p. 30). HOVER_UNIT lets the
+            robot pass over, but not land on, pits (p. 27).
+        kind:
+          type: string
+          enum: [ PERMANENT, TEMPORARY ]
+          description: >-
+            PERMANENT stays installed for the rest of the game. TEMPORARY is used once
+            with upgrade.use and then discarded.
+        cost:
+          type: integer
+          minimum: 0
+          description: Energy paid to buy the card.
+
+    UpgradeShop:
+      type: object
+      additionalProperties: false
+      required: [ cards, buyerId ]
+      properties:
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/UpgradeCard'
+          description: Face-up cards for sale; at most one per player.
+        buyerId:
+          description: >-
+            The player whose turn it is to buy or pass, in priority order, or null
+            once every player has had a turn.
+          oneOf:
+            - $ref: '#/components/schemas/PlayerId'
+            - type: 'null'
 
     CheckpointsResolved:
       type: object
@@ -2013,7 +2367,7 @@ components:
 
     ResolvedInstruction:
       type: string
-      enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN]
+      enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, POWER_UP]
 
     DecisionGroup:
       type: object
@@ -2051,12 +2405,13 @@ components:
           enum: [SANDBOX_ROUTINE, WEASEL_ROUTINE]
         options:
           type: array
+          description: Movements and rotations only; a routine never offers POWER_UP.
           items:
             $ref: '#/components/schemas/ResolvedInstruction'
 
     Instruction:
       type: string
-      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE ]
+      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, POWER_UP, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE ]
 
     Card:
       type: object
@@ -2192,7 +2547,7 @@ components:
           $ref: '#/components/schemas/Coordinate'
         type:
           type: string
-          enum: [ EMPTY, PIT, CONVEYOR, GEAR, REBOOT, START ]
+          enum: [ EMPTY, PIT, CONVEYOR, GEAR, REBOOT, START, ENERGY ]
           description: >-
             PIT triggers an immediate server-side reboot on entry during movement,
             discarding the remaining steps of that instruction. Walls can block entry.
@@ -2203,6 +2558,8 @@ components:
             START marks a position where a robot spawns when the game begins; it
             behaves like an EMPTY tile for the rest of the game, and the number of
             START tiles is the map's player capacity.
+            ENERGY is an energy space. Robots stand on and move across it like an
+            EMPTY tile; see EnergyResolved for when a robot takes energy there.
         walls:
           type: array
           uniqueItems: true
@@ -2223,6 +2580,11 @@ components:
           $ref: '#/components/schemas/Orientation'
         rotation:
           enum: [ CLOCKWISE, COUNTERCLOCKWISE ]
+        energyCube:
+          type: boolean
+          description: >-
+            Whether the ENERGY tile still holds its cube. Every energy space starts
+            with one; once taken, the space stays empty for the rest of the game.
       allOf:
         - if:
             properties:
@@ -2245,6 +2607,15 @@ components:
                 const: REBOOT
           then:
             required: [ clearanceDirection ]
+        - if:
+            properties:
+              type:
+                const: ENERGY
+          then:
+            required: [ energyCube ]
+          else:
+            not:
+              required: [ energyCube ]
     Antenna:
       type: object
       additionalProperties: false
