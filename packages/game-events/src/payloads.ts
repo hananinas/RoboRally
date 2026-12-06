@@ -64,6 +64,8 @@ export type Tile = Readonly<{
     }>
   | Readonly<{ type: 'REBOOT'; clearanceDirection?: Orientation }>
   | Readonly<{ type: 'GEAR'; rotation: GearRotation }>
+  // energyCube is false once a robot has taken the space's cube.
+  | Readonly<{ type: 'ENERGY'; energyCube: boolean }>
   | Readonly<{
     type: 'CONVEYOR'
     sprite: string

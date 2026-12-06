@@ -13,6 +13,7 @@ import {
   Deck,
   Direction,
   EmptyTile,
+  EnergySpaceTile,
   GearTile,
   PitTile,
   createBoard,
@@ -128,6 +129,24 @@ describe('game presenter', () => {
       { position: { x: 1, y: 0 }, type: 'GEAR', rotation: 'CLOCKWISE', walls: ['NORTH'] },
       { position: { x: 2, y: 0 }, type: 'GEAR', rotation: 'COUNTERCLOCKWISE', walls: ['SOUTH', 'WEST'] },
       { position: { x: 3, y: 0 }, type: 'PIT' },
+    ])
+  })
+
+  it('serializes energy spaces with their cube and walls', () => {
+    const board = createTestBoard([[
+      new EmptyTile(),
+      new EnergySpaceTile(),
+      new EnergySpaceTile([Direction.EAST]),
+      new EmptyTile(),
+    ]], { x: Integer(3), y: Integer(0), angle: 0 }, { x: Integer(0), y: Integer(0) })
+    const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'MOVE_1'))
+    const game = createTestGame({ board, players: [], deck: instructionsOf(cards) })
+
+    expect(presentPublicGameState(game, { status: 'IDLE' }, [], null).board.tiles).toEqual([
+      { position: { x: 0, y: 0 }, type: 'REBOOT', clearanceDirection: 'EAST' },
+      { position: { x: 1, y: 0 }, type: 'ENERGY', energyCube: true },
+      { position: { x: 2, y: 0 }, type: 'ENERGY', energyCube: true, walls: ['EAST'] },
+      { position: { x: 3, y: 0 }, type: 'EMPTY' },
     ])
   })
 

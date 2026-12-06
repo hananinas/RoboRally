@@ -40,3 +40,11 @@ test('checking the tile type narrows rotation to GearRotation', () => {
   }
   expectTypeOf(rotationOf).returns.toEqualTypeOf<GearRotation | undefined>()
 })
+
+test('energy spaces say whether their cube is still there', () => {
+  const full = { position: { x: 3, y: 1 }, type: 'ENERGY', energyCube: true } satisfies Tile
+  const empty = { position: { x: 4, y: 1 }, type: 'ENERGY', energyCube: false } satisfies Tile
+  expectTypeOf(full).toMatchTypeOf<Tile>()
+  expectTypeOf(empty).toMatchTypeOf<Tile>()
+  expectTypeOf<{ position: { x: number; y: number }; type: 'ENERGY' }>().not.toMatchTypeOf<Tile>()
+})
