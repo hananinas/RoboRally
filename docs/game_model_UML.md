@@ -63,7 +63,11 @@ Will update with a more conceptual domain diagram which will be used for present
         -registers: Card?[5] ordered
         +lastCheckpoint: int
         +energy: int
-        +gainEnergy()
+        +upgrades: UpgradeCard[]
+        +gainEnergy(int amount)
+        +spendEnergy(int amount)
+        +addUpgrade(UpgradeCard card)
+        +removeUpgrade(UpgradeCardId cardId) UpgradeCard
         +updateRegisters(Card?[5] registers)
         +cardInRegister(int index) Card
         +completeCheckpoint(int number) bool
@@ -88,6 +92,22 @@ Will update with a more conceptual domain diagram which will be used for present
             +instruction: Instruction
         }
 
+        class UpgradeCard {
+            +id: UpgradeCardId
+            +upgrade: UpgradeName
+            +kind: PERMANENT_or_TEMPORARY
+            +cost: int
+        }
+
+        class UpgradeShop {
+            -deck: UpgradeCard[] ordered
+            -discard: UpgradeCard[]
+            +cards: UpgradeCard[]
+            +refill(int playerCount)
+            +take(UpgradeCardId cardId) UpgradeCard
+            +discard(UpgradeCard card)
+        }
+
         Game "1" *--> "1" Board
         Game *--> "1..*" Player
         Board "1" *-- "1..*" Tile
@@ -104,6 +124,9 @@ Will update with a more conceptual domain diagram which will be used for present
         Game "1" --> "*" Card : deck
         Player "1" --> "*" Card : hand
         Player "1" --> "5" Card : registers
+        Game "1" *--> "1" UpgradeShop
+        UpgradeShop "1" --> "*" UpgradeCard
+        Player "1" --> "0..6" UpgradeCard : upgrades
 
 ```
 
@@ -173,6 +196,12 @@ Has an ID and its direction. Robot does not know its position or which Tile it o
 # Player
 
 Has an assigned Robot, an unordered hand of cards, five ordered register slots, and an energy reserve that starts at 0. A five-card program is submitted through Game, which writes it to the registers.
+
+A Player holds at most three permanent and three temporary UpgradeCards. Spending more energy than the player has is rejected.
+
+# Upgrades
+
+Game owns one UpgradeShop per game: the face-up cards for sale, the shuffled upgrade deck and its discard pile. Game decides whose turn it is to buy, in priority order, and validates each purchase; the shop only holds cards. An UpgradeCard describes its effect by its `upgrade` name. Game applies the effects: Recharge adds three energy when used, and Hover Unit changes how Game resolves pit entries during the robot's own card movement.
 
 # Cards
 
