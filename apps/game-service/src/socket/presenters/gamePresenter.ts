@@ -40,7 +40,7 @@ import {
 import { Integer } from '@/numbers'
 import type { EnvironmentStepResult, RebootResult } from '@/domain/game/Game'
 import type { EnvironmentRobotState } from '@/domain/game/environment'
-import { ConveyorTile, GearTile, RebootTile } from '@/domain/game/board/Tile'
+import { ConveyorTile, EnergySpaceTile, GearTile, RebootTile } from '@/domain/game/board/Tile'
 
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',
@@ -103,6 +103,9 @@ function presentTile(game: Game, x: number, y: number): TilePayload | undefined 
 
   if (tile instanceof GearTile) return { ...common, type: tile.kind, rotation: tile.rotation }
   if (tile instanceof RebootTile) return { ...common, type: tile.kind, clearanceDirection: orientationOf(tile.clearanceDirection) }
+  if (tile instanceof EnergySpaceTile) {
+    return { ...common, type: tile.kind, energyCube: game.hasEnergyCube({ x: Integer(x), y: Integer(y) }) }
+  }
 
   if (tile.kind === 'EMPTY' || tile.kind === 'PIT' || tile.kind === 'START') {
     return {
@@ -118,6 +121,7 @@ export function presentPlayerState(game: Game, player: Player, username: string,
   return {
     playerId: player.id,
     lastCheckpoint: player.lastCheckpoint,
+    energy: player.energy,
     username,
     programSubmitted: game.hasSubmittedProgram(player.id),
     connected,
@@ -235,6 +239,7 @@ export function presentRobotActionResolved(
     })),
     reboots: result.reboots.map(presentRebootEffect),
     ...(result.rebootsStaged ? { rebootsStaged: result.rebootsStaged } : {}),
+    ...(result.energy === undefined ? {} : { energy: result.energy }),
   }
 }
 
@@ -271,6 +276,14 @@ export function presentConveyorStep(
 export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
+  if (kind === 'ENERGY') {
+    return {
+      gameId, kind,
+      energyCollected: result.energyCollected.map(({ playerId, position: { x, y }, source, energy }) => ({
+        playerId, position: { x, y }, source, energy,
+      })),
+    }
+  }
   return kind === 'CONVEYORS'
     ? presentConveyorStep(gameId, result)
     : { gameId, kind, robots: result.robots.map(presentEnvironmentRobot) }

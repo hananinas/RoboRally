@@ -190,6 +190,7 @@ export function getOtherPlayers(state: ClientGameState): readonly OpponentPlayer
       robotId: robot.robotId,
       colour: robot.colour,
       lastCheckpoint: state.playback.checkpoints.get(player.playerId) ?? 0,
+      energy: state.playback.energy.get(player.playerId) ?? 0,
     }] : []
   })
 }
@@ -402,6 +403,11 @@ export function gameStateReducer(
         checkpointProgress: result.checkpointProgress.filter(({ playerId, lastCheckpoint }) =>
           Number.isSafeInteger(lastCheckpoint) && lastCheckpoint > 0 && lastCheckpoint <= state.checkpointCount &&
           state.players.some((player) => player.playerId === playerId)),
+      } : result.kind === 'ENERGY' ? {
+        ...result,
+        energyCollected: result.energyCollected.filter(({ playerId, energy }) =>
+          Number.isSafeInteger(energy) && energy > 0 &&
+          state.players.some((player) => player.playerId === playerId)),
       } : result
       return updatePlayback(state, robotPlaybackReducer(state.playback, {
         type: 'enqueue', action, board: event.reducedMotion ? null : state.board,
@@ -517,8 +523,10 @@ export function gameStateReducer(
       const next = adoptPendingHand(state)
       const players = player && registers ? next.players.map((candidate) => candidate.playerId === player.playerId
         ? { ...candidate, registers } : candidate) : next.players
+      const { energy, ...resolved } = event.action
       const action = {
-        ...event.action,
+        ...resolved,
+        ...(energy !== undefined && Number.isSafeInteger(energy) && energy >= 0 ? { energy } : {}),
         handVersion: player ? next.handVersion : undefined,
         program: next.registers,
         publicRegisters: new Map(players.map((candidate) => [candidate.playerId, candidate.registers])),

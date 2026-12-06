@@ -114,6 +114,12 @@
   animation: reboot-spin var(--pit-respawn-duration) ease-in-out;
 }
 
+/* A robot took this energy space's cube. */
+.board-piece[data-energy-taken] {
+  opacity: 0;
+  transition: opacity 250ms ease-out;
+}
+
 @keyframes reboot-pop {
   from {
     transform: scale(0);
@@ -281,7 +287,8 @@
   .board-piece--test-tank[data-playback-phase='pit-respawn'] > g,
   .board-piece--test-tank[data-celebrating] > g,
   .board-victory-glow,
-  .board-piece[data-board-component='reboot3'][data-reboot-active] use {
+  .board-piece[data-board-component='reboot3'][data-reboot-active] use,
+  .board-piece[data-energy-taken] {
     transition-duration: 0s;
     transition-delay: 0s;
     animation: none;

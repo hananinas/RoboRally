@@ -59,6 +59,13 @@
   font-size: var(--hud-font-small);
 }
 
+/* Checkpoints, then energy on its own line. */
+.other-player__checkpoints {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+
 .other-player__dots,
 .other-player__status {
   grid-area: 3 / 1;

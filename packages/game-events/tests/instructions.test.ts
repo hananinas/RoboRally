@@ -11,6 +11,7 @@ describe('instruction contract', () => {
       .toEqual([
         ...Object.keys(effects),
         'AGAIN',
+        'POWER_UP',
         'REPEAT_ROUTINE',
         'SANDBOX_ROUTINE',
         'SPEED_ROUTINE',

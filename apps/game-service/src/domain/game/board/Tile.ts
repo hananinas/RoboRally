@@ -1,7 +1,7 @@
 import type { GearRotation } from '@robo-rally/game-events'
 import { Direction } from '@/domain/game/spatial'
 
-export type TileKind = 'EMPTY' | 'PIT' | 'CONVEYOR' | 'GEAR' | 'REBOOT' | 'START'
+export type TileKind = 'EMPTY' | 'PIT' | 'CONVEYOR' | 'GEAR' | 'REBOOT' | 'START' | 'ENERGY'
 export type TileEntryEffect = 'reboot'
 
 // Tile suitability only; Board checks robot occupancy separately.
@@ -98,6 +98,16 @@ export class GearTile extends Tile {
   readonly kind = 'GEAR'
 
   constructor(readonly rotation: GearRotation, walls: Iterable<Direction> = []) {
+    super(walls)
+  }
+}
+
+// Holds one energy cube at the start of a game. Whether it still does is game
+// state, kept by Game, since every game on a map shares its Board.
+export class EnergySpaceTile extends Tile {
+  readonly kind = 'ENERGY'
+
+  constructor(walls: Iterable<Direction> = []) {
     super(walls)
   }
 }

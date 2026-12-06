@@ -4,6 +4,7 @@ import type { OpponentPlayer } from '../gameState.ts'
 import { cardPresentation } from './cardInstructions.ts'
 import { ProgramCardFace } from './ProgramCard.tsx'
 import CheckpointProgress from './CheckpointProgress.tsx'
+import EnergyCount from './EnergyCount.tsx'
 import './OtherPlayersPanel.css'
 
 function slotLabel(slot: PublicRegisterSlot): string {
@@ -70,7 +71,7 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, queuedAc
       className="other-player hud-panel-surface"
       role="group"
       tabIndex={0}
-      aria-label={`${player.username}, ${player.lastCheckpoint} of ${checkpointCount} checkpoints collected. ${status}. ${registersLabel}.`}
+      aria-label={`${player.username}, ${player.lastCheckpoint} of ${checkpointCount} checkpoints collected, ${player.energy} energy. ${status}. ${registersLabel}.`}
       data-expanded={expanded}
       data-registers-locked={(phase === 'PROGRAMMING' && player.programSubmitted) || undefined}
       onPointerEnter={(event) => {
@@ -91,6 +92,7 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, queuedAc
         <strong className="other-player__name">{player.username}</strong>
         <span className="other-player__checkpoints">
           <CheckpointProgress collected={player.lastCheckpoint} total={checkpointCount} />
+          <EnergyCount energy={player.energy} />
         </span>
         <span className="other-player__dots" aria-hidden="true">
           {slots.map(({ filled, state }, index) => (

@@ -14,6 +14,7 @@ export class Board {
   readonly antenna: Antenna
   readonly rebootTiles: readonly Position[]
   readonly startTiles: readonly Position[]
+  readonly energySpaces: readonly Position[]
 
   constructor(
     tiles: readonly (readonly (Tile | undefined)[])[],
@@ -55,6 +56,10 @@ export class Board {
     this.startTiles = Object.freeze(numberedStarts
       .sort((first, second) => first.number - second.number)
       .map(({ position }) => Object.freeze(position)))
+
+    // Energy spaces in reading order: top-to-bottom, then left-to-right.
+    this.energySpaces = Object.freeze(this.tiles.flatMap((row, y) => row.flatMap((tile, x) =>
+      tile?.kind === 'ENERGY' ? [Object.freeze({ x: Integer(x), y: Integer(y) })] : [])))
   }
 
   get checkpointCount(): number {

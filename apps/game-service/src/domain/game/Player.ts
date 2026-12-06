@@ -10,6 +10,7 @@ export class Player {
   #hand: readonly Card[] = []
   #registers = Registers.empty()
   private completedCheckpoint = 0
+  #energy = 0
 
   constructor(
     readonly id: PlayerId,
@@ -30,6 +31,7 @@ export class Player {
       position: { x: position.x, y: position.y },
       orientation: orientationOf(this.robot.direction),
       lastCheckpoint: this.completedCheckpoint,
+      energy: this.#energy,
       hand: this.#hand.map(cardSnapshot),
       deck: this.deck.snapshot,
     }
@@ -53,6 +55,15 @@ export class Player {
 
   get lastCheckpoint(): number {
     return this.completedCheckpoint
+  }
+
+  // Energy cubes in the player's reserve.
+  get energy(): number {
+    return this.#energy
+  }
+
+  gainEnergy(): void {
+    this.#energy++
   }
 
   get registers(): Registers {
