@@ -21,6 +21,12 @@ export function upgradeCardSnapshot(card: UpgradeCard): UpgradeCardSnapshot {
   return { id: card.id, upgrade: card.upgrade }
 }
 
+export type UpgradeShopSnapshot = Readonly<{
+  cards: readonly UpgradeCardSnapshot[]
+  drawPile: readonly UpgradeCardSnapshot[]
+  discardPile: readonly UpgradeCardSnapshot[]
+}>
+
 export type DeckSnapshot = Readonly<{
   drawPile: readonly CardSnapshot[]
   discardPile: readonly CardSnapshot[]
@@ -45,4 +51,5 @@ export type GameSnapshot = Readonly<{
   players: readonly PlayerSnapshot[]
   // Energy spaces that still hold their cube.
   energyCubes: readonly Readonly<{ x: number; y: number }>[]
+  upgradeShop: UpgradeShopSnapshot
 }>

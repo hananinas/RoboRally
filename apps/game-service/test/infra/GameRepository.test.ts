@@ -26,7 +26,12 @@ function playerSnapshot(playerId: string): PlayerSnapshot {
 }
 
 function snapshotOf(completedRounds: number, playerIds: readonly string[]): GameSnapshot {
-  return { completedRounds, players: playerIds.map(playerSnapshot), energyCubes: [{ x: 3, y: 4 }] }
+  return {
+    completedRounds,
+    players: playerIds.map(playerSnapshot),
+    energyCubes: [{ x: 3, y: 4 }],
+    upgradeShop: { cards: [{ id: 'shop-1', upgrade: 'RECHARGE' }], drawPile: [], discardPile: [] },
+  }
 }
 
 describe('GameRepository', () => {

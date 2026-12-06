@@ -6,6 +6,8 @@ import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges, 
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
 import type { GameSnapshot } from '@/domain/game/GameSnapshot'
+import type { UpgradeCard } from '@/domain/game/UpgradeCard'
+import { UpgradeShop } from '@/domain/game/UpgradeShop'
 import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
 import { Player } from '@/domain/game/Player'
 import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
@@ -136,6 +138,8 @@ export type GameOptions = Readonly<{
   // Composition of each private deck created by addPlayer.
   deck: readonly Instruction[]
   name: string
+  // Defaults to a full upgrade deck; tests pass a shop with chosen cards.
+  upgradeShop?: UpgradeShop
 }>
 
 type RegisterInstruction = Exclude<Instruction, 'AGAIN' | 'REPEAT_ROUTINE'>
@@ -162,12 +166,15 @@ export class Game {
   // Energy spaces that still hold their cube, as "x,y". Kept here rather than on the
   // tiles, since every game on a map shares its Board.
   readonly #energyCubes: Set<string>
+  // The upgrade deck, its discard pile and the cards for sale.
+  readonly #upgradeShop: UpgradeShop
 
   constructor({
     board,
     players,
     deck,
     name,
+    upgradeShop,
   }: GameOptions) {
     if (deck.length < REGISTER_COUNT) {
       throw new RangeError('The deck must contain at least five cards')
@@ -180,6 +187,7 @@ export class Game {
     this.roster = new Roster(players.map(({ player }) => player))
     this.deck = [...deck]
     this.#energyCubes = new Set(board.energySpaces.map(energyKey))
+    this.#upgradeShop = upgradeShop ?? UpgradeShop.withFullDeck()
     for (const { player, position } of players) this.robotPlacements.place(player.robot.id, position)
     this.dealInitialHands()
   }
@@ -206,7 +214,13 @@ export class Game {
         player.snapshot(this.robotPlacements.positionOf(player.robot.id))),
       energyCubes: this.board.energySpaces.filter((position) => this.hasEnergyCube(position))
         .map(({ x, y }) => ({ x, y })),
+      upgradeShop: this.#upgradeShop.snapshot,
     }
+  }
+
+  // The upgrade cards for sale; empty until the first upgrade phase opens the shop.
+  get upgradeShop(): readonly UpgradeCard[] {
+    return this.#upgradeShop.cards
   }
 
   private get nextReboot(): StagedReboot | undefined {

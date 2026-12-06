@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { GameId, GameSnapshot, PlayerId } from '@/domain/game/index'
 
 // 2: snapshots record each player's energy and the energy spaces that still hold a cube.
-// 3: snapshots record each player's upgrades.
+// 3: snapshots record each player's upgrades and the upgrade shop with its deck.
 export const SCHEMA_VERSION = 3
 
 export type PlayerIdentity = Readonly<{
