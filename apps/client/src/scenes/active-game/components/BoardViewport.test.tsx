@@ -33,4 +33,13 @@ describe('BoardViewport energy spaces', () => {
     expect(markup.match(/aria-label="Energy cube"/g)).toHaveLength(1)
     expect(markup).toMatch(/data-board-component="energyCube4"[^>]*data-board-tile="0,0"/)
   })
+
+  it('fades out a cube that a robot has taken and stops announcing it', () => {
+    const board = rectangularBoard(1, 1, { energySpaces: [{ x: 0, y: 0, energyCube: true }] })
+    const markup = renderToStaticMarkup(<BoardViewport board={board} robots={[]} takenEnergyCubes={new Set(['0,0'])} />)
+
+    expect(markup.match(/data-energy-taken="true"/g)).toHaveLength(4)
+    expect(markup).not.toContain('aria-label="Energy cube"')
+    expect(markup).toContain('aria-label="Energy space"')
+  })
 })
