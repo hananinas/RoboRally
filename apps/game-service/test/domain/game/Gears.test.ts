@@ -97,7 +97,8 @@ describe('gear activation', () => {
     })
     expect(robot.direction).toBe(expected)
     expect(game.getRobotPosition(robot.id)).toEqual(position)
-    game.executeNextStep() // Checkpoints must not rotate the robot again.
+    game.executeNextStep() // Energy and checkpoints must not rotate the robot again.
+    game.executeNextStep()
     expect(robot.direction).toBe(expected)
   })
 
@@ -138,6 +139,7 @@ describe('gear activation', () => {
         const direction = expected[(round * 5 + register) % 4]
         expect(player.robot.direction).toBe(direction)
         expect(game.getRobotPosition(player.robot.id)).toEqual({ x: 0, y: 1 })
+        game.executeNextStep()
         game.executeNextStep()
         expect(player.robot.direction).toBe(direction)
       }
@@ -193,6 +195,7 @@ describe('gear activation', () => {
     expect(new Map(step.result.robots.map(({ robotId, direction }) => [robotId, direction])))
       .toEqual(new Map([[pushed.id, E], [pusher.id, N]]))
     expect([pushed.direction, pusher.direction]).toEqual([E, N])
+    expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: { kind: 'ENERGY' } })
     expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: { kind: 'CHECKPOINTS' } })
     expect(game.executeNextStep()).toMatchObject({
       type: 'robot',
@@ -211,6 +214,7 @@ describe('gear activation', () => {
     expect(() => game.executeNextStep()).toThrow()
     expect(game.hasPendingEnvironment).toBe(pending)
     game.resume()
+    game.executeNextStep()
     game.executeNextStep()
     expect(robot.direction).toBe(W)
     expect(game.currentRegister).toBe(1)

@@ -87,6 +87,9 @@ export type RobotPlaybackState = Readonly<{
   lastRegister: Readonly<{ handVersion: number; index: number }> | null
   durationMs: number
   checkpoints: ReadonlyMap<PlayerId, number>
+  energy: ReadonlyMap<PlayerId, number>
+  // Energy spaces, as "x,y", whose cube a robot has taken since the board was built.
+  takenEnergyCubes: ReadonlySet<string>
 }>
 
 export type RobotPlaybackEvent =
@@ -251,7 +254,7 @@ function settledPosition(state: RobotPlaybackState, robotId: string): Position |
 
 export function createRobotPlaybackState(
   robots: readonly Robot[],
-  progress: readonly { playerId: PlayerId; lastCheckpoint: number }[] = [],
+  progress: readonly { playerId: PlayerId; lastCheckpoint: number; energy?: number }[] = [],
 ): RobotPlaybackState {
   return {
     robots: robots.map((robot) => ({
@@ -265,6 +268,8 @@ export function createRobotPlaybackState(
     lastRegister: null,
     durationMs: 0,
     checkpoints: new Map(progress.map(({ playerId, lastCheckpoint }) => [playerId, lastCheckpoint])),
+    energy: new Map(progress.map(({ playerId, energy }) => [playerId, energy ?? 0])),
+    takenEnergyCubes: new Set(),
   }
 }
 
@@ -374,10 +379,19 @@ function startAction(state: RobotPlaybackState, action: PlaybackResult): RobotPl
 
 function startNext(state: RobotPlaybackState): RobotPlaybackState {
   const checkpoints = new Map(state.checkpoints)
+  const energy = new Map(state.energy)
+  const takenEnergyCubes = new Set(state.takenEnergyCubes)
   for (const [index, { action, phases, showRegister }] of state.pending.entries()) {
     if ('kind' in action && action.kind === 'CHECKPOINTS') {
       for (const { playerId, lastCheckpoint } of action.checkpointProgress) {
         if (lastCheckpoint > (checkpoints.get(playerId) ?? 0)) checkpoints.set(playerId, lastCheckpoint)
+      }
+      continue
+    }
+    if ('kind' in action && action.kind === 'ENERGY') {
+      for (const { playerId, position, source, energy: total } of action.energyCollected) {
+        energy.set(playerId, total)
+        if (source === 'SPACE') takenEnergyCubes.add(`${position.x},${position.y}`)
       }
       continue
     }
@@ -393,6 +407,8 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
       phases: livePhases,
       lastRegister: register ?? state.lastRegister,
       checkpoints,
+      energy,
+      takenEnergyCubes,
     }, action)
     // A card with no motion already gets a short hold of its own.
     const revealingRegister = showRegister && register !== null &&
@@ -411,6 +427,8 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
     revealingRegister: false,
     durationMs: 0,
     checkpoints,
+    energy,
+    takenEnergyCubes,
   }
 }
 

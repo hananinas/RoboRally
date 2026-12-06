@@ -18,13 +18,14 @@ function playerSnapshot(playerId: string): PlayerSnapshot {
     position: { x: 1, y: 2 },
     orientation: 'NORTH',
     lastCheckpoint: 0,
+    energy: 0,
     hand: [{ id: `card-${playerId}`, instruction: 'MOVE_1' }],
     deck: { drawPile: [], discardPile: [] },
   }
 }
 
 function snapshotOf(completedRounds: number, playerIds: readonly string[]): GameSnapshot {
-  return { completedRounds, players: playerIds.map(playerSnapshot) }
+  return { completedRounds, players: playerIds.map(playerSnapshot), energyCubes: [{ x: 3, y: 4 }] }
 }
 
 describe('GameRepository', () => {
