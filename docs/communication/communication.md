@@ -381,7 +381,7 @@ The `ENERGY` step lists every robot that took a cube that register (2016 Game Gu
 - A robot that ends the fifth register on an empty energy space takes a cube from the energy bank (`source: BANK`). The bank never runs out.
 - A robot takes at most one cube per register.
 
-Each entry carries the player's new `energy` total. A Power Up card gives the acting player one energy; `robot.actionResolved` then carries the new total in `energy`. Nothing spends energy yet; upgrades will.
+Each entry carries the player's new `energy` total. A Power Up card gives the acting player one energy; `robot.actionResolved` then carries the new total in `energy`. Players spend energy in the [upgrade shop](#upgrade-shop).
 
 ### Upgrade phase
 
@@ -401,9 +401,46 @@ The player comes from the authenticated connection. A successful request is ackn
 
 to the [public game room](#the-public-game-room). `PlayerState.upgradeDone` carries the same flag in snapshots, so a reconnecting client sees who is already done. A repeated request is answered with `ALREADY_DONE`, and a request outside the upgrade phase with `WRONG_PHASE`.
 
-The client shows the upgrade screen with a Done button once the queued actions from the round have finished playing.
+#### Upgrade shop
 
-A player who leaves or is removed during the upgrade phase counts as done, so the phase never waits for a player who is no longer in the game.
+The phase is there to be spent: players buy upgrade cards with their energy before they press Done (2016 Game Guide, p. 5). An `UpgradeCard` is either `PERMANENT`, which stays installed for the rest of the game, or `TEMPORARY`, which is used once and then discarded. The shop sells two upgrades so far:
+
+- **Hover Unit** (`HOVER_UNIT`, permanent, cost 1, p. 27): the robot passes over pits during its own card movement but falls in if it ends that move on a pit. Being pushed or carried by a conveyor onto a pit still reboots it.
+- **Recharge** (`RECHARGE`, temporary, cost 0, p. 30): gain three energy.
+
+**Refilling the shop.** The shop opens with the phase and is refilled to one card per player. If the shop is already full, nobody bought last round, so its cards are discarded and a fresh set is dealt. The upgrade deck holds several copies of each card. Discarded and used cards go to an upgrade discard pile, which is shuffled back into the deck when it runs out, so the shop never stays empty. The shop closes again when the phase ends.
+
+**Buying in priority order.** Players take turns by priority, using the same antenna rule as activation (p. 4). Alongside `upgrade.started`, and after every turn, the service broadcasts
+
+`upgrade.shopChanged {gameId, shop: {cards, buyerId}}`
+
+to the [public game room](#the-public-game-room). `buyerId` names the player whose turn it is, and is `null` once every player has taken their turn. On their turn a player buys one card:
+
+`upgrade.buy {cardId}`
+
+A successful purchase pays the card's `cost` from the player's energy, acknowledges `ACCEPTED`, and broadcasts
+
+`upgrade.bought {gameId, playerId, card, energy}`
+
+A purchase is rejected with `NOT_YOUR_TURN`, `CARD_NOT_IN_SHOP` or `NOT_ENOUGH_ENERGY`. It is also rejected with `UPGRADE_SLOTS_FULL` when the player already holds three upgrades of the card's kind. This is a house rule: the rulebook lets the player discard one to make room. Finally, it is rejected with `ALREADY_OWNED` for a permanent upgrade the player already has, and with `WRONG_PHASE` outside the upgrade phase, when the shop is closed.
+
+Passing is pressing Done: `upgrade.done` ends the player's turn in the shop as well, so the next player can buy without waiting for someone who has finished. Buying does not finish the phase; a player who bought still presses Done.
+
+**Using a temporary upgrade.** During the programming or activation phase a player uses a temporary upgrade with
+
+`upgrade.use {cardId}`
+
+The effect resolves at once, the card is discarded, and the service broadcasts
+
+`upgrade.used {gameId, playerId, card, energy}`
+
+A robot that rebooted this round may not use upgrades (p. 15), so the request is rejected with `ROBOT_REBOOTED`.
+
+`PlayerState.upgrades` lists each player's upgrades and `PublicGameState.upgradeShop` holds the open shop, so reconnecting players see both.
+
+The client shows the upgrade screen with the shop and a Done button once the queued actions from the round have finished playing.
+
+A player who leaves or is removed during the upgrade phase counts as done and leaves the buying order, so neither the phase nor the shop waits for a player who is no longer in the game.
 
 ### Dealing the next hand
 
