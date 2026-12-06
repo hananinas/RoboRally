@@ -354,7 +354,7 @@ Source: [figures/decisions.mmd](figures/decisions.mmd)
 
 #### Board effects
 
-Once every robot in a register has acted, the board itself acts. The service runs a fixed sequence of steps, each working from the state the previous one left: conveyors move robots in three passes, blue twice, then green, then gears turn them, then checkpoints are scored.
+Once every robot in a register has acted, the board itself acts. The service runs a fixed sequence of steps, each working from the state the previous one left: conveyors move robots in three passes, blue twice, then green, then gears turn them, then energy spaces hand out their cubes, then checkpoints are scored.
 
 Each step that changes anything is emitted to the [public room](#the-public-game-room) as `environment.stepResolved`, naming its `kind`:
 
@@ -362,6 +362,7 @@ Each step that changes anything is emitted to the [public room](#the-public-game
 |---|---|
 | `CONVEYORS` | the robots a belt moved, and where they ended up |
 | `GEARS` | the robots a gear turned, which changes their facing without moving them |
+| `ENERGY` | the players who took an energy cube, and the space each took it from |
 | `CHECKPOINTS` | the players who advanced a checkpoint |
 
 A step with nothing to report emits no event, so clients see only what actually happened.
@@ -369,6 +370,18 @@ A step with nothing to report emits no event, so clients see only what actually 
 ![Board effects](figures/board-effects.svg)
 
 Source: [figures/board-effects.mmd](figures/board-effects.mmd)
+
+#### Energy
+
+Some tiles are energy spaces (`Tile.type` `ENERGY`). Each starts the game with one energy cube, shown by `energyCube: true`. Players start with 0 energy, a house rule: the rulebook gives each player 5. `PlayerState.energy` holds a player's current energy, so reconnecting players see it too.
+
+The `ENERGY` step lists every robot that took a cube that register (2016 Game Guide, pages 8 and 13):
+
+- A robot that ends a register on an energy space that still holds its cube takes it (`source: SPACE`). The space stays empty for the rest of the game.
+- A robot that ends the fifth register on an empty energy space takes a cube from the energy bank (`source: BANK`). The bank never runs out.
+- A robot takes at most one cube per register.
+
+Each entry carries the player's new `energy` total. A Power Up card gives the acting player one energy; `robot.actionResolved` then carries the new total in `energy`. Nothing spends energy yet; upgrades will.
 
 ### Upgrade phase
 

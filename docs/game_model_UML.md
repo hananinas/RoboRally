@@ -27,6 +27,7 @@ Will update with a more conceptual domain diagram which will be used for present
         -robotPositions: Map
         +startTiles: Position[] readonly
         +rebootTiles: Position[] readonly
+        +energySpaces: Position[] readonly
         +positionOf(RobotId robotId) Position
         +occupantAt(Position position) RobotId?
         +allowsPlacement(Position position) bool
@@ -46,12 +47,14 @@ Will update with a more conceptual domain diagram which will be used for present
         class EmptyTile
         class PitTile
         class RebootTile
+        class EnergySpaceTile
 
         class TileKind {
             <<enumeration>>
             EMPTY
             PIT
             REBOOT
+            ENERGY
         }
 
         class Player {
@@ -59,6 +62,8 @@ Will update with a more conceptual domain diagram which will be used for present
         -hand: Card[] unordered
         -registers: Card?[5] ordered
         +lastCheckpoint: int
+        +energy: int
+        +gainEnergy()
         +updateRegisters(Card?[5] registers)
         +cardInRegister(int index) Card
         +completeCheckpoint(int number) bool
@@ -91,6 +96,7 @@ Will update with a more conceptual domain diagram which will be used for present
         Tile <|-- EmptyTile
         Tile <|-- PitTile
         Tile <|-- RebootTile
+        Tile <|-- EnergySpaceTile
         Tile --> TileKind
 
         Player "1" --> "1" Robot
@@ -107,8 +113,11 @@ Game deals cards, accepts programs, and executes five registers. `submitProgram(
 
 `Game.moveRobot(robot, direction, steps)` calls `RobotPlacements.push()` one step at a time. After each successful step, it resolves entry effects for every displaced robot, farthest first. Blocked steps, including a step that would push more than one robot, stop movement without an effect and preserve earlier successful steps. Entering a pit or leaving the board immediately reboots that robot through the same resolver. A pushed robot rebooting does not stop the initiating robot's remaining movement; the initiating robot rebooting does. Facing and programmed registers are preserved. Pushing does not mark the displaced robot as activated. Each programmed action reports the acting robot's final position and orientation before pending priority is recalculated.
 
-After all remaining robots act, Game resolves gears together and checks each
-robot's final tile for its next checkpoint. The final checkpoint ends the game.
+After all remaining robots act, Game resolves gears together, hands out energy and checks each
+robot's final tile for its next checkpoint. A robot that ends a register on an energy space
+takes its cube if it is still there; the space stays empty for the rest of the game. In the
+fifth register a robot on an empty energy space takes a cube from the bank instead. Game keeps
+which spaces still hold a cube, since Board and its tiles are shared by every game on a map. The final checkpoint ends the game.
 Otherwise, register five ends the round and Game deals new hands.
 
 # Board
@@ -121,13 +130,14 @@ Placement, relocation, spawning, reboot configuration, and safe-destination sear
 
 # Tile
 
-Tile is descriptive data with a readonly `TileKind`: EmptyTile uses `EMPTY`, PitTile uses `PIT`, and RebootTile uses `REBOOT`. Tile subclasses declare placement suitability and entry effects.
+Tile is descriptive data with a readonly `TileKind`: EmptyTile uses `EMPTY`, PitTile uses `PIT`, RebootTile uses `REBOOT`, and EnergySpaceTile uses `ENERGY`. Tile subclasses declare placement suitability and entry effects.
 
 | Kind | `canOccupy` for placement/reboot | `entryEffect` |
 | --- | --- | --- |
 | `EMPTY` | true | absent |
 | `PIT` | false | `reboot` |
 | `REBOOT` | true | absent |
+| `ENERGY` | true | absent |
 
 Walls, optional checkpoint numbers, and future settings such as conveyor direction belong to instances. Board validates unique checkpoint numbers consecutive from 1 and derives their count. Checkpoints can coexist with walls without a separate subclass. Tiles hold neither robots nor activation logic.
 
@@ -162,7 +172,7 @@ Has an ID and its direction. Robot does not know its position or which Tile it o
 
 # Player
 
-Has an assigned Robot, an unordered hand of cards, and five ordered register slots. A five-card program is submitted through Game, which writes it to the registers.
+Has an assigned Robot, an unordered hand of cards, five ordered register slots, and an energy reserve that starts at 0. A five-card program is submitted through Game, which writes it to the registers.
 
 # Cards
 
@@ -175,7 +185,9 @@ A Player's hand and Game's deck are unordered Card collections. A Player's regis
 ## Special programming cards
 
 Sandbox Routine, Weasel Routine, Speed Routine and Repeat Routine are supported.
-Energy Routine and SPAM Folder remain deferred until energy and damage support is available.
+The Power Up programming card (one per deck) gives the acting player one energy; Again after
+Power Up gives one more. Energy Routine and SPAM Folder remain deferred until upgrades and
+damage support are available.
 
 | Card | Resolution |
 | --- | --- |
