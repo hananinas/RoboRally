@@ -9,7 +9,7 @@ import type { GameSnapshot } from '@/domain/game/GameSnapshot'
 import type { UpgradeCard } from '@/domain/game/UpgradeCard'
 import { UpgradeShop } from '@/domain/game/UpgradeShop'
 import type { CardId, GameId, PlayerId, RobotId, UpgradeCardId } from '@/domain/game/ids'
-import { Player } from '@/domain/game/Player'
+import { Player, type AddUpgradeError } from '@/domain/game/Player'
 import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
 import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
 import { RobotPlacements } from '@/domain/game/RobotPlacements'
@@ -123,6 +123,15 @@ export type UpdateRegistersError = SubmitProgramError
 
 export type UseUpgradeError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'UPGRADE_NOT_OWNED' | 'ROBOT_REBOOTED'
 
+export type UpgradeTurnError = Exclude<PhaseError, 'WRONG_PHASE'> | 'SHOP_CLOSED' | 'PLAYER_NOT_IN_GAME' | 'NOT_YOUR_TURN'
+export type BuyUpgradeError = UpgradeTurnError | 'CARD_NOT_IN_SHOP' | 'NOT_ENOUGH_ENERGY' | AddUpgradeError
+
+// The cards for sale and whose turn it is to buy; buyerId is null once every player has had a turn.
+export type UpgradeShopState = Readonly<{ cards: readonly UpgradeCard[]; buyerId: PlayerId | null }>
+
+// A purchase, with the buyer's energy after paying.
+export type BoughtUpgrade = Readonly<{ playerId: PlayerId; card: UpgradeCard; energy: number }>
+
 // A temporary upgrade that was used and discarded, with the player's energy afterwards.
 export type UsedUpgrade = Readonly<{ playerId: PlayerId; card: UpgradeCard; energy: number }>
 
@@ -176,6 +185,8 @@ export class Game {
   readonly #energyCubes: Set<string>
   // The upgrade deck, its discard pile and the cards for sale.
   readonly #upgradeShop: UpgradeShop
+  // While the shop is open: the players still to buy or pass, in priority order.
+  #upgradeBuyers: PlayerId[] | null = null
 
   constructor({
     board,
@@ -229,6 +240,56 @@ export class Game {
   // The upgrade cards for sale; empty until the first upgrade phase opens the shop.
   get upgradeShop(): readonly UpgradeCard[] {
     return this.#upgradeShop.cards
+  }
+
+  // The open shop, or null while it is closed.
+  get upgradeShopState(): UpgradeShopState | null {
+    if (!this.#upgradeBuyers) return null
+    return { cards: this.#upgradeShop.cards, buyerId: this.#upgradeBuyers[0] ?? null }
+  }
+
+  // Start of the upgrade phase (2016 Game Guide, p. 5): refills the shop to one card per player,
+  // and players take turns to buy or pass in priority order.
+  openUpgradeShop(): UpgradeShopState {
+    this.#upgradeShop.refill(this.players.length)
+    this.#upgradeBuyers = this.playersByPriority().map(({ id }) => id)
+    return this.upgradeShopState!
+  }
+
+  closeUpgradeShop(): void {
+    this.#upgradeBuyers = null
+  }
+
+  // Buys one card for the player whose turn it is; buying ends the turn.
+  buyUpgrade(playerId: PlayerId, cardId: UpgradeCardId): Result<BoughtUpgrade, BuyUpgradeError> {
+    return this.requireUpgradeTurn(playerId).andThen((player): Result<BoughtUpgrade, BuyUpgradeError> => {
+      const card = this.#upgradeShop.cards.find(({ id }) => id === cardId)
+      if (!card) return err('CARD_NOT_IN_SHOP')
+      const fits = player.canAddUpgrade(card)
+      if (fits.isErr()) return err(fits.error)
+      const paid = player.spendEnergy(card.cost)
+      if (paid.isErr()) return err(paid.error)
+      this.#upgradeShop.take(card.id)
+      player.addUpgrade(card)._unsafeUnwrap()
+      this.#upgradeBuyers!.shift()
+      return ok({ playerId: player.id, card, energy: player.energy })
+    })
+  }
+
+  // Ends the player's turn without buying.
+  passUpgrade(playerId: PlayerId): Result<void, UpgradeTurnError> {
+    return this.requireUpgradeTurn(playerId).map(() => {
+      this.#upgradeBuyers!.shift()
+    })
+  }
+
+  private requireUpgradeTurn(playerId: PlayerId): Result<Player, UpgradeTurnError> {
+    // Any phase passes, so this only rejects a paused, aborted or finished game.
+    const active = this.requirePhase(this.lastActivePhase)
+    if (active.isErr()) return err(active.error as Exclude<PhaseError, 'WRONG_PHASE'>)
+    if (!this.#upgradeBuyers) return err('SHOP_CLOSED')
+    return this.roster.getPlayer(playerId).andThen((player) =>
+      this.#upgradeBuyers![0] === player.id ? ok(player) : err('NOT_YOUR_TURN' as const))
   }
 
   // Uses one of the player's temporary upgrades during the programming or activation phase
@@ -377,6 +438,7 @@ export class Game {
     this.submittedPlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
+    if (this.#upgradeBuyers) this.#upgradeBuyers = this.#upgradeBuyers.filter((id) => id !== playerId)
     if (this.decisionState?.group.playerId === playerId) this.decisionState = null
     if (this.pendingRebootAction) {
       this.pendingRebootAction.reboots = this.pendingRebootAction.reboots.filter(
@@ -842,32 +904,28 @@ export class Game {
     this.decisionState = null
   }
 
+  // Recheck current positions every action.
   private nextPlayerByPriority(): Player | undefined {
-    let nextPlayer: Player | undefined
-    let nearestDistance = Infinity
-    let smallestOffset = Infinity
+    return this.playersByPriority().find((player) =>
+      !this.activatedRobotIds.has(player.robot.id) && !this.cancelledRobotIds.has(player.robot.id))
+  }
+
+  // Players in priority order from the robots' current positions (2016 Game Guide, p. 4):
+  // closest to the antenna first, ties clockwise from the antenna's dish, exact ties in roster order.
+  playersByPriority(): Player[] {
     const fullTurn = 2 * Math.PI
     const antenna = this.board.antenna
     const antennaAngle = antenna.angle % fullTurn
-
     // Radians start east and increase clockwise because board y increases south.
-    // Recheck current positions every action; exact ties retain roster order.
-    for (const player of this.players) {
-      if (this.activatedRobotIds.has(player.robot.id) || this.cancelledRobotIds.has(player.robot.id)) continue
+    const keyed = this.players.map((player) => {
       const position = this.robotPlacements.positionOf(player.robot.id)
       const dx = position.x - antenna.x
       const dy = position.y - antenna.y
-      const distance = Math.abs(dx) + Math.abs(dy)
-      if (distance > nearestDistance) continue
-      const angle = Math.atan2(dy, dx)
-      const offset = ((angle - antennaAngle) % fullTurn + fullTurn) % fullTurn
-      if (distance < nearestDistance || (distance === nearestDistance && offset < smallestOffset)) {
-        nextPlayer = player
-        nearestDistance = distance
-        smallestOffset = offset
-      }
-    }
-    return nextPlayer
+      const offset = ((Math.atan2(dy, dx) - antennaAngle) % fullTurn + fullTurn) % fullTurn
+      return { player, distance: Math.abs(dx) + Math.abs(dy), offset }
+    })
+    // Array.prototype.sort is stable, so exact ties keep roster order.
+    return keyed.sort((a, b) => a.distance - b.distance || a.offset - b.offset).map(({ player }) => player)
   }
 
   private instructionForRegister(

@@ -7,6 +7,7 @@ import { Game, type PlayerPlacement } from '@/domain/game/Game'
 import { Board, type Antenna } from '@/domain/game/board/Board'
 import { Player } from '@/domain/game/Player'
 import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
+import type { UpgradeShop } from '@/domain/game/UpgradeShop'
 import { Direction, type Position } from '@/domain/game/spatial'
 import { EmptyTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
 
@@ -46,12 +47,14 @@ export function createTestGame(options: {
   players?: readonly PlayerPlacement[]
   deck?: readonly Instruction[]
   name?: string
+  upgradeShop?: UpgradeShop
 }): Game {
   return new Game({
     board: options.board,
     players: options.players ?? [],
     deck: options.deck ?? DECK_INSTRUCTIONS,
     name: options.name ?? 'Test game',
+    ...(options.upgradeShop ? { upgradeShop: options.upgradeShop } : {}),
   })
 }
 
