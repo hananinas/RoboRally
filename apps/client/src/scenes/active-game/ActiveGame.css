@@ -210,6 +210,27 @@
   fill: currentColor;
 }
 
+.energy-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.energy-count__cube {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+
+.energy-count__cube rect {
+  fill: var(--hud-accent);
+}
+
+.energy-count__cube path {
+  fill: var(--hud-accent-text);
+}
+
 /* Registers */
 .register-panel {
   justify-self: end;

@@ -1,10 +1,11 @@
 import { useId, useState } from 'react'
 import CheckpointProgress from './CheckpointProgress.tsx'
+import EnergyCount from './EnergyCount.tsx'
 import GameMenu from './GameMenu.tsx'
 import Panel from './Panel.tsx'
 
 type PlayerPanelProps = {
-  player: { name: string; lastCheckpoint: number }
+  player: { name: string; lastCheckpoint: number; energy: number }
   robotColour?: string
   checkpointCount: number
   onLeave?: () => void
@@ -49,6 +50,7 @@ function PlayerPanel({ player, robotColour, checkpointCount, onLeave, leaveDisab
           <section key={section} className="player-panel__detail">
             <h2>{section}</h2>
             {section === 'Checkpoints' && <CheckpointProgress collected={player.lastCheckpoint} total={checkpointCount} />}
+            {section === 'Energy' && <EnergyCount energy={player.energy} />}
           </section>
         ))}
       </div>
