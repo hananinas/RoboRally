@@ -18,7 +18,7 @@ describe('deck composition', () => {
   it('matches the RoboRally 2017 composition', () => {
     expect(counts(DECK_INSTRUCTIONS)).toEqual({
       MOVE_1: 4, MOVE_2: 3, MOVE_3: 1, BACK_UP: 1,
-      TURN_RIGHT: 4, TURN_LEFT: 4, U_TURN: 1, AGAIN: 1,
+      TURN_RIGHT: 4, TURN_LEFT: 4, U_TURN: 1, AGAIN: 1, POWER_UP: 1,
       REPEAT_ROUTINE: 1,
       SANDBOX_ROUTINE: 1,
       SPEED_ROUTINE: 1,

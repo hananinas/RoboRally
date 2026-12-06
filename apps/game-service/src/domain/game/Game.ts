@@ -94,6 +94,8 @@ export type NextActionResult = GameProgress & Readonly<{
   }>[]
   // Every reboot the action caused, in the order it happened.
   reboots: readonly RebootResult[]
+  // The acting player's energy after a Power Up; absent when energy did not change.
+  energy?: number
 }>
 
 // One robot taking an energy cube; see Game.applyEnergy.
@@ -168,7 +170,7 @@ export class Game {
   private readonly lifecycle = new GameLifecycle('programming')
   private registerIndex = 0
   #completedRounds = 0
-  private decisionState: { group: ActivationDecisionGroup; answer?: ResolvedInstruction } | null = null
+  private decisionState: { group: ActivationDecisionGroup; answer?: CardDecision['options'][number] } | null = null
   private environment: EnvironmentProgress | null = null
   private pendingRebootAction: PendingRebootAction | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
@@ -720,6 +722,7 @@ export class Game {
       throw new Error('An interactive card requires a choice before execution')
     }
     const previousPositions = this.roster.players.map((player) => this.robotPlacements.positionOf(player.robot.id))
+    const previousEnergy = player.energy
     const resolvedInstruction = this.executeCard(robot, instruction, movement)
     this.activatedRobotIds.add(robot.id)
     const action: RobotActionResult = {
@@ -738,7 +741,11 @@ export class Game {
     })
 
     const progress = this.recheckActivationPhase()
-    return { playerId: player.id, registerIndex, action, pushedRobots, reboots: movement.reboots, ...progress }
+    return {
+      playerId: player.id, registerIndex, action, pushedRobots, reboots: movement.reboots,
+      ...(player.energy === previousEnergy ? {} : { energy: player.energy }),
+      ...progress,
+    }
   }
 
   prepareNextDecisions(): DecisionGroup | null {
@@ -762,7 +769,7 @@ export class Game {
         registerIndex: this.registerIndex,
         instruction,
         options: instruction === 'SANDBOX_ROUTINE'
-          ? Object.keys(effects) as ResolvedInstruction[]
+          ? Object.keys(effects) as CardDecision['options'][number][]
           : ['TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
       }],
     }
@@ -876,6 +883,10 @@ export class Game {
     }
     this.decisionState = null
     if (resolved === undefined) return undefined
+    if (resolved === 'POWER_UP') {
+      this.roster.requireOwner(robot.id).gainEnergy()
+      return resolved
+    }
     const effect = effects[resolved]
     if (effect.kind === 'move') {
       const direction = effect.steps < 0 ? opposite(robot.direction) : robot.direction

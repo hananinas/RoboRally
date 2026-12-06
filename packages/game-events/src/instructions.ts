@@ -9,8 +9,8 @@ export const effects = {
   U_TURN: { kind: 'turn', quarterTurns: 2 },
 } as const
 
-// What a register actually did.
-export type ResolvedInstruction = keyof typeof effects
+// What a register actually did. POWER_UP gains one energy cube instead of moving the robot.
+export type ResolvedInstruction = keyof typeof effects | 'POWER_UP'
 
 // What a card says. AGAIN has no effect of its own; the server resolves it to a ResolvedInstruction.
 export type Instruction = ResolvedInstruction | 'AGAIN' | 'SANDBOX_ROUTINE' | 'WEASEL_ROUTINE' | 'SPEED_ROUTINE' | 'REPEAT_ROUTINE'

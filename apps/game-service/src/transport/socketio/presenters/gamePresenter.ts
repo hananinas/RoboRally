@@ -241,6 +241,7 @@ export function presentRobotActionResolved(
     })),
     reboots: result.reboots.map(presentRebootEffect),
     ...(result.rebootsStaged ? { rebootsStaged: result.rebootsStaged } : {}),
+    ...(result.energy === undefined ? {} : { energy: result.energy }),
   }
 }
 

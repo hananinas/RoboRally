@@ -141,3 +141,50 @@ describe('energy spaces', () => {
     expect(game.snapshot.players[0].energy).toBe(2)
   })
 })
+
+describe('the Power Up card', () => {
+  function createPowerUpGame() {
+    const board = createTestBoard([
+      Array.from({ length: 3 }, () => new EmptyTile()),
+      Array.from({ length: 3 }, () => new EmptyTile()),
+    ], { ...at(2, 0), angle: 0 }, at(0, 0))
+    const cards = {
+      powerUp: new Card('power-up', 'POWER_UP'),
+      again: new Card('again', 'AGAIN'),
+      left: new Card('left', 'TURN_LEFT'),
+      right: new Card('right', 'TURN_RIGHT'),
+      uturn: new Card('uturn', 'U_TURN'),
+    }
+    const placement = createTestPlacement(at(1), { direction: Direction.EAST, deck: new Deck(Object.values(cards)) })
+    const game = createTestGame({ board, players: [placement], deck: instructionsOf(Object.values(cards)) })
+    return { cards, game, player: placement.player }
+  }
+
+  it('gives the acting player one energy without moving the robot, and reports the new total', () => {
+    const { cards: c, game, player } = createPowerUpGame()
+    game.submitProgram(player.id, [c.powerUp, c.left, c.right, c.uturn, c.again].map((card) => card.id))._unsafeUnwrap()
+
+    const result = resolveRobotAction(game)
+
+    expect(result).toMatchObject({ action: { resolvedInstruction: 'POWER_UP', position: at(1), direction: Direction.EAST }, energy: 1 })
+    expect(player.energy).toBe(1)
+  })
+
+  it('reports no energy for cards that do not change it', () => {
+    const { cards: c, game, player } = createPowerUpGame()
+    game.submitProgram(player.id, [c.left, c.powerUp, c.right, c.uturn, c.again].map((card) => card.id))._unsafeUnwrap()
+
+    expect(resolveRobotAction(game)).not.toHaveProperty('energy')
+  })
+
+  it('gives one more energy when Again repeats it', () => {
+    const { cards: c, game, player } = createPowerUpGame()
+    game.submitProgram(player.id, [c.powerUp, c.again, c.left, c.right, c.uturn].map((card) => card.id))._unsafeUnwrap()
+
+    resolveRobotAction(game)
+    const repeated = resolveRobotAction(game)
+
+    expect(repeated).toMatchObject({ action: { resolvedInstruction: 'POWER_UP' }, energy: 2 })
+    expect(player.energy).toBe(2)
+  })
+})
