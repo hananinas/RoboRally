@@ -1,5 +1,6 @@
 import type {
   Card,
+  EnvironmentStepResolved,
   GameInitialization,
   ProgramCardIds,
   PublicGameState,
@@ -12,6 +13,7 @@ import {
   createSubmission,
   gameStateReducer,
   getFinalStandings,
+  getOtherPlayers,
   moveCard,
   placeCard,
   REGISTER_COUNT,
@@ -54,8 +56,8 @@ const publicState: PublicGameState = {
   checkpointCount: 0,
   winner: null,
   players: [
-    { playerId: '50000000-0000-4000-8000-000000000001', lastCheckpoint: 0, username: 'First', connected: true, programSubmitted: false, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] },
-    { playerId: '50000000-0000-4000-8000-000000000002', lastCheckpoint: 0, username: 'Second', connected: true, programSubmitted: false, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] },
+    { playerId: '50000000-0000-4000-8000-000000000001', lastCheckpoint: 0, energy: 0, username: 'First', connected: true, programSubmitted: false, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] },
+    { playerId: '50000000-0000-4000-8000-000000000002', lastCheckpoint: 0, energy: 0, username: 'Second', connected: true, programSubmitted: false, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] },
   ],
   antenna: { x: 2, y: 0, angle: Math.PI / 2 },
   board: {
@@ -910,6 +912,64 @@ describe('pit playback', () => {
     for (let phase = 0; phase < 3; phase++) state = gameStateReducer(state, { type: 'advance' })
     expect(state.playback.active).toBeNull()
     expect(lastCheckpoint(state, result.assignment.playerId)).toBe(0)
+  })
+})
+
+describe('energy', () => {
+  const first = publicState.players[0].playerId
+  const second = publicState.players[1].playerId
+  const energyState: PublicGameState = {
+    ...publicState,
+    players: [{ ...publicState.players[0], energy: 3 }, publicState.players[1]],
+    board: { ...publicState.board, tiles: publicState.board.tiles.map((tile) =>
+      tile.position.x === 2 && tile.position.y === 2 ? { position: tile.position, type: 'ENERGY' as const, energyCube: true } : tile) },
+  }
+  const joined = () => gameStateReducer(createClientGameState(), { type: 'joined', result: { ...result, state: energyState } })
+  const collected = (energyCollected: Extract<EnvironmentStepResolved, { kind: 'ENERGY' }>['energyCollected']) => ({
+    type: 'environment' as const, result: { gameId: publicState.gameId, kind: 'ENERGY' as const, energyCollected },
+  })
+
+  it('starts from the energy and cubes the server reported on joining', () => {
+    const state = joined()
+
+    expect(state.playback.energy).toEqual(new Map([[first, 3], [second, 0]]))
+    expect(state.playback.takenEnergyCubes).toEqual(new Set())
+    expect(state.board?.cells.find(({ x, y }) => x === 2 && y === 2)).toMatchObject({ energySpace: true, energyCube: true })
+  })
+
+  it('takes the cube and updates the total only once the robot has arrived', () => {
+    let state = gameStateReducer(joined(), { type: 'action', action: actions[0] })
+    state = gameStateReducer(state, collected([{ playerId: first, position: { x: 2, y: 2 }, source: 'SPACE', energy: 4 }]))
+    expect(state.playback.energy.get(first)).toBe(3)
+    expect(state.playback.takenEnergyCubes.has('2,2')).toBe(false)
+
+    state = gameStateReducer(state, { type: 'complete' })
+
+    expect(state.playback.energy.get(first)).toBe(4)
+    expect(state.playback.takenEnergyCubes).toEqual(new Set(['2,2']))
+  })
+
+  it('leaves the board alone for a cube taken from the bank', () => {
+    const state = gameStateReducer(joined(), collected([{ playerId: second, position: { x: 2, y: 2 }, source: 'BANK', energy: 1 }]))
+
+    expect(state.playback.energy.get(second)).toBe(1)
+    expect(state.playback.takenEnergyCubes).toEqual(new Set())
+  })
+
+  it('ignores energy for unknown players and impossible totals', () => {
+    const state = gameStateReducer(joined(), collected([
+      { playerId: 'stranger', position: { x: 2, y: 2 }, source: 'SPACE', energy: 1 },
+      { playerId: second, position: { x: 2, y: 2 }, source: 'SPACE', energy: -1 },
+    ]))
+
+    expect(state.playback.energy).toEqual(new Map([[first, 3], [second, 0]]))
+    expect(state.playback.takenEnergyCubes).toEqual(new Set())
+  })
+
+  it('shows opponents their energy', () => {
+    const state = gameStateReducer(joined(), collected([{ playerId: second, position: { x: 2, y: 2 }, source: 'SPACE', energy: 1 }]))
+
+    expect(getOtherPlayers(state).map(({ playerId, energy }) => [playerId, energy])).toEqual([[second, 1]])
   })
 })
 

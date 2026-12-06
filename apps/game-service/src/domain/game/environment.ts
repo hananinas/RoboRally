@@ -3,7 +3,7 @@ import type { Board } from '@/domain/game/board/Board'
 import type { PlayerId, RobotId } from '@/domain/game/ids'
 import type { Player } from '@/domain/game/Player'
 import type { RobotPlacements } from '@/domain/game/RobotPlacements'
-import { ConveyorTile, GearTile, type ConveyorLayout, type ConveyorSpeed } from '@/domain/game/board/Tile'
+import { ConveyorTile, EnergySpaceTile, GearTile, type ConveyorLayout, type ConveyorSpeed } from '@/domain/game/board/Tile'
 import { neighbour, rotateDirection, samePosition, type Direction, type Position } from '@/domain/game/spatial'
 
 export type EnvironmentRobotState = Readonly<{
@@ -17,6 +17,7 @@ type EnvironmentSnapshot = readonly (EnvironmentRobotState & Readonly<{
   lastCheckpoint: number
   checkpointNumber?: number
   gearRotation?: GearRotation
+  onEnergySpace: boolean
 }>)[]
 
 export function captureEnvironmentSnapshot(
@@ -35,6 +36,7 @@ export function captureEnvironmentSnapshot(
       lastCheckpoint: player.lastCheckpoint,
       checkpointNumber: tile?.checkpointNumber,
       gearRotation: tile instanceof GearTile ? tile.rotation : undefined,
+      onEnergySpace: tile instanceof EnergySpaceTile,
     }
   })
 }
@@ -104,6 +106,16 @@ export function calculateGears(snapshot: EnvironmentSnapshot) {
   }
 }
 
+// Who stands on an energy space. Whether each takes a cube depends on the cubes
+// still on the board and the register, which Game knows.
+export function calculateEnergy(snapshot: EnvironmentSnapshot) {
+  return {
+    kind: 'ENERGY' as const,
+    robotsOnEnergySpaces: snapshot.flatMap(({ playerId, position, onEnergySpace }) =>
+      onEnergySpace ? [{ playerId, position }] : []),
+  }
+}
+
 export function calculateCheckpoints(snapshot: EnvironmentSnapshot) {
   return {
     kind: 'CHECKPOINTS' as const,
@@ -115,5 +127,7 @@ export function calculateCheckpoints(snapshot: EnvironmentSnapshot) {
 // 2016 Game Guide, p. 8: blue belts, green belts, push panels, gears,
 // board lasers, robot lasers, energy, checkpoints. Run only implemented steps.
 const blueConveyors = conveyorPass(2)
-export const environmentSteps = [blueConveyors, blueConveyors, conveyorPass(1), calculateGears, calculateCheckpoints] as const
+export const environmentSteps = [
+  blueConveyors, blueConveyors, conveyorPass(1), calculateGears, calculateEnergy, calculateCheckpoints,
+] as const
 export type EnvironmentChanges = ReturnType<(typeof environmentSteps)[number]>

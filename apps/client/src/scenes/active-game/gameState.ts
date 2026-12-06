@@ -190,6 +190,7 @@ export function getOtherPlayers(state: ClientGameState): readonly OpponentPlayer
       robotId: robot.robotId,
       colour: robot.colour,
       lastCheckpoint: state.playback.checkpoints.get(player.playerId) ?? 0,
+      energy: state.playback.energy.get(player.playerId) ?? 0,
     }] : []
   })
 }
@@ -401,6 +402,11 @@ export function gameStateReducer(
         ...result,
         checkpointProgress: result.checkpointProgress.filter(({ playerId, lastCheckpoint }) =>
           Number.isSafeInteger(lastCheckpoint) && lastCheckpoint > 0 && lastCheckpoint <= state.checkpointCount &&
+          state.players.some((player) => player.playerId === playerId)),
+      } : result.kind === 'ENERGY' ? {
+        ...result,
+        energyCollected: result.energyCollected.filter(({ playerId, energy }) =>
+          Number.isSafeInteger(energy) && energy > 0 &&
           state.players.some((player) => player.playerId === playerId)),
       } : result
       return updatePlayback(state, robotPlaybackReducer(state.playback, {

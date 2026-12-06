@@ -81,10 +81,20 @@ export type NextActionResult = ActivationProgress & Readonly<{
   reboots: readonly RebootResult[]
 }>
 
+// One robot taking an energy cube; see Game.applyEnergy.
+export type EnergyCollection = Readonly<{
+  playerId: PlayerId
+  position: Position
+  source: 'SPACE' | 'BANK'
+  energy: number
+}>
+
 type ConveyorChanges = Extract<EnvironmentChanges, { kind: 'CONVEYORS' }>
+type EnergyChanges = Extract<EnvironmentChanges, { kind: 'ENERGY' }>
 type AppliedEnvironmentChanges =
-  | Exclude<EnvironmentChanges, ConveyorChanges>
+  | Exclude<EnvironmentChanges, ConveyorChanges | EnergyChanges>
   | Readonly<{ kind: 'CONVEYORS'; robots: readonly EnvironmentRobotState[]; reboots: readonly RebootResult[] }>
+  | Readonly<{ kind: 'ENERGY'; energyCollected: readonly EnergyCollection[] }>
 
 type EnvironmentProgress = { stepIndex: number; rebooted?: Set<RobotId> }
 
@@ -192,6 +202,8 @@ export class Game {
       completedRounds: this.#completedRounds,
       players: this.roster.players.map((player) =>
         player.snapshot(this.robotPlacements.positionOf(player.robot.id))),
+      energyCubes: this.board.energySpaces.filter((position) => this.hasEnergyCube(position))
+        .map(({ x, y }) => ({ x, y })),
     }
   }
 
@@ -444,6 +456,9 @@ export class Game {
         this.applyGears(changes.robots)
         applied = changes
         break
+      case 'ENERGY':
+        applied = { kind: changes.kind, energyCollected: this.applyEnergy(changes.robotsOnEnergySpaces) }
+        break
       case 'CHECKPOINTS':
         this.applyCheckpoints(changes.checkpointProgress)
         applied = changes
@@ -571,6 +586,22 @@ export class Game {
       const robot = this.roster.requireOwner(robotId).robot
       robot.turn(direction - robot.direction)
     }
+  }
+
+  // 2016 Game Guide, pages 8 and 13: a robot ending a register on an energy space
+  // takes its cube, and the space stays empty for the rest of the game. Ending
+  // the fifth register on an empty energy space takes a cube from the bank
+  // instead, which never runs out. One cube per robot per register.
+  private applyEnergy(robots: EnergyChanges['robotsOnEnergySpaces']): EnergyCollection[] {
+    const finalRegister = this.registerIndex === REGISTER_COUNT - 1
+    return robots.flatMap(({ playerId, position }) => {
+      const source = this.#energyCubes.delete(energyKey(position)) ? 'SPACE'
+        : finalRegister ? 'BANK' : undefined
+      if (source === undefined) return []
+      const player = this.roster.requirePlayer(playerId)
+      player.gainEnergy()
+      return [{ playerId, position, source, energy: player.energy }]
+    })
   }
 
   private applyCheckpoints(progress: Extract<EnvironmentChanges, { kind: 'CHECKPOINTS' }>['checkpointProgress']): void {

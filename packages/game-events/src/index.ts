@@ -13,6 +13,7 @@ export type {
   Coordinate,
   EnvironmentStepKind,
   EnvironmentStepResolved,
+  EnergyCollected,
   GearRotation,
   GameAborted,
   GameWon,

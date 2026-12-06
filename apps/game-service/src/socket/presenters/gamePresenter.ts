@@ -121,6 +121,7 @@ export function presentPlayerState(game: Game, player: Player, username: string,
   return {
     playerId: player.id,
     lastCheckpoint: player.lastCheckpoint,
+    energy: player.energy,
     username,
     programSubmitted: game.hasSubmittedProgram(player.id),
     connected,
@@ -274,6 +275,14 @@ export function presentConveyorStep(
 export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
+  if (kind === 'ENERGY') {
+    return {
+      gameId, kind,
+      energyCollected: result.energyCollected.map(({ playerId, position: { x, y }, source, energy }) => ({
+        playerId, position: { x, y }, source, energy,
+      })),
+    }
+  }
   return kind === 'CONVEYORS'
     ? presentConveyorStep(gameId, result)
     : { gameId, kind, robots: result.robots.map(presentEnvironmentRobot) }

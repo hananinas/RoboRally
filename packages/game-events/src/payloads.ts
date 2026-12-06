@@ -95,6 +95,17 @@ export type ProgramTimerChanged = Readonly<{
   timer: ProgrammingTimer
 }>
 
+// One robot taking an energy cube at the end of a register. A SPACE cube leaves
+// the energy space empty for the rest of the game; a BANK cube is the bonus for
+// ending the fifth register on an empty energy space.
+export type EnergyCollected = Readonly<{
+  playerId: PlayerId
+  position: Coordinate
+  source: 'SPACE' | 'BANK'
+  // The player's energy after taking the cube.
+  energy: number
+}>
+
 export type EnvironmentStepResolved = Readonly<{
   gameId: GameId
 }> & (
@@ -102,6 +113,7 @@ export type EnvironmentStepResolved = Readonly<{
       kind: 'GEARS'
       robots: readonly Pick<Robot, 'robotId' | 'position'>[]
       checkpointProgress?: never
+      energyCollected?: never
     }>
   | Readonly<{
       kind: 'CONVEYORS'
@@ -109,11 +121,19 @@ export type EnvironmentStepResolved = Readonly<{
       reboots: readonly RebootEffect[]
       rebootsStaged?: true
       checkpointProgress?: never
+      energyCollected?: never
+    }>
+  | Readonly<{
+      kind: 'ENERGY'
+      energyCollected: readonly EnergyCollected[]
+      robots?: never
+      checkpointProgress?: never
     }>
   | Readonly<{
       kind: 'CHECKPOINTS'
       checkpointProgress: readonly Pick<PlayerState, 'playerId' | 'lastCheckpoint'>[]
       robots?: never
+      energyCollected?: never
     }>
 )
 
@@ -140,6 +160,8 @@ export type PublicGameState = Readonly<{
 export type PlayerState = Readonly<{
   playerId: PlayerId
   lastCheckpoint: number
+  // Energy cubes in the player's reserve.
+  energy: number
   username: string
   programSubmitted: boolean
   connected: boolean
