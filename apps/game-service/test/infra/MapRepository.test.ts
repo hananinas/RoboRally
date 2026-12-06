@@ -42,7 +42,8 @@ describe('MapRepository', () => {
   })
 
   it('has no content for an id that was never stored', () => {
-    expect(repository.load('cf1a47f6-0000-4000-8000-000000000000')).toBeUndefined()
+    expect(repository.load('cf1a47f6-0000-4000-8000-000000000000')._unsafeUnwrapErr())
+      .toMatch(/no longer stored/)
   })
 
   // Icons are generated with the board's palette and then stored, so nothing
@@ -52,7 +53,7 @@ describe('MapRepository', () => {
     const palette = [...css.matchAll(/--map-[\w-]+:\s*([^;]+);/g)].map(([, value]) => value.trim())
 
     for (const { id, name } of repository.loadIndex()) {
-      const { icon } = repository.load(id)!
+      const { icon } = repository.load(id)._unsafeUnwrap()
       expect(icon, name).toMatch(/^data:image\/svg\+xml;base64,/)
       const svg = Buffer.from(icon.split(',')[1], 'base64').toString()
       const used = new Set([...svg.matchAll(/(?:fill|stroke)="([^"]+)"/g)]
@@ -77,34 +78,34 @@ describe('MapRepository', () => {
   // asserting is that they rebuild the very same boards as the fixtures.
   it('loads layouts that rebuild the boards the code defines', () => {
     for (const [id, { layout }] of Object.entries(BOARD_LAYOUTS)) {
-      expect(createBoard(repository.load(id)!.layout)).toEqual(createBoard(layout))
+      expect(createBoard(repository.load(id)._unsafeUnwrap().layout)).toEqual(createBoard(layout))
     }
   })
 
   it('loads a buildable layout for every seeded map', () => {
     for (const { id, name } of repository.loadIndex()) {
-      expect(() => createBoard(repository.load(id)!.layout), name).not.toThrow()
+      expect(() => createBoard(repository.load(id)._unsafeUnwrap().layout), name).not.toThrow()
     }
   })
 
   it('reads directions back as directions rather than stored names', () => {
-    const { layout } = repository.load(TEST_MAP_ID)!
+    const { layout } = repository.load(TEST_MAP_ID)._unsafeUnwrap()
 
     expect(layout.walls).toEqual(TEST_MAP_LAYOUT.walls)
     expect(layout.conveyors).toEqual(TEST_MAP_LAYOUT.conveyors)
   })
 
-  it('rejects a layout whose shape is wrong', () => {
+  it('reports a layout whose shape is wrong rather than throwing', () => {
     insertMap('wrong-shape', '{"width":3}')
 
-    expect(() => repository.load('wrong-shape')).toThrow(/wrong-shape has an unreadable layout/)
+    expect(repository.load('wrong-shape')._unsafeUnwrapErr()).toMatch(/has an unreadable layout/)
   })
 
-  it('rejects a layout with an unrecognised key', () => {
-    const { layout } = repository.load(EMPTY_MAP_ID)!
+  it('reports a layout with an unrecognised key', () => {
+    const { layout } = repository.load(EMPTY_MAP_ID)._unsafeUnwrap()
     insertMap('typo', JSON.stringify({ ...layout, pit: [[1, 1]] }))
 
-    expect(() => repository.load('typo')).toThrow(/typo has an unreadable layout/)
+    expect(repository.load('typo')._unsafeUnwrapErr()).toMatch(/has an unreadable layout/)
   })
 
   describe('the schema', () => {

@@ -1,3 +1,4 @@
+import { err, ok } from 'neverthrow'
 import type { BoardLayout } from '@/domain/game/index'
 import type { MapRepository } from '@/infra/MapRepository'
 import { MapCatalog } from '@/maps/MapCatalog'
@@ -21,7 +22,7 @@ export function fakeMapRepository(stored: readonly FakeMap[]): MapRepository {
     loadIndex: () => stored.map(({ id, name, retiredAt }) => ({ id, name, retiredAt })),
     load: (id) => {
       const map = stored.find((candidate) => candidate.id === id)
-      return map === undefined ? undefined : { icon: map.icon, layout: map.layout }
+      return map === undefined ? err('is no longer stored') : ok({ icon: map.icon, layout: map.layout })
     },
   }
 }
@@ -37,7 +38,7 @@ export function withAddableMaps(): FakeMapCatalog {
     retiredAt: null,
   }))
   return {
-    catalog: new MapCatalog(fakeMapRepository(stored)),
+    catalog: MapCatalog.load(fakeMapRepository(stored)),
     add: (map) => void stored.push(map),
   }
 }

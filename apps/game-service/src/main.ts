@@ -36,7 +36,7 @@ const io = createGameSocketServer(
   httpServer,
   sessionStore,
   createGameRepository(database),
-  new MapCatalog(createMapRepository(database)),
+  MapCatalog.load(createMapRepository(database)),
 )
 
 httpServer.listen(config.port, host, () => {

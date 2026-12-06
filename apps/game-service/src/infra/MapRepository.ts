@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { err, type Result } from 'neverthrow'
 import { parseBoardLayout, type BoardLayout } from '@/domain/game/board/BoardLayout'
 
 export type MapIndexEntry = Readonly<{
@@ -14,7 +15,7 @@ export type MapContent = Readonly<{
 
 export type MapRepository = Readonly<{
   loadIndex: () => readonly MapIndexEntry[]
-  load: (id: string) => MapContent | undefined
+  load: (id: string) => Result<MapContent, string>
 }>
 
 type IndexRow = Readonly<{
@@ -27,14 +28,6 @@ type ContentRow = Readonly<{
   icon: string
   layout: string
 }>
-
-function parseLayout(id: string, stored: string): BoardLayout {
-  const parsed = parseBoardLayout(stored)
-  if (parsed.isErr()) {
-    throw new Error(`Map ${id} has an unreadable layout: ${parsed.error}`)
-  }
-  return parsed.value
-}
 
 export function createMapRepository(database: DatabaseSync): MapRepository {
   // Every row, retired included: a game is rebuilt from the layout it was played
@@ -57,8 +50,10 @@ export function createMapRepository(database: DatabaseSync): MapRepository {
 
     load(id) {
       const row = contentQuery.get(id) as ContentRow | undefined
-      if (row === undefined) return undefined
-      return { icon: row.icon, layout: parseLayout(id, row.layout) }
+      if (row === undefined) return err('is no longer stored')
+      return parseBoardLayout(row.layout)
+        .map((layout) => ({ icon: row.icon, layout }))
+        .mapErr((reason) => `has an unreadable layout: ${reason}`)
     },
   }
 }
