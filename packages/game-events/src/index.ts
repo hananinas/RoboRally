@@ -63,6 +63,9 @@ export type { ProgramCardIds, SubmitProgram } from './submitProgram.js'
 export { updateRegistersSchema } from './updateRegisters.js'
 export type { RegisterCardIds } from './updateRegisters.js'
 
+export { useUpgradeSchema } from './upgrades.js'
+export type { UpgradeCard, UpgradeKind, UpgradeName, UpgradeUsed, UseUpgrade, UseUpgradeResult } from './upgrades.js'
+
 export { voteSchema } from './vote.js'
 export type { Vote, VoteAction, VoteProposal, VoteResult, VotesChanged } from './vote.js'
 

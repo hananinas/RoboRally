@@ -22,6 +22,7 @@ import type {
   UpdateRegistersResult,
 } from './payloads.js'
 import type { SubmitProgram } from './submitProgram.js'
+import type { UpgradeUsed, UseUpgrade, UseUpgradeResult } from './upgrades.js'
 import type { Vote, VoteResult, VotesChanged } from './vote.js'
 
 export type ProgramResultAcknowledgement = (result: ProgramResult) => void
@@ -43,6 +44,7 @@ export interface ClientToServerEvents {
     acknowledge: ProgramResultAcknowledgement,
   ) => void
   'game.submitDecisions': (payload: SubmitDecisions, acknowledge: (result: DecisionResult) => void) => void
+  'upgrade.use': (payload: UseUpgrade, acknowledge: (result: UseUpgradeResult) => void) => void
 }
 
 export interface ServerToClientEvents {
@@ -61,4 +63,5 @@ export interface ServerToClientEvents {
   'game.aborted': (payload: GameAborted) => void
   'game.won': (payload: GameWon) => void
   'game.decisionsChanged': (payload: DecisionsChanged) => void
+  'upgrade.used': (payload: UpgradeUsed) => void
 }

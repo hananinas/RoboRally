@@ -23,6 +23,7 @@ import type {
   SubmitProgram,
   DecisionsChanged,
   DecisionGroup,
+  UpgradeCard,
   VoteProposal,
   VotesChanged,
 } from '@robo-rally/game-events'
@@ -45,6 +46,7 @@ export type Player = {
   robotId: string | null
   programSubmitted: boolean
   registers: PublicRegisters
+  upgrades: readonly UpgradeCard[]
 }
 
 // Presentation metadata is client-only, never part of PlayerState on the wire.
@@ -486,6 +488,7 @@ export function gameStateReducer(
           robotId: snapshot.robots.find((robot) => robot.playerId === player.playerId)?.robotId ?? null,
           programSubmitted: player.programSubmitted,
           registers: player.registers,
+          upgrades: player.upgrades,
         })),
         playback: createRobotPlaybackState(snapshot.robots, snapshot.players),
         board: createBoardFromSnapshot(snapshot.board, snapshot.antenna),

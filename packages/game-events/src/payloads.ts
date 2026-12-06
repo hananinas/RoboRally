@@ -1,5 +1,6 @@
 import type { Instruction, ResolvedInstruction } from './instructions.js'
 import type { RobotSpriteId } from './lobby.js'
+import type { UpgradeCard } from './upgrades.js'
 import type { VoteProposal } from './vote.js'
 
 export type { UpdateRegisters } from './updateRegisters.js'
@@ -162,6 +163,8 @@ export type PlayerState = Readonly<{
   lastCheckpoint: number
   // Energy cubes in the player's reserve.
   energy: number
+  // Installed permanent and held temporary upgrades, at most three of each kind.
+  upgrades: readonly UpgradeCard[]
   username: string
   programSubmitted: boolean
   connected: boolean

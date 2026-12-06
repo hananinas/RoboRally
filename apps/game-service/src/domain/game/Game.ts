@@ -8,7 +8,7 @@ import { Deck } from '@/domain/game/Deck'
 import type { GameSnapshot } from '@/domain/game/GameSnapshot'
 import type { UpgradeCard } from '@/domain/game/UpgradeCard'
 import { UpgradeShop } from '@/domain/game/UpgradeShop'
-import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
+import type { CardId, GameId, PlayerId, RobotId, UpgradeCardId } from '@/domain/game/ids'
 import { Player } from '@/domain/game/Player'
 import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
 import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
@@ -121,6 +121,14 @@ export type SubmitProgramError =
 
 export type UpdateRegistersError = SubmitProgramError
 
+export type UseUpgradeError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'UPGRADE_NOT_OWNED' | 'ROBOT_REBOOTED'
+
+// A temporary upgrade that was used and discarded, with the player's energy afterwards.
+export type UsedUpgrade = Readonly<{ playerId: PlayerId; card: UpgradeCard; energy: number }>
+
+// Energy a Recharge gives (2016 Game Guide, p. 30).
+export const RECHARGE_ENERGY = 3
+
 export type CompletedProgram = Readonly<{
   playerId: PlayerId
   cards: readonly Card[]
@@ -221,6 +229,41 @@ export class Game {
   // The upgrade cards for sale; empty until the first upgrade phase opens the shop.
   get upgradeShop(): readonly UpgradeCard[] {
     return this.#upgradeShop.cards
+  }
+
+  // Uses one of the player's temporary upgrades during the programming or activation phase
+  // (2016 Game Guide, p. 5); the card then goes to the upgrade discard pile. A robot that
+  // rebooted this round may not use upgrades (p. 15).
+  useUpgrade(playerId: PlayerId, cardId: UpgradeCardId): Result<UsedUpgrade, UseUpgradeError> {
+    const phase = this.requirePhase('programming')
+      .orElse((error) => error === 'WRONG_PHASE' ? this.requirePhase('activation') : err(error))
+    return phase
+      .andThen(() => this.roster.getPlayer(playerId))
+      .andThen((player) => {
+        const card = player.upgrades.find((owned) => owned.id === cardId && owned.kind === 'TEMPORARY')
+        if (!card) return err('UPGRADE_NOT_OWNED' as const)
+        if (this.requirePhase('activation').isOk() && this.cancelledRobotIds.has(player.robot.id)) {
+          return err('ROBOT_REBOOTED' as const)
+        }
+        this.applyTemporaryUpgrade(player, card)
+        player.removeUpgrade(card.id)
+        this.#upgradeShop.discard(card)
+        return ok({ playerId: player.id, card, energy: player.energy })
+      })
+  }
+
+  private applyTemporaryUpgrade(player: Player, card: UpgradeCard): void {
+    switch (card.upgrade) {
+      case 'RECHARGE':
+        player.gainEnergy(RECHARGE_ENERGY)
+        return
+      case 'HOVER_UNIT':
+        throw new Error('Hover Unit is a permanent upgrade')
+      default: {
+        const unexpected: never = card.upgrade
+        throw new Error(`Unsupported upgrade: ${String(unexpected)}`)
+      }
+    }
   }
 
   private get nextReboot(): StagedReboot | undefined {

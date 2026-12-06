@@ -21,6 +21,8 @@ import type {
   RebootEffect,
   PlayerState,
   Tile as TilePayload,
+  UpgradeCard as UpgradeCardPayload,
+  UpgradeUsed,
 } from '@robo-rally/game-events'
 import {
   orientationOf,
@@ -36,6 +38,8 @@ import {
   type PlayerId,
   type RegisterView,
   type Registers,
+  type UpgradeCard,
+  type UsedUpgrade,
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import type { EnvironmentStepResult, RebootResult } from '@/domain/game/Game'
@@ -122,11 +126,20 @@ export function presentPlayerState(game: Game, player: Player, username: string,
     playerId: player.id,
     lastCheckpoint: player.lastCheckpoint,
     energy: player.energy,
+    upgrades: player.upgrades.map(presentUpgradeCard),
     username,
     programSubmitted: game.hasSubmittedProgram(player.id),
     connected,
     registers: presentRegisters(game, player),
   }
+}
+
+export function presentUpgradeCard(card: UpgradeCard): UpgradeCardPayload {
+  return { cardId: card.id, upgrade: card.upgrade, kind: card.kind, cost: card.cost }
+}
+
+export function presentUpgradeUsed(gameId: GameId, used: UsedUpgrade): UpgradeUsed {
+  return { gameId, playerId: used.playerId, card: presentUpgradeCard(used.card), energy: used.energy }
 }
 
 export function presentWinner(playerId: PlayerId, username: string): Winner {

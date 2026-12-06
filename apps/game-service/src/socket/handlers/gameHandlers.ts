@@ -12,6 +12,9 @@ import {
   type UpdateRegisters,
   type UpdateRegistersResult,
   type User,
+  type UseUpgrade,
+  type UseUpgradeResult,
+  useUpgradeSchema,
   type Vote,
   type VoteResult,
 } from '@robo-rally/game-events'
@@ -20,7 +23,7 @@ import { z } from 'zod'
 import { withValidatedRequest } from '@/socket/utilities/withValidatedRequest'
 import type { GameSocket, SocketContext } from '@/socket/gameServer'
 import { publishProgramFinalized } from '@/socket/gameSession/programFinalization'
-import { presentRegistersChanged } from '@/socket/presenters/gamePresenter'
+import { presentRegistersChanged, presentUpgradeUsed } from '@/socket/presenters/gamePresenter'
 
 function resolveActiveMember(context: SocketContext, socket: GameSocket, user: User) {
   const gameSession = context.registry.getCurrentGame(user.userId)
@@ -134,6 +137,24 @@ export function handleSubmitDecisions(
       if (result.isErr()) return ack({ outcome: result.error })
       ack({ outcome: 'ACCEPTED' })
       gameSession.actionScheduler.scheduleNextAction(result.value)
+    },
+  })
+}
+
+export function handleUseUpgrade(
+  context: SocketContext,
+  socket: GameSocket,
+  payload: UseUpgrade,
+  acknowledge: (result: UseUpgradeResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'upgrade.use', schema: useUpgradeSchema, payload, acknowledge,
+    resolve: (user) => resolveActiveMember(context, socket, user),
+    run: ({ gameSession, player }, ack) => {
+      const result = gameSession.game.useUpgrade(player.id, payload.cardId)
+      if (result.isErr()) return ack({ outcome: result.error })
+      ack({ outcome: 'ACCEPTED' })
+      gameSession.io.to(gameSession.publicRoom).emit('upgrade.used', presentUpgradeUsed(gameSession.game.id, result.value))
     },
   })
 }
