@@ -16,7 +16,7 @@ export type BoardTile =
     }>
 
 export type BoardTileType = BoardTile['tile']
-export type BoardRecipeName = BoardTileType | 'pillar' | 'antenna' | 'reboot'
+export type BoardRecipeName = BoardTileType | 'pillar' | 'antenna' | 'reboot' | 'energy'
 
 
 export type BoardCell = BoardPoint &
@@ -26,6 +26,9 @@ export type BoardCell = BoardPoint &
     checkpointNumber?: number
     reboot?: true
     clearanceDirection?: Orientation
+    energySpace?: true
+    // Whether the energy space held its cube when the board was built.
+    energyCube?: true
   }>
 
 export type BoardRenderModel = Readonly<{
@@ -44,6 +47,8 @@ export type BoardComponentName =
   | 'ground'
   | `reboot${1 | 2 | 3 | 4}`
   | 'rebootClearance'
+  | `energy${1 | 2 | 3 | 4 | 5 | 6 | 7}`
+  | `energyCube${1 | 2 | 3 | 4}`
   | 'laser1'
   | 'laser2'
   | 'laser3'
@@ -136,6 +141,7 @@ export type BoardAssignments = Readonly<{
   walls?: readonly BoardWallAssignment[]
   checkpoints?: readonly (BoardPoint & { checkpointNumber: number })[]
   rebootTiles?: readonly (BoardPoint & { clearanceDirection?: Orientation })[]
+  energySpaces?: readonly (BoardPoint & { energyCube: boolean })[]
   area: readonly BoardPoint[]
 }>
 
@@ -245,6 +251,15 @@ export function createBoardRenderModel(
     rebootTiles.set(key, clearanceDirection)
   }
 
+  const energySpaces = new Map<string, boolean>()
+  for (const { x, y, energyCube } of assignments.energySpaces ?? []) {
+    const key = positionKey(x, y)
+    if (energySpaces.has(key) || tiles.has(key) || rebootTiles.has(key) || checkpoints.has(key)) {
+      throw new RangeError(`Invalid energy space assignment for cell ${key}`)
+    }
+    energySpaces.set(key, energyCube)
+  }
+
   const area = new Set(assignments.area.map(({ x, y }) => positionKey(x, y)))
 
   const cells: readonly BoardCell[] = Object.freeze(
@@ -260,6 +275,10 @@ export function createBoardRenderModel(
           walls: walls.get(`${x},${y}`) ?? EMPTY_WALLS,
           ...(checkpoints.has(`${x},${y}`) ? { checkpointNumber: checkpoints.get(`${x},${y}`) } : {}),
           ...(rebootTiles.has(`${x},${y}`) ? { reboot: true as const, clearanceDirection: rebootTiles.get(`${x},${y}`) } : {}),
+          ...(energySpaces.has(`${x},${y}`) ? {
+            energySpace: true as const,
+            ...(energySpaces.get(`${x},${y}`) ? { energyCube: true as const } : {}),
+          } : {}),
         }),
       ),
   )

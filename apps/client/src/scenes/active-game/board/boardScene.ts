@@ -61,7 +61,8 @@ export function createBoardScene(
     const pillar = hasAllWalls(cell.walls)
     const antenna = board.antenna?.x === cell.x && board.antenna.y === cell.y
       ? board.antenna : undefined
-    const recipe = recipes[antenna ? 'antenna' : pillar ? 'pillar' : cell.reboot ? 'reboot' : cell.tile]
+    const recipe = recipes[antenna ? 'antenna' : pillar ? 'pillar' : cell.reboot ? 'reboot'
+      : cell.energySpace ? 'energy' : cell.tile]
     const centre = tileCentre(cell, board, config)
     tiles.push({ cell, hole: recipe.hole ?? false, tileCentre: centre })
 
@@ -93,6 +94,7 @@ export function createBoardScene(
       stackBaseLayer?: number,
     ) {
       if (slice.component === 'rebootClearance' && cell.clearanceDirection === undefined) return
+      if (slice.component.startsWith('energyCube') && !cell.energyCube) return
       const height = slice.layer / config.parallaxReferenceLayer
       const liftHeight =
         stackBaseLayer === undefined
