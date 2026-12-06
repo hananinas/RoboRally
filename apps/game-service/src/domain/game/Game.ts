@@ -63,6 +63,10 @@ export type GameProgress = Readonly<{
   programmingStarted: boolean
 }>
 
+function energyKey({ x, y }: Position): string {
+  return `${x},${y}`
+}
+
 export const NO_PROGRESS: GameProgress = Object.freeze({
   roundConcluded: false,
   declaredWinner: null,
@@ -161,6 +165,9 @@ export class Game {
   private readonly upgradeDonePlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
   private readonly cancelledRobotIds = new Set<RobotId>()
+  // Energy spaces that still hold their cube, as "x,y". Kept here rather than on the
+  // tiles, since every game on a map shares its Board.
+  readonly #energyCubes: Set<string>
 
   constructor({
     board,
@@ -178,6 +185,7 @@ export class Game {
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
     this.deck = [...deck]
+    this.#energyCubes = new Set(board.energySpaces.map(energyKey))
     for (const { player, position } of players) this.robotPlacements.place(player.robot.id, position)
     this.dealInitialHands()
   }
@@ -260,6 +268,10 @@ export class Game {
 
   hasMarkedUpgradeDone(playerId: PlayerId): boolean {
     return this.upgradeDonePlayerIds.has(playerId)
+  }
+
+  hasEnergyCube(position: Position): boolean {
+    return this.#energyCubes.has(energyKey(position))
   }
 
   getRobotPosition(robotId: RobotId): Position {

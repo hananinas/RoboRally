@@ -1,7 +1,7 @@
 import { Board } from '@/domain/game/board/Board'
 import type { BoardLayout, Rectangle } from '@/domain/game/board/BoardLayout'
 import type { Direction } from '@/domain/game/spatial'
-import { EmptyTile, PitTile, ConveyorTile, GearTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
+import { EmptyTile, EnergySpaceTile, PitTile, ConveyorTile, GearTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
 
 type Coordinate = readonly [x: number, y: number]
 type Grid = (Tile | undefined)[][]
@@ -86,6 +86,10 @@ export function createBoard(layout: BoardLayout): Board {
   for (const { at, direction } of rebootTiles) {
     occupy(grid, 'Reboot tile', at, (tile) => new RebootTile(tile.walls, direction))
   }
+  for (const at of energySpaces) {
+    requireOnBoard('Energy space', at)
+    occupy(grid, 'Energy space', at, (tile) => new EnergySpaceTile(tile.walls))
+  }
 
   if (startTiles.length === 0) {
     throw new RangeError('A board layout must declare at least one starting tile')
@@ -98,7 +102,6 @@ export function createBoard(layout: BoardLayout): Board {
   // somewhere real.
   for (const { at } of pushPanels) requireOnBoard('Push panel', at)
   for (const { at } of boardLasers) requireOnBoard('Board laser', at)
-  for (const at of energySpaces) requireOnBoard('Energy space', at)
 
   return new Board(grid, antenna)
 }
