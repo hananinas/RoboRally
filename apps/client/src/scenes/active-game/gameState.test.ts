@@ -9,6 +9,7 @@ import type {
 import { describe, expect, it } from 'vitest'
 import {
   canProgram,
+  canUseUpgrades,
   createClientGameState,
   createSubmission,
   gameStateReducer,
@@ -991,6 +992,73 @@ describe('energy', () => {
     const state = gameStateReducer(joined(), collected([{ playerId: second, position: { x: 2, y: 2 }, source: 'SPACE', energy: 1 }]))
 
     expect(getOtherPlayers(state).map(({ playerId, energy }) => [playerId, energy])).toEqual([[second, 1]])
+  })
+})
+
+describe('upgrades', () => {
+  const first = publicState.players[0].playerId
+  const second = publicState.players[1].playerId
+  const recharge = { cardId: '60000000-0000-4000-8000-000000000001', upgrade: 'RECHARGE', kind: 'TEMPORARY', cost: 0 } as const
+  const hoverUnit = { cardId: '60000000-0000-4000-8000-000000000002', upgrade: 'HOVER_UNIT', kind: 'PERMANENT', cost: 1 } as const
+  const upgradeState: PublicGameState = {
+    ...publicState,
+    players: [
+      { ...publicState.players[0], energy: 1, upgrades: [recharge, hoverUnit] },
+      { ...publicState.players[1], upgrades: [hoverUnit] },
+    ],
+  }
+  const joined = (state: PublicGameState = upgradeState) =>
+    gameStateReducer(createClientGameState(), { type: 'joined', result: { ...result, state } })
+  const used = (energy = 4, playerId = first, gameId = publicState.gameId) =>
+    ({ type: 'upgrade-used' as const, payload: { gameId, playerId, card: recharge, energy } })
+
+  it('keeps every player\'s upgrades from the game state', () => {
+    const state = joined()
+
+    expect(state.players.map(({ upgrades }) => upgrades)).toEqual([[recharge, hoverUnit], [hoverUnit]])
+    expect(getOtherPlayers(state).map(({ upgrades }) => upgrades)).toEqual([[hoverUnit]])
+  })
+
+  it('removes a used Recharge and shows the new energy at once when nothing is playing', () => {
+    const state = gameStateReducer(joined(), used())
+
+    expect(state.players[0].upgrades).toEqual([hoverUnit])
+    expect(state.playback.energy.get(first)).toBe(4)
+    expect(state.playback.active).toBeNull()
+  })
+
+  it('shows a Recharge after the actions that were already playing', () => {
+    const powerUp: RobotActionResolved = {
+      ...actions[0], instruction: 'POWER_UP', resolvedInstruction: 'POWER_UP',
+      position: publicState.robots[0].position, energy: 2, registerIndex: 1,
+    }
+    let state = gameStateReducer(joined(), { type: 'action', action: actions[0] })
+    state = gameStateReducer(state, { type: 'action', action: powerUp })
+    // The Recharge happened on the server after the Power Up, so its total comes last.
+    state = gameStateReducer(state, used(5))
+    expect(state.playback.energy.get(first)).toBe(1)
+
+    state = gameStateReducer(state, { type: 'complete' })
+    state = gameStateReducer(state, { type: 'complete' })
+
+    expect(state.playback.energy.get(first)).toBe(5)
+    expect(state.playback.active).toBeNull()
+  })
+
+  it('ignores a Recharge from another game, an unknown player or an impossible total', () => {
+    const before = joined()
+    for (const event of [used(4, first, 'another-game'), used(4, 'stranger'), used(-1), used(1.5)]) {
+      expect(gameStateReducer(before, event)).toBe(before)
+    }
+  })
+
+  it('allows upgrades while programming or executing, but not while paused or over', () => {
+    const state = joined()
+    expect(canUseUpgrades(state)).toBe(true)
+    expect(canUseUpgrades({ ...state, phase: 'EXECUTING' })).toBe(true)
+    expect(canUseUpgrades({ ...state, paused: true })).toBe(false)
+    expect(canUseUpgrades({ ...state, connected: false })).toBe(false)
+    expect(canUseUpgrades({ ...state, winner: { playerId: second, username: 'Second' } })).toBe(false)
   })
 })
 

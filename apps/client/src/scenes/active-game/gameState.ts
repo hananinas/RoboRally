@@ -24,6 +24,7 @@ import type {
   DecisionsChanged,
   DecisionGroup,
   UpgradeCard,
+  UpgradeUsed,
   VoteProposal,
   VotesChanged,
 } from '@robo-rally/game-events'
@@ -119,6 +120,7 @@ export type GameStateEvent =
   | { type: 'submission-unknown'; handVersion: number }
   | { type: 'program-finalized'; payload: ProgramFinalized }
   | { type: 'timer-changed'; payload: ProgramTimerChanged }
+  | { type: 'upgrade-used'; payload: UpgradeUsed }
 
 export const USER_ALREADY_IN_GAME_MESSAGE =
   'This username is already participating from another connection.'
@@ -180,6 +182,16 @@ export function canProgram(state: ClientGameState): boolean {
     state.submission === 'idle'
 }
 
+
+// Temporary upgrades can be used during the programming or activation phase (2016 Game Guide, p. 5).
+export function canUseUpgrades(state: ClientGameState): boolean {
+  return state.connected &&
+    !state.paused &&
+    !state.aborted &&
+    state.winner === null &&
+    state.assignment !== null &&
+    (state.phase === 'PROGRAMMING' || state.phase === 'EXECUTING')
+}
 
 export function getOtherPlayers(state: ClientGameState): readonly OpponentPlayer[] {
   return state.players.flatMap((player) => {
@@ -413,6 +425,19 @@ export function gameStateReducer(
       } : result
       return updatePlayback(state, robotPlaybackReducer(state.playback, {
         type: 'enqueue', action, board: event.reducedMotion ? null : state.board,
+      }))
+    }
+    case 'upgrade-used': {
+      const { gameId, playerId, card, energy } = event.payload
+      if (gameId !== state.assignment?.gameId || !Number.isSafeInteger(energy) || energy < 0 ||
+        !state.players.some((player) => player.playerId === playerId)) return state
+      return updatePlayback({
+        ...state,
+        players: state.players.map((player) => player.playerId === playerId
+          ? { ...player, upgrades: player.upgrades.filter(({ cardId }) => cardId !== card.cardId) }
+          : player),
+      }, robotPlaybackReducer(state.playback, {
+        type: 'enqueue', action: { kind: 'ENERGY_TOTAL', playerId, energy },
       }))
     }
     case 'player-connection-changed': {

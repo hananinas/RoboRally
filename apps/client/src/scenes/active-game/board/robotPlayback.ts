@@ -35,7 +35,10 @@ type RebootAnimation = Readonly<{
   | Readonly<{ stage: 'fall' }>
   | Readonly<{ stage: 'landing'; clearance?: RebootEffect['clearance'] }>
 )
-export type PlaybackResult = ResolvedRobotAction | EnvironmentStepResolved | RebootAnimation
+// A player's new energy total from outside activation, such as a used Recharge. It is queued
+// like an action so that totals from earlier actions, still playing, cannot overwrite it.
+export type EnergyUpdate = Readonly<{ kind: 'ENERGY_TOTAL'; playerId: PlayerId; energy: number; robots?: never }>
+export type PlaybackResult = ResolvedRobotAction | EnvironmentStepResolved | RebootAnimation | EnergyUpdate
 
 type PlacedRobot = Readonly<{ robotId: string; position: Position }>
 // Robots in the same phase animate together. Waiting robots hold their listed positions.
@@ -386,6 +389,10 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
       for (const { playerId, lastCheckpoint } of action.checkpointProgress) {
         if (lastCheckpoint > (checkpoints.get(playerId) ?? 0)) checkpoints.set(playerId, lastCheckpoint)
       }
+      continue
+    }
+    if ('kind' in action && action.kind === 'ENERGY_TOTAL') {
+      energy.set(action.playerId, action.energy)
       continue
     }
     if ('kind' in action && action.kind === 'ENERGY') {

@@ -3,9 +3,13 @@ import CheckpointProgress from './CheckpointProgress.tsx'
 import EnergyCount from './EnergyCount.tsx'
 import GameMenu from './GameMenu.tsx'
 import Panel from './Panel.tsx'
+import UpgradeList from './UpgradeList.tsx'
+import type { UpgradeCard } from '@robo-rally/game-events'
 
 type PlayerPanelProps = {
-  player: { name: string; lastCheckpoint: number; energy: number }
+  player: { name: string; lastCheckpoint: number; energy: number; upgrades?: readonly UpgradeCard[] }
+  onUseUpgrade?: (card: UpgradeCard) => void
+  useUpgradeDisabled?: boolean
   robotColour?: string
   checkpointCount: number
   onLeave?: () => void
@@ -15,7 +19,9 @@ type PlayerPanelProps = {
 }
 
 // Shows collapsible player details.
-function PlayerPanel({ player, robotColour, checkpointCount, onLeave, leaveDisabled, onLogout, onSettings }: PlayerPanelProps) {
+function PlayerPanel({
+  player, robotColour, checkpointCount, onUseUpgrade, useUpgradeDisabled, onLeave, leaveDisabled, onLogout, onSettings,
+}: PlayerPanelProps) {
   const [expanded, setExpanded] = useState(true)
   const detailsId = useId()
 
@@ -51,6 +57,9 @@ function PlayerPanel({ player, robotColour, checkpointCount, onLeave, leaveDisab
             <h2>{section}</h2>
             {section === 'Checkpoints' && <CheckpointProgress collected={player.lastCheckpoint} total={checkpointCount} />}
             {section === 'Energy' && <EnergyCount energy={player.energy} />}
+            {section === 'Upgrades' && (
+              <UpgradeList upgrades={player.upgrades ?? []} onUse={onUseUpgrade} useDisabled={useUpgradeDisabled} />
+            )}
           </section>
         ))}
       </div>

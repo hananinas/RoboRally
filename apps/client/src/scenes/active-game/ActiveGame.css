@@ -1018,3 +1018,42 @@
     animation: none;
   }
 }
+
+.upgrade-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ui-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upgrade-list__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-sm);
+}
+
+.upgrade-list__item[data-kind='temporary'] .upgrade-list__name {
+  font-style: italic;
+}
+
+.upgrade-list__empty {
+  opacity: 0.7;
+}
+
+.upgrade-list__use {
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--hud-accent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.upgrade-list__use:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
