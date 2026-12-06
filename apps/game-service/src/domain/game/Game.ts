@@ -652,13 +652,24 @@ export class Game {
 
   // Gameplay movement resolves entry effects; Board movement only changes positions.
   private moveRobot(robot: Robot, direction: Direction, steps: PositiveInteger, movement: CardMovement): void {
+    // Hover Unit (2016 Game Guide, p. 27): the moving robot passes over pits, but falls in if it
+    // ends its move on one. Robots it pushes still fall, as do robots moved by board elements.
+    const hovers = this.roster.requireOwner(robot.id).hasUpgrade('HOVER_UNIT')
+    let hoveringFrom: Position | undefined
     for (let step = 0; step < steps; step++) {
       const start = this.getRobotPosition(robot.id)
       const movedRobotIds = this.robotPlacements.push(robot.id, direction)
-      if (movedRobotIds.length === 0) return
+      if (movedRobotIds.length === 0) break
       const movedTo = this.getRobotPosition(robot.id)
 
       for (const id of movedRobotIds) {
+        if (id === robot.id) {
+          if (hovers && step < steps - 1 && this.board.getTile(movedTo)?.kind === 'PIT') {
+            hoveringFrom = start
+            continue
+          }
+          hoveringFrom = undefined
+        }
         const movedRobot = this.roster.requireOwner(id).robot
         const entry = this.resolveMovementEntry(movedRobot, this.getRobotPosition(id), movement.reboots)
         if (entry === 'stop') {
@@ -666,6 +677,11 @@ export class Game {
           if (id === robot.id) return
         }
       }
+    }
+    // A wall or a blocked push ended the move while the robot hovered above a pit.
+    if (hoveringFrom !== undefined) {
+      movement.beforeFall ??= hoveringFrom
+      this.resolveMovementEntry(robot, this.getRobotPosition(robot.id), movement.reboots)
     }
   }
 
