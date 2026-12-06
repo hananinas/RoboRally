@@ -12,6 +12,7 @@ import useGameKeybinds from './components/useGameKeybinds.ts'
 import { 
   canProgram, 
   canFinishUpgrade,
+  canUseUpgrades,
   isUpgrading,
   registersAreFilled, 
   getOtherPlayers,
@@ -61,7 +62,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   onLogout: () => void
   onSettings: () => void
 }) {
-  const { state, dispatch, submit } = game
+  const { state, dispatch, submit, activateUpgrade } = game
   const [handOrder, setHandOrder] = useState<{
     deal: readonly ProgramCard[]
     cards: readonly ProgramCard[]
@@ -142,7 +143,9 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
         <aside className="game-hud" aria-label="Game controls">
           <div className="game-hud__content">
             <PlayerPanel
-              player={{ name: username, lastCheckpoint, energy }}
+              player={{ name: username, lastCheckpoint, energy, upgrades: player?.upgrades ?? [] }}
+              onUseUpgrade={(card) => activateUpgrade(card.cardId)}
+              useUpgradeDisabled={leaving || !canUseUpgrades(state)}
               robotColour={robotColour}
               checkpointCount={state.checkpointCount}
               onLeave={onLeave}
