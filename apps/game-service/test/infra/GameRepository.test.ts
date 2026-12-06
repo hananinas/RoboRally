@@ -19,6 +19,7 @@ function playerSnapshot(playerId: string): PlayerSnapshot {
     orientation: 'NORTH',
     lastCheckpoint: 0,
     energy: 0,
+    upgrades: [{ id: `upgrade-${playerId}`, upgrade: 'HOVER_UNIT' }],
     hand: [{ id: `card-${playerId}`, instruction: 'MOVE_1' }],
     deck: { drawPile: [], discardPile: [] },
   }

@@ -1,6 +1,7 @@
 import type { Instruction, Orientation, RobotSpriteId } from '@robo-rally/game-events'
 import type { Card } from '@/domain/game/Card'
-import type { CardId, PlayerId, RobotId } from '@/domain/game/ids'
+import type { CardId, PlayerId, RobotId, UpgradeCardId } from '@/domain/game/ids'
+import type { UpgradeCard, UpgradeName } from '@/domain/game/UpgradeCard'
 
 export type CardSnapshot = Readonly<{
   id: CardId
@@ -9,6 +10,15 @@ export type CardSnapshot = Readonly<{
 
 export function cardSnapshot(card: Card): CardSnapshot {
   return { id: card.id, instruction: card.instruction }
+}
+
+export type UpgradeCardSnapshot = Readonly<{
+  id: UpgradeCardId
+  upgrade: UpgradeName
+}>
+
+export function upgradeCardSnapshot(card: UpgradeCard): UpgradeCardSnapshot {
+  return { id: card.id, upgrade: card.upgrade }
 }
 
 export type DeckSnapshot = Readonly<{
@@ -25,6 +35,7 @@ export type PlayerSnapshot = Readonly<{
   orientation: Orientation
   lastCheckpoint: number
   energy: number
+  upgrades: readonly UpgradeCardSnapshot[]
   hand: readonly CardSnapshot[]
   deck: DeckSnapshot
 }>

@@ -1,16 +1,21 @@
 import type { Card } from '@/domain/game/Card'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
-import { cardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
-import type { PlayerId } from '@/domain/game/ids'
+import { err, ok, type Result } from 'neverthrow'
+import { cardSnapshot, upgradeCardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
+import type { PlayerId, UpgradeCardId } from '@/domain/game/ids'
 import { Registers } from '@/domain/game/Registers'
 import type { Robot } from '@/domain/game/Robot'
 import { orientationOf, type Position } from '@/domain/game/spatial'
+import { MAX_UPGRADES_PER_KIND, type UpgradeCard } from '@/domain/game/UpgradeCard'
+
+export type AddUpgradeError = 'UPGRADE_SLOTS_FULL' | 'ALREADY_OWNED'
 
 export class Player {
   #hand: readonly Card[] = []
   #registers = Registers.empty()
   private completedCheckpoint = 0
   #energy = 0
+  #upgrades: readonly UpgradeCard[] = []
 
   constructor(
     readonly id: PlayerId,
@@ -32,6 +37,7 @@ export class Player {
       orientation: orientationOf(this.robot.direction),
       lastCheckpoint: this.completedCheckpoint,
       energy: this.#energy,
+      upgrades: this.#upgrades.map(upgradeCardSnapshot),
       hand: this.#hand.map(cardSnapshot),
       deck: this.deck.snapshot,
     }
@@ -62,8 +68,49 @@ export class Player {
     return this.#energy
   }
 
-  gainEnergy(): void {
-    this.#energy++
+  gainEnergy(amount = 1): void {
+    requireEnergyAmount(amount)
+    this.#energy += amount
+  }
+
+  // Pays energy, for example for an upgrade; leaves the reserve unchanged when it is too small.
+  spendEnergy(amount: number): Result<void, 'NOT_ENOUGH_ENERGY'> {
+    requireEnergyAmount(amount)
+    if (amount > this.#energy) return err('NOT_ENOUGH_ENERGY')
+    this.#energy -= amount
+    return ok(undefined)
+  }
+
+  // Installed permanent and held temporary upgrades, in the order they were added.
+  get upgrades(): readonly UpgradeCard[] {
+    return this.#upgrades
+  }
+
+  // Whether addUpgrade would accept the card, so a purchase can be checked before paying.
+  canAddUpgrade(card: UpgradeCard): Result<void, AddUpgradeError> {
+    const sameKind = this.#upgrades.filter((owned) => owned.kind === card.kind)
+    if (card.kind === 'PERMANENT' && sameKind.some((owned) => owned.upgrade === card.upgrade)) {
+      return err('ALREADY_OWNED')
+    }
+    if (sameKind.length >= MAX_UPGRADES_PER_KIND) return err('UPGRADE_SLOTS_FULL')
+    return ok(undefined)
+  }
+
+  addUpgrade(card: UpgradeCard): Result<void, AddUpgradeError> {
+    return this.canAddUpgrade(card).map(() => {
+      this.#upgrades = Object.freeze([...this.#upgrades, card])
+    })
+  }
+
+  hasUpgrade(upgrade: UpgradeCard['upgrade']): boolean {
+    return this.#upgrades.some((owned) => owned.upgrade === upgrade)
+  }
+
+  // Removes an upgrade, for example a temporary one after use; undefined when the player does not hold it.
+  removeUpgrade(cardId: UpgradeCardId): UpgradeCard | undefined {
+    const card = this.#upgrades.find((owned) => owned.id === cardId)
+    if (card) this.#upgrades = Object.freeze(this.#upgrades.filter((owned) => owned !== card))
+    return card
   }
 
   get registers(): Registers {
@@ -89,4 +136,8 @@ export class Player {
     this.completedCheckpoint = checkpointNumber
     return true
   }
+}
+
+function requireEnergyAmount(amount: number): void {
+  if (!Number.isSafeInteger(amount) || amount < 0) throw new RangeError(`Invalid energy amount: ${amount}`)
 }
