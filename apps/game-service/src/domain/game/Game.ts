@@ -289,14 +289,8 @@ export class Game {
     })
   }
 
-  // Ends the player's turn without buying.
-  passUpgrade(playerId: PlayerId): Result<void, UpgradeTurnError> {
-    return this.requireUpgradeTurn(playerId).map(() => {
-      this.#upgradeBuyers!.shift()
-    })
-  }
-
-  // The shop is open for exactly as long as the upgrade phase lasts.
+  // The shop is open for exactly as long as the upgrade phase lasts. A player who does not
+  // want to buy ends their turn by finishing the upgrade phase; see markUpgradeDone.
   private requireUpgradeTurn(playerId: PlayerId): Result<Player, UpgradeTurnError> {
     return this.requirePhase('upgrade')
       .andThen(() => this.roster.getPlayer(playerId))

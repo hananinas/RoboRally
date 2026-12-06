@@ -634,6 +634,8 @@ export function gameStateReducer(
         phase: 'PROGRAMMING',
         handReady: false,
         pendingHand: hand,
+        // The shop closes with the upgrade phase that dealt these cards.
+        upgradeShop: null,
         players: state.players.map(startRound),
       }))
     }

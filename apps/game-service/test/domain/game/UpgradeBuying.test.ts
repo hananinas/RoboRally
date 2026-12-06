@@ -36,7 +36,6 @@ describe('Buying upgrades', () => {
 
     expect(game.upgradeShopState).toBeNull()
     expect(game.buyUpgrade(players[0].id, 'card-0')._unsafeUnwrapErr()).toBe('WRONG_PHASE')
-    expect(game.passUpgrade(players[0].id)._unsafeUnwrapErr()).toBe('WRONG_PHASE')
   })
 
   it('deals one card per player and lets the robot closest to the antenna buy first (p. 4–5)', () => {
@@ -48,33 +47,37 @@ describe('Buying upgrades', () => {
     const shop = game.upgradeShopState!
     expect(shop.cards).toHaveLength(3)
     expect(shop.buyerId).toBe(closest.id)
-    expect(game.passUpgrade(middle.id)._unsafeUnwrapErr()).toBe('NOT_YOUR_TURN')
+    expect(game.buyUpgrade(middle.id, shop.cards[0].id)._unsafeUnwrapErr()).toBe('NOT_YOUR_TURN')
   })
 
-  it('takes turns in priority order until everyone has bought or passed', () => {
+  // Pressing Done is how a player passes: it ends their turn in the shop as well.
+  it('takes turns in priority order as each player finishes without buying', () => {
     const { game, players } = createGame()
     const [middle, closest, farthest] = players
     openShop(game, players)
 
-    expect(game.passUpgrade(closest.id).isOk()).toBe(true)
-    expect(game.upgradeShopState?.buyerId).toBe(middle.id)
-    expect(game.passUpgrade(middle.id).isOk()).toBe(true)
-    expect(game.upgradeShopState?.buyerId).toBe(farthest.id)
-    expect(game.passUpgrade(farthest.id).isOk()).toBe(true)
-
-    expect(game.upgradeShopState?.buyerId).toBeNull()
-    expect(game.passUpgrade(farthest.id)._unsafeUnwrapErr()).toBe('NOT_YOUR_TURN')
-  })
-
-  it('hands the turn on when a player finishes the upgrade phase without buying', () => {
-    const { game, players } = createGame()
-    const [middle, closest] = players
-    openShop(game, players)
-
     game.markUpgradeDone(closest.id)._unsafeUnwrap()
-
     expect(game.upgradeShopState?.buyerId).toBe(middle.id)
     expect(game.buyUpgrade(closest.id, 'card-0')._unsafeUnwrapErr()).toBe('NOT_YOUR_TURN')
+    game.markUpgradeDone(middle.id)._unsafeUnwrap()
+    expect(game.upgradeShopState?.buyerId).toBe(farthest.id)
+
+    expect(game.markUpgradeDone(farthest.id)._unsafeUnwrap().programmingStarted).toBe(true)
+    expect(game.upgradeShopState).toBeNull()
+  })
+
+  it('leaves nobody to buy once every player has taken their turn', () => {
+    const { game, players } = createGame({ robotsAt: [4, 1] })
+    const [middle, closest] = players
+    for (const player of players) player.gainEnergy(1)
+    openShop(game, players)
+    const [first, second] = game.upgradeShopState!.cards
+
+    game.buyUpgrade(closest.id, first.id)._unsafeUnwrap()
+    game.buyUpgrade(middle.id, second.id)._unsafeUnwrap()
+
+    expect(game.upgradeShopState?.buyerId).toBeNull()
+    expect(game.buyUpgrade(closest.id, 'card-4')._unsafeUnwrapErr()).toBe('NOT_YOUR_TURN')
   })
 
   it('pays the cost, installs the card and ends the turn', () => {
@@ -142,7 +145,6 @@ describe('Buying upgrades', () => {
     game.pause()._unsafeUnwrap()
 
     expect(game.buyUpgrade(closest.id, 'card-0')._unsafeUnwrapErr()).toBe('GAME_PAUSED')
-    expect(game.passUpgrade(closest.id)._unsafeUnwrapErr()).toBe('GAME_PAUSED')
   })
 
   it('replaces every card when nobody bought, and only refills sold slots otherwise', () => {
@@ -151,8 +153,7 @@ describe('Buying upgrades', () => {
     closest.gainEnergy(1)
     openShop(game, players)
     const first = game.upgradeShopState!.cards.map(({ id }) => id)
-    for (const player of [closest, middle, farthest]) game.passUpgrade(player.id)._unsafeUnwrap()
-    completeUpgrade(game)
+    for (const player of [closest, middle, farthest]) game.markUpgradeDone(player.id)._unsafeUnwrap()
 
     openShop(game, players)
     const second = game.upgradeShopState!.cards.map(({ id }) => id)
@@ -175,7 +176,7 @@ describe('Buying upgrades', () => {
     completeUpgrade(game)
 
     expect(game.upgradeShopState).toBeNull()
-    expect(game.passUpgrade(players[0].id)._unsafeUnwrapErr()).toBe('WRONG_PHASE')
+    expect(game.buyUpgrade(players[0].id, 'card-0')._unsafeUnwrapErr()).toBe('WRONG_PHASE')
   })
 
   it('orders tied robots clockwise from the antenna dish', () => {
