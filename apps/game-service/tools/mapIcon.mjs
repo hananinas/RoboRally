@@ -34,11 +34,16 @@ const START = colour('start')
 const BELT_TRACK = colour('belt-track')
 const GEAR_CLOCKWISE = colour('gear-right')
 const GEAR_COUNTERCLOCKWISE = colour('gear-left')
+const ENERGY = colour('energy')
+const LASER = colour('laser')
 
 // Near cell-sized: in the picker a cell is only a handful of pixels across.
 const BELT_INSET = 0.06
 const START_INSET = 0.12
-const WALL_THICKNESS = 0.42
+// Smaller than a start tile, so the two squares are told apart by size as well
+// as colour at the handful of pixels a cell gets in the picker.
+const ENERGY_INSET = 0.3
+const WALL_THICKNESS = 0.26
 
 const rect = (x, y, width, height, fill) =>
   `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${fill}"/>`
@@ -57,6 +62,7 @@ const numeral = ([x, y], text) =>
   + ` dominant-baseline="central">${text}</text>`
 
 const VECTOR = { NORTH: [0, -1], SOUTH: [0, 1], EAST: [1, 0], WEST: [-1, 0] }
+const OPPOSITE = { NORTH: 'SOUTH', SOUTH: 'NORTH', EAST: 'WEST', WEST: 'EAST' }
 
 function arrowhead(cx, cy, [dx, dy], ahead, behind, halfWidth, fill) {
   const point = (along, across) =>
@@ -88,6 +94,57 @@ function gear([x, y], rotation) {
       clockwise ? GEAR_CLOCKWISE : GEAR_COUNTERCLOCKWISE)
 }
 
+// A push panel is a wall that shoves, and its wall is already drawn, so what
+// the icon adds is which way it shoves.
+function pushPanel([x, y], direction) {
+  const [dx, dy] = VECTOR[direction]
+  return arrowhead(x + 0.5 - dx * 0.16, y + 0.5 - dy * 0.16, [dx, dy], 0.26, 0.02, 0.24, WALL)
+}
+
+// How far a laser carries: from its emitter until a wall stops it or it leaves
+// the board. Drawing the whole span rather than a stub by the nozzle is what
+// makes the icon answerable against the rulebook's picture, which draws the
+// beam the same way.
+function beamCells(layout, at, direction, blocked, covered) {
+  const [dx, dy] = VECTOR[direction]
+  const cells = [at]
+  let [x, y] = at
+  while (!blocked.has(`${x},${y},${direction}`)) {
+    const [nx, ny] = [x + dx, y + dy]
+    if (!covered.has(`${nx},${ny}`)) break
+    if (blocked.has(`${nx},${ny},${OPPOSITE[direction]}`)) break
+    cells.push([nx, ny])
+    ;[x, y] = [nx, ny]
+  }
+  return cells
+}
+
+// One line per beam, so a two- or three-beam laser is told from a single by
+// counting, the way the board prints it.
+function laser(layout, { at, direction, beams }, blocked, covered) {
+  const cells = beamCells(layout, at, direction, blocked, covered)
+  const [dx, dy] = VECTOR[direction]
+  const [hx, hy] = cells[cells.length - 1]
+  // A laser is mounted on the wall behind it, so beam and nozzle both start at
+  // that wall's inner face. The far end runs into the wall that stops it,
+  // which is drawn over the top.
+  const mount = 0.5 - WALL_THICKNESS / 2
+  const spread = beams === 1 ? [0] : beams === 2 ? [-0.16, 0.16] : [-0.26, 0, 0.26]
+  const line = (across) => {
+    const [ax, ay] = [-dy * across, dx * across]
+    const x1 = at[0] + 0.5 + ax - dx * mount
+    const y1 = at[1] + 0.5 + ay - dy * mount
+    const x2 = hx + 0.5 + ax + dx * 0.5
+    const y2 = hy + 0.5 + ay + dy * 0.5
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${LASER}"`
+      + ` stroke-width="0.09" stroke-linecap="butt"/>`
+  }
+  // The nozzle, so which end of a beam fires it is visible.
+  const nozzle = arrowhead(at[0] + 0.5 - dx * mount, at[1] + 0.5 - dy * mount,
+    [dx, dy], 0.28, 0, 0.18, LASER)
+  return spread.map(line).join('') + nozzle
+}
+
 function wall([x, y], direction) {
   const t = WALL_THICKNESS
   switch (direction) {
@@ -103,6 +160,17 @@ export function mapIcon(layout) {
   const width = Math.max(...layout.area.map((area) => area.x + area.width))
   const height = Math.max(...layout.area.map((area) => area.y + area.height))
 
+  // Where a beam stops: the same two-sided rule the board uses, so a wall
+  // recorded on either of the cells it divides blocks it.
+  const blocked = new Set(layout.walls.flatMap(({ at, directions }) =>
+    directions.flatMap((d) => {
+      const [dx, dy] = VECTOR[d]
+      return [`${at[0]},${at[1]},${d}`, `${at[0] + dx},${at[1] + dy},${OPPOSITE[d]}`]
+    })))
+  const covered = new Set(layout.area.flatMap(({ x, y, width, height }) =>
+    Array.from({ length: height }, (_, j) =>
+      Array.from({ length: width }, (_, i) => `${x + i},${y + j}`)).flat()))
+
   const parts = [
     ...layout.area.map((area) => rect(area.x, area.y, area.width, area.height, FLOOR)),
     ...(layout.pits ?? []).map(([x, y]) => rect(x, y, 1, 1, PIT)),
@@ -111,13 +179,21 @@ export function mapIcon(layout) {
       square(at, BELT_INSET, BELT_TRACK),
       beltChevrons(at, direction, speed),
     ]),
+    ...(layout.energySpaces ?? []).map((at) => square(at, ENERGY_INSET, ENERGY)),
     ...(layout.gears ?? []).map(({ at, rotation }) => gear(at, rotation)),
-    ...layout.rebootTiles.map(({ at }) => dot(at, 0.44, REBOOT)),
+    // Beams cross whatever they pass over, so they go on after the floor is laid.
+    ...(layout.boardLasers ?? []).map((spec) => laser(layout, spec, blocked, covered)),
+    ...layout.rebootTiles.flatMap(({ at, direction }) => [
+      dot(at, 0.44, REBOOT),
+      // Cut out of the token, so the way it faces reads without another colour.
+      arrowhead(at[0] + 0.5, at[1] + 0.5, VECTOR[direction], 0.34, 0.04, 0.22, FLOOR),
+    ]),
     dot([layout.antenna.x, layout.antenna.y], 0.44, ANTENNA),
     // A checkpoint's place in the list is its number, the way the factory reads it.
     ...layout.checkpoints.flatMap((at, index) => [dot(at, 0.48, CHECKPOINT), numeral(at, index + 1)]),
     // Last, so a wall crossing a belt still reads.
     ...layout.walls.flatMap(({ at, directions }) => directions.map((d) => wall(at, d))),
+    ...(layout.pushPanels ?? []).map(({ at, direction }) => pushPanel(at, direction)),
   ]
 
   // Half a wall of margin, so a wall on the board's edge is not cut in half.
