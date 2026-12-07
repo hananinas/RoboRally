@@ -1,7 +1,11 @@
 // Draws a map's picker icon from its own layout, so the two cannot disagree and
-// every course is drawn the same way. Run it when writing a seed migration:
+// every course is drawn the same way:
 //
 //   node tools/mapIcon.mjs path/to/layout.json
+//
+// An icon is stored beside the layout it was drawn from, so changing anything
+// here means redrawing every map and shipping them as an UPDATE. A layout is
+// immutable, an icon is not.
 //
 // It draws what the board draws, in the board's colours, plus the start tiles:
 // where a course seats its players is a question the picker has to answer and
