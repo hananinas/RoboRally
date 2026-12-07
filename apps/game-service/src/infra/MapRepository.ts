@@ -101,9 +101,9 @@ export function createMapRepository(database: DatabaseSync): MapRepository {
   const loadAllQuery = database.prepare(`
     SELECT m.id, m.name, m.icon, m.layout, m.retired_at,
            d.label AS difficulty, l.label AS game_length
-    FROM maps m
-    JOIN difficulties d ON d.id = m.difficulty_id
-    JOIN game_lengths l ON l.id = m.game_length_id
+    FROM map m
+    JOIN difficulty d ON d.id = m.difficulty_id
+    JOIN game_length l ON l.id = m.game_length_id
     ORDER BY d.rank, m.name
   `)
 

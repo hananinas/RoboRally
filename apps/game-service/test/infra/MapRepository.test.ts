@@ -22,7 +22,7 @@ describe('MapRepository', () => {
 
   function insertMap(id: string, layout: string): void {
     database.prepare(`
-      INSERT INTO maps (id, name, icon, layout, difficulty_id, game_length_id)
+      INSERT INTO map (id, name, icon, layout, difficulty_id, game_length_id)
       VALUES (?, ?, ?, ?, 'ungraded', 'ungraded')
     `).run(id, 'Extra', 'icon', layout)
   }
@@ -109,13 +109,13 @@ describe('MapRepository', () => {
     it('refuses to let a layout change', () => {
       const { id } = repository.loadAll()[0]
 
-      expect(() => database.prepare('UPDATE maps SET layout = ? WHERE id = ?').run('{}', id))
+      expect(() => database.prepare('UPDATE map SET layout = ? WHERE id = ?').run('{}', id))
         .toThrow(/immutable/)
     })
 
     it('allows the display fields to change', () => {
       const { id } = repository.loadAll()[0]
-      database.prepare('UPDATE maps SET name = ? WHERE id = ?').run('Renamed', id)
+      database.prepare('UPDATE map SET name = ? WHERE id = ?').run('Renamed', id)
 
       expect(repository.loadAll().some((map) => map.name === 'Renamed')).toBe(true)
     })

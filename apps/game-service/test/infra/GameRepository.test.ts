@@ -43,11 +43,11 @@ describe('GameRepository', () => {
   afterEach(() => closeDatabase())
 
   function gameRow() {
-    return database.prepare('SELECT * FROM games WHERE id = ?').get('game-1')!
+    return database.prepare('SELECT * FROM game WHERE id = ?').get('game-1')!
   }
 
   function playerRows() {
-    return database.prepare('SELECT * FROM game_players WHERE game_id = ? ORDER BY player_id').all('game-1')
+    return database.prepare('SELECT * FROM game_player WHERE game_id = ? ORDER BY player_id').all('game-1')
   }
 
   function storedState() {
