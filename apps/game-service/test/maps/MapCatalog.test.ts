@@ -11,6 +11,8 @@ function storedMap(overrides: Partial<StoredMap> = {}): StoredMap {
     icon: 'data:image/svg+xml;base64,aaa',
     layout: TEST_MAP_LAYOUT,
     retiredAt: null,
+    difficulty: 'Ungraded',
+    gameLength: 'Ungraded',
     ...overrides,
   }
 }

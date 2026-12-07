@@ -16,6 +16,8 @@ export function withAddableMaps(): FakeMapCatalog {
     icon: `icon:${id}`,
     layout,
     retiredAt: null,
+    difficulty: 'Ungraded',
+    gameLength: 'Ungraded',
   }))
   return {
     catalog: new MapCatalog({ loadAll: () => stored }),

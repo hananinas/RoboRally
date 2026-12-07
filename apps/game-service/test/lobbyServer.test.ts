@@ -85,6 +85,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     expect(listed.lobbies).toEqual([])
     expect(listed.maps).toEqual(Object.entries(BOARD_LAYOUTS).map(([mapId, { name, layout }]) => ({
       id: mapId, name, icon: `icon:${mapId}`,
+      difficulty: 'Ungraded', gameLength: 'Ungraded',
       width: layout.area[0].width, height: layout.area[0].height,
     })))
     expect(listed.robots).toEqual(robotCatalog)
@@ -268,6 +269,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     const added = '3f1d9c54-0f1e-4a5e-9f39-2b4c0d5e6a71'
     maps.add({
       id: added, name: 'Added Map', icon: `icon:${added}`, layout: EMPTY_MAP_LAYOUT, retiredAt: null,
+      difficulty: 'Ungraded', gameLength: 'Ungraded',
     })
 
     const listed = await client.emitWithAck('lobby.list', {})
@@ -284,6 +286,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     const lobby = await create(owner, EMPTY_MAP_ID)
     expect(lobby.map).toEqual({
       id: EMPTY_MAP_ID, name: BOARD_LAYOUTS[EMPTY_MAP_ID].name, icon: `icon:${EMPTY_MAP_ID}`,
+      difficulty: 'Ungraded', gameLength: 'Ungraded',
       width: 21, height: 15,
     })
 

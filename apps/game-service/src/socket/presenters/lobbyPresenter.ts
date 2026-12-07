@@ -10,6 +10,8 @@ function presentMap(map: CatalogMap): MapSummary {
     id: map.id,
     name: map.name,
     icon: map.icon,
+    difficulty: map.difficulty,
+    gameLength: map.gameLength,
     width: map.board.width,
     height: map.board.height,
   }

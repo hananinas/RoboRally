@@ -5,6 +5,16 @@ import MapLegend from './MapLegend.tsx'
 // Cells in a board wider than this get too small in a single column.
 const WIDE_BOARD = 18
 
+function groupByDifficulty(maps: readonly MapSummary[]): [string, MapSummary[]][] {
+  const groups: [string, MapSummary[]][] = []
+  for (const map of maps) {
+    const last = groups.at(-1)
+    if (last?.[0] === map.difficulty) last[1].push(map)
+    else groups.push([map.difficulty, [map]])
+  }
+  return groups
+}
+
 type LobbyScreenProps = {
   username: string
   lobbies: readonly LobbySummary[]
@@ -31,24 +41,32 @@ export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pendi
     return (
       <section className="map-picker" aria-labelledby="map-selection-title">
         <h2 id="map-selection-title">Choose a map</h2>
-        <div className="map-options" role="group" aria-label="Available maps">
-          {maps.map((map) => (
-            <button
-              className={[
-                'map-option',
-                map.id === selectedMap ? 'map-option--selected' : '',
-                map.width > WIDE_BOARD ? 'map-option--wide' : '',
-              ].filter(Boolean).join(' ')}
-              type="button"
-              key={map.id}
-              aria-pressed={map.id === selectedMap}
-              aria-label={map.name}
-              disabled={pending || !connected}
-              onClick={() => setSelectedMap(map.id)}
-            >
-              <img src={map.icon} alt="" />
-              <span className="map-option__name">{map.name}</span>
-            </button>
+        <div className="map-groups">
+          {groupByDifficulty(maps).map(([difficulty, group]) => (
+            <div className="map-difficulty" key={difficulty}>
+              <h3 className="map-difficulty__name">{difficulty}</h3>
+              <div className="map-options" role="group" aria-label={`${difficulty} maps`}>
+                {group.map((map) => (
+                  <button
+                    className={[
+                      'map-option',
+                      map.id === selectedMap ? 'map-option--selected' : '',
+                      map.width > WIDE_BOARD ? 'map-option--wide' : '',
+                    ].filter(Boolean).join(' ')}
+                    type="button"
+                    key={map.id}
+                    aria-pressed={map.id === selectedMap}
+                    aria-label={map.name}
+                    disabled={pending || !connected}
+                    onClick={() => setSelectedMap(map.id)}
+                  >
+                    <img src={map.icon} alt="" />
+                    <span className="map-option__name">{map.name}</span>
+                    <span className="map-option__length">{map.gameLength}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
         {maps.length > 0 && <MapLegend />}

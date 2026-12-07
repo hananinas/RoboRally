@@ -171,6 +171,21 @@
   padding-inline: var(--entry-space-3);
 }
 
+.map-option__length {
+  padding-inline: var(--entry-space-3);
+  color: var(--entry-muted);
+  font-size: 0.875rem;
+}
+
+.map-difficulty__name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--entry-muted);
+}
+
 .map-legend {
   display: flex;
   flex-wrap: wrap;
@@ -268,12 +283,15 @@
 }
 
 /* The one part that scrolls, so the heading, legend and form stay put. */
-.map-picker .map-options {
+.map-picker .map-groups {
   min-height: 0;
   flex: 1;
-  grid-auto-rows: max-content;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.map-picker .map-options {
+  grid-auto-rows: max-content;
 }
 
 /* Too short to frame a whole card: let the page scroll instead of leaving a
@@ -283,7 +301,7 @@
     max-height: none;
   }
 
-  .map-picker .map-options {
+  .map-picker .map-groups {
     flex: none;
     overflow-y: visible;
   }
