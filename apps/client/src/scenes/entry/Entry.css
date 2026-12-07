@@ -129,6 +129,9 @@
   /* The minimum is what sizes the cards: auto-fill spends extra width on more
      columns, not bigger ones. At the panel's width this gives three across. */
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  /* A wide course takes two columns, which leaves a slot free whenever one
+     lands last in a row; dense backfills it with the next narrow course. */
+  grid-auto-flow: row dense;
   /* Each card is as tall as its own board, so the shape of a course reads from
      the card's silhouette before you have looked at the picture. */
   align-items: start;
@@ -148,6 +151,12 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* A wide course takes two columns, so its cells stay near the size the
+   narrow ones draw at instead of less than half. */
+.map-option--wide {
+  grid-column: span 2;
 }
 
 /* Edge to edge at the board's own proportions, so no course is cropped and
@@ -305,5 +314,9 @@
   .entry-layout--wide {
     grid-template-columns: 1fr;
     width: min(100% - 32px, 470px);
+  }
+
+  .map-option--wide {
+    grid-column: auto;
   }
 }

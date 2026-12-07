@@ -360,8 +360,8 @@ io.on('connection', (socket) => {
   // The ids the game-service seeds, so what the client sends back is something
   // the real server's lobby.create schema would accept.
   const maps = [
-    { id: 'b5d60245-1b28-4970-ab36-4ed34ea6f621', name: 'Empty Map', icon: mapIcons['empty-map'] },
-    { id: 'd04a8035-abc8-4a5e-bffb-18f968043095', name: 'Test Map', icon: mapIcons['test-map'] },
+    { id: 'b5d60245-1b28-4970-ab36-4ed34ea6f621', name: 'Empty Map', icon: mapIcons['empty-map'], width: 21, height: 15 },
+    { id: 'd04a8035-abc8-4a5e-bffb-18f968043095', name: 'Test Map', icon: mapIcons['test-map'], width: 16, height: 15 },
   ]
   const robots = [
     {

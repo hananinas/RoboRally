@@ -2,6 +2,9 @@ import type { LobbySummary, MapId, MapSummary } from '@robo-rally/game-events'
 import { useState } from 'react'
 import MapLegend from './MapLegend.tsx'
 
+// Cells in a board wider than this get too small in a single column.
+const WIDE_BOARD = 18
+
 type LobbyScreenProps = {
   username: string
   lobbies: readonly LobbySummary[]
@@ -31,7 +34,11 @@ export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pendi
         <div className="map-options" role="group" aria-label="Available maps">
           {maps.map((map) => (
             <button
-              className={map.id === selectedMap ? 'map-option map-option--selected' : 'map-option'}
+              className={[
+                'map-option',
+                map.id === selectedMap ? 'map-option--selected' : '',
+                map.width > WIDE_BOARD ? 'map-option--wide' : '',
+              ].filter(Boolean).join(' ')}
               type="button"
               key={map.id}
               aria-pressed={map.id === selectedMap}
