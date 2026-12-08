@@ -84,7 +84,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     if (listed.outcome !== 'LOBBIES_FOUND') throw new Error(listed.outcome)
     expect(listed.lobbies).toEqual([])
     expect(listed.maps).toEqual(Object.entries(BOARD_LAYOUTS).map(([mapId, { name }]) => ({
-      id: mapId, name, icon: `icon:${mapId}`,
+      id: mapId, name,
     })))
     expect(listed.robots).toEqual(robotCatalog)
     expect(new Set(listed.robots.map((robot) => robot.id)).size).toBe(listed.robots.length)
@@ -297,7 +297,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     const owner = await connect('Map Owner')
     const lobby = await create(owner, EMPTY_MAP_ID)
     expect(lobby.map).toEqual({
-      id: EMPTY_MAP_ID, name: BOARD_LAYOUTS[EMPTY_MAP_ID].name, icon: `icon:${EMPTY_MAP_ID}`,
+      id: EMPTY_MAP_ID, name: BOARD_LAYOUTS[EMPTY_MAP_ID].name,
     })
 
     const ready = started(owner)

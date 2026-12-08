@@ -32,7 +32,6 @@ export type CreateLobbyRequest = z.infer<typeof createLobbyRequestSchema>
 export type MapSummary = Readonly<{
   id: MapId
   name: string
-  icon: string
 }>
 export type RobotDefinition = Readonly<{
   id: RobotSpriteId

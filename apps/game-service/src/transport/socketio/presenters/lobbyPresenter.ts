@@ -6,7 +6,7 @@ import type { CatalogMap } from '@/maps/MapCatalog'
 import type { LobbySession } from '@/transport/socketio/LobbySession'
 
 function presentMap(map: CatalogMap): MapSummary {
-  return { id: map.id, name: map.name, icon: map.icon }
+  return { id: map.id, name: map.name }
 }
 
 export function presentBoardMaps(maps: readonly CatalogMap[]): readonly MapSummary[] {
