@@ -164,11 +164,11 @@ Robot movement, turns, pushing, conveyor passes, and reboots are animated. Push-
 
 ### V3-01 - Rotate on gears
 
-As a player, I want gears to rotate my robot at the appropriate point during activation, so that I can account for board-driven changes in direction when programming my robot.
+As a player, I want gears to rotate my robot at the appropriate point during activation
 
 ### V3-02 - Add a board from a definition
 
-As a game maintainer, I want to add a playable course using a board definition so that players can choose more courses without changes to the game logic.
+As a game maintainer, I want to add a playable map without having to make code changes or restart the server
 
 ### V3-03 - Choose my robot and colour
 
@@ -183,12 +183,28 @@ As a player, I want conveyor belts to move my robot predictably so that I can pl
 
 ### V4-01 - Find and resume a saved race
 
-As a returning player, I want to find my unfinished race after a server restart and resume it from the last completed round so that my group can continue playing.
+As a player, I want to find my non active and unfinished games so I can resume them at a later point
 
-### V4-02 - Choose the lobby size
+### V4-02 - Game History
 
-As a host, I want to set one target player count within the board's capacity so that I can start the race when the intended number of players has joined.
+As a player, I want to see my past games and see some basic information such as who won and who participated
 
-### V4-03 - Fill timed-out registers from the draw pile
+### V4-03 - Choose the lobby size
+
+As a lobby owner, I want to set one target player count within the board's capacity.
+
+### V4-04 - Fill timed-out registers from the draw pile
 
 As a player, I want the timer to fill my empty registers with cards from my own draw pile so that the cards I already placed stay in order and the race continues.
+
+### V4-05 - Simplified Upgrade Phase
+
+As a player I want to be able to buy upgrade cards during the upgrade phase. The set of available cards will be limited to a subset of the rulebooks cards.
+
+### v4-06 - Consistent and polished UI/UX
+
+As a player, I want my interactions with the client to be intuative. 
+
+### v4-07 - Lobby Readiness
+
+As a player, I want to be able to decide when I am ready for the game to start. I don't want the owner to be able to decide when a game starts when I am getting ready
