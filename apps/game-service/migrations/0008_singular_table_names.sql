@@ -1,8 +1,4 @@
 -- migrate:up
--- One row, one name. SQLite rewrites the references to a renamed table for
--- us -- the foreign keys between them and the body of the layout trigger --
--- but not the names of the index and trigger themselves, so those are made
--- again.
 ALTER TABLE maps RENAME TO map;
 ALTER TABLE games RENAME TO game;
 ALTER TABLE game_players RENAME TO game_player;
