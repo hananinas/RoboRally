@@ -197,14 +197,18 @@ As a lobby owner, I want to set one target player count within the board's capac
 
 As a player, I want the timer to fill my empty registers with cards from my own draw pile so that the cards I already placed stay in order and the race continues.
 
-### V4-05 - Simplified Upgrade Phase
+### V4-05 Energy Cubes
 
-As a player I want to be able to buy upgrade cards during the upgrade phase. The set of available cards will be limited to a subset of the rulebooks cards.
+As a player I want to be able to collect energy cubes from the board.
 
-### v4-06 - Consistent and polished UI/UX
+### V4-06 - Simplified Upgrade Phase
 
-As a player, I want my interactions with the client to be intuative. 
+As a player I want to be able to use energy I collected to purchase upgrade cards during the upgrade phase. The set of available cards will be limited to a subset of the rulebooks cards.
 
-### v4-07 - Lobby Readiness
+### v4-07 - Consistent and polished UI/UX
 
-As a player, I want to be able to decide when I am ready for the game to start. I don't want the owner to be able to decide when a game starts when I am getting ready
+As a player, I want my interactions with the client to be intuitive. 
+
+### v4-08 - Lobby Readiness
+
+As a player, I want to be able to decide when I am ready for the game to start. I don't want the owner to be able to decide when a game starts while I am getting ready
