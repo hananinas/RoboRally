@@ -33,6 +33,10 @@ export type MapSummary = Readonly<{
   id: MapId
   name: string
   icon: string
+  difficulty: string
+  gameLength: string
+  width: number
+  height: number
 }>
 export type RobotDefinition = Readonly<{
   id: RobotSpriteId

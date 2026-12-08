@@ -41,7 +41,7 @@ function serializeState(snapshot: GameSnapshot, identities: readonly PlayerIdent
 
 export function createGameRepository(database: DatabaseSync): GameRepository {
   const saveStateQuery = database.prepare(`
-    INSERT INTO games (id, name, map_id, status, created_at, updated_at, round_count, schema_version, state)
+    INSERT INTO game (id, name, map_id, status, created_at, updated_at, round_count, schema_version, state)
     VALUES ($gameId, $name, $mapId, 'in_progress', $now, $now, $roundCount, $schemaVersion, $state)
     ON CONFLICT (id) DO UPDATE SET
       updated_at = excluded.updated_at,
@@ -50,16 +50,16 @@ export function createGameRepository(database: DatabaseSync): GameRepository {
       state = excluded.state
   `)
   const saveOutcomeQuery = database.prepare(`
-    UPDATE games
+    UPDATE game
     SET status = $status, winner_player_id = $winnerPlayerId, finished_at = $now, updated_at = $now
     WHERE id = $gameId
   `)
   const saveSeatQuery = database.prepare(`
-    INSERT INTO game_players (game_id, player_id, user_id) VALUES ($gameId, $playerId, $userId)
+    INSERT INTO game_player (game_id, player_id, user_id) VALUES ($gameId, $playerId, $userId)
     ON CONFLICT (game_id, player_id) DO NOTHING
   `)
   const markPlayerLeftQuery = database.prepare(`
-    UPDATE game_players SET left_at = $now WHERE game_id = $gameId AND player_id = $playerId
+    UPDATE game_player SET left_at = $now WHERE game_id = $gameId AND player_id = $playerId
   `)
 
   function inTransaction(write: () => void): void {

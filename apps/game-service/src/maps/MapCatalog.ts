@@ -6,6 +6,8 @@ export type CatalogMap = Readonly<{
   id: string
   name: string
   icon: string
+  difficulty: string
+  gameLength: string
   board: Board
 }>
 
@@ -50,9 +52,9 @@ export class MapCatalog {
     this.#offered = offered
   }
 
-  #build({ id, name, icon, layout }: StoredMap): CatalogMap | undefined {
+  #build({ id, name, icon, layout, difficulty, gameLength }: StoredMap): CatalogMap | undefined {
     try {
-      return { id, name, icon, board: createBoard(layout) }
+      return { id, name, icon, difficulty, gameLength, board: createBoard(layout) }
     } catch (error) {
       logError('Skipped a map with an invalid layout', error, { source: 'mapCatalog', mapId: id, name })
       return undefined

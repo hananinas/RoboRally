@@ -13,7 +13,11 @@ function user(userId: string): User {
 }
 
 function catalogMap(): CatalogMap {
-  return { id: TEST_MAP_ID, name: 'Test Map', icon: 'icon', board: {} as CatalogMap['board'] }
+  return {
+    id: TEST_MAP_ID, name: 'Test Map', icon: 'icon',
+    difficulty: 'Ungraded', gameLength: 'Ungraded',
+    board: {} as CatalogMap['board'],
+  }
 }
 
 function fakeGameSession(gameId: string): GameSession {

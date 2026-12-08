@@ -2,8 +2,7 @@
 -- SQLite cannot ADD CONSTRAINT, so the foreign key to maps needs the table
 -- rebuild. The column rename and the UUID translation ride along in the same
 -- copy. Foreign keys must be off because game_players references games, and
--- dropping the parent counts as deleting its rows; that pragma is a no-op
--- inside a transaction, hence transaction:false.
+-- dropping the parent counts as deleting its rows
 PRAGMA foreign_keys = off;
 
 BEGIN;
@@ -22,8 +21,6 @@ CREATE TABLE games_new (
   state TEXT NOT NULL
 ) STRICT;
 
--- No ELSE: an unexpected map_name yields NULL and the NOT NULL constraint fails
--- the migration rather than silently storing an unresolvable reference.
 INSERT INTO games_new
 SELECT
   id,

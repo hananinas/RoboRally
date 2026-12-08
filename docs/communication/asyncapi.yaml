@@ -1285,10 +1285,18 @@ components:
         - id
         - name
         - icon
+        - difficulty
+        - gameLength
+        - width
+        - height
       examples:
         - id: d04a8035-abc8-4a5e-bffb-18f968043095
           name: Test Map
           icon: data:image/svg+xml;base64,PHN2Zy8+
+          difficulty: Beginner
+          gameLength: Short
+          width: 13
+          height: 10
       properties:
         id:
           type: string
@@ -1298,6 +1306,20 @@ components:
         icon:
           type: string
           format: uri
+        difficulty:
+          type: string
+          description: The rulebook's grade for the course.
+        gameLength:
+          type: string
+          description: How long the rulebook says a game runs.
+        width:
+          type: integer
+          minimum: 1
+          description: The board's width in cells.
+        height:
+          type: integer
+          minimum: 1
+          description: The board's height in cells.
     LobbySummary:
       type: object
       additionalProperties: false
@@ -1331,6 +1353,10 @@ components:
             id: d04a8035-abc8-4a5e-bffb-18f968043095
             name: Test Map
             icon: data:image/svg+xml;base64,PHN2Zy8+
+            difficulty: Beginner
+            gameLength: Short
+            width: 13
+            height: 10
           playerCount: 1
           maxPlayers: 6
           ownerUserId: 00000000-0000-4000-8000-000000000004

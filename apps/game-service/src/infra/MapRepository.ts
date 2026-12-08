@@ -9,6 +9,8 @@ export type StoredMap = Readonly<{
   icon: string
   layout: BoardLayout
   retiredAt: number | null
+  difficulty: string
+  gameLength: string
 }>
 
 export type MapRepository = Readonly<{
@@ -81,6 +83,8 @@ type MapRow = Readonly<{
   icon: string
   layout: string
   retired_at: number | null
+  difficulty: string
+  game_length: string
 }>
 
 function parseLayout(id: string, stored: string): BoardLayout {
@@ -95,7 +99,12 @@ export function createMapRepository(database: DatabaseSync): MapRepository {
   // Every row, retired included: a game is rebuilt from the layout it was played
   // on, which may since have been superseded.
   const loadAllQuery = database.prepare(`
-    SELECT id, name, icon, layout, retired_at FROM maps ORDER BY name
+    SELECT m.id, m.name, m.icon, m.layout, m.retired_at,
+           d.label AS difficulty, l.label AS game_length
+    FROM map m
+    JOIN difficulty d ON d.id = m.difficulty_id
+    JOIN game_length l ON l.id = m.game_length_id
+    ORDER BY d.rank, m.name
   `)
 
   return {
@@ -106,6 +115,8 @@ export function createMapRepository(database: DatabaseSync): MapRepository {
         icon: row.icon,
         layout: parseLayout(row.id, row.layout),
         retiredAt: row.retired_at,
+        difficulty: row.difficulty,
+        gameLength: row.game_length,
       }))
     },
   }

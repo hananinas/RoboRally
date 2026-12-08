@@ -50,8 +50,9 @@ const spriteFills = (sheet: string): readonly string[] =>
 describe('the map icon palette', () => {
   it('names a colour for every mark an icon draws', () => {
     expect(Object.keys(palette).toSorted()).toEqual([
-      'antenna', 'belt', 'belt-track', 'checkpoint', 'checkpoint-number', 'express',
-      'floor', 'gear', 'gear-left', 'gear-right', 'pit', 'reboot', 'start', 'wall',
+      'antenna', 'belt', 'belt-track', 'checkpoint', 'checkpoint-number', 'energy',
+      'express', 'floor', 'gear', 'gear-left', 'gear-right', 'laser', 'pit', 'reboot',
+      'start', 'wall',
     ])
   })
 
@@ -85,6 +86,9 @@ describe('the map icon palette', () => {
     ['gear', 'gears'],
     ['antenna', 'antenna'],
     ['reboot', 'reboot'],
+    // The board draws neither yet, but both sprites are already here.
+    ['energy', 'energy'],
+    ['laser', 'lasers'],
   ])('takes the %s colour off its sprite', (mark, sheet) => {
     expect(spriteFills(sheet)).toContain(palette[mark])
   })

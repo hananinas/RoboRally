@@ -21,14 +21,21 @@ describe('MapRepository', () => {
   afterEach(() => closeDatabase())
 
   function insertMap(id: string, layout: string): void {
-    database.prepare('INSERT INTO maps (id, name, icon, layout) VALUES (?, ?, ?, ?)')
-      .run(id, 'Extra', 'icon', layout)
+    database.prepare(`
+      INSERT INTO map (id, name, icon, layout, difficulty_id, game_length_id)
+      VALUES (?, ?, ?, ?, 'ungraded', 'ungraded')
+    `).run(id, 'Extra', 'icon', layout)
   }
 
-  it('loads every seeded map in name order, with its display fields', () => {
+  it('loads every seeded map by difficulty then name, with its display fields', () => {
     const maps = repository.loadAll()
 
-    expect(maps.map((map) => map.name)).toEqual(maps.map((map) => map.name).toSorted())
+    const runs = maps.map((map) => map.difficulty).filter((name, index, all) => name !== all[index - 1])
+    expect(runs).toEqual([...new Set(runs)])
+    for (const difficulty of runs) {
+      const names = maps.filter((map) => map.difficulty === difficulty).map((map) => map.name)
+      expect(names, difficulty).toEqual(names.toSorted())
+    }
     expect(maps.map((map) => map.id)).toEqual(expect.arrayContaining([EMPTY_MAP_ID, TEST_MAP_ID]))
     for (const map of maps) {
       expect(map.name, map.id).not.toBe('')
@@ -102,13 +109,13 @@ describe('MapRepository', () => {
     it('refuses to let a layout change', () => {
       const { id } = repository.loadAll()[0]
 
-      expect(() => database.prepare('UPDATE maps SET layout = ? WHERE id = ?').run('{}', id))
+      expect(() => database.prepare('UPDATE map SET layout = ? WHERE id = ?').run('{}', id))
         .toThrow(/immutable/)
     })
 
     it('allows the display fields to change', () => {
       const { id } = repository.loadAll()[0]
-      database.prepare('UPDATE maps SET name = ? WHERE id = ?').run('Renamed', id)
+      database.prepare('UPDATE map SET name = ? WHERE id = ?').run('Renamed', id)
 
       expect(repository.loadAll().some((map) => map.name === 'Renamed')).toBe(true)
     })
