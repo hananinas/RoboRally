@@ -1,0 +1,33 @@
+import express, { type Express } from 'express'
+import type { MapCatalog } from '@/maps/MapCatalog'
+import { logError } from '@/logger'
+
+const ICON_MAX_AGE_SECONDS = 3600
+
+const DATA_URI = /^data:([\w.+-]+\/[\w.+-]+);base64,(.+)$/
+
+export function createMapIconRoutes(catalog: MapCatalog): Express {
+  const app = express()
+
+  app.get('/maps/:mapId/icon', (req, res) => {
+    const map = catalog.get(req.params.mapId)
+    if (map === undefined) {
+      res.sendStatus(404)
+      return
+    }
+    const parsed = DATA_URI.exec(map.icon)
+    if (parsed === null) {
+      logError('Stored a map icon that is not a base64 data URI', new Error('Unreadable icon'), {
+        source: 'mapIcon', mapId: map.id, name: map.name,
+      })
+      res.sendStatus(500)
+      return
+    }
+    const [, contentType, encoded] = parsed
+    res.type(contentType)
+    res.set('Cache-Control', `public, max-age=${ICON_MAX_AGE_SECONDS}`)
+    res.send(Buffer.from(encoded, 'base64'))
+  })
+
+  return app
+}

@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { parseAppConfig } from '@/config'
 import { createGameSocketServer } from '@/transport/socketio/gameServer'
 import { createAuthApp } from '@/transport/http/authRoutes'
+import { createMapIconRoutes } from '@/transport/http/mapIconRoutes'
 import { createSessionStore } from '@/auth/sessionStore'
 import { createOidcClient } from '@/infra/oidcClient'
 import { openDatabase } from '@/infra/database'
@@ -25,18 +26,23 @@ const authApp = createAuthApp({
   kratosSettingsUrl: config.kratosSettingsUrl,
   refreshTokenTtlSeconds: config.refreshTokenTtlSeconds,
 })
+const database = openDatabase(config.gameDataDir)
+const catalog = MapCatalog.load(createMapRepository(database))
+const mapIconRoutes = createMapIconRoutes(catalog)
+
 httpServer.on('request', (req, res) => {
   if (req.url?.startsWith('/auth/')) {
     authApp(req, res)
+  } else if (req.url?.startsWith('/maps/')) {
+    mapIconRoutes(req, res)
   }
 })
 
-const database = openDatabase(config.gameDataDir)
 const io = createGameSocketServer(
   httpServer,
   sessionStore,
   createGameRepository(database),
-  MapCatalog.load(createMapRepository(database)),
+  catalog,
 )
 
 httpServer.listen(config.port, host, () => {
