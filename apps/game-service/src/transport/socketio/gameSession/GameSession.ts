@@ -1,19 +1,19 @@
 import type { GameInitialization, PublicGameState, User, VoteAction, Winner } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
-import type { GameSocket, GameSocketServer } from '@/socket/gameServer'
+import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import type { ActivationProgress, AddPlayerError, Game, Player, PlayerId } from '@/domain/game/index'
 import type { LobbyMember } from '@/domain/lobby/Lobby'
 import type { GameRepository } from '@/infra/GameRepository'
 import {
   presentInitialization, presentPlayerConnectionChanged, presentProgrammingTimer, presentPublicGameState, presentWinner,
-} from '@/socket/presenters/gamePresenter'
-import { createActionScheduler, type ActionScheduler } from '@/socket/gameSession/actionScheduler'
-import { createGameRecorder, type GameRecorder } from '@/socket/gameSession/gameRecorder'
+} from '@/transport/socketio/presenters/gamePresenter'
+import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
+import { createGameRecorder, type GameRecorder } from '@/transport/socketio/gameSession/gameRecorder'
 import { createProgrammingTimer, type ProgrammingTimer, type ProgrammingTimerState } from '@/programmingTimer'
-import { publishProgramFinalized } from '@/socket/gameSession/programFinalization'
-import { castVote, reconcileProposals, voteSummaries, type Proposal, type Voting, type VoteUpdate } from '@/socket/gameSession/voting'
+import { publishProgramFinalized } from '@/transport/socketio/gameSession/programFinalization'
+import { castVote, reconcileProposals, voteSummaries, type Proposal, type Voting, type VoteUpdate } from '@/transport/socketio/gameSession/voting'
 import { logError } from '@/logger'
-import { Seats, type Seated } from '@/socket/seats'
+import { Seats, type Seated } from '@/transport/socketio/seats'
 
 type GameOccupant = { user: User; player: Player }
 

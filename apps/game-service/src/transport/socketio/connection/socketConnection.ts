@@ -1,6 +1,6 @@
 import { parseCookie } from 'cookie'
 import { SESSION_COOKIE_NAME, type SessionStore } from '@/auth/sessionStore'
-import type { GameSocket, SocketContext } from '@/socket/gameServer'
+import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import type { MembershipRegistry } from '@/membership/MembershipRegistry'
 import { logError } from '@/logger'
 

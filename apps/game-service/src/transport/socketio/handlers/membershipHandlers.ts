@@ -1,9 +1,9 @@
 import { ok } from 'neverthrow'
 import { emptyRequestSchema, type EmptyRequest, type MembershipResult, type User } from '@robo-rally/game-events'
-import type { GameSocket, SocketContext } from '@/socket/gameServer'
-import { releaseExpiredSeat } from '@/socket/handlers/lobbyHandlers'
-import { presentLobby } from '@/socket/presenters/lobbyPresenter'
-import { withValidatedRequest } from '@/socket/utilities/withValidatedRequest'
+import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
+import { releaseExpiredSeat } from '@/transport/socketio/handlers/lobbyHandlers'
+import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
+import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 import { logError } from '@/logger'
 
 function resolveLobbyMembership(context: SocketContext, socket: GameSocket, user: User): MembershipResult {

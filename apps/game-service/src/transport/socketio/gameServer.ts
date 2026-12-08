@@ -1,8 +1,8 @@
-import { handleListLobbies, handleCreateLobby, handleJoinLobby, handleSelectRobot, handleLeaveLobby, handleStartLobby } from '@/socket/handlers/lobbyHandlers'
-import { handleGetMembership, handleSocketDisconnect } from '@/socket/handlers/membershipHandlers'
-import { handleSubmitDecisions, handleLeaveGame, handleSubmitProgram, handleUpdateRegisters, handleVote } from '@/socket/handlers/gameHandlers'
-import { handleClockGet } from '@/socket/handlers/clockHandlers'
-import { authenticateSocket, rejectExpiredSession, validateSocketSession, recoverSocketSession } from '@/socket/connection/socketConnection'
+import { handleListLobbies, handleCreateLobby, handleJoinLobby, handleSelectRobot, handleLeaveLobby, handleStartLobby } from '@/transport/socketio/handlers/lobbyHandlers'
+import { handleGetMembership, handleSocketDisconnect } from '@/transport/socketio/handlers/membershipHandlers'
+import { handleSubmitDecisions, handleLeaveGame, handleSubmitProgram, handleUpdateRegisters, handleVote } from '@/transport/socketio/handlers/gameHandlers'
+import { handleClockGet } from '@/transport/socketio/handlers/clockHandlers'
+import { authenticateSocket, rejectExpiredSession, validateSocketSession, recoverSocketSession } from '@/transport/socketio/connection/socketConnection'
 import { MembershipRegistry } from '@/membership/MembershipRegistry'
 import type { Server as HttpServer } from 'node:http'
 import type {
@@ -14,7 +14,7 @@ import { Server, type Socket } from 'socket.io'
 import type { Session, SessionStore } from '@/auth/sessionStore'
 import type { GameRepository } from '@/infra/GameRepository'
 import type { MapCatalog } from '@/maps/MapCatalog'
-import { createAuthGatedAdapter } from '@/socket/connection/authGatedAdapter'
+import { createAuthGatedAdapter } from '@/transport/socketio/connection/authGatedAdapter'
 
 export type GameSocketData = { user: User; authSession: Session; sessionId: string }
 

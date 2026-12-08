@@ -1,10 +1,10 @@
 import { err, ok, type Result } from 'neverthrow'
 import type { User } from '@robo-rally/game-events'
 import { Lobby, type LobbyMember } from '@/domain/lobby/Lobby'
-import type { GameSocket, GameSocketServer } from '@/socket/gameServer'
+import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import type { CatalogMap } from '@/maps/MapCatalog'
-import { presentLobby } from '@/socket/presenters/lobbyPresenter'
-import { Seats } from '@/socket/seats'
+import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
+import { Seats } from '@/transport/socketio/seats'
 
 /** A roster entry resolved to a live socket, for seating the lobby into a game. */
 export type ConnectedLobbyMember = LobbyMember & { socket: GameSocket }

@@ -3,7 +3,7 @@ import { COLOR_PALETTE } from '@robo-rally/game-events'
 import { robotCatalog } from '@/domain/game/robotCatalog'
 import { Lobby } from '@/domain/lobby/Lobby'
 import type { CatalogMap } from '@/maps/MapCatalog'
-import type { LobbySession } from '@/socket/LobbySession'
+import type { LobbySession } from '@/transport/socketio/LobbySession'
 
 function presentMap(map: CatalogMap): MapSummary {
   return { id: map.id, name: map.name, icon: map.icon }

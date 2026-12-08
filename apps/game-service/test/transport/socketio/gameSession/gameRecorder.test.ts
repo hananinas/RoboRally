@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { Card, Deck, Direction, EmptyTile, createBoard, createGame, type Player } from '@/domain/game/index'
-import { TEST_MAP_ID, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
-import { createGameRecorder } from '@/socket/gameSession/gameRecorder'
-import type { Seat } from '@/socket/gameSession/GameSession'
+import { TEST_MAP_ID, TEST_MAP_LAYOUT } from '../../../fixtures/boardLayouts.ts'
+import { createGameRecorder } from '@/transport/socketio/gameSession/gameRecorder'
+import type { Seat } from '@/transport/socketio/gameSession/GameSession'
 import { Integer } from '@/numbers'
-import { resolveRobotAction } from '../../activationTestHelper.ts'
-import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
-import { createFakeGameRepository } from '../../repositoryTestHelper.ts'
+import { resolveRobotAction } from '../../../activationTestHelper.ts'
+import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../../fixtures.ts'
+import { createFakeGameRepository } from '../../../repositoryTestHelper.ts'
 
 const GAME_NAME = 'Friday night'
 const MAP_ID = TEST_MAP_ID

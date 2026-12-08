@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseCookie } from 'cookie'
-import { createAuthApp } from '@/auth/httpRoutes.ts'
+import { createAuthApp } from '@/transport/http/authRoutes.ts'
 import { createSessionStore } from '@/auth/sessionStore.ts'
 import type { OidcClient } from '@/infra/oidcClient.ts'
 

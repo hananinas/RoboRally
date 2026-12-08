@@ -17,10 +17,10 @@ import {
 } from '@robo-rally/game-events'
 import { err, ok } from 'neverthrow'
 import { z } from 'zod'
-import { withValidatedRequest } from '@/socket/utilities/withValidatedRequest'
-import type { GameSocket, SocketContext } from '@/socket/gameServer'
-import { publishProgramFinalized } from '@/socket/gameSession/programFinalization'
-import { presentRegistersChanged } from '@/socket/presenters/gamePresenter'
+import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
+import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
+import { publishProgramFinalized } from '@/transport/socketio/gameSession/programFinalization'
+import { presentRegistersChanged } from '@/transport/socketio/presenters/gamePresenter'
 
 function resolveActiveMember(context: SocketContext, socket: GameSocket, user: User) {
   const gameSession = context.registry.getCurrentGame(user.userId)

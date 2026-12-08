@@ -1,8 +1,8 @@
 import { SessionAwareAdapter, type BroadcastOptions } from 'socket.io-adapter'
 import type { SessionStore } from '@/auth/sessionStore'
-import type { GameSocket, GameSocketData } from '@/socket/gameServer'
+import type { GameSocket, GameSocketData } from '@/transport/socketio/gameServer'
 import { MembershipRegistry } from '@/membership/MembershipRegistry'
-import { recoveryError } from '@/socket/connection/socketConnection'
+import { recoveryError } from '@/transport/socketio/connection/socketConnection'
 
 export function createAuthGatedAdapter(sessionStore: SessionStore, registry = new MembershipRegistry()) {
   return class AuthGatedAdapter extends SessionAwareAdapter {

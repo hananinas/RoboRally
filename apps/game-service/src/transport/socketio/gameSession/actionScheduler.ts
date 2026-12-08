@@ -1,8 +1,8 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
 import type { ActivationProgress, Game, PlayerId } from '@/domain/game/index'
 import type { RebootResult, StartedAction } from '@/domain/game/Game'
-import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
-import type { GameSocketServer } from '@/socket/gameServer'
+import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/transport/socketio/presenters/gamePresenter'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { logError } from '@/logger'
 
 export type ActionSchedulerDeps = {

@@ -1,4 +1,4 @@
-import { resolveRobotAction } from '../../activationTestHelper.js'
+import { resolveRobotAction } from '../../../activationTestHelper.js'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import type {
@@ -24,10 +24,10 @@ import {
   presentEnvironmentStepResolved,
   presentPublicGameState,
   presentRobotActionResolved,
-} from '@/socket/presenters/gamePresenter.ts'
+} from '@/transport/socketio/presenters/gamePresenter.ts'
 import { Integer } from '@/numbers'
-import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, createTestPlayer, instructionsOf } from '../../fixtures.ts'
-import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
+import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, createTestPlayer, instructionsOf } from '../../../fixtures.ts'
+import { EMPTY_MAP_LAYOUT } from '../../../fixtures/boardLayouts.ts'
 
 function createGameWithPlayer() {
   const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')

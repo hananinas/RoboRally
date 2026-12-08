@@ -1,6 +1,6 @@
 import { err, ok, type Result } from 'neverthrow'
 import { Lobby } from '@/domain/lobby/Lobby'
-import { withValidatedRequest } from '@/socket/utilities/withValidatedRequest'
+import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 import { createGame } from '@/domain/game/GameFactory'
 import {
   emptyRequestSchema, lobbyRequestSchema, createLobbyRequestSchema, robotSelectionRequestSchema, COLOR_PALETTE,
@@ -8,11 +8,11 @@ import {
   type LobbyListResult, type LobbyJoinResult, type LobbyLeaveResult, type LobbyStartResult, type RobotSelectionResult,
 } from '@robo-rally/game-events'
 import { robotCatalog } from '@/domain/game/robotCatalog'
-import { GameSession } from '@/socket/gameSession/GameSession'
-import type { GameSocket, SocketContext } from '@/socket/gameServer'
-import { LobbySession, type ConnectedLobbyMember } from '@/socket/LobbySession'
-import { presentInitialization } from '@/socket/presenters/gamePresenter'
-import { presentBoardMaps, presentLobby, presentLobbySummary } from '@/socket/presenters/lobbyPresenter'
+import { GameSession } from '@/transport/socketio/gameSession/GameSession'
+import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
+import { LobbySession, type ConnectedLobbyMember } from '@/transport/socketio/LobbySession'
+import { presentInitialization } from '@/transport/socketio/presenters/gamePresenter'
+import { presentBoardMaps, presentLobby, presentLobbySummary } from '@/transport/socketio/presenters/lobbyPresenter'
 import { logError } from '@/logger'
 
 export function leaveLobby(context: SocketContext, socket: GameSocket): Result<void, 'NO_MEMBERSHIP' | 'NOT_A_MEMBER'> {

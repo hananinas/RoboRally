@@ -1,7 +1,7 @@
 import type { ProgramFinalized } from '@robo-rally/game-events'
 import type { CompletedProgram } from '@/domain/game/index'
-import { presentProgramFinalized, presentRegistersChanged } from '@/socket/presenters/gamePresenter'
-import type { GameSession } from '@/socket/gameSession/GameSession'
+import { presentProgramFinalized, presentRegistersChanged } from '@/transport/socketio/presenters/gamePresenter'
+import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
 
 export function publishProgramFinalized(
   gameSession: GameSession,

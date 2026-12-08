@@ -1,6 +1,6 @@
 import type { Game, PlayerId } from '@/domain/game/index'
 import type { GameRepository, PlayerIdentity } from '@/infra/GameRepository'
-import type { Seat } from '@/socket/gameSession/GameSession'
+import type { Seat } from '@/transport/socketio/gameSession/GameSession'
 import { logError } from '@/logger'
 
 export type GameRecorder = Readonly<{
