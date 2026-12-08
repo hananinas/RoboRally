@@ -69,6 +69,17 @@ describe('MapCatalog', () => {
     expect(catalog.get('map-2')!.name).toBe('Superseded')
   })
 
+  it('does not offer a retired map for a new lobby, though it still resolves it', () => {
+    const catalog = MapCatalog.load(repositoryOf(
+      storedMap(),
+      storedMap({ id: 'map-2', name: 'Superseded', retiredAt: 1_700_000_000_000 }),
+    ))
+
+    expect(catalog.offeredMap('map-1')!.id).toBe('map-1')
+    expect(catalog.offeredMap('map-2')).toBeUndefined()
+    expect(catalog.get('map-2')!.name).toBe('Superseded')
+  })
+
   it('skips a map it cannot build and keeps the rest', () => {
     const offBoard = { ...TEST_MAP_LAYOUT, checkpoints: [[99, 99]] as const }
     const catalog = MapCatalog.load(repositoryOf(
@@ -177,6 +188,7 @@ describe('MapCatalog', () => {
       catalog.refresh()
 
       expect(catalog.offered.map((map) => map.id)).toEqual(['map-1'])
+      expect(catalog.offeredMap('map-2')).toBeUndefined()
       expect(catalog.get('map-2')!.name).toBe('Other')
     })
 

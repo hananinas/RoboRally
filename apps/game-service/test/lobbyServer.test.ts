@@ -278,6 +278,21 @@ describe('lobby lifecycle over Socket.IO', () => {
     expect(created.lobby.map.name).toBe('Added Map')
   })
 
+  it('refuses to open a lobby on a retired map', async () => {
+    const client = await connect('Latecomer')
+    const retired = '9c2e7b10-5a4d-4e8f-9b61-77c3d2e4f5a8'
+    maps.add({
+      id: retired, name: 'Retired Map', icon: `icon:${retired}`, layout: EMPTY_MAP_LAYOUT,
+      retiredAt: 1_700_000_000_000,
+    })
+
+    const listed = await client.emitWithAck('lobby.list', {})
+    if (listed.outcome !== 'LOBBIES_FOUND') throw new Error(listed.outcome)
+    expect(listed.maps.map((map) => map.id)).not.toContain(retired)
+
+    expect(await client.emitWithAck('lobby.create', { mapId: retired })).toEqual({ outcome: 'INVALID_REQUEST' })
+  })
+
   it('creates the game on the map selected when its lobby was created', async () => {
     const owner = await connect('Map Owner')
     const lobby = await create(owner, EMPTY_MAP_ID)

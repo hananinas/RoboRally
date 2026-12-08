@@ -36,6 +36,10 @@ export class MapCatalog {
     return this.#mapsById.get(mapId)
   }
 
+  offeredMap(mapId: string): CatalogMap | undefined {
+    return this.#offered.find((map) => map.id === mapId)
+  }
+
   refresh(): void {
     try {
       this.#load()
