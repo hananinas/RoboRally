@@ -12,6 +12,7 @@ import type { Game } from '@/domain/game/Game'
 import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
 import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
+import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
 import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
 import { EMPTY_MAP_ID, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession'
@@ -37,7 +38,7 @@ describe('public registers over Socket.IO', () => {
     contexts = vi.spyOn(gameSessionModule, 'GameSession')
     const http = createServer()
     sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository())
+    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository(), fakeRobotRepository())
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
   })

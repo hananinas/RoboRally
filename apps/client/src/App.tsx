@@ -23,7 +23,7 @@ function errorMessage(code: string): string {
 
 function App() {
   const {
-    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, listError,
+    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError,
     createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, retrySync, selectRobot,
   } = useMembershipConnection()
 
@@ -55,7 +55,8 @@ function App() {
     />
   } else if (membership.status === 'waiting') {
     content = <WaitingLobby
-      lobby={membership.lobby} userId={membership.user.userId} disabled={busy || connection.status !== 'connected'}
+      lobby={membership.lobby} robots={robots} userId={membership.user.userId}
+      disabled={busy || connection.status !== 'connected'}
       onStart={startLobby} onLeave={leaveMembership}
     />
   } else {
@@ -73,9 +74,9 @@ function App() {
           <LobbyMapPanel lobby={membership.lobby} />
           <aside className="entry-panel" aria-label="Your robot">
             <RobotPicker
-              robots={membership.lobby.robots}
+              robots={robots}
               selectedRobotId={membership.lobby.players.find((player) => player.userId === membership.user.userId)?.robotSpriteId
-                ?? membership.lobby.robots[0]?.id
+                ?? robots[0]?.id
                 ?? ''}
               selectedColorHex={membership.lobby.players.find((player) => player.userId === membership.user.userId)?.colorHex}
               takenColorHexes={new Set(membership.lobby.players

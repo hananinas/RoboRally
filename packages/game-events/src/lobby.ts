@@ -2,9 +2,6 @@ import { z } from 'zod'
 import type { GameInitialization, User } from './payloads.js'
 
 export const emptyRequestSchema = z.strictObject({}).readonly()
-export const ROBOT_SPRITE_IDS = [
-  'tank', 'fork-clamp',
-] as const
 export const lobbyRequestSchema = z.strictObject({ lobbyId: z.uuid() }).readonly()
 export const robotSelectionRequestSchema = z.looseObject({
   robotSpriteId: z.string().trim().min(1),
@@ -32,7 +29,6 @@ export type ColorOption = Readonly<{
 export type RobotDefinition = Readonly<{
   id: RobotSpriteId
   name: string
-  icon: string
 }>
 export type LobbySummary = Readonly<{
   lobbyId: string
@@ -50,7 +46,6 @@ export type LobbyPlayer = User & Readonly<{
 export type LobbyState = LobbySummary & Readonly<{
   ownerUserId: string
   players: readonly LobbyPlayer[]
-  robots: readonly RobotDefinition[]
 }>
 export type LobbyFailure = Readonly<{
   outcome: 'INVALID_REQUEST' | 'INTERNAL_ERROR'
@@ -60,7 +55,6 @@ export type LobbyFailure = Readonly<{
 export type LobbyListResult = Readonly<{
   outcome: 'LOBBIES_FOUND'
   lobbies: readonly LobbySummary[]
-  robots: readonly RobotDefinition[]
 }> | LobbyFailure
 export type LobbyJoinResult = Readonly<{ outcome: 'LOBBY_JOINED'; lobby: LobbyState }> | LobbyFailure
 export type LobbyLeaveResult = Readonly<{ outcome: 'LEFT' }> | LobbyFailure

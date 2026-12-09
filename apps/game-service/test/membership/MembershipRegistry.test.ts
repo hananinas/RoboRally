@@ -26,7 +26,7 @@ const io = {} as GameSocketServer
 describe('MembershipRegistry', () => {
   it('tracks lobbies independently of active membership', () => {
     const registry = new MembershipRegistry()
-    const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'))
+    const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), 'tank', [])
     const session = new LobbySession(io, lobby, catalogMap())
     registry.addLobby(session)
 
@@ -40,7 +40,7 @@ describe('MembershipRegistry', () => {
 
   it("resolves a user's current lobby or game through their active membership", () => {
     const registry = new MembershipRegistry()
-    const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'))
+    const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), 'tank', [])
     const session = new LobbySession(io, lobby, catalogMap())
     registry.addLobby(session)
     registry.setActiveMembership('owner', { kind: 'lobby', lobbyId: lobby.lobbyId })
@@ -57,8 +57,8 @@ describe('MembershipRegistry', () => {
 
   it('promotes a lobby to a game, moving every member, then removes the game by id', () => {
     const registry = new MembershipRegistry()
-    const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'))
-    lobby.addMember(user('second'))
+    const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), 'tank', [])
+    lobby.addMember(user('second'), 'tank', [])
     const session = new LobbySession(io, lobby, catalogMap())
     registry.addLobby(session)
     registry.setActiveMembership('owner', { kind: 'lobby', lobbyId: lobby.lobbyId })

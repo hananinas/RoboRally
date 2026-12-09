@@ -1,5 +1,4 @@
 import type { LobbyState, LobbySummary, MapSummary } from '@robo-rally/game-events'
-import { robotCatalog } from '@/domain/game/robotCatalog'
 import { Lobby } from '@/domain/lobby/Lobby'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import type { LobbySession } from '@/transport/socketio/LobbySession'
@@ -30,6 +29,5 @@ export function presentLobby(lobbySession: LobbySession): LobbyState {
       connected: lobbySession.isConnected(user.userId),
       ...(colorHex !== undefined ? { colorHex } : {}),
     })),
-    robots: robotCatalog,
   }
 }

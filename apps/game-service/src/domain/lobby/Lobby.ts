@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import type { RobotSpriteId, User } from '@robo-rally/game-events'
-import { DEFAULT_ROBOT_ID } from '@/domain/game/robotCatalog'
 
 export type LobbyMember = { user: User; robotSpriteId: RobotSpriteId; colorHex?: string }
 
@@ -15,17 +14,14 @@ export class Lobby {
     name: string | undefined,
     map: Readonly<{ id: string; maxPlayers: number }>,
     owner: User,
-    palette?: readonly string[],
+    robotSpriteId: RobotSpriteId,
+    palette: readonly string[],
   ) {
     this.lobbyId = randomUUID()
     this.name = name ?? `Lobby ${this.lobbyId.slice(0, 8)}`
     this.mapId = map.id
     this.maxPlayers = map.maxPlayers
-    let colorHex: string | undefined
-    if (palette && palette.length > 0) {
-      colorHex = palette[0]
-    }
-    this.membersById.set(owner.userId, { user: owner, robotSpriteId: DEFAULT_ROBOT_ID, colorHex })
+    this.membersById.set(owner.userId, { user: owner, robotSpriteId, colorHex: palette[0] })
   }
 
   get size(): number {
@@ -48,13 +44,13 @@ export class Lobby {
     return this.membersById.get(userId)
   }
 
-  addMember(user: User, palette?: readonly string[]): void {
-    let colorHex: string | undefined
-    if (palette && palette.length > 0) {
-      const takenColors = new Set([...this.membersById.values()].map((m) => m.colorHex).filter(Boolean))
-      colorHex = palette.find((hex) => !takenColors.has(hex))
-    }
-    this.membersById.set(user.userId, { user, robotSpriteId: DEFAULT_ROBOT_ID, colorHex })
+  addMember(user: User, robotSpriteId: RobotSpriteId, palette: readonly string[]): void {
+    const takenColors = new Set([...this.membersById.values()].map((m) => m.colorHex).filter(Boolean))
+    this.membersById.set(user.userId, {
+      user,
+      robotSpriteId,
+      colorHex: palette.find((hex) => !takenColors.has(hex)),
+    })
   }
 
   selectRobot(userId: string, robotSpriteId: RobotSpriteId): void {

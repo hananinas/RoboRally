@@ -304,6 +304,13 @@ const httpServer = createServer(async (request, response) => {
     send(200, { ready: true })
     return
   }
+  if (url.pathname === '/robots') {
+    send(200, [
+      { id: 'fork-clamp', name: 'Fork Clamp' },
+      { id: 'tank', name: 'Tank' },
+    ])
+    return
+  }
   if (url.pathname === '/colors') {
     send(200, [
       { hex: '#4d8deb', name: 'Blue' },
@@ -391,57 +398,15 @@ io.on('connection', (socket) => {
     ...(fixture.decisionGroup?.playerId === PLAYER_ID && { decisionGroup: fixture.decisionGroup }),
     state: { ...fixture.state, serverTime: Date.now() }, hand: fixture.cards, program: fixture.program, programSubmitted: fixture.programSubmitted,
   })
-  const mapIcons: Record<string, string> = {
-    'empty-map': `data:image/svg+xml;base64,${Buffer.from(mapSvg[EMPTY_MAP_ID]).toString('base64')}`,
-    'test-map': `data:image/svg+xml;base64,${Buffer.from(mapSvg[TEST_MAP_ID]).toString('base64')}`,
-  } as const
   const maps = [
     { id: EMPTY_MAP_ID, name: 'Empty Map' },
     { id: TEST_MAP_ID, name: 'Test Map' },
-  ]
-  const robots = [
-    {
-      id: 'tank',
-      name: 'Tank',
-      icon: mapIcons['empty-map'],
-      defaultForLobbyCreation: true,
-    },
-    {
-      id: 'scout',
-      name: 'Scout',
-      icon: mapIcons['empty-map'],
-      defaultForLobbyCreation: false,
-    },
-    {
-      id: 'rover',
-      name: 'Rover',
-      icon: mapIcons['test-map'],
-      defaultForLobbyCreation: false,
-    },
-    {
-      id: 'fork-clamp',
-      name: 'Fork Clamp',
-      icon: mapIcons['test-map'],
-      defaultForLobbyCreation: false,
-    },
-    {
-      id: 'hammer',
-      name: 'Hammer',
-      icon: mapIcons['empty-map'],
-      defaultForLobbyCreation: false,
-    },
-    {
-      id: 'whirlwind',
-      name: 'Whirlwind',
-      icon: mapIcons['test-map'],
-      defaultForLobbyCreation: false,
-    },
   ]
   const lobbyState = (mapId = maps[1]!.id, lobbyName = 'Lobby 1'): LobbyState => {
     const map = maps.find((candidate) => candidate.id === mapId) ?? maps[1]!
     return {
       lobbyId: GAME_ID, name: lobbyName, map, ownerUserId: user.userId,
-      playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'tank', connected: true }], robots,
+      playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'fork-clamp', connected: true }],
     }
   }
   socket.on('clock.get', (_, acknowledge) => {
@@ -456,7 +421,7 @@ io.on('connection', (socket) => {
     acknowledge(fixture.started ? { outcome: 'IN_GAME', initialization: initialization(), user }
       : lobby ? { outcome: 'IN_LOBBY', lobby, user } : { outcome: 'NO_MEMBERSHIP', user })
   })
-  socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()], robots }))
+  socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()] }))
   socket.on('lobby.create', (payload, acknowledge) => {
     fixture.entryRequests.push({ event: 'lobby.create', socketId: socket.id, payload })
     lobby = lobbyState(payload.mapId, payload.name)
