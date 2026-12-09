@@ -4,30 +4,27 @@ import type { RobotDefinition } from '@robo-rally/game-events'
 import express from 'express'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createRobotRoutes } from '@/transport/http/robotRoutes'
-import { fakeRobotRepository } from '../../robotRepositoryTestHelper.ts'
+import { FAKE_ROBOTS, fakeRobotRepository } from '../../robotRepositoryTestHelper.ts'
 
 describe('GET /robots', () => {
   let baseUrl: string
   let server: Server
-  let offered: RobotDefinition[]
+  let listed: RobotDefinition[]
 
   beforeEach(async () => {
-    offered = [{ id: 'fork-clamp', name: 'Fork Clamp' }, { id: 'tank', name: 'Tank' }]
-    server = createServer(express().use(createRobotRoutes(fakeRobotRepository(offered))))
+    listed = [...FAKE_ROBOTS]
+    server = createServer(express().use(createRobotRoutes(fakeRobotRepository(listed))))
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   })
 
   afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())))
 
-  it('names every robot it offers', async () => {
+  it('serves every robot, sprite and preview size included', async () => {
     const response = await fetch(`${baseUrl}/robots`)
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual([
-      { id: 'fork-clamp', name: 'Fork Clamp' },
-      { id: 'tank', name: 'Tank' },
-    ])
+    expect(await response.json()).toEqual(FAKE_ROBOTS)
   })
 
   it('makes a client revalidate the roster rather than trust its own copy', async () => {
@@ -38,10 +35,10 @@ describe('GET /robots', () => {
   })
 
   it('picks up a robot added since the last request', async () => {
-    offered.push({ id: 'scout', name: 'Scout' })
+    listed.push({ ...FAKE_ROBOTS[0], id: 'scout', name: 'Scout' })
 
-    const listed = await (await fetch(`${baseUrl}/robots`)).json() as readonly RobotDefinition[]
+    const served = await (await fetch(`${baseUrl}/robots`)).json() as readonly RobotDefinition[]
 
-    expect(listed.map((robot) => robot.id)).toContain('scout')
+    expect(served.map((robot) => robot.id)).toContain('scout')
   })
 })

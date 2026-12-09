@@ -35,6 +35,9 @@ export type ColorOption = Readonly<{
 export type RobotDefinition = Readonly<{
   id: RobotSpriteId
   name: string
+  sprite: string
+  previewSize: number
+  retired: boolean
 }>
 export type LobbySummary = Readonly<{
   lobbyId: string
@@ -45,7 +48,7 @@ export type LobbySummary = Readonly<{
 }>
 export type LobbyPlayer = User & Readonly<{
   robotSpriteId: RobotSpriteId
-  colorHex?: string
+  colorHex: string
   /** False while the member's seat is held for them after a lost connection. */
   connected: boolean
 }>

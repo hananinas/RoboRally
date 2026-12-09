@@ -293,6 +293,10 @@ const mapSvg: Record<string, string> = {
   [TEST_MAP_ID]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="#6b7280"/><path d="M1 0V3M2 0V3M3 0V3M0 1H4M0 2H4" stroke="#d1d5db" stroke-width="0.05"/></svg>',
 }
 
+const robotSheet = (viewBox: string, shape: string) => `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">${
+  Array.from({ length: 8 }, (_, index) => `<symbol id="r${index}" viewBox="${viewBox}">${shape}</symbol>`).join('')
+}</svg>`
+
 const httpServer = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1:4174')
   const send = (status: number, body: unknown) => {
@@ -306,8 +310,8 @@ const httpServer = createServer(async (request, response) => {
   }
   if (url.pathname === '/robots') {
     send(200, [
-      { id: 'fork-clamp', name: 'Fork Clamp' },
-      { id: 'tank', name: 'Tank' },
+      { id: 'fork-clamp', name: 'Fork Clamp', sprite: robotSheet('0 0 84 84', '<rect x="22" y="28" width="40" height="38" rx="4" fill="var(--robot-colour)" />'), previewSize: 150, retired: false },
+      { id: 'tank', name: 'Tank', sprite: robotSheet('0 0 57 87', '<rect x="16" y="35" width="26" height="41" rx="3" fill="var(--robot-colour)" />'), previewSize: 175, retired: false },
     ])
     return
   }
@@ -406,7 +410,7 @@ io.on('connection', (socket) => {
     const map = maps.find((candidate) => candidate.id === mapId) ?? maps[1]!
     return {
       lobbyId: GAME_ID, name: lobbyName, map, ownerUserId: user.userId,
-      playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'fork-clamp', connected: true }],
+      playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'fork-clamp', colorHex: '#4d8deb', connected: true }],
     }
   }
   socket.on('clock.get', (_, acknowledge) => {

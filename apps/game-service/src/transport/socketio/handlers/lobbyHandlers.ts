@@ -1,12 +1,11 @@
 import { err, ok, type Result } from 'neverthrow'
-import { Lobby } from '@/domain/lobby/Lobby'
+import { Lobby, type Designs, type Palette } from '@/domain/lobby/Lobby'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 import { createGame } from '@/domain/game/GameFactory'
 import {
   emptyRequestSchema, lobbyRequestSchema, createLobbyRequestSchema, robotSelectionRequestSchema,
   type EmptyRequest, type LobbyRequest, type CreateLobbyRequest, type RobotSelectionRequest,
   type LobbyListResult, type LobbyJoinResult, type LobbyLeaveResult, type LobbyStartResult, type RobotSelectionResult,
-  type RobotSpriteId,
 } from '@robo-rally/game-events'
 import { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
@@ -15,14 +14,16 @@ import { presentInitialization } from '@/transport/socketio/presenters/gamePrese
 import { presentLobby, presentLobbySummary } from '@/transport/socketio/presenters/lobbyPresenter'
 import { logError } from '@/logger'
 
-function palette(context: SocketContext): readonly string[] {
-  return context.colors.loadOffered().map((color) => color.hex)
+function palette(context: SocketContext): Palette {
+  const [first, ...rest] = context.colors.loadOffered().map((color) => color.hex)
+  if (first === undefined) throw new Error('No colour is offered, so nobody can be seated')
+  return [first, ...rest]
 }
 
-function startingRobotId(context: SocketContext): RobotSpriteId {
-  const offered = context.robots.loadOffered()[0]
-  if (offered === undefined) throw new Error('No robot is offered, so nobody can be seated')
-  return offered.id
+function offeredDesigns(context: SocketContext): Designs {
+  const [first, ...rest] = context.robots.loadAll().filter((robot) => !robot.retired).map((robot) => robot.id)
+  if (first === undefined) throw new Error('No robot is offered, so nobody can be seated')
+  return [first, ...rest]
 }
 
 export function leaveLobby(context: SocketContext, socket: GameSocket): Result<void, 'NO_MEMBERSHIP' | 'NOT_A_MEMBER'> {
@@ -97,7 +98,7 @@ export function handleCreateLobby(
         name,
         { id: map.id, maxPlayers: map.board.maxPlayers },
         user,
-        startingRobotId(context),
+        offeredDesigns(context),
         palette(context),
       )
       const lobbySession = new LobbySession(context.io, lobby, map)
@@ -129,8 +130,7 @@ export function handleJoinLobby(
           ? { outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) }
           : { outcome: 'ALREADY_HAS_MEMBERSHIP' })
       }
-      if (lobbySession.lobby.isFull) return ack({ outcome: 'LOBBY_FULL' })
-      lobbySession.join(socket, startingRobotId(context), palette(context))
+      if (lobbySession.join(socket).isErr()) return ack({ outcome: 'LOBBY_FULL' })
       context.registry.setActiveMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
       ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
     },
@@ -146,17 +146,16 @@ export function handleSelectRobot(
   withValidatedRequest({
     socket, command: 'lobby.selectRobot', schema: robotSelectionRequestSchema, payload, acknowledge,
     resolve: (user, data) => {
-      if (!context.robots.loadOffered().some((robot) => robot.id === data.robotSpriteId)) {
-        return err({ outcome: 'INVALID_REQUEST' as const })
-      }
       const lobbySession = context.registry.getCurrentLobby(user.userId)
       if (!lobbySession || lobbySession.isMember(socket).isErr()) return err({ outcome: 'NOT_A_MEMBER' as const })
       return ok({ user, lobbySession, robotSpriteId: data.robotSpriteId, colorHex: data.colorHex })
     },
     run: ({ user, lobbySession, robotSpriteId, colorHex }, ack) => {
-      lobbySession.lobby.selectRobot(user.userId, robotSpriteId)
+      if (lobbySession.lobby.selectRobot(user.userId, robotSpriteId) === 'NOT_OFFERED') {
+        return ack({ outcome: 'INVALID_REQUEST' })
+      }
       if (colorHex !== undefined) {
-        const selectColorResult = lobbySession.lobby.selectColor(user.userId, colorHex, palette(context))
+        const selectColorResult = lobbySession.lobby.selectColor(user.userId, colorHex)
         if (selectColorResult === 'TAKEN') {
           const lobby = presentLobby(lobbySession)
           return ack({ outcome: 'COLOUR_TAKEN', lobby })

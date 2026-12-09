@@ -158,7 +158,7 @@ The maps, the colours and the robots are served via [HTTP](#two-channels):
 
 - `GET /maps` lists the maps a lobby may be created on, and `GET /maps/{mapId}/icon` serves one map's picker icon.
 - `GET /colors` lists the colours a member may choose from, each `{hex, name}`.
-- `GET /robots` lists the robot designs a member may choose from, each `{id, name}`.
+- `GET /robots` lists the robot designs a member may choose from, each with its name and the artwork it is drawn from.
 
 ### Creating or joining a lobby
 

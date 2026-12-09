@@ -1,6 +1,7 @@
 import type { LobbyState, RobotDefinition } from '@robo-rally/game-events'
 import RobotPreview from './RobotPreview.tsx'
-import { robotOptionFor } from './robotPreviews.ts'
+import { useRobotSprites } from '../../robotSprites.tsx'
+import { placeholderPreview } from './robotPreviews.ts'
 import './WaitingLobby.css'
 
 type Props = {
@@ -13,6 +14,7 @@ type Props = {
 }
 
 export default function WaitingLobby({ lobby, robots, userId, disabled, onStart, onLeave }: Props) {
+  const sprites = useRobotSprites()
   const owner = lobby.ownerUserId === userId
   const emptySeats = Math.max(0, lobby.maxPlayers - lobby.players.length)
   const reconnecting = lobby.players.some((player) => !player.connected)
@@ -36,7 +38,7 @@ export default function WaitingLobby({ lobby, robots, userId, disabled, onStart,
             return (
               <li className={seatClasses.join(' ')} key={player.userId}>
                 <span className="waiting-lobby__portrait" role="img" aria-label={`${robot?.name ?? 'Unknown'} robot`}>
-                  <RobotPreview sprite={robotOptionFor(player.robotSpriteId).sprite} color={playerColor} />
+                  <RobotPreview sprite={sprites.get(player.robotSpriteId) ?? placeholderPreview} color={playerColor} />
                 </span>
                 <span className="waiting-lobby__name">{player.username}</span>
                 <span className="waiting-lobby__roles">

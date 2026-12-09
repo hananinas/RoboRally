@@ -147,6 +147,14 @@ describe('lobby lifecycle over Socket.IO', () => {
       lobby: { players: [{ robotSpriteId: 'fork-clamp' }, { robotSpriteId: 'tank' }] },
     })
 
+    const raw = other.emitWithAck.bind(other) as (event: string, payload: unknown) => Promise<unknown>
+    expect(await raw('lobby.selectRobot', { robotSpriteId: 'unknown-robot' })).toEqual({ outcome: 'INVALID_REQUEST' })
+    expect(await raw('lobby.selectRobot', { robotSpriteId: 'scrapped' })).toEqual({ outcome: 'INVALID_REQUEST' })
+    expect(await other.emitWithAck('membership.get', {})).toMatchObject({
+      outcome: 'IN_LOBBY',
+      lobby: { players: [{ robotSpriteId: 'fork-clamp' }, { robotSpriteId: 'tank' }] },
+    })
+
     const ownerStarted = started(owner)
     const otherStarted = started(other)
     expect(await owner.emitWithAck('lobby.start', {})).toMatchObject({ outcome: 'STARTED' })
@@ -154,8 +162,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     expect(ownerGame.state.robots.find(({ robotId }) => robotId === ownerGame.assignment.robotId)?.robotSpriteId).toBe('fork-clamp')
     expect(otherGame.state.robots.find(({ robotId }) => robotId === otherGame.assignment.robotId)?.robotSpriteId).toBe('tank')
 
-    const raw = other.emitWithAck.bind(other) as (event: string, payload: unknown) => Promise<unknown>
-    expect(await raw('lobby.selectRobot', { robotSpriteId: 'unknown-robot' })).toEqual({ outcome: 'INVALID_REQUEST' })
+    expect(await raw('lobby.selectRobot', { robotSpriteId: 'tank' })).toEqual({ outcome: 'NOT_A_MEMBER' })
   })
   it.each(['leave', 'disconnect'] as const)('updates the roster and owner on %s without notifying other lobbies', async (departure) => {
     const owner = await connect('Owner')

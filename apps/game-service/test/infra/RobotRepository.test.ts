@@ -15,17 +15,29 @@ describe('RobotRepository', () => {
 
   afterEach(() => closeDatabase())
 
-  it('offers every seeded robot in name order, with a name for each', () => {
-    const offered = repository.loadOffered()
+  it('lists every seeded robot in name order, with a name for each', () => {
+    const all = repository.loadAll()
 
-    expect(offered.map((robot) => robot.name)).toEqual(offered.map((robot) => robot.name).toSorted())
-    expect(offered.map((robot) => robot.id)).toEqual(expect.arrayContaining(['tank', 'fork-clamp']))
-    for (const robot of offered) expect(robot.name, robot.id).not.toBe('')
+    expect(all.map((robot) => robot.name)).toEqual(all.map((robot) => robot.name).toSorted())
+    expect(all.map((robot) => robot.id)).toEqual(expect.arrayContaining(['tank', 'fork-clamp']))
+    for (const robot of all) expect(robot.name, robot.id).not.toBe('')
   })
 
-  it('leaves a retired robot out', () => {
+  it('carries a sprite sheet and a preview size for every robot', () => {
+    for (const robot of repository.loadAll()) {
+      expect(robot.sprite, robot.id).toMatch(/^<svg\b/)
+      expect((robot.sprite.match(/<symbol\b/g) ?? []).length, robot.id).toBe(8)
+      expect(robot.previewSize, robot.id).toBeGreaterThan(0)
+    }
+  })
+
+  it('offers no seeded robot as retired', () => {
+    expect(repository.loadAll().filter((robot) => robot.retired)).toEqual([])
+  })
+
+  it('keeps a retired robot listed, so one in play can still be drawn', () => {
     database.prepare('UPDATE robots SET retired_at = ? WHERE id = ?').run(1_700_000_000_000, 'tank')
 
-    expect(repository.loadOffered().map((robot) => robot.id)).not.toContain('tank')
+    expect(repository.loadAll().find((robot) => robot.id === 'tank')?.retired).toBe(true)
   })
 })
