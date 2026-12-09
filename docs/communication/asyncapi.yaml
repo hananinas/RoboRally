@@ -1369,21 +1369,6 @@ components:
           type: string
           minLength: 1
           maxLength: 50
-    RobotDefinition:
-      type: object
-      additionalProperties: false
-      required:
-        - id
-        - name
-        - icon
-      properties:
-        id:
-          $ref: '#/components/schemas/RobotSpriteId'
-        name:
-          type: string
-        icon:
-          type: string
-          format: uri
     MapReference:
       type: object
       description: |-
@@ -1442,10 +1427,6 @@ components:
             - userId: 00000000-0000-4000-8000-000000000004
               username: Dane
               robotSpriteId: tank
-          robots:
-            - id: tank
-              name: Tank
-              icon: data:image/svg+xml;base64,PHN2Zy8+
       required:
         - lobbyId
         - name
@@ -1454,7 +1435,6 @@ components:
         - maxPlayers
         - ownerUserId
         - players
-        - robots
       properties:
         lobbyId:
           type: string
@@ -1478,11 +1458,6 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/LobbyPlayer'
-        robots:
-          type: array
-          description: Backend-owned robot catalog used to display and select robot types.
-          items:
-            $ref: '#/components/schemas/RobotDefinition'
     LobbyFailure:
       type: object
       additionalProperties: false
@@ -1505,7 +1480,6 @@ components:
           required:
             - outcome
             - lobbies
-            - robots
           properties:
             outcome:
               const: LOBBIES_FOUND
@@ -1513,11 +1487,6 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/LobbySummary'
-            robots:
-              type: array
-              minItems: 1
-              items:
-                $ref: '#/components/schemas/RobotDefinition'
         - $ref: '#/components/schemas/LobbyFailure'
     LobbyJoinResult:
       oneOf:
