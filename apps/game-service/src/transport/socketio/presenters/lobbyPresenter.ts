@@ -26,8 +26,8 @@ export function presentLobby(lobbySession: LobbySession): LobbyState {
       userId: user.userId,
       username: user.username,
       robotSpriteId,
+      colorHex,
       connected: lobbySession.isConnected(user.userId),
-      ...(colorHex !== undefined ? { colorHex } : {}),
     })),
   }
 }

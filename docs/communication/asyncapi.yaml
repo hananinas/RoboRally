@@ -1320,6 +1320,8 @@ components:
             - userId: 00000000-0000-4000-8000-000000000004
               username: Dane
               robotSpriteId: tank
+              colorHex: '#4d8deb'
+              connected: true
       required:
         - lobbyId
         - name
@@ -1521,7 +1523,7 @@ components:
     LobbyPlayer:
       type: object
       additionalProperties: false
-      required: [ userId, username, robotSpriteId ]
+      required: [ userId, username, robotSpriteId, colorHex, connected ]
       properties:
         userId:
           $ref: '#/components/schemas/UserId'
@@ -1529,6 +1531,13 @@ components:
           $ref: '#/components/schemas/Username'
         robotSpriteId:
           $ref: '#/components/schemas/RobotSpriteId'
+        colorHex:
+          description: One of the offered colours, held by no other member.
+          type: string
+          pattern: '^#[0-9a-f]{6}$'
+        connected:
+          description: False while the member's seat is held for them after a lost connection.
+          type: boolean
 
     # Membership
     PlayerAssignment:

@@ -1,6 +1,7 @@
 import type { ColorOption, RobotDefinition } from '@robo-rally/game-events'
 import RobotPreview from './RobotPreview.tsx'
-import { robotOptionFor } from './robotPreviews.ts'
+import { useRobotSprites } from '../../robotSprites.tsx'
+import { placeholderPreview } from './robotPreviews.ts'
 import './RobotPicker.css'
 
 type Props = {
@@ -19,7 +20,8 @@ export default function RobotPicker({ robots, selectedRobotId, selectedColorHex,
   const robot = selectedRobot && choices.some((option) => option.id === selectedRobot.id)
     ? selectedRobot
     : choices[0]
-  const preview = robot ? robotOptionFor(robot.id) : undefined
+  const sprites = useRobotSprites()
+  const preview = robot ? sprites.get(robot.id) ?? placeholderPreview : undefined
   
   const displayColor = selectedColorHex ?? colors[0]?.hex
 
@@ -52,7 +54,7 @@ export default function RobotPicker({ robots, selectedRobotId, selectedColorHex,
             </svg>
           </span>
         </div>
-        {robot && preview && <RobotPreview sprite={preview.sprite} color={displayColor} />}
+        {robot && preview && <RobotPreview sprite={preview} color={displayColor} />}
       </div>
       <div aria-live="polite">
         <div className="robot-picker__selected">
@@ -73,7 +75,7 @@ export default function RobotPicker({ robots, selectedRobotId, selectedColorHex,
               disabled={disabled}
               onClick={() => chooseRobot(option.id)}
             >
-              <RobotPreview sprite={robotOptionFor(option.id).sprite} />
+              <RobotPreview sprite={sprites.get(option.id) ?? placeholderPreview} />
             </button>
           )
         })}

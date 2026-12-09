@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useEffect } from 'react'
 import ActiveGame from './scenes/active-game/ActiveGame.tsx'
+import { RobotSpriteProvider } from './robotSprites.tsx'
 import EntryScreen from './scenes/entry/EntryScreen.tsx'
 import LobbyMapPanel from './scenes/entry/LobbyMapPanel.tsx'
 import LobbyScreen from './scenes/entry/LobbyScreen.tsx'
@@ -36,13 +37,18 @@ function App() {
 
   // Keep the existing game visible while membership.get restores membership after reconnecting.
   if ((membership.status === 'joined' || membership.status === 'resyncing') && membership.user && game.state.assignment) {
-    return <ActiveGame game={game} username={membership.user.username} leaving={busy} onLeave={leaveMembership} onLogout={logout} onSettings={openSettings} />
+    return (
+      <RobotSpriteProvider robots={robots}>
+        <ActiveGame game={game} username={membership.user.username} leaving={busy} onLeave={leaveMembership} onLogout={logout} onSettings={openSettings} />
+      </RobotSpriteProvider>
+    )
   }
 
   if (connection.status === 'unauthenticated') {
     return <EntryScreen><p>Redirecting to login…</p></EntryScreen>
   }
 
+  const offeredRobots = robots.filter((robot) => !robot.retired)
   const browsing = membership.status === 'browsing' || membership.status === 'joining'
   const errorCode = ('error' in membership && membership.error) || (browsing && listError)
   const error = errorCode ? errorMessage(errorCode) : connection.error
@@ -66,6 +72,7 @@ function App() {
     </>
   }
   return (
+    <RobotSpriteProvider robots={robots}>
     <EntryScreen
       onLogout={connection.status === 'connected' || membership.user ? logout : undefined}
       onSettings={openSettings}
@@ -74,15 +81,14 @@ function App() {
           <LobbyMapPanel lobby={membership.lobby} />
           <aside className="entry-panel" aria-label="Your robot">
             <RobotPicker
-              robots={robots}
+              robots={offeredRobots}
               selectedRobotId={membership.lobby.players.find((player) => player.userId === membership.user.userId)?.robotSpriteId
-                ?? robots[0]?.id
+                ?? offeredRobots[0]?.id
                 ?? ''}
               selectedColorHex={membership.lobby.players.find((player) => player.userId === membership.user.userId)?.colorHex}
               takenColorHexes={new Set(membership.lobby.players
                 .filter((player) => player.userId !== membership.user.userId)
-                .map((player) => player.colorHex)
-                .filter((hex): hex is string => hex !== undefined))}
+                .map((player) => player.colorHex))}
               colors={colors}
               disabled={busy || connection.status !== 'connected'}
               onSelect={selectRobot}
@@ -95,6 +101,7 @@ function App() {
         <p role="alert" className="entry-validation entry-validation--error">{error}</p>}
       {content}
     </EntryScreen>
+    </RobotSpriteProvider>
   )
 }
 export default App

@@ -202,10 +202,12 @@ paths:
   /robots:
     get:
       tags: [Robots]
-      summary: List the robot designs a member may choose from
+      summary: List the robot designs
       responses:
         '200':
-          description: The offered robots, ordered by name.
+          description: >
+            Every robot, ordered by name. A retired design is still listed, so a
+            robot already in play can be drawn, but is marked so it is not offered.
           headers:
             Cache-Control:
               description: Always `no-cache`.
@@ -218,8 +220,8 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/RobotDefinition' }
               example:
-                - { id: fork-clamp, name: Fork Clamp }
-                - { id: tank, name: Tank }
+                - { id: fork-clamp, name: Fork Clamp, sprite: '<svg …><symbol …>…</symbol></svg>', previewSize: 150, retired: false }
+                - { id: tank, name: Tank, sprite: '<svg …><symbol …>…</symbol></svg>', previewSize: 175, retired: false }
         '304':
           $ref: '#/components/responses/NotModified'
 
@@ -228,12 +230,21 @@ components:
     RobotDefinition:
       type: object
       additionalProperties: false
-      required: [id, name]
+      required: [id, name, sprite, previewSize, retired]
       properties:
         id:
           type: string
         name:
           type: string
+        sprite:
+          description: An SVG sheet holding one symbol per layer of the robot.
+          type: string
+        previewSize:
+          description: The width in pixels the design is drawn at in the picker.
+          type: integer
+        retired:
+          description: Whether the design may no longer be chosen.
+          type: boolean
 
     ColorOption:
       type: object

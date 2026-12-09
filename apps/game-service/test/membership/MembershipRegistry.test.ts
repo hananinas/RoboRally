@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { User } from '@robo-rally/game-events'
 import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
-import { Lobby } from '@/domain/lobby/Lobby'
+import { Lobby, type Designs, type Palette } from '@/domain/lobby/Lobby'
 import { MembershipRegistry } from '@/membership/MembershipRegistry'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import { LobbySession } from '@/transport/socketio/LobbySession'
 import { TEST_MAP_ID } from '../fixtures/boardLayouts.ts'
+
+const DESIGNS: Designs = ['tank']
+const PALETTE: Palette = ['#000001', '#000002']
 
 function user(userId: string): User {
   return { userId, username: userId }
@@ -26,7 +29,7 @@ const io = {} as GameSocketServer
 describe('MembershipRegistry', () => {
   it('tracks lobbies independently of active membership', () => {
     const registry = new MembershipRegistry()
-    const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), 'tank', [])
+    const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), DESIGNS, PALETTE)
     const session = new LobbySession(io, lobby, catalogMap())
     registry.addLobby(session)
 
@@ -40,7 +43,7 @@ describe('MembershipRegistry', () => {
 
   it("resolves a user's current lobby or game through their active membership", () => {
     const registry = new MembershipRegistry()
-    const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), 'tank', [])
+    const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), DESIGNS, PALETTE)
     const session = new LobbySession(io, lobby, catalogMap())
     registry.addLobby(session)
     registry.setActiveMembership('owner', { kind: 'lobby', lobbyId: lobby.lobbyId })
@@ -57,8 +60,8 @@ describe('MembershipRegistry', () => {
 
   it('promotes a lobby to a game, moving every member, then removes the game by id', () => {
     const registry = new MembershipRegistry()
-    const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), 'tank', [])
-    lobby.addMember(user('second'), 'tank', [])
+    const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), DESIGNS, PALETTE)
+    lobby.addMember(user('second'))
     const session = new LobbySession(io, lobby, catalogMap())
     registry.addLobby(session)
     registry.setActiveMembership('owner', { kind: 'lobby', lobbyId: lobby.lobbyId })

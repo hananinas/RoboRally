@@ -6,7 +6,7 @@ export function createRobotRoutes(robots: RobotRepository): Router {
 
   routes.get('/robots', (_req, res) => {
     res.set('Cache-Control', 'no-cache')
-    res.json(robots.loadOffered())
+    res.json(robots.loadAll())
   })
 
   return routes
