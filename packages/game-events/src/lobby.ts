@@ -65,7 +65,6 @@ export type LobbyFailure = Readonly<{
 export type LobbyListResult = Readonly<{
   outcome: 'LOBBIES_FOUND'
   lobbies: readonly LobbySummary[]
-  maps: readonly MapSummary[]
   robots: readonly RobotDefinition[]
   colorPalette: readonly string[]
 }> | LobbyFailure

@@ -9,10 +9,6 @@ function presentMap(map: CatalogMap): MapSummary {
   return { id: map.id, name: map.name }
 }
 
-export function presentBoardMaps(maps: readonly CatalogMap[]): readonly MapSummary[] {
-  return maps.map(presentMap)
-}
-
 export function presentLobbySummary(lobby: Lobby, map: CatalogMap): LobbySummary {
   return {
     lobbyId: lobby.lobbyId,

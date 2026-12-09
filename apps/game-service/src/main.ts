@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { parseAppConfig } from '@/config'
 import { createGameSocketServer } from '@/transport/socketio/gameServer'
 import { createAuthApp } from '@/transport/http/authRoutes'
-import { createMapIconRoutes } from '@/transport/http/mapIconRoutes'
+import { createMapRoutes } from '@/transport/http/mapRoutes'
 import { createSessionStore } from '@/auth/sessionStore'
 import { createOidcClient } from '@/infra/oidcClient'
 import { openDatabase } from '@/infra/database'
@@ -28,13 +28,13 @@ const authApp = createAuthApp({
 })
 const database = openDatabase(config.gameDataDir)
 const catalog = MapCatalog.load(createMapRepository(database))
-const mapIconRoutes = createMapIconRoutes(catalog)
+const mapRoutes = createMapRoutes(catalog)
 
 httpServer.on('request', (req, res) => {
   if (req.url?.startsWith('/auth/')) {
     authApp(req, res)
-  } else if (req.url?.startsWith('/maps/')) {
-    mapIconRoutes(req, res)
+  } else if (req.url?.startsWith('/maps')) {
+    mapRoutes(req, res)
   }
 })
 

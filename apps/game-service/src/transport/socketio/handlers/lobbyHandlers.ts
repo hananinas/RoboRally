@@ -12,7 +12,7 @@ import { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { LobbySession, type ConnectedLobbyMember } from '@/transport/socketio/LobbySession'
 import { presentInitialization } from '@/transport/socketio/presenters/gamePresenter'
-import { presentBoardMaps, presentLobby, presentLobbySummary } from '@/transport/socketio/presenters/lobbyPresenter'
+import { presentLobby, presentLobbySummary } from '@/transport/socketio/presenters/lobbyPresenter'
 import { logError } from '@/logger'
 
 export function leaveLobby(context: SocketContext, socket: GameSocket): Result<void, 'NO_MEMBERSHIP' | 'NOT_A_MEMBER'> {
@@ -52,10 +52,8 @@ export function handleListLobbies(
     socket, command: 'lobby.list', schema: emptyRequestSchema, payload, acknowledge,
     resolve: (user) => ok(user),
     run: (_user, ack) => {
-      context.catalog.refresh()
       ack({
         outcome: 'LOBBIES_FOUND',
-        maps: presentBoardMaps(context.catalog.offered),
         robots: robotCatalog,
         colorPalette: [...COLOR_PALETTE],
         lobbies: context.registry.lobbies.map((lobbySession) => presentLobbySummary(lobbySession.lobby, lobbySession.map)),

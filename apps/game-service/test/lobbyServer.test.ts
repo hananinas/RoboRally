@@ -83,9 +83,6 @@ describe('lobby lifecycle over Socket.IO', () => {
     const listed = await client.emitWithAck('lobby.list', {})
     if (listed.outcome !== 'LOBBIES_FOUND') throw new Error(listed.outcome)
     expect(listed.lobbies).toEqual([])
-    expect(listed.maps).toEqual(Object.entries(BOARD_LAYOUTS).map(([mapId, { name }]) => ({
-      id: mapId, name,
-    })))
     expect(listed.robots).toEqual(robotCatalog)
     expect(new Set(listed.robots.map((robot) => robot.id)).size).toBe(listed.robots.length)
     expect(createGame).not.toHaveBeenCalled()
@@ -251,7 +248,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     }
     expect(server.sockets.adapter.rooms.has(`lobby:${lobby.lobbyId}`)).toBe(false)
     expect(await owner.emitWithAck('lobby.list', {})).toMatchObject({
-      outcome: 'LOBBIES_FOUND', lobbies: [], maps: expect.any(Array), robots: expect.any(Array),
+      outcome: 'LOBBIES_FOUND', lobbies: [], robots: expect.any(Array),
     })
     expect(await owner.emitWithAck('lobby.start', {})).toEqual({ outcome: 'NOT_A_MEMBER' })
     const outsider = await connect('Outsider')
@@ -269,10 +266,8 @@ describe('lobby lifecycle over Socket.IO', () => {
       id: added, name: 'Added Map', icon: `icon:${added}`, layout: EMPTY_MAP_LAYOUT, retiredAt: null,
     })
 
-    const listed = await client.emitWithAck('lobby.list', {})
-    if (listed.outcome !== 'LOBBIES_FOUND') throw new Error(listed.outcome)
+    maps.catalog.refresh()
 
-    expect(listed.maps.map((map) => map.id)).toContain(added)
     const created = await client.emitWithAck('lobby.create', { mapId: added })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     expect(created.lobby.map.name).toBe('Added Map')
@@ -286,9 +281,7 @@ describe('lobby lifecycle over Socket.IO', () => {
       retiredAt: 1_700_000_000_000,
     })
 
-    const listed = await client.emitWithAck('lobby.list', {})
-    if (listed.outcome !== 'LOBBIES_FOUND') throw new Error(listed.outcome)
-    expect(listed.maps.map((map) => map.id)).not.toContain(retired)
+    maps.catalog.refresh()
 
     expect(await client.emitWithAck('lobby.create', { mapId: retired })).toEqual({ outcome: 'INVALID_REQUEST' })
   })
@@ -345,7 +338,7 @@ describe('lobby lifecycle over Socket.IO', () => {
       })
     })
     expect(await owner.emitWithAck('lobby.list', {})).toMatchObject({
-      outcome: 'LOBBIES_FOUND', lobbies: [], maps: expect.any(Array), robots: expect.any(Array),
+      outcome: 'LOBBIES_FOUND', lobbies: [], robots: expect.any(Array),
     })
     expect(server.sockets.adapter.rooms.has(`lobby:${lobby.lobbyId}`)).toBe(false)
   })
@@ -453,7 +446,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     expect(await owner.emitWithAck('lobby.create', { mapId: TEST_MAP_ID })).toEqual({ outcome: 'INTERNAL_ERROR' })
     expect(await owner.emitWithAck('membership.get', {})).toEqual({ outcome: 'NO_MEMBERSHIP', user: { userId: 'Owner', username: 'Owner' } })
     expect(await owner.emitWithAck('lobby.list', {})).toMatchObject({
-      outcome: 'LOBBIES_FOUND', lobbies: [], maps: expect.any(Array), robots: expect.any(Array),
+      outcome: 'LOBBIES_FOUND', lobbies: [], robots: expect.any(Array),
     })
     expect(connection.rooms).toEqual(new Set([owner.id]))
     expect((await create(owner)).playerCount).toBe(1)

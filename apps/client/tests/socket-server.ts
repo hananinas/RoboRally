@@ -305,6 +305,13 @@ const httpServer = createServer(async (request, response) => {
     send(200, { ready: true })
     return
   }
+  if (url.pathname === '/maps') {
+    send(200, [
+      { id: EMPTY_MAP_ID, name: 'Empty Map' },
+      { id: TEST_MAP_ID, name: 'Test Map' },
+    ])
+    return
+  }
   const icon = /^\/maps\/([^/]+)\/icon$/.exec(url.pathname)
   if (icon) {
     const svg = mapSvg[icon[1]]
@@ -440,7 +447,7 @@ io.on('connection', (socket) => {
     acknowledge(fixture.started ? { outcome: 'IN_GAME', initialization: initialization(), user }
       : lobby ? { outcome: 'IN_LOBBY', lobby, user } : { outcome: 'NO_MEMBERSHIP', user })
   })
-  socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()], maps, robots, colorPalette: [...COLOR_PALETTE] }))
+  socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()], robots, colorPalette: [...COLOR_PALETTE] }))
   socket.on('lobby.create', (payload, acknowledge) => {
     fixture.entryRequests.push({ event: 'lobby.create', socketId: socket.id, payload })
     lobby = lobbyState(payload.mapId, payload.name)

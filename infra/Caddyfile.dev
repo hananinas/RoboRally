@@ -6,7 +6,7 @@
 https://127.0.0.1:3001 {
 	tls infra/dev-tls/cert.pem infra/dev-tls/key.pem
 
-	@backend path /auth/* /maps/* /socket.io /socket.io/*
+	@backend path /auth/* /maps /maps/* /socket.io /socket.io/*
 	handle @backend {
 		reverse_proxy 127.0.0.1:3002 {
 			transport http {

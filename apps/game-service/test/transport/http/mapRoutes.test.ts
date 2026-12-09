@@ -1,8 +1,8 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MapCatalog } from '@/maps/MapCatalog'
-import { createMapIconRoutes } from '@/transport/http/mapIconRoutes'
+import { createMapRoutes } from '@/transport/http/mapRoutes'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { fakeMapRepository, type FakeMap } from '../../mapCatalogTestHelper.ts'
 
@@ -19,22 +19,57 @@ function storedMap(overrides: Partial<FakeMap> = {}): FakeMap {
   }
 }
 
-describe('GET /maps/:mapId/icon', () => {
+describe('the map routes', () => {
   let baseUrl: string
   let server: Server
+  let stored: FakeMap[]
 
-  beforeAll(async () => {
-    const catalog = MapCatalog.load(fakeMapRepository([
+  beforeEach(async () => {
+    stored = [
       storedMap(),
       storedMap({ id: 'retired-map', name: 'Retired Map', layout: EMPTY_MAP_LAYOUT, retiredAt: 1_700_000_000_000 }),
       storedMap({ id: 'bad-icon', name: 'Bad Icon', icon: 'not-a-data-uri' }),
-    ]))
-    server = createServer(createMapIconRoutes(catalog))
+    ]
+    server = createServer(createMapRoutes(MapCatalog.load(fakeMapRepository(stored))))
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   })
 
-  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())))
+  afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())))
+
+  it('lists the offered maps without their icons', async () => {
+    const response = await fetch(`${baseUrl}/maps`)
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual([
+      { id: 'offered-map', name: 'Offered Map' },
+      { id: 'bad-icon', name: 'Bad Icon' },
+    ])
+  })
+
+  // The picker must not offer a board a new lobby cannot be created on.
+  it('leaves a retired map out of the listing', async () => {
+    const listed = await (await fetch(`${baseUrl}/maps`)).json() as readonly { id: string }[]
+
+    expect(listed.map((map) => map.id)).not.toContain('retired-map')
+  })
+
+  // Maps can be written straight into the database, so a listing has to go and
+  // look rather than answer from what the catalogue read at startup.
+  it('picks up a map added since the last listing', async () => {
+    stored.push(storedMap({ id: 'late-map', name: 'Late Map', layout: EMPTY_MAP_LAYOUT }))
+
+    const listed = await (await fetch(`${baseUrl}/maps`)).json() as readonly { id: string }[]
+
+    expect(listed.map((map) => map.id)).toContain('late-map')
+  })
+
+  it('makes a client revalidate the listing rather than trust its own copy', async () => {
+    const response = await fetch(`${baseUrl}/maps`)
+
+    expect(response.headers.get('cache-control')).toBe('no-cache')
+    expect(response.headers.get('etag')).not.toBeNull()
+  })
 
   it('serves the icon as the image it was stored as', async () => {
     const response = await fetch(`${baseUrl}/maps/offered-map/icon`)
