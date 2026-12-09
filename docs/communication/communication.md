@@ -24,12 +24,17 @@ A **user** is an authenticated identity, owned by Kratos and identified by `user
 
 A **session** is the Game Service's server-side record that a user is logged in. It is backed by the session cookie and has a bounded lifetime.
 
-A **connection** is one Socket.IO socket.
+A **connection** is one Socket.IO socket. It is the shortest-lived thing here — a user may go through several of them in one game.
 
-A **player** is a seat in one specific game, identified by `playerId`.
+A **lobby** is a group of users waiting to start a game on a chosen map, with one of them as its owner.
 
-A **robot** is the piece on the board, identified by `robotId`.
+A **player** is a seat in one specific game, identified by `playerId`. It belongs to one user, who holds at most one at a time.
 
+A **robot** is a player's piece on the board, identified by `robotId`.
+
+A **register** is one of the five ordered slots a player fills with a card each round. `registerIndex` numbers them.
+
+A **round** is one programming phase followed by one activation of all five registers.
 
 ## Two kinds of message
 
@@ -172,7 +177,6 @@ On success the selector receives `ROBOT_SELECTED {lobby}` and every *other* memb
 ![Robot selection](figures/robot-selection.svg)
 
 Source: [figures/robot-selection.mmd](figures/robot-selection.mmd)
-
 
 ### Leaving
 
