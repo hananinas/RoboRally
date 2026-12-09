@@ -1,6 +1,6 @@
 # Communication
 
-This document describes the v3.0.0 communication flow. [AsyncAPI](asyncapi.yaml) defines the exact payloads and rejection codes, with a [rendered reference](asyncapi.html).
+This document describes the v3.0.0 communication flow. [AsyncAPI](asyncapi.yaml) defines the exact payloads and rejection codes for the Socket.IO channel, with a [rendered reference](asyncapi.html); [OpenAPI](openapi.yaml) defines the HTTP endpoints.
 
 ## The pieces
 
@@ -16,15 +16,14 @@ Five applications talk to each other.
 
 **Kratos** owns identities and credentials. Hydra delegates the actual login to it, then takes the authenticated identity back.
 
-The browser does visit Hydra and the login app during login, by being redirected to them. What it never receives is a token — those stay on the server. See [Authentication](#authentication).
 
 ## Definitions
 
-A **user** is an authenticated identity, owned by Kratos and identified by `userId`. It outlives everything else here.
+A **user** is an authenticated identity, owned by Kratos and identified by `userId`. 
 
 A **session** is the Game Service's server-side record that a user is logged in. It is backed by the session cookie and has a bounded lifetime.
 
-A **connection** is one Socket.IO socket. It is the shortest-lived thing here — a user may go through several of them in one game.
+A **connection** is one Socket.IO socket.
 
 A **lobby** is a group of users waiting to start a game on a chosen map, with one of them as its owner.
 
@@ -32,13 +31,22 @@ A **player** is a seat in one specific game, identified by `playerId`. It belong
 
 A **robot** is a player's piece on the board, identified by `robotId`.
 
-A **register** is one of the five ordered slots a player fills with a card each round. `registerIndex` numbers them.
 
-A **round** is one programming phase followed by one activation of all five registers.
+## Two channels
+
+Client and service talk over two channels.
+
+**Socket.IO** carries everything tied to a live connection: the authoritative game state and every change to it. These messages are ordered, replayable after a dropped connection, and addressed to a [room](#rooms-who-hears-what) rather than to a URL.
+
+**HTTP** carries what outlives a connection.
+
+The deciding property is caching. A Socket.IO payload cannot be cached by the browser, so it is re-sent on every reconnect. An HTTP response is cached and revalidated with an `ETag`, sending an empty `304` when nothing has changed. 
+
+The HTTP surface is small — `/auth/*` for the login flow, `GET /maps` and `GET /maps/{mapId}/icon` for the maps — and is defined by [OpenAPI](openapi.yaml).
 
 ## Two kinds of message
 
-The client and the Game Service communicate over a Socket.IO connection: a bidirectional, event-based channel that stays open for the life of the connection. Socket.IO negotiates its own transport underneath defaulting to HTTP long-polling, upgrading to WebSocket where available.
+Over the Socket.IO channel, the client and the Game Service communicate with a bidirectional, event-based protocol that stays open for the life of the connection. Socket.IO negotiates its own transport underneath defaulting to HTTP long-polling, upgrading to WebSocket where available.
 
 Two message patterns travel over it. They differ in who is addressed and whether a reply is expected.
 
@@ -142,13 +150,14 @@ A client that received `NO_MEMBERSHIP` shows the lobby browser.
 
 ### Browsing
 
-`lobby.list {}` answers with `LOBBIES_FOUND {lobbies, maps, robots, colorPalette}`.
+`lobby.list {}` answers with `LOBBIES_FOUND {lobbies, robots, colorPalette}`.
 
-- `maps` — the maps on offer, each `{id, name, icon}`
 - `robots` — the robot designs, each with an id, display name and icon
 - `colorPalette` — the colours a member may choose from
 
-Each entry in `lobbies` is a summary rather than a full lobby: `{lobbyId, name, map, playerCount, maxPlayers}`.
+Each entry in `lobbies` is a summary rather than a full lobby: `{lobbyId, name, map, playerCount, maxPlayers}`, where `map` is `{id, name}`.
+
+The maps themselves come from [HTTP](#two-channels): `GET /maps` lists the ones a lobby may be created on, and `GET /maps/{mapId}/icon` serves one map's picker icon. A retired map is left out of the listing but keeps its icon, so a lobby created before it was retired still renders.
 
 ### Creating or joining a lobby
 
