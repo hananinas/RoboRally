@@ -1,313 +1,360 @@
 # Communication
-The Client and Game Service use Socket.IO to communicate with each other. 
-Client requests receive acknowledgement callbacks. Game state changes and gameplay updates are delivered as events.
 
-This document describes the v1.3.0 communication flow. [AsyncAPI](asyncapi.yaml) defines the exact payloads and rejection codes, with a [rendered reference](asyncapi.html).
+This document describes the v3.0.0 communication flow. [AsyncAPI](asyncapi.yaml) defines the exact payloads and rejection codes, with a [rendered reference](asyncapi.html).
+
+## The pieces
+
+Five applications talk to each other.
+
+**The client** is the browser application. It renders the board, collects the player's card choices, and replays what the service reports. It is a presentation layer: it holds no authority over outcomes, and its state is always a projection of the service's.
+
+**The Game Service** is authoritative. It owns the game state, applies the rules, resolves every action, and tells clients what changed. It is also the OAuth 2.0 client and Backend-for-Frontend (BFF) for authentication, which is why no token ever reaches the browser.
+
+**The login app** presents the sign-in screen and verifies credentials against Kratos. It is deliberately a separate application, so credentials are never entered in the app that plays the game.
+
+**Hydra** is the OAuth 2.0 authorization server and OpenID Provider. It runs the Authorization Code flow and issues the access, ID and refresh tokens.
+
+**Kratos** owns identities and credentials. Hydra delegates the actual login to it, then takes the authenticated identity back.
+
+The browser does visit Hydra and the login app during login, by being redirected to them. What it never receives is a token — those stay on the server. See [Authentication](#authentication).
+
+## Definitions
+
+A **user** is an authenticated identity, owned by Kratos and identified by `userId`. It outlives everything else here.
+
+A **session** is the Game Service's server-side record that a user is logged in. It is backed by the session cookie and has a bounded lifetime.
+
+A **connection** is one Socket.IO socket.
+
+A **player** is a seat in one specific game, identified by `playerId`.
+
+A **robot** is the piece on the board, identified by `robotId`.
 
 
-## Rooms
+## Two kinds of message
 
-Server side Socket.IO rooms scope event broadcasts to only the connections that should receive them. The service uses three kinds:
+The client and the Game Service communicate over a Socket.IO connection: a bidirectional, event-based channel that stays open for the life of the connection. Socket.IO negotiates its own transport underneath defaulting to HTTP long-polling, upgrading to WebSocket where available.
 
-- `lobby:{lobbyId}` — every connection currently waiting in that lobby. Carries lobby-wide updates such as `lobby.updated`, sent whenever membership, ownership, or a member's robot selection changes.
-- `game:{gameId}:public` — every connection currently a member of that game. Carries events every player needs to see: resolved robot actions, checkpoint progress, connection and pause state, and the fact that another player has submitted their program for the round.
-- `game:{gameId}:player:{playerId}` — only the connection currently attached to that player. Carries anything that must stay private to that player (eg. their hand of cards).
+Two message patterns travel over it. They differ in who is addressed and whether a reply is expected.
 
-Rooms are constructed server side. Clients never request to join a room directly — the server only calls `socket.join()` after validating a request, such as confirming a connection's game membership. This is what keeps the private player room private: there is no client-facing operation that could attach a socket to another player's room and expose private details such as their hand.
+A **command** is a request from client to service, following request/response. The client supplies an acknowledgement callback, which the service invokes with the outcome. Only the sender sees it. The outcome is either a success such as `LOBBY_JOINED`, or a rejection such as `NOT_A_MEMBER`.
+
+An **event** is a server-initiated broadcast. It is addressed to a [room](#rooms-who-hears-what), carries no acknowledgement, and fires whenever the service has something to report. `robot.actionResolved` once a robot has moved is one example.
+
+The names follow the same split. Commands read as instructions: `lobby.join`, `program.submit`, `game.leave`. Events read as things already finished: `lobby.updated`, `program.submitted`, `game.won`.
+
+Socket.IO delivers events to a connection in the order the service emitted them. A connection might be dropped. For this scenario the service enables connection state recovery, so a reconnecting socket has its rooms restored and the events it missed replayed in order. Only when recovery fails does the client have a gap it cannot close from events alone, and it then resynchronizes from a snapshot instead — see [Reconnecting](#reconnecting).
+
+## Rooms: who hears what
+
+A **room** is a named set of connections, kept on the server. When the service needs several connections to receive the same event, it emits to the room rather than addressing each socket itself. Rooms are also how the service enforces privacy: a card that has not been played yet is only ever emitted to a room no other connection occupies.
+
+There are three kinds.
+
+### The lobby room
+
+`lobby:{lobbyId}` holds the connection of every member of that lobby. It carries lobby-wide news, mainly `lobby.updated`, which fires whenever the membership, the owner, or a member's robot choice changes.
+
+### The public game room
+
+`game:{gameId}:public` holds the connections of that game's players. It carries what every player is entitled to see: resolved robot actions, checkpoint progress, who has connected or disconnected and whether the game is paused, and the fact that another player has submitted their program for the round — not what they submitted.
+
+### The private player room
+
+`game:{gameId}:player:{playerId}` holds one connection: the one currently attached to that player. It carries everything that must stay private, above all the player's hand of cards.
+
+### How connections are added
+
+Rooms exist only on the server, and a socket can sit in several at once: a player's connection is in both the public game room and its own private room. Clients cannot ask to join a room. Only the service can add connections and does so only after authorising the connection, confirming the user associated to that connection really is a member of that game, for instance.
+
+## Errors and rejections
+
+Most commands acknowledge failures with a specific outcome string rather than throwing. See [AsyncAPI](asyncapi.yaml), with a [rendered reference](asyncapi.html), for the exact payload shapes and the full set of rejection codes per command.
+
+If an unexpected service failure makes gameplay unrecoverable, members receive `game.aborted {gameId}` through the [public room](#the-public-game-room) and the game ends permanently — see [Aborting](#aborting).
 
 ## Authentication
-Authentication is handled using OpenID Connect (OIDC) with Hydra. The Game Service acts as the Backend for Frontend (BFF): instead of giving the browser an access token directly, it maintains the authenticated session itself. Passwords, Access and ID tokens never reach client-side JavaScript. The browser only ever holds a Secure, HttpOnly session cookie, which scripts cannot read even if an attacker manages to inject code into the page (XSS).
 
-When the user is not authenticated, the browser starts login through the Game Service. The Game Service redirects the browser to Hydra, which redirects to Kratos for the user to authenticate, then completes the OIDC Authorization Code flow. After successful authentication, the Game Service creates a server-side session and returns a Secure, HttpOnly session cookie to the browser.
+The Game Service is a **Backend-for-Frontend**: it runs the OpenID Connect flow and keeps the resulting tokens server side. The browser never receives an access token, an ID token, or a password. All it gets is a session cookie — `Secure`, `HttpOnly`, `SameSite=Lax` — which names a server-side session and which page scripts cannot read. An attacker who injects script into the page still cannot steal a token, because there is no token in the page to steal.
 
-When the client establishes a Socket.IO connection, the browser includes the session cookie in the connection handshake. The Game Service validates the session before accepting the connection and associates the authenticated user with the socket. Unauthenticated Socket.IO connections are rejected.
+### Logging in
 
-An authenticated Socket.IO connection is not only checked at connect time. The Game Service re-validates the session on every command the client sends, and again before every broadcast to that socket, disconnecting it immediately if the session has since expired.
+The client discovers it is unauthenticated by trying to connect: an unauthenticated Socket.IO handshake is rejected with `UNAUTHENTICATED`, and the client responds by navigating the browser to `/auth/login`.
 
-To avoid triggering that disconnect during normal play, the Game Service silently renews sessions using a refresh token obtained at login, refreshing the access token shortly before it expires. Renewal only happens when activity triggers a session check; an idle session is not refreshed and simply expires. Because a long-lived Socket.IO connection cannot receive a fresh `Set-Cookie`, the session cookie's lifetime tracks the refresh token's TTL rather than the access token's — by default 24 hours — which caps how long continued activity can keep a session alive before the user must log in again.
+`GET /auth/login` starts the Authorization Code flow with PKCE. The service generates a code verifier and a random `state`, stores both in transaction cookies scoped to `/auth/callback` and valid for five minutes, then redirects to Hydra with the code challenge.
 
-The following diagram documents session renewal:
+Hydra redirects to the login app, a separate application that collects the credentials and verifies them against Kratos. Credentials are only ever entered there, never in the game client.
+
+Hydra redirects the browser to `/auth/callback` with an authorization code. The service matches the `state` and verifier from the transaction cookies, exchanges the code for tokens, and reads `sub` and `preferred_username` from the ID token claims. It creates a server-side session holding the ID and refresh tokens, clears the transaction cookies, sets the session cookie, and redirects back to the game client.
+
+![BFF token boundary](figures/bff-token-boundary.svg)
+
+Source: [figures/bff-token-boundary.mmd](figures/bff-token-boundary.mmd)
+
+### Connecting
+
+The browser attaches the session cookie to the Socket.IO handshake. The service validates the session before accepting the connection and associates the authenticated user with the socket, which carries `userId` and `username` from then on. Connections without a valid session are rejected.
+
+### Staying authenticated
+
+A connection is not trusted on the handshake alone. The service re-validates the session on every command, and again on every broadcast. A socket whose session has expired is excluded from the emit before it is sent and is disconnected.
+
+To keep the session from expiring mid-game, the service renews sessions in the background. Activity starts a refresh, which trades the refresh token for a fresh ID and refresh token and extends the session's lifetime. An idle session is never refreshed and simply expires.
 
 ![Session renewal sequence](figures/session-renewal.svg)
 
 Source: [figures/session-renewal.mmd](figures/session-renewal.mmd)
 
-The following diagram documents authentication:
+### Logging out
 
-![Authentication sequence](figures/auth-login.svg)
-
-Source: [figures/auth-login.mmd](figures/auth-login.mmd)
-
-### Logout
-
-To log out, the client sends `GET /auth/logout` to the Game Service. The Game Service destroys the server-side session — discarding its refresh token, so the session cannot be silently renewed afterward — and clears the session cookie, then redirects the browser to Hydra's end-session endpoint to terminate the identity provider session as well. Hydra redirects back to the login screen once its session has been cleared.
+`GET /auth/logout` destroys the server-side session and clears the session cookie. If a session was live, the service redirects to Hydra's end-session endpoint so the identity provider session ends too, and the browser is returned to the login screen.
 
 ![Logout sequence](figures/auth-logout.svg)
 
 Source: [figures/auth-logout.mmd](figures/auth-logout.mmd)
 
+## Membership
+
+A **membership** is a user's place in one lobby or one game. The service keeps at most one per user, so nobody is in two lobbies, two games, or a lobby and a game at once.
+
+A membership has a kind, `lobby` or `game`. When a lobby starts, every member's membership is promoted from the first to the second: the membership survives, only its kind changes.
+
+A membership is held by at most one connection at a time, and that connection can be replaced without the membership ending. This is the whole basis of reconnection — the connection is disposable, the membership is not. A second connection trying to claim a membership that is already held is rejected rather than taking it over: a recovering socket is refused with `USER_ALREADY_IN_GAME`, and an explicit `membership.get` is answered `ALREADY_HAS_MEMBERSHIP`.
+
+`membership.get {}` is the command for discovering or reclaiming a membership. It answers with whichever of three situations applies:
+
+| Outcome | Meaning |
+|---|---|
+| `NO_MEMBERSHIP {user}` | the user belongs to nothing, so the client shows the lobby browser |
+| `IN_LOBBY {lobby, user}` | the user is in a lobby |
+| `IN_GAME {initialization, user}` | the user is in a game, and this is everything needed to rebuild it |
+
+A client sends it after logging in, and again whenever it has lost track of the authoritative state — see [Reconnecting](#reconnecting).
+
 ## Lobby
-After successful authentication, the client sends a `membership.get` request to determine if the user has an existing membership. 
-If he does not, `membership.get` acknowledges with `NO_MEMBERSHIP {user}` and the client is shown the lobby screen.
 
-If a listed player disconnects before Start, `LOBBY_MEMBER_DISCONNECTED` leaves the lobby intact; the owner can retry after membership updates.
+A client that received `NO_MEMBERSHIP` shows the lobby browser.
 
-### Listing lobbies
-The client then requets a list of existant lobbies via
+### Browsing
 
-`lobby.list`
+`lobby.list {}` answers with `LOBBIES_FOUND {lobbies, maps, robots, colorPalette}`.
 
-A successful request returns:
+- `maps` — the maps on offer, each `{id, name, icon}`
+- `robots` — the robot designs, each with an id, display name and icon
+- `colorPalette` — the colours a member may choose from
 
-`LOBBIES_FOUND {lobbies, maps, robots}`
+Each entry in `lobbies` is a summary rather than a full lobby: `{lobbyId, name, map, playerCount, maxPlayers}`.
 
-The server owns the map and robot catalogs. Each catalog entry contains its ID,
-display name, icon, and whether it is the default for lobby creation. Clients use
-the returned catalog metadata rather than defining available robot names or
-icons locally. Lobby snapshots also include the robot catalog so it is available
-when restoring an existing lobby.
+### Creating or joining a lobby
 
-From there the user has two options, creating a lobby or joining a lobby.
+`lobby.create {name, mapId}` makes a new lobby on the chosen map and seats the creator in it as owner.
 
-### Creating a lobby
-The client sends `lobby.create`. As of this version there are no options and the server just assigns values for name and map. The creator becomes the lobbies owner. 
+`lobby.join {lobbyId}` joins an existing one. An unknown lobby leads to `LOBBY_NOT_FOUND`. A lobby at capacity to `LOBBY_FULL`.
 
-### Joining a lobby
-Alternatively, the user can join an existing lobby. Once a lobby has been selected, the clients sends `lobby.join {lobbyId}`. 
+Both request respond to `LOBBY_JOINED {lobby}` with lobby details, after which the client shows the waiting screen.
 
-### Selecting a robot
-While waiting in a lobby, a client can select its player's robot with `lobby.selectRobot {robotSpriteId}`. The ID must be present in the server-provided robot catalog. New lobby members start with the entry marked `defaultForLobbyCreation`.
+![Creating and joining a lobby](figures/lobby-join.svg)
 
-The selection is scoped to the authenticated lobby member. The server acknowledges a successful selection with `ROBOT_SELECTED {lobby}`. Other lobby members receive the updated full lobby snapshot through `lobby.updated {lobby}`; the selecting connection is not sent a duplicate event because it receives the snapshot in the acknowledgement. Unknown robot IDs are rejected with `INVALID_REQUEST`; a connection that is not a member of a lobby is rejected with `NOT_LOBBY_MEMBER`.
+Source: [figures/lobby-join.mmd](figures/lobby-join.mmd)
 
-The robot catalog is authoritative. The server discovers the tank and fork-clamp designs from `tanks.hbls` and `fork-clamp.hbls` and returns one entry per robot asset in `lobby.list`, lobby joins, lobby snapshots, and `membership.get`. Each file's SVG symbols form the layers of one robot design. The client must render the server list and must not independently truncate or substitute it. If a selection acknowledgement times out, the client performs `membership.get` to refresh and reconcile the lobby snapshot.
+### Picking a robot
 
-The selected sprite is included in each player's lobby roster as `robotSpriteId`. When the lobby starts, the same sprite ID is copied to that player's game robot; the robot's server-assigned colour remains a separate property.
+A member chooses a robot design and a colour with:
 
-### Starting a game
-Both `lobby.join` and `lobby.create` acknowledge with `LOBBY_JOINED {lobby}` after which the client enters the waiting screen. All non owner users, then wait for the owner to start the game via `lobby.start {}`. 
+`lobby.selectRobot {robotSpriteId, colorHex}`
 
-Once a game has successfully started , the onber receives `STARTED {gameId}` as the command acknowledgement. How the game is initialised is described in [Initialization](#initialization).
+New members start on a default robot and the first free colour in the palette.
 
-### Lobby Membership
-`LOBBY_JOINED`, `IN_LOBBY`, and `lobby.updated` include the full `lobby.players` roster (`userId`, `username`, `robotSpriteId`) in join order and the robot catalog. Clients replace their roster on each snapshot; `lobby.list` returns lobby summaries, map metadata, and the robot catalog.
+Colours are exclusive within a lobby. The lobby object contains which ones are already taken. When two clients pick the same color at the same time, one of them gets `COLOUR_TAKEN {lobby}`.
 
-While waiting, `lobby.leave {}` or disconnecting removes membership. Leaving returns `LEFT`. Ownership passes to the earliest remaining member, announced to the [lobby room](#rooms) through `lobby.updated {lobby}`. An empty lobby is deleted. A disconnected lobby member returns to browsing after reconnecting.
+On success the selector receives `ROBOT_SELECTED {lobby}` and every *other* member of the [lobby room](#the-lobby-room) receives `lobby.updated {lobby}`.
 
-The following diagram documents the lobby lifecycle:
+![Robot selection](figures/robot-selection.svg)
 
-![Lobby lifecycle sequence](figures/lobby-lifecycle.svg)
+Source: [figures/robot-selection.mmd](figures/robot-selection.mmd)
 
-Source: [figures/lobby-lifecycle.mmd](figures/lobby-lifecycle.mmd)
 
-## Game has started
+### Leaving
+
+The owner is the earliest-joined member still present. When the owner leaves, the next-earliest member becomes owner.
+
+`lobby.leave {}` gives up the seat and answers `LEFT`. The service removes the connection from the [lobby room](#the-lobby-room) before releasing the seat, so the departing member is not sent the snapshot announcing its own departure. A lobby whose last member leaves is deleted.
+
+![Leaving a lobby](figures/lobby-leaving.svg)
+
+Source: [figures/lobby-leaving.mmd](figures/lobby-leaving.mmd)
+
+Losing a connection is not the same as leaving. The seat is held for a ten-second grace period: the roster shows that member as `connected: false` and everyone receives an updated lobby, but the seat is released — and the membership dropped — only if the grace period elapses without a reconnect.
+
+![Losing a connection in a lobby](figures/lobby-disconnect.svg)
+
+Source: [figures/lobby-disconnect.mmd](figures/lobby-disconnect.mmd)
+
+### Starting the game
+
+Only the owner may start.
+
+Every member must be connected. If any seat is unbound the start is refused with `LOBBY_MEMBER_DISCONNECTED` and the lobby is left untouched, so the owner can try again once the member is back or the grace period has dropped them.
+
+Otherwise the service creates the game, seats the members, moves each connection out of the [lobby room](#the-lobby-room) and into the game's [public room](#the-public-game-room) and its own [private room](#the-private-player-room), and deletes the lobby. Each player then receives `game.started {lobbyId, initialization}` through their own private room, and the owner's command answers `STARTED {gameId}`.
+
+[Initialization](#initialization) describes what that snapshot contains.
+
+![Starting the game](figures/lobby-start.svg)
+
+Source: [figures/lobby-start.mmd](figures/lobby-start.mmd)
+
+## Playing a game
 ### Game lifecycle
 A game is always in one lifecycle state: `active`, `paused`, `aborted`, or `finished`. While the game is `active` it can be in one of these phases: `programming` or `activation`. A phase only exists while the game is active. Pausing does not clear the current phase, it is remembered and restored once the game resumes.
 
 The diagram below shows every state and every transition between them:
 
-![Game lifecycle](game-lifecycle-statemachine.svg)
+![Game lifecycle](figures/game-lifecycle-statemachine.svg)
+
+Source: [figures/game-lifecycle-statemachine.puml](figures/game-lifecycle-statemachine.puml)
 
 - **`programming` → `activation`**, once every player has submitted their program. See [Programming](#programming).
 - **`activation` → `programming`**, once all five registers have resolved and no robot has won. See [Dealing the next hand](#dealing-the-next-hand).
 - **`active` → `finished`**, when a robot completes the final checkpoint. See [Winning](#winning).
 - **`active` → `paused`**, when a player disconnects. See [Pausing on disconnection](#pausing-on-disconnection).
-- **`paused` → `active`**, once all remaining players are connected. This can happen when the last disconnected player reconnects or when a vote removes them from the game. See [Restoring the connections](#restoring-the-connections).
+- **`paused` → `active`**, once all remaining players are connected. This can happen when the last disconnected player reconnects or when a vote removes them from the game. See [Reconnecting](#reconnecting).
 - **`active` or `paused` → `aborted`**, on an unrecoverable service failure. See [Aborting](#aborting).
 
 `aborted` and `finished` are final: once a game reaches either one, it does not change state again.
 
 ### Initialization
-The service creates a fresh game, moves every member into its public and private player rooms, and removes the lobby room and record. The service sends each player the following through their own `game:{gameId}:player:{playerId}` room:
+The service creates a fresh game, moves every member into its [public](#the-public-game-room) and [private](#the-private-player-room) player rooms, and removes the [lobby room](#the-lobby-room) and record. The service sends each player the following through their own [private room](#the-private-player-room):
 
-`game.started {lobbyId, initialization: {outcome: JOINED, assignment, state, hand, programSubmitted}}`
+`game.started {lobbyId, initialization: {outcome: JOINED, assignment, state, hand, program, programSubmitted}}`
 
-`state` includes `serverTime` and `programmingTimer`. The private `program` contains five register slots, each a card or `null`. Initialization restores the player's current selection or finalized program.
+`assignment` tells the client which `playerId` and `robotId` are its own, `hand` holds its cards, and `program` starts as five empty register slots with `programSubmitted` false.
 
-`state.proposals` contains the open proposals and their current tallies. The client uses an empty list when this field is absent.
+`state` is the public game state every player shares, including `board` with the map's tiles and `robots` with each robot's position and facing.
 
-Each robot in the public game state includes the `robotSpriteId` selected by its player in the lobby, alongside the server-assigned `colour`.
+Each robot carries the `robotSpriteId` and `colour` chosen by its player in the lobby.
 
-Each map has six starting tiles. When the game starts, the service places every robot on a random free starting tile.
+The board's start tiles decide where robots begin. Robots are placed in roster order, each taking the first free tile, so the earliest-joined member starts on the first one. Every robot starts facing north.
 
 ### Programming
-During the programming phase, each player submits five distinct card IDs in register order for the current round.
 
-The client sends:
+Each player holds a private deck and is dealt a hand of nine cards from it. Five go into the player's five registers, in order; the rest are discarded when the program is submitted.
+
+The first hand arrives in `game.started` as `initialization.hand`. Later rounds deal through `cards.dealt` — see [Dealing the next hand](#dealing-the-next-hand).
+
+#### Submitting
+
+While choosing, the client saves its current selection:
+
+`game.updateRegisters {cardIds}`
+
+Five entries in register order, each a card ID from the player's hand or `null` for a slot not yet filled. The service acknowledges with `ACCEPTED`. Saving is what lets the service keep the cards already placed if the round ends on the deadline.
+
+To lock the program in, the client sends:
 
 `program.submit {cardIds}`
 
-A successful submission receives:
+All five entries must now be filled, distinct, and drawn from the player's hand. Anything else is `INVALID_PROGRAM`. The service acknowledges with `ACCEPTED` and sends the player their own five cards back privately through `program.finalized` with `reason: SUBMITTED`.
 
-`ACCEPTED`
+Submitting is final: the service discards the rest of that player's hand, and any further `program.submit` or `game.updateRegisters` from them is rejected with `ALREADY_SUBMITTED` for the rest of the round.
 
-The server then emits:
+Once every player has submitted, the phase moves to [activation](#activation).
 
-`program.submitted {gameId, playerId}`
+#### What other players see
 
-to the [public room](#rooms).
+Each player's registers appear in the public game state as five slots in register order:
 
-This announces that the player's program is finalized. The service also sends the five cards privately through `program.finalized`, with `reason: SUBMITTED`.
+| Slot | Meaning |
+|---|---|
+| `{status: EMPTY}` | nothing placed yet |
+| `{status: HIDDEN}` | a card is placed, but not which one |
+| `{status: REVEALED, instruction}` | the register has already been executed |
 
-### Public registers
+As a player edits their selection, the [public room](#the-public-game-room) receives `game.registersChanged {gameId, playerId, registers}`, so everyone can see how far along the others are without seeing which cards they chose. When a player locks their program in, the room receives `program.submitted {gameId, playerId}`.
 
-`PlayerState.registers` holds five slots in register order. `{status: EMPTY}` means no card is placed, `{status: HIDDEN}` means a card is placed without exposing its identity, and `{status: REVEALED, instruction}` shows an already-executed register. EMPTY and HIDDEN carry only their status. Each player's hand stays private.
+A slot becomes `REVEALED` during activation, as `robot.actionResolved` reports the card that just ran, and stays that way until the next hand resets all five to `EMPTY`. A player's hand itself is never public.
 
-While programming, the client sends `game.updateRegisters {cardIds}` with its current register selection. Each of the five entries is a card ID or `null` for an empty slot. Sending the selected IDs lets the service preserve assigned cards when time expires.
+![Programming](figures/programming.svg)
 
-The service acknowledges the update and broadcasts `game.registersChanged {gameId, playerId, registers}` with HIDDEN and EMPTY slots. The private selection is also included in `game.started` and `membership.get`.
-
-`NOT_A_MEMBER` rejects a connection without valid transport ownership of the game and player; `PLAYER_NOT_IN_GAME` reports that the resolved player is absent from the domain game's roster. `GAME_PAUSED`, `GAME_ABORTED` and `GAME_FINISHED` report the corresponding lifecycle state rather than `WRONG_PHASE`. Rejected lifecycle updates do not mutate registers or broadcast `game.registersChanged`.
-
-The client reveals a slot from `robot.actionResolved`, which carries `playerId`, `registerIndex` and `instruction`. `game.started` and `membership.get` include every player's registers, revealed slots included, until the next hand resets them to five EMPTY slots.
+Source: [figures/programming.mmd](figures/programming.mmd)
 
 ### Programming timer
 
-The first accepted `program.submit` starts a shared 30-second countdown. The service broadcasts:
+The first accepted `program.submit` starts a shared 30-second countdown; later submissions do not restart it. Whenever the timer changes, the [public room](#the-public-game-room) receives:
 
 `program.timerChanged {gameId, serverTime, timer}`
 
-`serverTime` and `deadline` are Unix timestamps in milliseconds. `PublicGameState.programmingTimer` contains the same timer state.
+| `timer` | Meaning |
+|---|---|
+| `{status: IDLE}` | nobody has submitted yet |
+| `{status: RUNNING, deadline}` | programming is open until `deadline` |
+| `{status: CLOSED}` | programming has ended |
 
-An authenticated connection can send `clock.get {}` to obtain `CLOCK {serverTime}`
-through its acknowledgement. The service reads the timestamp immediately before
-sending the reply, allowing clients to measure a round trip and estimate the
-server clock. No lobby or game membership is required. Invalid payloads receive
-`INVALID_REQUEST`; the request does not change game state or broadcast events.
+`serverTime` and `deadline` are Unix timestamps in milliseconds, and the public game state carries the same timer state as `programmingTimer`.
 
-When a RUNNING timer arrives or a connection resumes, the client samples `clock.get`,
-recording `sentAt` and `receivedAt` with `performance.now()`. In the reply callback,
-it estimates `midpoint = sentAt + (receivedAt - sentAt) / 2` and anchors
-`localDeadline = midpoint + (deadline - serverTime)` using the reply's timestamp.
-The display counts down from `localDeadline - performance.now()`, independently of
-timer-event delivery, rendering delays and the browser's wall clock. The midpoint
-assumes similar travel times in both directions; the server enforces the deadline.
-Old connection or timer replies are ignored. A failed sample keeps an existing
-estimate; without one, the numeric countdown stays hidden until a sample succeeds.
+The timer event says when the deadline falls on the *server's* clock. A client cannot simply count down to that moment, because its own clock may be minutes out — browser clocks drift, and users change them.
 
-| State | Payload | Meaning |
-|---|---|---|
-| Idle | `{status: IDLE}` | Waiting for the first submission. |
-| Running | `{status: RUNNING, deadline}` | Programming is open until the deadline. |
-| Closed | `{status: CLOSED}` | Programming has ended. |
+Subtracting gives a duration instead: `deadline - serverTime` is how much time was left when the service sent the event. But the client does not know how long that event spent in transit, so it does not know how stale the figure is.
 
-When all players submit or the deadline expires, the service finalizes the programs. At expiry, it preserves accepted register selections and fills missing slots. Each affected player receives `program.finalized {gameId, playerId, reason: TIMEOUT, cards}` privately and replaces their selection with the returned five cards.
+`clock.get {}` closes that gap. The client sends it and the service replies `CLOCK {serverTime}`, reading the clock immediately before replying. Because the client timed the round trip itself, it knows that timestamp was true about half a round trip ago — enough to turn the service's deadline into a countdown it can run on its own stopwatch.
 
-For both submission and timeout, the public room receives `game.registersChanged` with five HIDDEN slots and `program.submitted`. The service sends finalization events before the CLOSED timer event, followed by activation events. Further programming requests receive `WRONG_PHASE`.
+No membership is required, and the service enforces the deadline regardless of what any client displays.
 
-On reconnect, the service sends the current timer with a fresh `serverTime`; `membership.get` includes the timer and the player's private program. The existing [reconnection flow](#game-membership) applies.
+#### When the deadline passes
 
-A disconnect pauses gameplay without extending the programming deadline. At expiry, the service finalizes programs and sends CLOSED; activation waits until all remaining members are connected.
+Players who have not submitted have their programs completed for them: the cards they placed are kept and the gaps filled from the rest of their hand. They receive `program.finalized {gameId, playerId, reason: TIMEOUT, cards}` privately. The timer then goes `CLOSED` and activation begins. A submission that arrives a moment late is rejected with `WRONG_PHASE`.
 
-#### Timer sequence
+A disconnect pauses gameplay but does not extend the deadline. Programs are still finalized when it passes; activation waits until every remaining player is connected.
 
-This sequence shows the timer messages for two players. Public register updates and activation are described in their own sections.
+![Programming timer](figures/programming-timer.svg)
 
-```mermaid
-sequenceDiagram
-    participant A as Client A
-    participant S as Game Service
-    participant B as Client B
-
-    A->>S: program.submit {cardIds}
-    S-->>A: Acknowledgement: ACCEPTED
-    S-->>A: program.finalized (SUBMITTED)
-    S-->>B: program.submitted {gameId, playerId: A}
-    S-->>A: program.timerChanged (RUNNING)
-    S-->>B: program.timerChanged (RUNNING)
-
-    alt B submits before expiry
-        B->>S: program.submit {cardIds}
-        S-->>B: Acknowledgement: ACCEPTED
-        S-->>B: program.finalized (SUBMITTED)
-    else Timer expires
-        Note over S: Preserve B's selection and fill missing registers
-        S-->>B: program.finalized (TIMEOUT)
-    end
-    S-->>A: program.submitted {gameId, playerId: B}
-    S-->>A: program.timerChanged (CLOSED)
-    S-->>B: program.timerChanged (CLOSED)
-    Note over A,B: Activation follows
-```
+Source: [figures/programming-timer.mmd](figures/programming-timer.mmd)
 
 ### Activation
 
-Once all remaining players have finalized programs, the service resolves the five registers in order. Within each register, eligible robots act according to antenna priority. Priority is recalculated after each robot action before the next robot acts.
+Once every player has a finalized program, the service resolves the five registers in order. Activation is a single ordered stream of steps: each one emits either a resolved robot action or a board effect, and clients apply them in the order they arrive.
 
-Each resolved action is emitted to the [public room](#rooms) as:
+Within a register, robots act one at a time in antenna priority — nearest to the antenna first. Priority is recomputed before every action, so pushing a robot changes who moves next.
 
-`robot.actionResolved`
+Each resolved action is emitted to the [public room](#the-public-game-room) as `robot.actionResolved`. It reports which register ran, which robot acted, what its card did, where that robot and any robots it moved ended up, and any reboots the action caused.
 
-Clients must process resolved actions in the order in which they are received.
+![Activation](figures/activation.svg)
 
-The event carries `playerId`, `registerIndex` and `instruction`, so each client reveals that player's register as the action plays.
+Source: [figures/activation.mmd](figures/activation.mmd)
 
-A movement card can push a chain of robots. A wall or the antenna blocks the whole step. Pushed robots keep their facing direction and pending actions.
+#### Decisions
 
-Movement resolves one square at a time. Entering a pit or leaving the board starts a reboot. The move stops if the acting robot falls. If a pushed robot falls, the acting robot can continue its move.
+Some steps ask their owner a question before activation can continue. Sandbox Routine and Weasel Routine let the player choose what the card does, and a reboot lets them choose which way the robot faces when it lands. Either way the stream stops until the answer arrives.
 
-Each map has four `REBOOT` tiles. Their `clearanceDirection` is shown as a small rounded triangle on the outgoing edge. The server tries pads from nearest to farthest, with ties in reading order. An occupied pad is usable if its blocker can move one square along the triangle into an empty, safe space without crossing a wall. The blocker keeps its facing. If no pad is usable, the server picks the nearest free safe tile to the closest pad.
+The service emits `game.decisionsChanged` twice for the same moment: to the chooser's [private room](#the-private-player-room) carrying the question and its legal options, and to everyone else in the [public room](#the-public-game-room) excluding them. Both carry `decisionPlayerId`, so every client knows who is being waited on. A `null` means nothing is pending.
 
-Activation waits for each rebooting robot's owner in fall order. The existing `game.decisionsChanged` event includes public fall and landing data for playback. A `startedAction` in the first update plays the acting robot’s card or the simultaneous conveyor arrivals before the fall. The chooser receives a reboot decision in their decision group, which is also restored on reconnect. After the fall finishes, the chooser confirms a cardinal orientation through `game.submitDecisions`.
+The chooser answers with:
 
-The final `robot.actionResolved` event includes `position` for the acting robot and `pushedRobots` for any other robots whose position or facing changed. Its `reboots` list records each reboot in fall order and gives the robot, `fellAt` (a pit or a square just off the board), and `landedAt` (the reboot destination). A robot can cross the same pad it lands on. On Test Map, `MOVE_3` south from (13,1) crosses (13,2), falls at (13,4), and lands back at (13,2).
+`game.submitDecisions {groupId, answers}`
 
-When the final action has `rebootsStaged`, its reboot entries are the report of motion already sent through `game.decisionsChanged`. Apply its final states when the action plays. For each landing, animate any blocker from `clearance.from` to `clearance.to` before the rebooting robot appears with the reported `orientation`. A pushed robot that lands on its original tile and keeps its facing can appear only in `reboots`.
+The service checks the answer against the group it is actually waiting on and the player who owes it, so a stale or repeated submission cannot advance activation a second time. Anything that does not match is `INVALID_DECISIONS`. Once accepted, the stream resumes.
 
-#### Player decisions
+![Decisions](figures/decisions.svg)
 
-Sandbox Routine and Weasel Routine open a decision group when they activate, including
-when played through Again or Repeat Routine. The service supports one decision per
-activation and waits for that player's answer.
-The player receives `game.decisionsChanged` with the ordered `decisionGroup` and its legal
-options. Other members receive the same event with only `gameId` and `decisionPlayerId`.
-A null `decisionPlayerId` clears the pending status.
+Source: [figures/decisions.mmd](figures/decisions.mmd)
 
-Done sends `game.submitDecisions {groupId, answers}`, with one `{decisionId, option}` per
-decision. The service validates the full submission against the active group and its owner
-before accepting it. Stale or duplicate submissions cannot advance activation again.
-The resolved action still uses `robot.actionResolved` for playback.
+#### Board effects
 
-On reconnect, `membership.get` restores the group in the chooser's private initialization.
-Disconnecting preserves the group and pauses the game. Leaving clears the departing
-player's group so play can continue.
+Once every robot in a register has acted, the board itself acts. The service runs a fixed sequence of steps, each working from the state the previous one left: conveyors move robots in three passes, blue twice, then green, then gears turn them, then checkpoints are scored.
 
-#### Activation ordering
+Each step that changes anything is emitted to the [public room](#the-public-game-room) as `environment.stepResolved`, naming its `kind`:
 
-The antenna is located at the top centre of the board and faces south.
+| `kind` | Reports |
+|---|---|
+| `CONVEYORS` | the robots a belt moved, and where they ended up |
+| `GEARS` | the robots a gear turned, which changes their facing without moving them |
+| `CHECKPOINTS` | the players who advanced a checkpoint |
 
-The test board uses:
+A step with nothing to report emits no event, so clients see only what actually happened.
 
-- position (10, 0)
-- direction Math.PI / 2
+![Board effects](figures/board-effects.svg)
 
-Robots cannot enter the antenna square.
-
-The priority algorithm calculates the activation order based on the game rules.
-
-
-### Checkpoint progress
-Some tiles hold checkpoints. The demo board places checkpoint 1 at `(10, 6)` and checkpoint 2 at `(8, 9)`.
-
-The `CHECKPOINTS` step of `environment.stepResolved` replaces `player.checkpointProgress`.
-
-### Winning
-A player wins when their robot completes the final checkpoint, so `lastCheckpoint` reaches `checkpointCount`. Checkpoints use each robot’s final position. Robots cannot share a space, so only one robot can win. A board without checkpoints has no winner.
-
-This is the `active` → `finished` transition, and it is final. The game ends at once: remaining registers are not resolved and no new hand is dealt. The service broadcasts to the [public room](#rooms):
-
-`game.won {gameId, playerId, username}`
-
-The event follows the final `CHECKPOINTS` step. `PublicGameState.winner` holds the winner's `{playerId, username}`, or `null` while the game runs, so reconnecting players also see the result. The service records the username when the game is won, so it is still sent after the winner has left.
-
-After a win, `program.submit` is rejected with `GAME_FINISHED`. Players leave with `game.leave`, and the game is removed when the last member leaves.
-
-The client shows the winner once the remaining actions have played, with a button to leave the game.
-
-### Aborting
-If the service hits a failure it cannot recover from, the game moves straight to `aborted`, from either `active` or `paused`. This is a safety mechanism and not an expected part of play like winning or pausing. Like winning it is game ending and permanent.
-
-The server broadcasts this to the [public room](#rooms) with `game.aborted {gameId}`. See [Errors and rejections](#errors-and-rejections) for the full payload.
+Source: [figures/board-effects.mmd](figures/board-effects.mmd)
 
 ### Dealing the next hand
 
@@ -317,50 +364,66 @@ Each player receives:
 
 `cards.dealt {gameId, playerId, cards}`
 
-through the player's [private room](#rooms).
+through the player's [private room](#the-private-player-room).
 
-A new hand may arrive while the client is still playing animations from the previous activation. The client stores the new hand immediately and enables programming after queued resolved actions have finished playing. If another player starts the shared timer first, the client finishes that playback immediately so the hand becomes available.
+Each hand goes out before the timer resets to `IDLE`, so no client is told the new round is open before it has cards to play. From there the round begins again at [Programming](#programming).
 
-The new hand also opens the next programming round, so the client resets every player's registers to five EMPTY slots when its own hand arrives. A player who reconnects after that point gets the reset registers from `membership.get`.
+![Dealing the next hand](figures/next-hand.svg)
 
-The service sends each private hand before broadcasting `program.timerChanged` with `IDLE` for the new round. If the next round timer starts while a client is still playing the previous round, the client finishes queued actions immediately and makes the new hand available.
+Source: [figures/next-hand.mmd](figures/next-hand.mmd)
 
-### Game sequence
+### Winning
 
-The following sequence shows the general game flow while connected and unpaused. Timer and private finalization messages are shown in the [timer sequence](#timer-sequence).
+A player wins when their robot reaches the final checkpoint. This is the `active` → `finished` transition and it is final: the stream stops where it is, remaining registers go unresolved, and no new hand is dealt.
 
-Both players have received their initial hands through game.started or membership.get.
-![Game round sequence](figures/game-round.svg)
+The service broadcasts to the [public room](#the-public-game-room):
 
-Source: [figures/game-round.mmd](figures/game-round.mmd)
+`game.won {gameId, playerId, username}`
 
+The event follows the checkpoint step that caused it. `winner` in the public state holds the same `{playerId, username}` and is `null` while the game runs, so a player who reconnects afterwards still learns the result. The username is recorded at the moment of winning, so it is still reported after the winner has left.
 
-### Game Membership
+Gameplay commands are then rejected with `GAME_FINISHED`. Players leave with `game.leave`, and the game is removed when the last one goes.
 
-A player's game membership and their authenticated session are both independent of their Socket.IO connection to the server. Losing the connection does not mean losing the player's spot in the game. When the connection is lost, the game is paused and the server rejects further gameplay submissions it receives. The client reflects this by indicating that it is disconnected and disables gameplay until the connection and game state have been restored.
+### Aborting
+If the service hits a failure it cannot recover from, the game moves straight to `aborted`, from either `active` or `paused`. This is a safety mechanism and not an expected part of play like winning or pausing. Like winning it is game ending and permanent.
 
-A membership can only be owned by one live connection at a time: the first connection to reclaim it — whether through automatic Socket.IO recovery or an explicit `membership.get {}` — becomes its owner, and a later connection attempting the same claim receives `ALREADY_HAS_MEMBERSHIP` instead, leaving the authenticated session unaffected.
+The server broadcasts this to the [public room](#the-public-game-room) with `game.aborted {gameId}`. See [Errors and rejections](#errors-and-rejections) for the full payload.
+
+### Leaving a game
+
+An explicit `game.leave {}` removes the owning connection's player and robot, frees the occupied tile, and revokes its [public](#the-public-game-room) and [private](#the-private-player-room) room access. It answers `LEFT`. Remaining members receive `game.playerLeft {gameId, playerId, robotId}` through the public room. A disconnected player remains a member: disconnecting is not leaving.
+
+### Interruptions
 
 #### Pausing on disconnection
-When the server detects that a player has disconnected, it pauses the game. This is the `active` → `paused` transition: no further action executes until the game resumes, including one that was already scheduled when the disconnect was detected. The current game state is preserved, including the current phase (`programming` or `activation`).
 
-The server announces this to the [public room](#rooms):
+When the service detects that a player has disconnected, it pauses the game. This is the `active` → `paused` transition: no further action runs until play resumes, including one that was already scheduled when the disconnect was detected.
+
+The service announces it to the [public room](#the-public-game-room):
 
 `game.playerConnectionChanged {gameId, playerId, connected: false, paused: true}`
 
-Currently, the game pauses whenever any client disconnects, regardless of the circumstances. This is being evaluated for changes in a future version: pausing unconditionally on every disconnect could be exploited to stall, and a more restrictive policy for when a disconnect actually triggers a pause may be introduced to prevent this kind of abuse (see issue #221).
+A pause does not stop the programming timer. If the game pauses while players are still programming, the deadline arrives as scheduled and every program is finalized — the round does not wait for the missing player.
+
+What a pause does stop is activation: the next step only runs once every remaining player is connected. So a disconnected player cannot gain thinking time, but they can hold activation up indefinitely. The others can [vote to remove them](#voting-to-remove-a-disconnected-player).
+
+A pause therefore ends one of two ways: the player comes back, or the others remove them.
+
+![How a pause ends](figures/pause.svg)
+
+Source: [figures/pause.mmd](figures/pause.mmd)
 
 #### Voting to remove a disconnected player
 
-While at least one player is connected, the Game Service opens a `KICK_DISCONNECTED_PLAYER` proposal for each disconnected player. The pop-up shows how many players have voted and how many votes are needed. A connected player votes by sending `game.vote {proposalId}`. A kick requires two-thirds of the connected players to vote in favour, rounded up.
+While a game is paused, each disconnected player becomes the target of a `KICK_DISCONNECTED_PLAYER` proposal. Connected players vote with:
 
-When a player leaves, disconnects, or reconnects, the service recalculates the threshold. Open proposals keep their IDs and the votes of players who remain connected. A voter who disconnects can vote again after reconnecting. A single departure can lower the threshold enough for several proposals to pass.
+`game.vote {proposalId}`
 
-If the target reconnects, the service closes their proposal. If everyone disconnects, the service closes all proposals. Later proposals start with new IDs and zero votes.
+A kick needs two thirds of the connected players in favour, rounded up. A proposal closes when its target reconnects.
 
-The service broadcasts the current list of proposals and their tallies in `game.votesChanged`. When a kick passes, the service removes the player's membership and robot and sends `game.playerLeft` with the current pause state before broadcasting the updated list. Play resumes once all remaining players are connected.
+The proposals and their tallies are broadcast to the [public room](#the-public-game-room) as `game.votesChanged`. When a kick passes, the service removes that player's membership and robot and sends `game.playerLeft`. Play resumes once every remaining player is connected.
 
-#### Restoring the connections
+#### Reconnecting
 
 After an unexpected connection loss, the client attempts to reconnect automatically through Socket.IO. If Socket.IO can reestablish the connection, it will try to replay missed events through its [connection state recovery mechanism](https://socket.io/docs/v4/connection-state-recovery).
 
@@ -369,47 +432,16 @@ There are two possible outcomes:
 1. Connection state recovery succeeds and missed events are replayed.
 2. Connection state recovery fails, so the client establishes a new authenticated Socket.IO connection and calls `membership.get` to obtain a fresh authoritative snapshot.
 
-##### Successful connection state recovery 
+##### Successful connection state recovery
 If recovery succeeds, Socket.IO replays the missed events. The client applies them in order on top of its retained local game state.
 
 ![Successful connection state recovery sequence](figures/reconnect-recovery-success.svg)
 
-After connection recovery, a client with an unacknowledged or failed register save requests `membership.get` before enabling programming. It restores the authoritative private selection or finalized program from that snapshot.
-
 Source: [figures/reconnect-recovery-success.mmd](figures/reconnect-recovery-success.mmd)
 
 ##### Failed connection state recovery
-If state recovery is unsuccessful, the client reinitializes by sending `membership.get {}`, the same command used for normal game initialization. If the user is still a game member, the server reattaches the connection to their existing player membership and returns the current authoritative state through `IN_GAME {initialization, user}`. The client replaces its local game state with this initialization before processing further game events.
+If state recovery is unsuccessful, the client reinitializes by sending `membership.get {}`, the same command used for normal game initialization. If the user is still a game member, the service reattaches the connection to their existing player membership and returns the current authoritative state through `IN_GAME {initialization, user}`. The client replaces its local game state with this initialization before processing further game events.
 
 ![Failed connection state recovery sequence](figures/reconnect-recovery-failure.svg)
 
 Source: [figures/reconnect-recovery-failure.mmd](figures/reconnect-recovery-failure.mmd)
-
-The game remains paused while any remaining player is disconnected. If the last disconnected player reconnects, `game.playerConnectionChanged` carries `paused: false`. If a vote removes that player, `game.playerLeft` carries the current pause state. The client closes the disconnect pop-up when play resumes.
-
-A player removed by a vote cannot recover buffered events from their former game rooms. On reconnect, `membership.get` returns `NO_MEMBERSHIP {user}` and the client returns to lobby browsing.
-
-#### Leaving a game
-
-An explicit `game.leave {}` removes the owning connection's player and robot, frees the occupied tile, and revokes its public/private room access. Remaining members receive `game.playerLeft {gameId, playerId, robotId}` through the [public room](#rooms). A disconnected player remains a member: disconnecting is not leaving.
-
-## Errors and rejections
-
-Most commands acknowledge failures with a specific outcome string rather than throwing. See [AsyncAPI](asyncapi.yaml), with a [rendered reference](asyncapi.html), for the exact payload shapes and the full set of rejection codes per command.
-
-If an unexpected service failure makes gameplay unrecoverable, members receive `game.aborted {gameId}` through the [public room](#rooms), and the game ends permanently.
-
-## Register-end environment
-
-After all robots execute their cards, the server resolves the implemented board
-effects in rulebook order. Each step uses the board state left by the previous
-step and applies its changes together. The client plays the results in server order.
-
-The conveyor passes run blue, blue, then green. Each pass with movement emits
-one `environment.stepResolved` event of kind `CONVEYORS`, with final robot poses
-and any reboots. For simultaneous falls, the server assigns reboot destinations
-by the fall squares in board reading order. A robot rebooted by a belt sits out
-the remaining conveyor passes in that register and loses its remaining program
-for the round.
-
-`Robot actions → Board effects → Next register or hand`
