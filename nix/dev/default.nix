@@ -11,6 +11,10 @@ let
     inherit pkgs nodejs;
   };
 
+  openapiPackages = import ./openapi.nix {
+    inherit pkgs;
+  };
+
   pnpm = pkgs.writeShellScriptBin "pnpm" ''
     exec ${nodejs}/bin/npm exec --yes --package=pnpm@10.9.0 -- pnpm "$@"
   '';
@@ -25,6 +29,7 @@ let
     withClient ? false,
     withGameService ? false,
     withAsyncapi ? false,
+    withOpenapi ? false,
     withDiagrams ? false,
     withEditor ? false,
     withBackend ? false,
@@ -34,6 +39,7 @@ let
       packages = [ nodejs pnpm pkgs.dbmate ]
         ++ pkgs.lib.optionals withBackend [ pkgs.process-compose pkgs.kratos pkgs.ory-hydra pkgs.mailpit pkgs.mkcert pkgs.nss.tools pkgs.caddy pkgs.xdg-utils ]
         ++ pkgs.lib.optionals withAsyncapi asyncapiPackages
+        ++ pkgs.lib.optionals withOpenapi openapiPackages
         ++ pkgs.lib.optionals withDiagrams [ pkgs.plantuml-c4 pkgs.mermaid-cli ]
         ++ pkgs.lib.optionals withEditor [ editor ]
         ++ pkgs.lib.optionals withBrowser [ pkgs.firefox ];
@@ -54,6 +60,7 @@ in {
     withClient = true;
     withGameService = true;
     withAsyncapi = true;
+    withOpenapi = true;
     withDiagrams = true;
     withBackend = true;
   };
@@ -78,12 +85,17 @@ in {
     packages = [ nodejs ] ++ asyncapiPackages;
   };
 
+  openapi = pkgs.mkShell {
+    packages = openapiPackages;
+  };
+
   # Full project environment with the optional project editor.
   with-editor = mkProjectShell {
     setupCommand = "pnpm run install-dev";
     withClient = true;
     withGameService = true;
     withAsyncapi = true;
+    withOpenapi = true;
     withDiagrams = true;
     withEditor = true;
     withBackend = true;
@@ -96,6 +108,7 @@ in {
     withClient = true;
     withGameService = true;
     withAsyncapi = true;
+    withOpenapi = true;
     withBackend = true;
     withBrowser = true;
   };
