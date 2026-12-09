@@ -6,8 +6,8 @@ import {
   emptyRequestSchema, lobbyRequestSchema, createLobbyRequestSchema, robotSelectionRequestSchema,
   type EmptyRequest, type LobbyRequest, type CreateLobbyRequest, type RobotSelectionRequest,
   type LobbyListResult, type LobbyJoinResult, type LobbyLeaveResult, type LobbyStartResult, type RobotSelectionResult,
+  type RobotSpriteId,
 } from '@robo-rally/game-events'
-import { robotCatalog } from '@/domain/game/robotCatalog'
 import { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { LobbySession, type ConnectedLobbyMember } from '@/transport/socketio/LobbySession'
@@ -17,6 +17,12 @@ import { logError } from '@/logger'
 
 function palette(context: SocketContext): readonly string[] {
   return context.colors.loadOffered().map((color) => color.hex)
+}
+
+function startingRobotId(context: SocketContext): RobotSpriteId {
+  const offered = context.robots.loadOffered()[0]
+  if (offered === undefined) throw new Error('No robot is offered, so nobody can be seated')
+  return offered.id
 }
 
 export function leaveLobby(context: SocketContext, socket: GameSocket): Result<void, 'NO_MEMBERSHIP' | 'NOT_A_MEMBER'> {
@@ -58,7 +64,6 @@ export function handleListLobbies(
     run: (_user, ack) => {
       ack({
         outcome: 'LOBBIES_FOUND',
-        robots: robotCatalog,
         lobbies: context.registry.lobbies.map((lobbySession) => presentLobbySummary(lobbySession.lobby, lobbySession.map)),
       })
     },
@@ -88,7 +93,13 @@ export function handleCreateLobby(
           : { outcome: 'ALREADY_HAS_MEMBERSHIP' })
       }
       // Seat the owner before registering anything, so a failed room join retains no lobby.
-      const lobby = new Lobby(name, { id: map.id, maxPlayers: map.board.maxPlayers }, user, palette(context))
+      const lobby = new Lobby(
+        name,
+        { id: map.id, maxPlayers: map.board.maxPlayers },
+        user,
+        startingRobotId(context),
+        palette(context),
+      )
       const lobbySession = new LobbySession(context.io, lobby, map)
       lobbySession.attach(socket)
       context.registry.addLobby(lobbySession)
@@ -119,7 +130,7 @@ export function handleJoinLobby(
           : { outcome: 'ALREADY_HAS_MEMBERSHIP' })
       }
       if (lobbySession.lobby.isFull) return ack({ outcome: 'LOBBY_FULL' })
-      lobbySession.join(socket, palette(context))
+      lobbySession.join(socket, startingRobotId(context), palette(context))
       context.registry.setActiveMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
       ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
     },
@@ -135,7 +146,7 @@ export function handleSelectRobot(
   withValidatedRequest({
     socket, command: 'lobby.selectRobot', schema: robotSelectionRequestSchema, payload, acknowledge,
     resolve: (user, data) => {
-      if (!robotCatalog.some((robot) => robot.id === data.robotSpriteId)) {
+      if (!context.robots.loadOffered().some((robot) => robot.id === data.robotSpriteId)) {
         return err({ outcome: 'INVALID_REQUEST' as const })
       }
       const lobbySession = context.registry.getCurrentLobby(user.userId)

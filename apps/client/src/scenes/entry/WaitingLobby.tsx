@@ -1,11 +1,18 @@
-import type { LobbyState } from '@robo-rally/game-events'
+import type { LobbyState, RobotDefinition } from '@robo-rally/game-events'
 import RobotPreview from './RobotPreview.tsx'
 import { robotOptionFor } from './robotPreviews.ts'
 import './WaitingLobby.css'
 
-type Props = { lobby: LobbyState; userId: string; disabled: boolean; onStart: () => void; onLeave: () => void }
+type Props = {
+  lobby: LobbyState
+  robots: readonly RobotDefinition[]
+  userId: string
+  disabled: boolean
+  onStart: () => void
+  onLeave: () => void
+}
 
-export default function WaitingLobby({ lobby, userId, disabled, onStart, onLeave }: Props) {
+export default function WaitingLobby({ lobby, robots, userId, disabled, onStart, onLeave }: Props) {
   const owner = lobby.ownerUserId === userId
   const emptySeats = Math.max(0, lobby.maxPlayers - lobby.players.length)
   const reconnecting = lobby.players.some((player) => !player.connected)
@@ -21,7 +28,7 @@ export default function WaitingLobby({ lobby, userId, disabled, onStart, onLeave
           {lobby.players.map((player) => {
             const self = player.userId === userId
             const playerIsOwner = player.userId === lobby.ownerUserId
-            const robot = lobby.robots.find((option) => option.id === player.robotSpriteId)
+            const robot = robots.find((option) => option.id === player.robotSpriteId)
             const playerColor = player.colorHex
             const seatClasses = ['waiting-lobby__seat']
             if (self) seatClasses.push('waiting-lobby__seat--self')

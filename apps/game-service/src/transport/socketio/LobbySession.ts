@@ -1,5 +1,5 @@
 import { err, ok, type Result } from 'neverthrow'
-import type { User } from '@robo-rally/game-events'
+import type { RobotSpriteId, User } from '@robo-rally/game-events'
 import { Lobby, type LobbyMember } from '@/domain/lobby/Lobby'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import type { CatalogMap } from '@/maps/MapCatalog'
@@ -49,8 +49,8 @@ export class LobbySession {
     return true
   }
 
-  join(socket: GameSocket, palette?: readonly string[]): void {
-    this.lobby.addMember(socket.data.user, palette)
+  join(socket: GameSocket, robotSpriteId: RobotSpriteId, palette: readonly string[]): void {
+    this.lobby.addMember(socket.data.user, robotSpriteId, palette)
     this.attach(socket)
     this.announceLobby()
   }

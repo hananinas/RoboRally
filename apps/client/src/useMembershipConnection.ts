@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ColorOption, LobbySummary, MapId, MapSummary, RobotSpriteId, ServerToClientEvents } from '@robo-rally/game-events'
+import type { ColorOption, LobbySummary, MapId, MapSummary, RobotDefinition, RobotSpriteId, ServerToClientEvents } from '@robo-rally/game-events'
 import useGameConnection from './scenes/active-game/useGameConnection.ts'
 import { createMembershipState, membershipReducer, type MembershipEvent } from './membershipState.ts'
 import useGameSocket, { ACKNOWLEDGEMENT_TIMEOUT_MS } from './useGameSocket.ts'
@@ -21,6 +21,7 @@ export default function useMembershipConnection() {
   const [maps, setMaps] = useState<readonly MapSummary[]>([])
   const [mapsLoaded, setMapsLoaded] = useState(false)
   const [colors, setColors] = useState<readonly ColorOption[]>([])
+  const [robots, setRobots] = useState<readonly RobotDefinition[]>([])
   const [listError, setListError] = useState<string | null>(null)
   const listAttempt = useRef(0)
 
@@ -115,6 +116,25 @@ export default function useMembershipConnection() {
   }, [socket])
 
   useEffect(() => {
+    const pending = new AbortController()
+    void fetch('/colors', { signal: pending.signal })
+      .then((response) => response.ok ? response.json() as Promise<readonly ColorOption[]> : [])
+      .then(setColors)
+      .catch(() => {
+        if (pending.signal.aborted) return
+        setColors([])
+      })
+    void fetch('/robots', { signal: pending.signal })
+      .then((response) => response.ok ? response.json() as Promise<readonly RobotDefinition[]> : [])
+      .then(setRobots)
+      .catch(() => {
+        if (pending.signal.aborted) return
+        setRobots([])
+      })
+    return () => pending.abort()
+  }, [])
+
+  useEffect(() => {
     if (membership.status !== 'browsing') return
     refreshLobbies()
     const pendingMaps = new AbortController()
@@ -129,18 +149,7 @@ export default function useMembershipConnection() {
         setMaps([])
         setMapsLoaded(true)
       })
-    const pendingColors = new AbortController()
-    void fetch('/colors', { signal: pendingColors.signal })
-      .then((response) => response.ok ? response.json() as Promise<readonly ColorOption[]> : [])
-      .then(setColors)
-      .catch(() => {
-        if (pendingColors.signal.aborted) return
-        setColors([])
-      })
-    return () => {
-      pendingMaps.abort()
-      pendingColors.abort()
-    }
+    return () => pendingMaps.abort()
   }, [membership.status, refreshLobbies])
 
   function joinLobby(lobbyId: string) {
@@ -211,7 +220,7 @@ export default function useMembershipConnection() {
   }
 
   return {
-    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, listError,
+    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError,
     joinLobby, startLobby, leaveMembership, refreshLobbies,
     createLobby,
     selectRobot,
