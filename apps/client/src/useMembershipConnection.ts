@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { LobbySummary, MapId, MapSummary, RobotSpriteId, ServerToClientEvents } from '@robo-rally/game-events'
+import type { ColorOption, LobbySummary, MapId, MapSummary, RobotSpriteId, ServerToClientEvents } from '@robo-rally/game-events'
 import useGameConnection from './scenes/active-game/useGameConnection.ts'
 import { createMembershipState, membershipReducer, type MembershipEvent } from './membershipState.ts'
 import useGameSocket, { ACKNOWLEDGEMENT_TIMEOUT_MS } from './useGameSocket.ts'
@@ -20,6 +20,7 @@ export default function useMembershipConnection() {
   const [lobbies, setLobbies] = useState<readonly LobbySummary[]>([])
   const [maps, setMaps] = useState<readonly MapSummary[]>([])
   const [mapsLoaded, setMapsLoaded] = useState(false)
+  const [colors, setColors] = useState<readonly ColorOption[]>([])
   const [listError, setListError] = useState<string | null>(null)
   const listAttempt = useRef(0)
 
@@ -128,7 +129,18 @@ export default function useMembershipConnection() {
         setMaps([])
         setMapsLoaded(true)
       })
-    return () => pendingMaps.abort()
+    const pendingColors = new AbortController()
+    void fetch('/colors', { signal: pendingColors.signal })
+      .then((response) => response.ok ? response.json() as Promise<readonly ColorOption[]> : [])
+      .then(setColors)
+      .catch(() => {
+        if (pendingColors.signal.aborted) return
+        setColors([])
+      })
+    return () => {
+      pendingMaps.abort()
+      pendingColors.abort()
+    }
   }, [membership.status, refreshLobbies])
 
   function joinLobby(lobbyId: string) {
@@ -199,7 +211,7 @@ export default function useMembershipConnection() {
   }
 
   return {
-    connection, game, membership, busy, lobbies, maps, mapsLoaded, listError,
+    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, listError,
     joinLobby, startLobby, leaveMembership, refreshLobbies,
     createLobby,
     selectRobot,

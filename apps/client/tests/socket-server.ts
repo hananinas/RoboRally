@@ -19,7 +19,6 @@ import type {
   UpdateRegisters,
   User,
 } from '@robo-rally/game-events'
-import { COLOR_PALETTE } from '@robo-rally/game-events'
 import { Server, type Socket } from 'socket.io'
 import {
   createPublicState,
@@ -305,6 +304,17 @@ const httpServer = createServer(async (request, response) => {
     send(200, { ready: true })
     return
   }
+  if (url.pathname === '/colors') {
+    send(200, [
+      { hex: '#4d8deb', name: 'Blue' },
+      { hex: '#4caf70', name: 'Green' },
+      { hex: '#db79a8', name: 'Pink' },
+      { hex: '#a67de0', name: 'Purple' },
+      { hex: '#e55f5f', name: 'Red' },
+      { hex: '#ffc107', name: 'Yellow' },
+    ])
+    return
+  }
   if (url.pathname === '/maps') {
     send(200, [
       { id: EMPTY_MAP_ID, name: 'Empty Map' },
@@ -432,7 +442,6 @@ io.on('connection', (socket) => {
     return {
       lobbyId: GAME_ID, name: lobbyName, map, ownerUserId: user.userId,
       playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'tank', connected: true }], robots,
-      colorPalette: [...COLOR_PALETTE],
     }
   }
   socket.on('clock.get', (_, acknowledge) => {
@@ -447,7 +456,7 @@ io.on('connection', (socket) => {
     acknowledge(fixture.started ? { outcome: 'IN_GAME', initialization: initialization(), user }
       : lobby ? { outcome: 'IN_LOBBY', lobby, user } : { outcome: 'NO_MEMBERSHIP', user })
   })
-  socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()], robots, colorPalette: [...COLOR_PALETTE] }))
+  socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()], robots }))
   socket.on('lobby.create', (payload, acknowledge) => {
     fixture.entryRequests.push({ event: 'lobby.create', socketId: socket.id, payload })
     lobby = lobbyState(payload.mapId, payload.name)

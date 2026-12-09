@@ -1,5 +1,4 @@
 import type { LobbyState, LobbySummary, MapSummary } from '@robo-rally/game-events'
-import { COLOR_PALETTE } from '@robo-rally/game-events'
 import { robotCatalog } from '@/domain/game/robotCatalog'
 import { Lobby } from '@/domain/lobby/Lobby'
 import type { CatalogMap } from '@/maps/MapCatalog'
@@ -32,6 +31,5 @@ export function presentLobby(lobbySession: LobbySession): LobbyState {
       ...(colorHex !== undefined ? { colorHex } : {}),
     })),
     robots: robotCatalog,
-    colorPalette: [...COLOR_PALETTE],
   }
 }
