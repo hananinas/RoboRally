@@ -1,7 +1,8 @@
 import { createServer } from 'node:http'
+import express from 'express'
 import { parseAppConfig } from '@/config'
 import { createGameSocketServer } from '@/transport/socketio/gameServer'
-import { createAuthApp } from '@/transport/http/authRoutes'
+import { createAuthRoutes } from '@/transport/http/authRoutes'
 import { createMapRoutes } from '@/transport/http/mapRoutes'
 import { createSessionStore } from '@/auth/sessionStore'
 import { createOidcClient } from '@/infra/oidcClient'
@@ -20,23 +21,18 @@ const config = parseAppConfig(process.env)
 const oidcClient = await createOidcClient(config.oidc)
 const sessionStore = createSessionStore({ oidcClient, refreshBufferSeconds: config.oidc.refreshBufferSeconds })
 const httpServer = createServer()
-const authApp = createAuthApp({
+const database = openDatabase(config.gameDataDir)
+const catalog = MapCatalog.load(createMapRepository(database))
+
+const httpApp = express()
+httpApp.use(createAuthRoutes({
   oidcClient,
   sessionStore,
   kratosSettingsUrl: config.kratosSettingsUrl,
   refreshTokenTtlSeconds: config.refreshTokenTtlSeconds,
-})
-const database = openDatabase(config.gameDataDir)
-const catalog = MapCatalog.load(createMapRepository(database))
-const mapRoutes = createMapRoutes(catalog)
-
-httpServer.on('request', (req, res) => {
-  if (req.url?.startsWith('/auth/')) {
-    authApp(req, res)
-  } else if (req.url?.startsWith('/maps')) {
-    mapRoutes(req, res)
-  }
-})
+}))
+httpApp.use(createMapRoutes(catalog))
+httpServer.on('request', httpApp)
 
 const io = createGameSocketServer(
   httpServer,

@@ -1,4 +1,5 @@
 import { createServer, type Server } from 'node:http'
+import express from 'express'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MapCatalog } from '@/maps/MapCatalog'
@@ -30,7 +31,7 @@ describe('the map routes', () => {
       storedMap({ id: 'retired-map', name: 'Retired Map', layout: EMPTY_MAP_LAYOUT, retiredAt: 1_700_000_000_000 }),
       storedMap({ id: 'bad-icon', name: 'Bad Icon', icon: 'not-a-data-uri' }),
     ]
-    server = createServer(createMapRoutes(MapCatalog.load(fakeMapRepository(stored))))
+    server = createServer(express().use(createMapRoutes(MapCatalog.load(fakeMapRepository(stored)))))
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   })

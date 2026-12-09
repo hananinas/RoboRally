@@ -1,4 +1,4 @@
-import express, { type ErrorRequestHandler, type Express, type Request } from 'express'
+import express, { type ErrorRequestHandler, type Request, type Router } from 'express'
 import { parseCookie, stringifySetCookie } from 'cookie'
 import { calculatePKCECodeChallenge, randomPKCECodeVerifier, randomState } from 'openid-client'
 import { err, ok, type Result } from 'neverthrow'
@@ -13,17 +13,17 @@ const VERIFIER_COOKIE_NAME = 'oauth_verifier'
 
 const DEFAULT_SESSION_EXPIRES_IN_SECONDS = 900
 
-export type AuthAppDeps = Readonly<{
+export type AuthRouteDeps = Readonly<{
   oidcClient: OidcClient
   sessionStore: SessionStore
   kratosSettingsUrl: URL
   refreshTokenTtlSeconds: number
 }>
 
-export function createAuthApp({ oidcClient, sessionStore, kratosSettingsUrl, refreshTokenTtlSeconds }: AuthAppDeps): Express {
-  const app = express()
+export function createAuthRoutes({ oidcClient, sessionStore, kratosSettingsUrl, refreshTokenTtlSeconds }: AuthRouteDeps): Router {
+  const routes = express.Router()
 
-  app.get('/auth/login', async (req, res) => {
+  routes.get('/auth/login', async (req, res) => {
     const { session } = readSession(req, sessionStore)
     if (session) {
       res.redirect('/')
@@ -49,7 +49,7 @@ export function createAuthApp({ oidcClient, sessionStore, kratosSettingsUrl, ref
     res.redirect(authorizationUrl.toString())
   })
 
-  app.get('/auth/callback', async (req, res) => {
+  routes.get('/auth/callback', async (req, res) => {
     const clearTransactionCookies = [
       transactionCookie(STATE_COOKIE_NAME, '', 0),
       transactionCookie(VERIFIER_COOKIE_NAME, '', 0),
@@ -81,7 +81,7 @@ export function createAuthApp({ oidcClient, sessionStore, kratosSettingsUrl, ref
     res.redirect('/')
   })
 
-  app.get('/auth/logout', async (req, res) => {
+  routes.get('/auth/logout', async (req, res) => {
     const { sessionId, session } = readSession(req, sessionStore)
     if (sessionId) {
       sessionStore.destroy(sessionId)
@@ -98,7 +98,7 @@ export function createAuthApp({ oidcClient, sessionStore, kratosSettingsUrl, ref
     res.redirect(endSessionUrl.toString())
   })
 
-  app.get('/auth/settings', (req, res) => {
+  routes.get('/auth/settings', (req, res) => {
     const { session } = readSession(req, sessionStore)
 
     if (!session) {
@@ -111,9 +111,9 @@ export function createAuthApp({ oidcClient, sessionStore, kratosSettingsUrl, ref
     res.redirect(settingsUrl.toString())
   })
 
-  app.use(handleAuthRouteError)
+  routes.use(handleAuthRouteError)
 
-  return app
+  return routes
 }
 
 type CallbackError =

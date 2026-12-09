@@ -2,7 +2,8 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseCookie } from 'cookie'
-import { createAuthApp } from '@/transport/http/authRoutes.ts'
+import express from 'express'
+import { createAuthRoutes } from '@/transport/http/authRoutes.ts'
 import { createSessionStore } from '@/auth/sessionStore.ts'
 import type { OidcClient } from '@/infra/oidcClient.ts'
 
@@ -21,12 +22,12 @@ describe('GET /auth/login', () => {
 
   beforeAll(async () => {
     server = createServer(
-      createAuthApp({
+      express().use(createAuthRoutes({
         oidcClient,
         sessionStore: createSessionStore({ oidcClient, refreshBufferSeconds: 60 }),
         kratosSettingsUrl,
         refreshTokenTtlSeconds: 86_400,
-      }),
+      })),
     )
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -112,7 +113,7 @@ describe('GET /auth/callback', () => {
 
   beforeAll(async () => {
     server = createServer(
-      createAuthApp({ oidcClient, sessionStore, kratosSettingsUrl, refreshTokenTtlSeconds: 86_400 }),
+      express().use(createAuthRoutes({ oidcClient, sessionStore, kratosSettingsUrl, refreshTokenTtlSeconds: 86_400 })),
     )
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -230,7 +231,7 @@ describe('GET /auth/logout', () => {
 
   beforeAll(async () => {
     server = createServer(
-      createAuthApp({ oidcClient, sessionStore, kratosSettingsUrl, refreshTokenTtlSeconds: 86_400 }),
+      express().use(createAuthRoutes({ oidcClient, sessionStore, kratosSettingsUrl, refreshTokenTtlSeconds: 86_400 })),
     )
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`

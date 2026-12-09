@@ -1,5 +1,5 @@
 import type { MapSummary } from '@robo-rally/game-events'
-import express, { type Express } from 'express'
+import express, { type Router } from 'express'
 import type { MapCatalog } from '@/maps/MapCatalog'
 import { logError } from '@/logger'
 
@@ -7,17 +7,17 @@ const ICON_MAX_AGE_SECONDS = 3600
 
 const DATA_URI = /^data:([\w.+-]+\/[\w.+-]+);base64,(.+)$/
 
-export function createMapRoutes(catalog: MapCatalog): Express {
-  const app = express()
+export function createMapRoutes(catalog: MapCatalog): Router {
+  const routes = express.Router()
 
-  app.get('/maps', (_req, res) => {
+  routes.get('/maps', (_req, res) => {
     catalog.refresh()
     const offered: readonly MapSummary[] = catalog.offered.map(({ id, name }) => ({ id, name }))
     res.set('Cache-Control', 'no-cache')
     res.json(offered)
   })
 
-  app.get('/maps/:mapId/icon', (req, res) => {
+  routes.get('/maps/:mapId/icon', (req, res) => {
     const map = catalog.get(req.params.mapId)
     if (map === undefined) {
       res.sendStatus(404)
@@ -37,5 +37,5 @@ export function createMapRoutes(catalog: MapCatalog): Express {
     res.send(Buffer.from(encoded, 'base64'))
   })
 
-  return app
+  return routes
 }
