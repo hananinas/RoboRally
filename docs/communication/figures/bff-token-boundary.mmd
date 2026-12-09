@@ -1,0 +1,37 @@
+%%{init: {'sequence': {'noteMargin': 14, 'wrap': false}}}%%
+sequenceDiagram
+    participant L as Login app<br/>(kratos-hydra-ui)
+    participant B as Browser
+    participant C as Game client
+    box rgba(120,150,210,0.16) Tokens live only on this side
+    participant S as Game Service
+    participant H as Hydra
+    participant K as Kratos
+    end
+
+    C->>S: Socket.IO connect
+    S-->>C: UNAUTHENTICATED
+    C->>B: navigate to /auth/login
+    Note over C: The navigation destroys the SPA.<br/>The redirects below happen in the browser alone.
+
+    B->>S: GET /auth/login
+    S-->>B: redirect to Hydra
+    B->>H: authorization request<br/>with code challenge
+    H-->>B: redirect to login app
+    B->>L: sign in
+    Note over L,B: Credentials are only ever entered here,<br/>never in the game client
+    L->>K: verify credentials
+    K-->>L: session with identity traits
+    L-->>B: redirect back to Hydra
+    B->>H: resume authorization
+    H-->>B: redirect to /auth/callback?code=...
+
+    B->>S: GET /auth/callback?code=...
+    S->>H: exchange code
+    H-->>S: ID + refresh token
+    Note over S,H: The tokens stop here
+
+    S-->>B: set session cookie,<br/>redirect to the game client
+    B->>C: load the client
+    Note over C: Rebuilt from scratch —<br/>it has never seen a token
+    C->>S: Socket.IO handshake (cookie only)

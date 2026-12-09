@@ -1,0 +1,13 @@
+%%{init: {'sequence': {'noteMargin': 20}}}%%
+sequenceDiagram
+    participant L as Leaving member
+    participant S as Game Service
+    participant Lobby as lobby:{lobbyId}
+    participant R as Other members
+
+    L->>S: lobby.leave {}
+    Note over S: Remove the connection from the room,<br/>then release the seat
+    S->>Lobby: lobby.updated {lobby}
+    Lobby-->>R: lobby.updated {lobby}
+    S-->>L: Acknowledgement: LEFT
+    Note over R: If the leaver was the owner, the<br/>earliest remaining member becomes owner

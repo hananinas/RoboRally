@@ -4,30 +4,11 @@ sequenceDiagram
     participant S as Game Service
     participant Public as game:{gameId}:public
     participant PrivateA as game:{gameId}:player:{A}
-    participant B as Player B
 
     Note over A: Connection lost
-    Note over A: Show disconnected status and disable gameplay
-    Note over S: Detect disconnect and pause after current action
 
-    S->>Public: game.playerConnectionChanged {gameId, playerId: A, connected: false, paused: true}
-    Public-->>B: game.playerConnectionChanged
-    S->>Public: game.votesChanged {gameId, proposals}
-    Public-->>B: game.votesChanged
-    Note over B: Keep gameplay disabled and show kick vote for Player A (0 of 1)
-
-    A->>S: Socket.IO reconnection with session cookie
-    Note over S: Validate existing authenticated session
+    A->>S: Socket.IO reconnection
     Note over A,Public: Restore public room membership
     Note over A,PrivateA: Restore private room membership
-    S-->>A: Replay missed public and private events
-
-    S->>Public: game.votesChanged {gameId, proposals: []}
-    Public-->>A: game.votesChanged
-    Public-->>B: game.votesChanged
-    S->>Public: game.playerConnectionChanged {gameId, playerId: A, connected: true, paused: false}
-    Public-->>A: game.playerConnectionChanged
-    Public-->>B: game.playerConnectionChanged
-
-    Note over S: Continue gameplay from preserved state
-    Note over A,B: Unpause clients
+    S-->>A: Replay the missed events
+    Note over A: Apply them in order on top of<br/>the state it still holds
