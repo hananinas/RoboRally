@@ -19,6 +19,8 @@ tags:
     description: Reference data.
   - name: Colors
     description: Reference data.
+  - name: Robots
+    description: Reference data.
 
 paths:
   /auth/login:
@@ -197,8 +199,42 @@ paths:
         '304':
           $ref: '#/components/responses/NotModified'
 
+  /robots:
+    get:
+      tags: [Robots]
+      summary: List the robot designs a member may choose from
+      responses:
+        '200':
+          description: The offered robots, ordered by name.
+          headers:
+            Cache-Control:
+              description: Always `no-cache`.
+              schema: { type: string }
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RobotDefinition' }
+              example:
+                - { id: fork-clamp, name: Fork Clamp }
+                - { id: tank, name: Tank }
+        '304':
+          $ref: '#/components/responses/NotModified'
+
 components:
   schemas:
+    RobotDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+
     ColorOption:
       type: object
       additionalProperties: false
