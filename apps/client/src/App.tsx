@@ -23,7 +23,7 @@ function errorMessage(code: string): string {
 
 function App() {
   const {
-    connection, game, membership, busy, lobbies, maps, mapsLoaded, listError,
+    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, listError,
     createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, retrySync, selectRobot,
   } = useMembershipConnection()
 
@@ -82,7 +82,7 @@ function App() {
                 .filter((player) => player.userId !== membership.user.userId)
                 .map((player) => player.colorHex)
                 .filter((hex): hex is string => hex !== undefined))}
-              colorPalette={membership.lobby.colorPalette}
+              colors={colors}
               disabled={busy || connection.status !== 'connected'}
               onSelect={selectRobot}
             />

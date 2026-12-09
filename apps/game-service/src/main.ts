@@ -3,7 +3,9 @@ import express from 'express'
 import { parseAppConfig } from '@/config'
 import { createGameSocketServer } from '@/transport/socketio/gameServer'
 import { createAuthRoutes } from '@/transport/http/authRoutes'
+import { createColorRoutes } from '@/transport/http/colorRoutes'
 import { createMapRoutes } from '@/transport/http/mapRoutes'
+import { createColorRepository } from '@/infra/ColorRepository'
 import { createSessionStore } from '@/auth/sessionStore'
 import { createOidcClient } from '@/infra/oidcClient'
 import { openDatabase } from '@/infra/database'
@@ -23,6 +25,7 @@ const sessionStore = createSessionStore({ oidcClient, refreshBufferSeconds: conf
 const httpServer = createServer()
 const database = openDatabase(config.gameDataDir)
 const catalog = MapCatalog.load(createMapRepository(database))
+const colors = createColorRepository(database)
 
 const httpApp = express()
 httpApp.use(createAuthRoutes({
@@ -32,6 +35,7 @@ httpApp.use(createAuthRoutes({
   refreshTokenTtlSeconds: config.refreshTokenTtlSeconds,
 }))
 httpApp.use(createMapRoutes(catalog))
+httpApp.use(createColorRoutes(colors))
 httpServer.on('request', httpApp)
 
 const io = createGameSocketServer(
@@ -39,6 +43,7 @@ const io = createGameSocketServer(
   sessionStore,
   createGameRepository(database),
   catalog,
+  colors,
 )
 
 httpServer.listen(config.port, host, () => {

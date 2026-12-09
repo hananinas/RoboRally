@@ -8,6 +8,7 @@ import { Integer } from '@/numbers'
 import { createTestBoard, createTestGame, createTestPlayer, createTestRobot, instructionsOf } from './fixtures.ts'
 import { completeUpgrade } from './activationTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
+import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
 import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
 
 describe('activation scheduler', () => {
@@ -43,6 +44,7 @@ describe('activation scheduler', () => {
       createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 }),
       createFakeGameRepository(),
       createFakeMapCatalog(),
+      fakeColorRepository(),
     )
     const broadcast = vi.spyOn(io.of('/').adapter, 'broadcast')
     onRoundConcluded = vi.fn()

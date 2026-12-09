@@ -1,4 +1,4 @@
-import type { RobotDefinition } from '@robo-rally/game-events'
+import type { ColorOption, RobotDefinition } from '@robo-rally/game-events'
 import RobotPreview from './RobotPreview.tsx'
 import { robotOptionFor } from './robotPreviews.ts'
 import './RobotPicker.css'
@@ -8,12 +8,12 @@ type Props = {
   selectedRobotId: string
   selectedColorHex?: string
   takenColorHexes: Set<string>
-  colorPalette: readonly string[]
+  colors: readonly ColorOption[]
   disabled: boolean
   onSelect: (robotSpriteId: string, colorHex?: string) => Promise<boolean>
 }
 
-export default function RobotPicker({ robots, selectedRobotId, selectedColorHex, takenColorHexes, colorPalette, disabled, onSelect }: Props) {
+export default function RobotPicker({ robots, selectedRobotId, selectedColorHex, takenColorHexes, colors, disabled, onSelect }: Props) {
   const selectedRobot = robots.find((option) => option.id === selectedRobotId)
   const choices = robots
   const robot = selectedRobot && choices.some((option) => option.id === selectedRobot.id)
@@ -21,7 +21,7 @@ export default function RobotPicker({ robots, selectedRobotId, selectedColorHex,
     : choices[0]
   const preview = robot ? robotOptionFor(robot.id) : undefined
   
-  const displayColor = selectedColorHex ?? colorPalette[0]
+  const displayColor = selectedColorHex ?? colors[0]?.hex
 
   function chooseRobot(robotSpriteId: string) {
     if (!disabled && robotSpriteId !== robot?.id) void onSelect(robotSpriteId, displayColor)
@@ -82,9 +82,8 @@ export default function RobotPicker({ robots, selectedRobotId, selectedColorHex,
       <fieldset className="robot-picker__colours" disabled={disabled}>
         <legend>Player colour</legend>
         <div className="robot-picker__swatches">
-          {colorPalette.map((hex) => {
+          {colors.map(({ hex, name: colorName }) => {
             const taken = isColorTaken(hex)
-            const colorName = ['Blue', 'Red', 'Yellow', 'Green', 'Purple', 'Pink'][colorPalette.indexOf(hex)] ?? `Color ${hex}`
             return (
               <button
                 className="robot-picker__swatch"

@@ -5,14 +5,6 @@ export const emptyRequestSchema = z.strictObject({}).readonly()
 export const ROBOT_SPRITE_IDS = [
   'tank', 'fork-clamp',
 ] as const
-export const COLOR_PALETTE = [
-  '#4d8deb',
-  '#e55f5f',
-  '#ffc107',
-  '#4caf70',
-  '#a67de0',
-  '#db79a8',
-] as const
 export const lobbyRequestSchema = z.strictObject({ lobbyId: z.uuid() }).readonly()
 export const robotSelectionRequestSchema = z.looseObject({
   robotSpriteId: z.string().trim().min(1),
@@ -39,6 +31,10 @@ export type MapSummary = MapReference & Readonly<{
   width: number
   height: number
 }>
+export type ColorOption = Readonly<{
+  hex: string
+  name: string
+}>
 export type RobotDefinition = Readonly<{
   id: RobotSpriteId
   name: string
@@ -61,7 +57,6 @@ export type LobbyState = LobbySummary & Readonly<{
   ownerUserId: string
   players: readonly LobbyPlayer[]
   robots: readonly RobotDefinition[]
-  colorPalette: readonly string[]
 }>
 export type LobbyFailure = Readonly<{
   outcome: 'INVALID_REQUEST' | 'INTERNAL_ERROR'
@@ -72,7 +67,6 @@ export type LobbyListResult = Readonly<{
   outcome: 'LOBBIES_FOUND'
   lobbies: readonly LobbySummary[]
   robots: readonly RobotDefinition[]
-  colorPalette: readonly string[]
 }> | LobbyFailure
 export type LobbyJoinResult = Readonly<{ outcome: 'LOBBY_JOINED'; lobby: LobbyState }> | LobbyFailure
 export type LobbyLeaveResult = Readonly<{ outcome: 'LEFT' }> | LobbyFailure

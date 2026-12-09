@@ -26,6 +26,9 @@ export default defineConfig({
         '/maps': {
           target: process.env.GAME_SERVICE_URL,
         },
+        '/colors': {
+          target: process.env.GAME_SERVICE_URL,
+        },
       },
     }),
   },
