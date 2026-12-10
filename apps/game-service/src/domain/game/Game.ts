@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/board/Board'
-import { effects, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
+import { effects, ORIENTATIONS, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
@@ -9,7 +9,7 @@ import type { GameSnapshot } from '@/domain/game/GameSnapshot'
 import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
 import { Player } from '@/domain/game/Player'
 import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
-import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
+import { Robot } from '@/domain/game/Robot'
 import { RobotPlacements } from '@/domain/game/RobotPlacements'
 import { Roster } from '@/domain/game/Roster'
 import { Direction, neighbour, opposite, orientationOf, samePosition, type Position } from '@/domain/game/spatial'
@@ -269,15 +269,9 @@ export class Game {
     return ok({ ...free[0] })
   }
 
-  private nextAvailableColour(): string {
-    return ROBOT_COLOURS.find((colour) => !this.roster.players.some((player) => player.robot.colour === colour))
-      ?? ROBOT_COLOURS[this.roster.players.length % ROBOT_COLOURS.length]
-  }
-
-  addPlayer(robotSpriteId: RobotSpriteId, colour?: string): Result<Player, AddPlayerError> {
-    const assignedColour = colour ?? this.nextAvailableColour()
+  addPlayer(robotSpriteId: RobotSpriteId, colour: string): Result<Player, AddPlayerError> {
     return this.findSpawn().map((position) => {
-      const robot = new Robot(randomUUID(), Direction.NORTH, assignedColour, robotSpriteId)
+      const robot = new Robot(randomUUID(), Direction.NORTH, colour, robotSpriteId)
       const player = new Player(randomUUID(), robot, Deck.fromTemplate(this.deck))
       player.drawHand()
       this.robotPlacements.place(robot.id, position)
@@ -494,7 +488,7 @@ export class Game {
         const { id: playerId, robot } = this.roster.requireOwner(robotId)
         const decision: RebootDecision = {
           id: randomUUID(), kind: 'reboot', registerIndex: this.registerIndex, robotId, fellAt,
-          orientation: orientationOf(robot.direction), options: ['NORTH', 'EAST', 'SOUTH', 'WEST'],
+          orientation: orientationOf(robot.direction), options: [...ORIENTATIONS],
         }
         return { result, group: { id: decision.id, playerId, decisions: [decision] } }
       }),

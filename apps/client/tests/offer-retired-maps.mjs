@@ -10,7 +10,8 @@ mock.module('../../game-service/dist/infra/MapRepository.js', {
     createMapRepository: (database) => {
       const repository = createMapRepository(database)
       return {
-        loadAll: () => repository.loadAll().map((map) => ({ ...map, retiredAt: null })),
+        ...repository,
+        loadIndex: () => repository.loadIndex().map((entry) => ({ ...entry, retiredAt: null })),
       }
     },
   },

@@ -1,0 +1,290 @@
+openapi: 3.1.0
+
+info:
+  title: Game Service HTTP
+  version: 1.0.0
+  description: |-
+    This document describes the Game Service's HTTP surface
+
+servers:
+  - url: /
+    description: Reached through the same origin as the client.
+
+security: []
+
+tags:
+  - name: Authentication
+    description: The redirect-based OpenID Connect flow. 
+  - name: Maps
+    description: Reference data.
+  - name: Colors
+    description: Reference data.
+  - name: Robots
+    description: Reference data.
+
+paths:
+  /auth/login:
+    get:
+      tags: [Authentication]
+      summary: Start the Authorization Code flow
+      description: |-
+        Issues a `state` and a PKCE code verifier, stores both in transaction cookies scoped to `/auth/callback`, and redirects to Hydra. 
+        A request that already carries a live session is redirected to the client instead, without starting a new flow.
+      responses:
+        '302':
+          description: Redirect to Hydra, or to `/` when a live session already exists.
+          headers:
+            Location:
+              schema: { type: string, format: uri }
+            Set-Cookie:
+              description: |-
+                `oauth_state` and `oauth_verifier`, both `Path=/auth/callback`,
+                `Max-Age=300`, `HttpOnly`, `Secure`, `SameSite=Lax`. Absent when
+                a live session short-circuits the flow.
+              schema: { type: string }
+
+  /auth/callback:
+    get:
+      tags: [Authentication]
+      summary: Complete the Authorization Code flow
+      description: |-
+        Hydra redirects the browser here. 
+        The service matches `state` against the transaction cookie, exchanges the code for tokens, creates the server-side session, and sets the session cookie. 
+        Tokens are never returned to the browser.
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema: { type: string }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '302':
+          description: Session created; redirect to the client.
+          headers:
+            Location:
+              schema: { type: string, format: uri }
+            Set-Cookie:
+              description: |-
+                Clears both transaction cookies and sets `game_session`
+                (`Path=/`, `HttpOnly`, `Secure`, `SameSite=Lax`).
+              schema: { type: string }
+        '400':
+          description: |-
+            The transaction cookies were missing or expired, or the code exchange failed. Clear transaction cookies
+          content:
+            text/plain:
+              schema: { type: string }
+              examples:
+                expired:
+                  value: Login session expired or missing. Please try /auth/login again.
+                failed:
+                  value: Login failed. Please try /auth/login again.
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /auth/logout:
+    get:
+      tags: [Authentication]
+      summary: End the session
+      description: |-
+        Destroys the server-side session and clears the session cookie. 
+        When a session was live, the browser is sent on to Hydra's end-session endpoint so the identity provider session ends too.
+      responses:
+        '302':
+          description: Redirect to Hydra's end-session endpoint, or straight to the post-logout URL.
+          headers:
+            Location:
+              schema: { type: string, format: uri }
+            Set-Cookie:
+              description: Clears `game_session`.
+              schema: { type: string }
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /auth/settings:
+    get:
+      tags: [Authentication]
+      summary: Send an authenticated user to their account settings
+      description: |-
+        Redirects to Kratos' settings page with a `return_to` back to the client. 
+        A request without a live session is redirected to `/auth/login`.
+      responses:
+        '302':
+          description: Redirect to the settings page, or to `/auth/login` when unauthenticated.
+          headers:
+            Location:
+              schema: { type: string, format: uri }
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /maps:
+    get:
+      tags: [Maps]
+      summary: List the maps a lobby may be created on
+      description: |-
+        Retired maps are left out: a new lobby cannot be created on one. 
+      responses:
+        '200':
+          description: The offered maps, ordered by name.
+          headers:
+            Cache-Control:
+              description: Always `no-cache`.
+              schema: { type: string }
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MapSummary' }
+              example:
+                - { id: d16dc2b7-82db-4c0d-8523-2ae1d668a90b, name: Dizzy Highway }
+                - { id: 0d3f9e5c-5a41-4c7e-9b2a-6f8d1c4e7a05, name: Corridor Blitz }
+        '304':
+          $ref: '#/components/responses/NotModified'
+
+  /maps/{mapId}/icon:
+    get:
+      tags: [Maps]
+      summary: Fetch one map's picker icon
+      parameters:
+        - name: mapId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/MapId' }
+      responses:
+        '200':
+          description: The icon.
+          headers:
+            Cache-Control:
+              description: |-
+                `public, max-age=3600`. 
+              schema: { type: string }
+            ETag:
+              schema: { type: string }
+          content:
+            image/svg+xml:
+              schema: { type: string }
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          description: No map is held under that id.
+        '500':
+          description: The stored icon could not be decoded. The map itself is still usable.
+
+  /colors:
+    get:
+      tags: [Colors]
+      summary: List the colours a member may choose from
+      responses:
+        '200':
+          description: The offered colours, ordered by name.
+          headers:
+            Cache-Control:
+              description: Always `no-cache`.
+              schema: { type: string }
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ColorOption' }
+              example:
+                - { hex: '#4d8deb', name: Blue }
+                - { hex: '#4caf70', name: Green }
+        '304':
+          $ref: '#/components/responses/NotModified'
+
+  /robots:
+    get:
+      tags: [Robots]
+      summary: List the robot designs
+      responses:
+        '200':
+          description: >
+            Every robot, ordered by name. A retired design is still listed, so a
+            robot already in play can be drawn, but is marked so it is not offered.
+          headers:
+            Cache-Control:
+              description: Always `no-cache`.
+              schema: { type: string }
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RobotDefinition' }
+              example:
+                - { id: fork-clamp, name: Fork Clamp, sprite: '<svg …><symbol …>…</symbol></svg>', previewSize: 150, retired: false }
+                - { id: tank, name: Tank, sprite: '<svg …><symbol …>…</symbol></svg>', previewSize: 175, retired: false }
+        '304':
+          $ref: '#/components/responses/NotModified'
+
+components:
+  schemas:
+    RobotDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, name, sprite, previewSize, retired]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        sprite:
+          description: An SVG sheet holding one symbol per layer of the robot.
+          type: string
+        previewSize:
+          description: The width in pixels the design is drawn at in the picker.
+          type: integer
+        retired:
+          description: Whether the design may no longer be chosen.
+          type: boolean
+
+    ColorOption:
+      type: object
+      additionalProperties: false
+      required: [hex, name]
+      properties:
+        hex:
+          type: string
+          pattern: '^#[0-9a-f]{6}$'
+        name:
+          type: string
+
+    MapId:
+      type: string
+      format: uuid
+      description: Stable for the life of a map. Superseding a map mints a new one.
+
+    MapSummary:
+      type: object
+      description: |-
+        How a map is described to a client, on either channel. The icon is not
+        part of it: it is fetched from `/maps/{mapId}/icon` so the browser can cache it.
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { $ref: '#/components/schemas/MapId' }
+        name:
+          type: string
+          description: Shown in the picker and on the lobby screen.
+
+  responses:
+    NotModified:
+      description: The client's copy is still current, so no body is sent.
+      headers:
+        ETag:
+          schema: { type: string }
+
+    InternalError:
+      description: An unexpected failure while handling the route.
+      content:
+        text/plain:
+          schema: { type: string }
+          example: Internal error

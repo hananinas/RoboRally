@@ -1,0 +1,106 @@
+import { createServer, type Server } from 'node:http'
+import express from 'express'
+import type { AddressInfo } from 'node:net'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { MapCatalog } from '@/maps/MapCatalog'
+import { createMapRoutes } from '@/transport/http/mapRoutes'
+import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
+import { fakeMapRepository, type FakeMap } from '../../mapCatalogTestHelper.ts'
+
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"></svg>'
+
+function storedMap(overrides: Partial<FakeMap> = {}): FakeMap {
+  return {
+    id: 'offered-map',
+    name: 'Offered Map',
+    icon: `data:image/svg+xml;base64,${Buffer.from(SVG).toString('base64')}`,
+    layout: TEST_MAP_LAYOUT,
+    retiredAt: null,
+    ...overrides,
+  }
+}
+
+describe('the map routes', () => {
+  let baseUrl: string
+  let server: Server
+  let stored: FakeMap[]
+
+  beforeEach(async () => {
+    stored = [
+      storedMap(),
+      storedMap({ id: 'retired-map', name: 'Retired Map', layout: EMPTY_MAP_LAYOUT, retiredAt: 1_700_000_000_000 }),
+      storedMap({ id: 'bad-icon', name: 'Bad Icon', icon: 'not-a-data-uri' }),
+    ]
+    server = createServer(express().use(createMapRoutes(MapCatalog.load(fakeMapRepository(stored)))))
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  })
+
+  afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())))
+
+  it('lists the offered maps without their icons', async () => {
+    const response = await fetch(`${baseUrl}/maps`)
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual([
+      { id: 'offered-map', name: 'Offered Map' },
+      { id: 'bad-icon', name: 'Bad Icon' },
+    ])
+  })
+
+  // The picker must not offer a board a new lobby cannot be created on.
+  it('leaves a retired map out of the listing', async () => {
+    const listed = await (await fetch(`${baseUrl}/maps`)).json() as readonly { id: string }[]
+
+    expect(listed.map((map) => map.id)).not.toContain('retired-map')
+  })
+
+  // Maps can be written straight into the database, so a listing has to go and
+  // look rather than answer from what the catalogue read at startup.
+  it('picks up a map added since the last listing', async () => {
+    stored.push(storedMap({ id: 'late-map', name: 'Late Map', layout: EMPTY_MAP_LAYOUT }))
+
+    const listed = await (await fetch(`${baseUrl}/maps`)).json() as readonly { id: string }[]
+
+    expect(listed.map((map) => map.id)).toContain('late-map')
+  })
+
+  it('makes a client revalidate the listing rather than trust its own copy', async () => {
+    const response = await fetch(`${baseUrl}/maps`)
+
+    expect(response.headers.get('cache-control')).toBe('no-cache')
+    expect(response.headers.get('etag')).not.toBeNull()
+  })
+
+  it('serves the icon as the image it was stored as', async () => {
+    const response = await fetch(`${baseUrl}/maps/offered-map/icon`)
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('image/svg+xml')
+    expect(await response.text()).toBe(SVG)
+  })
+
+  it('lets a client cache the icon and revalidate it', async () => {
+    const response = await fetch(`${baseUrl}/maps/offered-map/icon`)
+
+    expect(response.headers.get('cache-control')).toBe('public, max-age=3600')
+    expect(response.headers.get('etag')).not.toBeNull()
+  })
+
+  // A lobby can sit on a map retired after it was created, so its icon has to
+  // stay reachable even though the picker no longer offers it.
+  it('serves the icon of a retired map', async () => {
+    const response = await fetch(`${baseUrl}/maps/retired-map/icon`)
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe(SVG)
+  })
+
+  it('has nothing for a map it does not hold', async () => {
+    expect((await fetch(`${baseUrl}/maps/absent-map/icon`)).status).toBe(404)
+  })
+
+  it('refuses to guess at an icon it cannot decode', async () => {
+    expect((await fetch(`${baseUrl}/maps/bad-icon/icon`)).status).toBe(500)
+  })
+})

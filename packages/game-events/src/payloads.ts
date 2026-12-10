@@ -32,7 +32,9 @@ export type Card = Readonly<{
 
 export type PrivateProgram = readonly [Card | null, Card | null, Card | null, Card | null, Card | null]
 
-export type Orientation = 'NORTH' | 'EAST' | 'SOUTH' | 'WEST'
+export const ORIENTATIONS = ['NORTH', 'EAST', 'SOUTH', 'WEST'] as const
+
+export type Orientation = typeof ORIENTATIONS[number]
 
 export type Coordinate = Readonly<{
   x: number
@@ -52,7 +54,9 @@ export type Robot = Readonly<{
   position: Position
 }>
 
-export type GearRotation = 'CLOCKWISE' | 'COUNTERCLOCKWISE'
+export const GEAR_ROTATIONS = ['CLOCKWISE', 'COUNTERCLOCKWISE'] as const
+
+export type GearRotation = typeof GEAR_ROTATIONS[number]
 
 export type Tile = Readonly<{
   position: Coordinate

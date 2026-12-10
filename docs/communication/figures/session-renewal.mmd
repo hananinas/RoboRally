@@ -5,15 +5,16 @@ sequenceDiagram
     participant Hydra
 
     Client->>Server: Any command (e.g. lobby.list)
-    Note over Server: Re-validate session
+    Note over Server: Re-validate the session
     alt Session near expiry
         par Acknowledge immediately
-            Server-->>Client: Acknowledge
-        and Renew in background
+            Server-->>Client: Acknowledgement: the command's outcome
+        and Renew in the background
             Server->>Hydra: Refresh token grant
-            Hydra-->>Server: New access + refresh token
+            Hydra-->>Server: New ID + refresh token
             Note over Server: Session renewed
         end
-    else Session expired, not renewed
-        Server-->>Client: disconnect Socket + Acknowledge(UNAUTHENTICATED)
+    else Session expired
+        Server-->>Client: Acknowledgement: UNAUTHENTICATED
+        Note over Server: Disconnect the socket
     end

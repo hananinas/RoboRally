@@ -1,0 +1,41 @@
+import type { MapSummary } from '@robo-rally/game-events'
+import express, { type Router } from 'express'
+import type { MapCatalog } from '@/maps/MapCatalog'
+import { logError } from '@/logger'
+
+const ICON_MAX_AGE_SECONDS = 3600
+
+const DATA_URI = /^data:([\w.+-]+\/[\w.+-]+);base64,(.+)$/
+
+export function createMapRoutes(catalog: MapCatalog): Router {
+  const routes = express.Router()
+
+  routes.get('/maps', (_req, res) => {
+    catalog.refresh()
+    const offered: readonly MapSummary[] = catalog.offered.map(({ id, name }) => ({ id, name }))
+    res.set('Cache-Control', 'no-cache')
+    res.json(offered)
+  })
+
+  routes.get('/maps/:mapId/icon', (req, res) => {
+    const map = catalog.get(req.params.mapId)
+    if (map === undefined) {
+      res.sendStatus(404)
+      return
+    }
+    const parsed = DATA_URI.exec(map.icon)
+    if (parsed === null) {
+      logError('Stored a map icon that is not a base64 data URI', new Error('Unreadable icon'), {
+        source: 'mapIcon', mapId: map.id, name: map.name,
+      })
+      res.sendStatus(500)
+      return
+    }
+    const [, contentType, encoded] = parsed
+    res.type(contentType)
+    res.set('Cache-Control', `public, max-age=${ICON_MAX_AGE_SECONDS}`)
+    res.send(Buffer.from(encoded, 'base64'))
+  })
+
+  return routes
+}

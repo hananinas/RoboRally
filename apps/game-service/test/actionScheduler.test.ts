@@ -1,12 +1,14 @@
 import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { Card, ConveyorTile, Deck, Direction, EmptyTile, GearTile } from '@/domain/game/index'
-import { createActionScheduler, type ActionScheduler } from '@/socket/gameSession/actionScheduler'
-import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
+import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
+import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
 import { createSessionStore } from '@/auth/sessionStore'
 import { Integer } from '@/numbers'
 import { createTestBoard, createTestGame, createTestPlayer, createTestRobot, instructionsOf } from './fixtures.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
+import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
+import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
 import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
 
 describe('activation scheduler', () => {
@@ -42,6 +44,7 @@ describe('activation scheduler', () => {
       createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 }),
       createFakeGameRepository(),
       createFakeMapCatalog(),
+      fakeColorRepository(), fakeRobotRepository(),
     )
     const broadcast = vi.spyOn(io.of('/').adapter, 'broadcast')
     onRoundConcluded = vi.fn()

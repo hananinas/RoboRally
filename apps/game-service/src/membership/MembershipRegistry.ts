@@ -1,5 +1,5 @@
-import type { GameSession } from '@/socket/gameSession/GameSession'
-import type { LobbySession } from '@/socket/LobbySession'
+import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
+import type { LobbySession } from '@/transport/socketio/LobbySession'
 
 export type ActiveMembership = { kind: 'lobby'; lobbyId: string } | { kind: 'game'; gameId: string }
 

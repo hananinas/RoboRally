@@ -3,11 +3,13 @@ import type { AddressInfo } from 'node:net'
 import type { CardsDealt, ClientToServerEvents, RobotActionResolved, ServerToClientEvents, SubmitProgram } from '@robo-rally/game-events'
 import { io as connectSocket, type Socket } from 'socket.io-client'
 import { expect, it, vi, type MockInstance } from 'vitest'
-import { createGameSocketServer } from '@/socket/gameServer.ts'
-import * as gameSessionModule from '@/socket/gameSession/GameSession.ts'
+import { createGameSocketServer } from '@/transport/socketio/gameServer.ts'
+import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession.ts'
 import { createSessionStore } from '@/auth/sessionStore.ts'
 import { authCookieHeader } from './authTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
+import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
+import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
 import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
 import { TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 
@@ -18,7 +20,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
     refreshBufferSeconds: 0,
   })
   const contexts: MockInstance<typeof gameSessionModule.GameSession> = vi.spyOn(gameSessionModule, 'GameSession')
-  const server = createGameSocketServer(httpServer, sessionStore, createFakeGameRepository(), createFakeMapCatalog())
+  const server = createGameSocketServer(httpServer, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository(), fakeRobotRepository())
   const clients: Socket<ServerToClientEvents, ClientToServerEvents>[] = []
   const events: { name: string; payload: unknown }[][] = [[], []]
   try {

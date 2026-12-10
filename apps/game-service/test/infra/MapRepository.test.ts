@@ -25,15 +25,25 @@ describe('MapRepository', () => {
       .run(id, 'Extra', 'icon', layout)
   }
 
-  it('loads every seeded map in name order, with its display fields', () => {
-    const maps = repository.loadAll()
+  it('indexes every seeded map in name order', () => {
+    const index = repository.loadIndex()
 
-    expect(maps.map((map) => map.name)).toEqual(maps.map((map) => map.name).toSorted())
-    expect(maps.map((map) => map.id)).toEqual(expect.arrayContaining([EMPTY_MAP_ID, TEST_MAP_ID]))
-    for (const map of maps) {
-      expect(map.name, map.id).not.toBe('')
-      expect(map.icon, map.name).toMatch(/^data:image\/svg\+xml;base64,/)
+    expect(index.map((entry) => entry.name)).toEqual(index.map((entry) => entry.name).toSorted())
+    expect(index.map((entry) => entry.id)).toEqual(expect.arrayContaining([EMPTY_MAP_ID, TEST_MAP_ID]))
+    for (const entry of index) expect(entry.name, entry.id).not.toBe('')
+  })
+
+  // The icon and the layout are what a map costs to read, so the index carries
+  // neither: a refresh that finds nothing new must not pay for them.
+  it('indexes a map without its icon or layout', () => {
+    for (const entry of repository.loadIndex()) {
+      expect(Object.keys(entry).toSorted(), entry.id).toEqual(['id', 'name', 'retiredAt'])
     }
+  })
+
+  it('has no content for an id that was never stored', () => {
+    expect(repository.load('cf1a47f6-0000-4000-8000-000000000000')._unsafeUnwrapErr())
+      .toMatch(/no longer stored/)
   })
 
   // Icons are generated with the board's palette and then stored, so nothing
@@ -42,75 +52,75 @@ describe('MapRepository', () => {
     const css = readFileSync(new URL(PALETTE, import.meta.url), 'utf8')
     const palette = [...css.matchAll(/--map-[\w-]+:\s*([^;]+);/g)].map(([, value]) => value.trim())
 
-    for (const map of repository.loadAll()) {
-      const svg = Buffer.from(map.icon.split(',')[1], 'base64').toString()
+    for (const { id, name } of repository.loadIndex()) {
+      const { icon } = repository.load(id)._unsafeUnwrap()
+      expect(icon, name).toMatch(/^data:image\/svg\+xml;base64,/)
+      const svg = Buffer.from(icon.split(',')[1], 'base64').toString()
       const used = new Set([...svg.matchAll(/(?:fill|stroke)="([^"]+)"/g)]
         .map(([, value]) => value)
         .filter((value) => value !== 'none'))
-      for (const colour of used) expect(palette, `${map.name} uses ${colour}`).toContain(colour)
-      expect(used.size, map.name).toBeGreaterThan(1)
+      for (const colour of used) expect(palette, `${name} uses ${colour}`).toContain(colour)
+      expect(used.size, name).toBeGreaterThan(1)
     }
   })
 
   it('retires the boards the tests are written against, and offers the rest', () => {
-    const byId = Object.fromEntries(repository.loadAll().map((map) => [map.id, map]))
+    const byId = Object.fromEntries(repository.loadIndex().map((entry) => [entry.id, entry]))
 
     expect(byId[EMPTY_MAP_ID].retiredAt).toEqual(expect.any(Number))
     expect(byId[TEST_MAP_ID].retiredAt).toEqual(expect.any(Number))
-    const offered = repository.loadAll().filter((map) => map.retiredAt === null)
-    expect(offered.map((map) => map.name)).not.toContain('Test Map')
+    const offered = repository.loadIndex().filter((entry) => entry.retiredAt === null)
+    expect(offered.map((entry) => entry.name)).not.toContain('Test Map')
     expect(offered.length).toBeGreaterThan(0)
   })
 
   // The seeded layouts are hand-transcribed into SQL, so the thing worth
   // asserting is that they rebuild the very same boards as the fixtures.
   it('loads layouts that rebuild the boards the code defines', () => {
-    const stored = Object.fromEntries(repository.loadAll().map((map) => [map.id, map.layout]))
-
     for (const [id, { layout }] of Object.entries(BOARD_LAYOUTS)) {
-      expect(createBoard(stored[id])).toEqual(createBoard(layout))
+      expect(createBoard(repository.load(id)._unsafeUnwrap().layout)).toEqual(createBoard(layout))
     }
   })
 
   it('loads a buildable layout for every seeded map', () => {
-    for (const map of repository.loadAll()) {
-      expect(() => createBoard(map.layout), map.name).not.toThrow()
+    for (const { id, name } of repository.loadIndex()) {
+      expect(() => createBoard(repository.load(id)._unsafeUnwrap().layout), name).not.toThrow()
     }
   })
 
   it('reads directions back as directions rather than stored names', () => {
-    const testMap = repository.loadAll().find((map) => map.id === TEST_MAP_ID)!
+    const { layout } = repository.load(TEST_MAP_ID)._unsafeUnwrap()
 
-    expect(testMap.layout.walls).toEqual(TEST_MAP_LAYOUT.walls)
-    expect(testMap.layout.conveyors).toEqual(TEST_MAP_LAYOUT.conveyors)
+    expect(layout.walls).toEqual(TEST_MAP_LAYOUT.walls)
+    expect(layout.conveyors).toEqual(TEST_MAP_LAYOUT.conveyors)
   })
 
-  it('rejects a layout whose shape is wrong', () => {
+  it('reports a layout whose shape is wrong rather than throwing', () => {
     insertMap('wrong-shape', '{"width":3}')
 
-    expect(() => repository.loadAll()).toThrow(/wrong-shape has an unreadable layout/)
+    expect(repository.load('wrong-shape')._unsafeUnwrapErr()).toMatch(/has an unreadable layout/)
   })
 
-  it('rejects a layout with an unrecognised key', () => {
-    const { layout } = repository.loadAll()[0]
+  it('reports a layout with an unrecognised key', () => {
+    const { layout } = repository.load(EMPTY_MAP_ID)._unsafeUnwrap()
     insertMap('typo', JSON.stringify({ ...layout, pit: [[1, 1]] }))
 
-    expect(() => repository.loadAll()).toThrow(/typo has an unreadable layout/)
+    expect(repository.load('typo')._unsafeUnwrapErr()).toMatch(/has an unreadable layout/)
   })
 
   describe('the schema', () => {
     it('refuses to let a layout change', () => {
-      const { id } = repository.loadAll()[0]
+      const { id } = repository.loadIndex()[0]
 
       expect(() => database.prepare('UPDATE maps SET layout = ? WHERE id = ?').run('{}', id))
         .toThrow(/immutable/)
     })
 
     it('allows the display fields to change', () => {
-      const { id } = repository.loadAll()[0]
+      const { id } = repository.loadIndex()[0]
       database.prepare('UPDATE maps SET name = ? WHERE id = ?').run('Renamed', id)
 
-      expect(repository.loadAll().some((map) => map.name === 'Renamed')).toBe(true)
+      expect(repository.loadIndex().some((entry) => entry.name === 'Renamed')).toBe(true)
     })
 
     it('refuses anything that is not JSON', () => {
