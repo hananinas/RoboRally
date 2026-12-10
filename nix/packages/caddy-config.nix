@@ -10,7 +10,7 @@ pkgs.writeText "robo-rally.Caddyfile" ''
     bind {$WEB_BIND}
     tls {$CADDY_DATA_DIR}/self-signed/cert.pem {$CADDY_DATA_DIR}/self-signed/key.pem
 
-    @backend path /auth/* /socket.io /socket.io/*
+    @backend path /auth/* /maps /maps/* /socket.io /socket.io/*
     handle @backend {
       reverse_proxy 127.0.0.1:{$GAME_PORT}
     }

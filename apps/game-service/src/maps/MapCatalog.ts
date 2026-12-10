@@ -1,5 +1,5 @@
 import { createBoard, type Board } from '@/domain/game/index'
-import type { MapRepository, StoredMap } from '@/infra/MapRepository'
+import type { MapIndexEntry, MapRepository } from '@/infra/MapRepository'
 import { logError } from '@/logger'
 
 export type CatalogMap = Readonly<{
@@ -12,13 +12,20 @@ export type CatalogMap = Readonly<{
 export class MapCatalog {
   readonly #repository: MapRepository
   readonly #mapsById = new Map<string, CatalogMap>()
+  readonly #defective = new Set<string>()
   #offered: readonly CatalogMap[] = []
 
-  // Unguarded: a service that cannot read its maps should die rather than serve
-  // an empty picker. Refreshing later is best effort.
-  constructor(repository: MapRepository) {
+  private constructor(repository: MapRepository) {
     this.#repository = repository
-    this.#load()
+  }
+
+  static load(repository: MapRepository): MapCatalog {
+    const catalog = new MapCatalog(repository)
+    catalog.#load()
+    if (catalog.#mapsById.size === 0) {
+      throw new Error('No usable map: every stored map is missing or unreadable')
+    }
+    return catalog
   }
 
   get offered(): readonly CatalogMap[] {
@@ -29,8 +36,10 @@ export class MapCatalog {
     return this.#mapsById.get(mapId)
   }
 
-  // Picks up maps added since startup. A built board never goes stale, since a
-  // layout cannot change, so this only ever builds ids it has not seen.
+  offeredMap(mapId: string): CatalogMap | undefined {
+    return this.#offered.find((map) => map.id === mapId)
+  }
+
   refresh(): void {
     try {
       this.#load()
@@ -41,21 +50,38 @@ export class MapCatalog {
 
   #load(): void {
     const offered: CatalogMap[] = []
-    for (const stored of this.#repository.loadAll()) {
-      const map = this.#mapsById.get(stored.id) ?? this.#build(stored)
+    for (const entry of this.#repository.loadIndex()) {
+      if (this.#defective.has(entry.id)) continue
+      const map = this.#mapsById.get(entry.id) ?? this.#build(entry)
       if (map === undefined) continue
-      this.#mapsById.set(map.id, map)
-      if (stored.retiredAt === null) offered.push(map)
+      if (entry.retiredAt === null) offered.push(map)
     }
     this.#offered = offered
   }
 
-  #build({ id, name, icon, layout }: StoredMap): CatalogMap | undefined {
-    try {
-      return { id, name, icon, board: createBoard(layout) }
-    } catch (error) {
-      logError('Skipped a map with an invalid layout', error, { source: 'mapCatalog', mapId: id, name })
+  #build(entry: MapIndexEntry): CatalogMap | undefined {
+    const content = this.#repository.load(entry.id)
+    if (content.isErr()) {
+      this.#reject(entry, new Error(content.error))
       return undefined
     }
+    try {
+      const map = {
+        id: entry.id,
+        name: entry.name,
+        icon: content.value.icon,
+        board: createBoard(content.value.layout),
+      }
+      this.#mapsById.set(map.id, map)
+      return map
+    } catch (error) {
+      this.#reject(entry, error)
+      return undefined
+    }
+  }
+
+  #reject(entry: MapIndexEntry, cause: unknown): void {
+    this.#defective.add(entry.id)
+    logError('Skipped an unusable map', cause, { source: 'mapCatalog', mapId: entry.id, name: entry.name })
   }
 }

@@ -1,0 +1,23 @@
+%%{init: {'sequence': {'noteMargin': 20}}}%%
+sequenceDiagram
+    participant D as Disconnecting member
+    participant S as Game Service
+    participant Lobby as lobby:{lobbyId}
+    participant R as Other members
+
+    Note over D: Connection lost
+    Note over S: Unbind the seat,<br/>start a ten-second grace period
+    S->>Lobby: lobby.updated {lobby}
+    Lobby-->>R: lobby.updated — the member is shown as connected: false
+
+    alt Reconnects within ten seconds
+        D->>S: membership.get {}
+        S-->>D: Acknowledgement: IN_LOBBY {lobby, user}
+        Note over S: Cancel the pending leave,<br/>rejoin the connection to the room
+        S->>Lobby: lobby.updated {lobby}
+        Lobby-->>R: lobby.updated — shown as connected: true again
+    else Grace period elapses
+        Note over S: Release the seat,<br/>drop the membership
+        S->>Lobby: lobby.updated {lobby}
+        Lobby-->>R: lobby.updated — no longer in the roster
+    end
