@@ -274,7 +274,7 @@ describe('started game membership over Socket.IO', () => {
       const done = members.map(() => [] as unknown[])
       const dealt = members.map(() => [] as CardsDealt[])
       members.forEach((member, index) => {
-        member.on('upgrade.done', (payload) => done[index].push(payload))
+        member.on('upgrade.playerDone', (payload) => done[index].push(payload))
         member.on('cards.dealt', (hand) => dealt[index].push(hand))
       })
       expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
@@ -795,7 +795,7 @@ describe('started game membership over Socket.IO', () => {
       expect(events).toEqual([
         'program.finalized', 'game.registersChanged', 'program.submitted',
         'game.decisionsChanged', 'game.decisionsChanged',
-        'robot.actionResolved', 'upgrade.started', 'upgrade.done', 'cards.dealt',
+        'robot.actionResolved', 'upgrade.started', 'upgrade.playerDone', 'cards.dealt',
       ])
       const snapshot = await getSnapshot(client)
       expect(snapshot.outcome).toBe('JOINED')

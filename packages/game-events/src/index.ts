@@ -48,7 +48,7 @@ export type {
   Tile,
   UpdateRegisters,
   UpdateRegistersResult,
-  UpgradeDone,
+  UpgradePlayerDone,
   UpgradeDoneResult,
   UpgradeStarted,
   User,

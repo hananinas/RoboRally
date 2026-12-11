@@ -195,7 +195,7 @@ export type UpgradeStarted = Readonly<{
   gameId: GameId
 }>
 
-export type UpgradeDone = Readonly<{
+export type UpgradePlayerDone = Readonly<{
   gameId: GameId
   playerId: PlayerId
 }>

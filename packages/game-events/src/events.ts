@@ -20,7 +20,7 @@ import type {
   RegistersChanged,
   UpdateRegisters,
   UpdateRegistersResult,
-  UpgradeDone,
+  UpgradePlayerDone,
   UpgradeDoneResult,
   UpgradeStarted,
 } from './payloads.js'
@@ -60,7 +60,7 @@ export interface ServerToClientEvents {
   'program.submitted': (payload: ProgramSubmitted) => void
   'program.finalized': (payload: ProgramFinalized) => void
   'upgrade.started': (payload: UpgradeStarted) => void
-  'upgrade.done': (payload: UpgradeDone) => void
+  'upgrade.playerDone': (payload: UpgradePlayerDone) => void
   'program.timerChanged': (payload: ProgramTimerChanged) => void
   'environment.stepResolved': (payload: EnvironmentStepResolved) => void
   'robot.actionResolved': (payload: RobotActionResolved) => void

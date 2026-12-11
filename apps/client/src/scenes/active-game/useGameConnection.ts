@@ -15,7 +15,7 @@ import type {
   DecisionsChanged,
   SubmitDecisions,
   VotesChanged,
-  UpgradeDone,
+  UpgradePlayerDone,
   UpgradeStarted,
 } from '@robo-rally/game-events'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -158,7 +158,7 @@ export default function useGameConnection(socket: GameSocket) {
     const handleRegistersChanged = (payload: RegistersChanged) => receive({ type: 'registers-changed', payload })
     const handleProgramSubmitted = (payload: ProgramSubmitted) => receive({ type: 'program-submitted', payload })
     const handleUpgradeStarted = (payload: UpgradeStarted) => receive({ type: 'upgrade-started', payload })
-    const handleUpgradeDone = (payload: UpgradeDone) => receive({ type: 'upgrade-done', payload })
+    const handleUpgradePlayerDone = (payload: UpgradePlayerDone) => receive({ type: 'upgrade-player-done', payload })
     const handleDecisionsChanged = (payload: DecisionsChanged) => receive({
       type: 'decisions-changed', payload, reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     })
@@ -179,7 +179,7 @@ export default function useGameConnection(socket: GameSocket) {
     socket.on('game.registersChanged', handleRegistersChanged)
     socket.on('program.submitted', handleProgramSubmitted)
     socket.on('upgrade.started', handleUpgradeStarted)
-    socket.on('upgrade.done', handleUpgradeDone)
+    socket.on('upgrade.playerDone', handleUpgradePlayerDone)
     socket.on('game.decisionsChanged', handleDecisionsChanged)
     return () => {
       generation.current += 1
@@ -199,7 +199,7 @@ export default function useGameConnection(socket: GameSocket) {
       socket.off('game.registersChanged', handleRegistersChanged)
       socket.off('program.submitted', handleProgramSubmitted)
       socket.off('upgrade.started', handleUpgradeStarted)
-      socket.off('upgrade.done', handleUpgradeDone)
+      socket.off('upgrade.playerDone', handleUpgradePlayerDone)
       socket.off('game.decisionsChanged', handleDecisionsChanged)
     }
   }, [dispatch, socket, needsReconciliation])

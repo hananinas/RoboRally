@@ -1168,12 +1168,12 @@ describe('upgrade phase', () => {
 
   it('marks other players done from the broadcast and clears the flags when the next upgrade starts', () => {
     let state = gameStateReducer(upgradeState(), {
-      type: 'upgrade-done', payload: { gameId: publicState.gameId, playerId: localPlayer.playerId },
+      type: 'upgrade-player-done', payload: { gameId: publicState.gameId, playerId: localPlayer.playerId },
     })
     expect(state.players.every((player) => player.upgradeDone)).toBe(true)
     expect(canFinishUpgrade(state)).toBe(false)
     expect(gameStateReducer(state, {
-      type: 'upgrade-done', payload: { gameId: 'another-game', playerId: otherPlayer.playerId },
+      type: 'upgrade-player-done', payload: { gameId: 'another-game', playerId: otherPlayer.playerId },
     })).toBe(state)
 
     state = gameStateReducer(state, { type: 'upgrade-started', payload: { gameId: publicState.gameId } })

@@ -327,7 +327,7 @@ The player comes from the authenticated connection. A successful request receive
 
 The server then emits:
 
-`upgrade.done {gameId, playerId}`
+`upgrade.playerDone {gameId, playerId}`
 
 to the [public room](#rooms). `PlayerState.upgradeDone` carries the same flag in snapshots, so reconnecting players see who is done. A repeated request receives `ALREADY_DONE`, and a request outside the upgrade phase receives `WRONG_PHASE`.
 

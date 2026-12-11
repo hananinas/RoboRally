@@ -25,7 +25,7 @@ import type {
   DecisionGroup,
   VoteProposal,
   VotesChanged,
-  UpgradeDone,
+  UpgradePlayerDone,
   UpgradeDoneResult,
   UpgradeStarted,
 } from '@robo-rally/game-events'
@@ -123,7 +123,7 @@ export type GameStateEvent =
   | { type: 'program-finalized'; payload: ProgramFinalized }
   | { type: 'timer-changed'; payload: ProgramTimerChanged }
   | { type: 'upgrade-started'; payload: UpgradeStarted }
-  | { type: 'upgrade-done'; payload: UpgradeDone }
+  | { type: 'upgrade-player-done'; payload: UpgradePlayerDone }
   | { type: 'upgrade-submit' }
   // A null result means the acknowledgement never arrived.
   | { type: 'upgrade-result'; result: UpgradeDoneResult | null }
@@ -414,7 +414,7 @@ export function gameStateReducer(
         upgradeRequest: 'idle',
         players: state.players.map((player) => ({ ...player, upgradeDone: false })),
       }
-    case 'upgrade-done': {
+    case 'upgrade-player-done': {
       const { gameId, playerId } = event.payload
       if (gameId !== state.assignment?.gameId || state.phase !== 'UPGRADE' ||
           !state.players.some((player) => player.playerId === playerId)) return state

@@ -35,12 +35,12 @@ sequenceDiagram
         Public-->>B: upgrade.started
         A->>Server: upgrade.done {}
         Server-->>A: Acknowledgement: ACCEPTED
-        Server->>Public: upgrade.done {playerId: A}
-        Public-->>B: upgrade.done
+        Server->>Public: upgrade.playerDone {playerId: A}
+        Public-->>B: upgrade.playerDone
         B->>Server: upgrade.done {}
         Server-->>B: Acknowledgement: ACCEPTED
-        Server->>Public: upgrade.done {playerId: B}
-        Public-->>A: upgrade.done
+        Server->>Public: upgrade.playerDone {playerId: B}
+        Public-->>A: upgrade.playerDone
 
         Server->>PrivateA: cards.dealt {cards}
         PrivateA-->>A: cards.dealt {cards}

@@ -176,8 +176,8 @@ channels:
         $ref: '#/components/messages/ProgramSubmitted'
       upgradeStarted:
         $ref: '#/components/messages/UpgradeStarted'
-      upgradeDone:
-        $ref: '#/components/messages/UpgradeDone'
+      upgradePlayerDone:
+        $ref: '#/components/messages/UpgradePlayerDone'
       programTimerChanged:
         $ref: '#/components/messages/ProgramTimerChanged'
       decisionsChanged:
@@ -848,8 +848,8 @@ components:
           payload:
             gameId: 00000000-0000-4000-8000-000000000001
 
-    UpgradeDone:
-      name: upgrade.done
+    UpgradePlayerDone:
+      name: upgrade.playerDone
       description: >-
         Announces to all game members that a player has finished the upgrade phase.
       payload:

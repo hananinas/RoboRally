@@ -19,7 +19,7 @@ import type {
   Tile,
   UpdateRegisters,
   UpdateRegistersResult,
-  UpgradeDone,
+  UpgradePlayerDone,
   UpgradeDoneResult,
   UpgradeStarted,
   EmptyRequest,
@@ -117,8 +117,8 @@ describe('game event payload types', () => {
       (payload: EmptyRequest, acknowledge: (result: UpgradeDoneResult) => void) => void
     >()
     expectTypeOf<ServerToClientEvents['upgrade.started']>().toEqualTypeOf<(payload: UpgradeStarted) => void>()
-    expectTypeOf<ServerToClientEvents['upgrade.done']>().toEqualTypeOf<(payload: UpgradeDone) => void>()
-    expectTypeOf<UpgradeDone>().toEqualTypeOf<Readonly<{ gameId: string; playerId: PlayerId }>>()
+    expectTypeOf<ServerToClientEvents['upgrade.playerDone']>().toEqualTypeOf<(payload: UpgradePlayerDone) => void>()
+    expectTypeOf<UpgradePlayerDone>().toEqualTypeOf<Readonly<{ gameId: string; playerId: PlayerId }>>()
     expectTypeOf<UpgradeDoneResult['outcome']>().toEqualTypeOf<
       | 'ACCEPTED'
       | 'INVALID_REQUEST'
