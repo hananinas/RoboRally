@@ -30,6 +30,12 @@ channels:
         $ref: '#/components/messages/LobbyStart'
       getMembership:
         $ref: '#/components/messages/MembershipGet'
+      reopenGame:
+        $ref: '#/components/messages/GameReopen'
+      startGame:
+        $ref: '#/components/messages/GameStart'
+      detachGame:
+        $ref: '#/components/messages/GameDetach'
       leaveGame:
         $ref: '#/components/messages/LeaveGame'
       vote:
@@ -91,6 +97,27 @@ channels:
     messages:
       result:
         $ref: '#/components/messages/MembershipGetReply'
+
+  gameReopenReplies:
+    address: null
+    description: Socket.IO acknowledgement of game.reopen.
+    messages:
+      result:
+        $ref: '#/components/messages/GameReopenReply'
+
+  gameStartReplies:
+    address: null
+    description: Socket.IO acknowledgement of game.start.
+    messages:
+      result:
+        $ref: '#/components/messages/GameStartReply'
+
+  gameDetachReplies:
+    address: null
+    description: Socket.IO acknowledgement of game.detach.
+    messages:
+      result:
+        $ref: '#/components/messages/GameDetachReply'
 
   lobby:
     address: 'lobby:{lobbyId}'
@@ -163,6 +190,8 @@ channels:
       gameId:
         description: Game identifier
     messages:
+      assemblyUpdated:
+        $ref: '#/components/messages/AssemblyUpdated'
       programSubmitted:
         $ref: '#/components/messages/ProgramSubmitted'
       programTimerChanged:
@@ -358,6 +387,48 @@ operations:
       x-socketio:
         acknowledgement: true
 
+  handleGameReopen:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/reopenGame'
+    reply:
+      channel:
+        $ref: '#/channels/gameReopenReplies'
+      messages:
+        - $ref: '#/channels/gameReopenReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
+  handleGameStart:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/startGame'
+    reply:
+      channel:
+        $ref: '#/channels/gameStartReplies'
+      messages:
+        - $ref: '#/channels/gameStartReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
+  handleGameDetach:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/detachGame'
+    reply:
+      channel:
+        $ref: '#/channels/gameDetachReplies'
+      messages:
+        - $ref: '#/channels/gameDetachReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
   broadcastLobbyUpdates:
     action: send
     channel:
@@ -428,7 +499,7 @@ components:
       examples:
         - name: selectScout
           payload:
-            robotSpriteId: scout
+            robotDesignId: scout
     LobbySelectRobotReply:
       name: lobby.selectRobotResult
       description: Delivered only through the request acknowledgement.
@@ -467,6 +538,46 @@ components:
       description: Delivered only through the request acknowledgement.
       payload:
         $ref: '#/components/schemas/MembershipResult'
+    GameReopen:
+      name: game.reopen
+      description: >-
+        Reopens a game the sender holds a seat in but is not a member of, loading it back into
+        memory, or makes the sender a member of an assembly another member has already opened.
+      payload:
+        $ref: '#/components/schemas/GameRequest'
+    GameReopenReply:
+      name: game.reopenResult
+      description: Delivered only through the request acknowledgement.
+      payload:
+        $ref: '#/components/schemas/ReopenResult'
+    GameStart:
+      name: game.start
+      description: >-
+        Continues an assembled game. Only its owner may send it. Every seat-holder not connected at
+        that moment is removed from the game.
+      payload:
+        $ref: '#/components/schemas/EmptyRequest'
+    GameStartReply:
+      name: game.startResult
+      description: Delivered only through the request acknowledgement.
+      payload:
+        $ref: '#/components/schemas/StartResult'
+    GameDetach:
+      name: game.detach
+      description: >-
+        Releases the sender's membership of an assembly while keeping their seat, so the game stays
+        in their resumable list. Not the same as game.leave, which gives the seat up.
+      payload:
+        $ref: '#/components/schemas/EmptyRequest'
+    GameDetachReply:
+      name: game.detachResult
+      description: Delivered only through the request acknowledgement.
+      payload:
+        $ref: '#/components/schemas/DetachResult'
+    AssemblyUpdated:
+      name: game.assemblyUpdated
+      payload:
+        $ref: '#/components/schemas/AssemblyUpdated'
     LobbyUpdated:
       name: lobby.updated
       payload:
@@ -506,7 +617,7 @@ components:
                 robots:
                   - robotId: 00000000-0000-4000-8000-000000000003
                     playerId: 00000000-0000-4000-8000-000000000002
-                    robotSpriteId: tank
+                    robotDesignId: tank
                     colour: red
                     position:
                       coordinate:
@@ -1241,14 +1352,22 @@ components:
         lobbyId:
           type: string
           format: uuid
+    GameRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - gameId
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
     RobotSelectionRequest:
       type: object
       additionalProperties: false
       required:
-        - robotSpriteId
+        - robotDesignId
       properties:
-        robotSpriteId:
-          $ref: '#/components/schemas/RobotSpriteId'
+        robotDesignId:
+          $ref: '#/components/schemas/RobotDesignId'
           description: ID of a robot returned in the lobby's robot catalog.
     CreateLobbyRequest:
       type: object
@@ -1263,41 +1382,24 @@ components:
           type: string
           minLength: 1
           maxLength: 50
-    RobotDefinition:
-      type: object
-      additionalProperties: false
-      required:
-        - id
-        - name
-        - icon
-      properties:
-        id:
-          $ref: '#/components/schemas/RobotSpriteId'
-        name:
-          type: string
-        icon:
-          type: string
-          format: uri
     MapSummary:
       type: object
+      description: |-
+        The icon is not part of this: it is fetched from
+        GET /maps/{mapId}/icon so the browser can cache it. See openapi.yaml.
       additionalProperties: false
       required:
         - id
         - name
-        - icon
       examples:
         - id: d04a8035-abc8-4a5e-bffb-18f968043095
           name: Test Map
-          icon: data:image/svg+xml;base64,PHN2Zy8+
       properties:
         id:
           type: string
           format: uuid
         name:
           type: string
-        icon:
-          type: string
-          format: uri
     LobbySummary:
       type: object
       additionalProperties: false
@@ -1330,18 +1432,15 @@ components:
           map:
             id: d04a8035-abc8-4a5e-bffb-18f968043095
             name: Test Map
-            icon: data:image/svg+xml;base64,PHN2Zy8+
           playerCount: 1
           maxPlayers: 6
           ownerUserId: 00000000-0000-4000-8000-000000000004
           players:
             - userId: 00000000-0000-4000-8000-000000000004
               username: Dane
-              robotSpriteId: tank
-          robots:
-            - id: tank
-              name: Tank
-              icon: data:image/svg+xml;base64,PHN2Zy8+
+              robotDesignId: tank
+              colorHex: '#4d8deb'
+              connected: true
       required:
         - lobbyId
         - name
@@ -1350,7 +1449,6 @@ components:
         - maxPlayers
         - ownerUserId
         - players
-        - robots
       properties:
         lobbyId:
           type: string
@@ -1374,11 +1472,6 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/LobbyPlayer'
-        robots:
-          type: array
-          description: Backend-owned robot catalog used to display and select robot types.
-          items:
-            $ref: '#/components/schemas/RobotDefinition'
     LobbyFailure:
       type: object
       additionalProperties: false
@@ -1401,8 +1494,6 @@ components:
           required:
             - outcome
             - lobbies
-            - maps
-            - robots
           properties:
             outcome:
               const: LOBBIES_FOUND
@@ -1410,16 +1501,6 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/LobbySummary'
-            maps:
-              type: array
-              minItems: 1
-              items:
-                $ref: '#/components/schemas/MapSummary'
-            robots:
-              type: array
-              minItems: 1
-              items:
-                $ref: '#/components/schemas/RobotDefinition'
         - $ref: '#/components/schemas/LobbyFailure'
     LobbyJoinResult:
       oneOf:
@@ -1517,7 +1598,145 @@ components:
               $ref: '#/components/schemas/JoinAccepted'
             user:
               $ref: '#/components/schemas/User'
+        - type: object
+          additionalProperties: false
+          required:
+            - outcome
+            - assembly
+            - user
+          properties:
+            outcome:
+              const: IN_ASSEMBLY
+            assembly:
+              $ref: '#/components/schemas/AssemblyView'
+            user:
+              $ref: '#/components/schemas/User'
         - $ref: '#/components/schemas/LobbyFailure'
+    AssemblySeat:
+      type: object
+      additionalProperties: false
+      description: One seat in a game being assembled.
+      required: [ userId, username, robotDesignId, colorHex, lastCheckpoint, connected ]
+      properties:
+        userId:
+          $ref: '#/components/schemas/UserId'
+        username:
+          $ref: '#/components/schemas/Username'
+        robotDesignId:
+          $ref: '#/components/schemas/RobotDesignId'
+        colorHex:
+          type: string
+          pattern: '^#[0-9a-f]{6}$'
+        lastCheckpoint:
+          $ref: '#/components/schemas/LastCheckpoint'
+        connected:
+          description: False while no connection holds the seat.
+          type: boolean
+
+    AssemblyView:
+      type: object
+      additionalProperties: false
+      description: A reopened game waiting to continue.
+      required: [ gameId, name, map, roundCount, checkpointCount, ownerUserId, seats ]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        name:
+          type: string
+        map:
+          $ref: '#/components/schemas/MapSummary'
+        roundCount:
+          type: integer
+          minimum: 0
+          description: Rounds completed before the game was put down.
+        checkpointCount:
+          $ref: '#/components/schemas/CheckpointCount'
+        ownerUserId:
+          description: >-
+            The only member who may start. The member who reopened the game, or the next connected
+            member once they detach.
+          $ref: '#/components/schemas/UserId'
+        seats:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AssemblySeat'
+
+    AssemblyUpdated:
+      type: object
+      additionalProperties: false
+      description: Broadcast when a seat's connection changes.
+      required:
+        - assembly
+      properties:
+        assembly:
+          $ref: '#/components/schemas/AssemblyView'
+
+    ReopenResult:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - outcome
+            - assembly
+          properties:
+            outcome:
+              const: ASSEMBLING
+            assembly:
+              $ref: '#/components/schemas/AssemblyView'
+        - type: object
+          additionalProperties: false
+          required: [ outcome ]
+          properties:
+            outcome:
+              enum:
+                - NO_LONGER_A_MEMBER
+                - GAME_ENDED
+                - ALREADY_HAS_MEMBERSHIP
+                - BOARD_UNAVAILABLE
+                - GAME_NOT_FOUND
+                - INVALID_REQUEST
+                - INTERNAL_ERROR
+      description: |
+        ASSEMBLING: the game is in memory and the sender is a member of it.
+        NO_LONGER_A_MEMBER: the other members restarted the game without the sender, who was
+        removed.
+        GAME_ENDED: the game finished or was aborted; fetch it from GET /games/past/{gameId}.
+        ALREADY_HAS_MEMBERSHIP: the sender is already a member of another lobby or game.
+        BOARD_UNAVAILABLE: the game's map can no longer be loaded, so it cannot be reopened.
+        GAME_NOT_FOUND: unknown game, or one the sender never held a seat in.
+        INVALID_REQUEST: the request did not match the expected shape.
+        INTERNAL_ERROR: unexpected service failure; do not expose internals.
+
+    StartResult:
+      type: object
+      additionalProperties: false
+      required: [ outcome ]
+      properties:
+        outcome:
+          type: string
+          enum: [ STARTED, NOT_OWNER, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
+      description: |
+        STARTED: the game is active again.
+        NOT_OWNER: only the assembly's owner may start it.
+        NOT_A_MEMBER: the sender is not a member of an assembly.
+        INVALID_REQUEST: the request did not match the expected shape.
+        INTERNAL_ERROR: unexpected service failure; do not expose internals.
+
+    DetachResult:
+      type: object
+      additionalProperties: false
+      required: [ outcome ]
+      properties:
+        outcome:
+          type: string
+          enum: [ DETACHED, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
+      description: |
+        DETACHED: the membership is released and the seat kept.
+        NOT_A_MEMBER: the sender is not a member of an assembly.
+        INVALID_REQUEST: the request did not match the expected shape.
+        INTERNAL_ERROR: unexpected service failure; do not expose internals.
+
     LobbyUpdated:
       type: object
       additionalProperties: false
@@ -1561,14 +1780,21 @@ components:
     LobbyPlayer:
       type: object
       additionalProperties: false
-      required: [ userId, username, robotSpriteId ]
+      required: [ userId, username, robotDesignId, colorHex, connected ]
       properties:
         userId:
           $ref: '#/components/schemas/UserId'
         username:
           $ref: '#/components/schemas/Username'
-        robotSpriteId:
-          $ref: '#/components/schemas/RobotSpriteId'
+        robotDesignId:
+          $ref: '#/components/schemas/RobotDesignId'
+        colorHex:
+          description: One of the offered colours, held by no other member.
+          type: string
+          pattern: '^#[0-9a-f]{6}$'
+        connected:
+          description: False while the member's seat is held for them after a lost connection.
+          type: boolean
 
     # Membership
     PlayerAssignment:
@@ -2002,10 +2228,10 @@ components:
       type: string
       format: uuid
 
-    RobotSpriteId:
+    RobotDesignId:
       type: string
       minLength: 1
-      description: ID of a robot in the backend-provided robot catalog.
+      description: ID of a design in the robot catalogue served by GET /robot-designs.
 
     CardId:
       type: string
@@ -2155,14 +2381,14 @@ components:
 
     Robot:
       type: object
-      required: [ robotId, playerId, robotSpriteId, colour, position ]
+      required: [ robotId, playerId, robotDesignId, colour, position ]
       properties:
         robotId:
           $ref: '#/components/schemas/RobotId'
         playerId:
           $ref: '#/components/schemas/PlayerId'
-        robotSpriteId:
-          $ref: '#/components/schemas/RobotSpriteId'
+        robotDesignId:
+          $ref: '#/components/schemas/RobotDesignId'
         colour:
           type: string
           description: Server-assigned colour, fixed for the lifetime of this robot.

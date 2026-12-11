@@ -12,9 +12,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
 import { DATABASE_FILE_NAME, openDatabase } from '@/infra/database'
 import { createGameRepository } from '@/infra/GameRepository'
-import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
+import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
 import { authCookieHeader } from './authTestHelper.ts'
 import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
+import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
 import { TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -41,7 +43,7 @@ describe('a game played over Socket.IO', () => {
     database = openDatabase(dataDir)
     const http = createServer()
     sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createGameRepository(database), createFakeMapCatalog())
+    server = createGameSocketServer(http, sessionStore, createGameRepository(database), createFakeMapCatalog(), fakeColorRepository(), fakeRobotRepository())
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
   })

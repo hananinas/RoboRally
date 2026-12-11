@@ -1,7 +1,13 @@
 import { createServer } from 'node:http'
+import express from 'express'
 import { parseAppConfig } from '@/config'
-import { createGameSocketServer } from '@/socket/gameServer'
-import { createAuthApp } from '@/auth/httpRoutes'
+import { createGameSocketServer } from '@/transport/socketio/gameServer'
+import { createAuthRoutes } from '@/transport/http/authRoutes'
+import { createColorRoutes } from '@/transport/http/colorRoutes'
+import { createMapRoutes } from '@/transport/http/mapRoutes'
+import { createColorRepository } from '@/infra/ColorRepository'
+import { createRobotRepository } from '@/infra/RobotRepository'
+import { createRobotRoutes } from '@/transport/http/robotRoutes'
 import { createSessionStore } from '@/auth/sessionStore'
 import { createOidcClient } from '@/infra/oidcClient'
 import { openDatabase } from '@/infra/database'
@@ -19,24 +25,30 @@ const config = parseAppConfig(process.env)
 const oidcClient = await createOidcClient(config.oidc)
 const sessionStore = createSessionStore({ oidcClient, refreshBufferSeconds: config.oidc.refreshBufferSeconds })
 const httpServer = createServer()
-const authApp = createAuthApp({
+const database = openDatabase(config.gameDataDir)
+const catalog = MapCatalog.load(createMapRepository(database))
+const colors = createColorRepository(database)
+const robots = createRobotRepository(database)
+
+const httpApp = express()
+httpApp.use(createAuthRoutes({
   oidcClient,
   sessionStore,
   kratosSettingsUrl: config.kratosSettingsUrl,
   refreshTokenTtlSeconds: config.refreshTokenTtlSeconds,
-})
-httpServer.on('request', (req, res) => {
-  if (req.url?.startsWith('/auth/')) {
-    authApp(req, res)
-  }
-})
+}))
+httpApp.use(createMapRoutes(catalog))
+httpApp.use(createColorRoutes(colors))
+httpApp.use(createRobotRoutes(robots))
+httpServer.on('request', httpApp)
 
-const database = openDatabase(config.gameDataDir)
 const io = createGameSocketServer(
   httpServer,
   sessionStore,
   createGameRepository(database),
-  new MapCatalog(createMapRepository(database)),
+  catalog,
+  colors,
+  robots,
 )
 
 httpServer.listen(config.port, host, () => {

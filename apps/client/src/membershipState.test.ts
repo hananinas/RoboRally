@@ -33,13 +33,11 @@ const joined: GameInitialization = {
   programSubmitted: false,
 }
 
-const robot = { id: 'tank', name: 'Tank', icon: '' }
 const lobby = {
   lobbyId: 'lobby-1', name: 'Lobby One',
-  map: { id: 'd04a8035-abc8-4a5e-bffb-18f968043095', name: 'Test Map', icon: 'test-map-icon' },
+  map: { id: 'd04a8035-abc8-4a5e-bffb-18f968043095', name: 'Test Map' },
   ownerUserId: user.userId, playerCount: 1, maxPlayers: 6,
-  players: [{ ...user, robotSpriteId: 'tank' as const, connected: true }], robots: [robot],
-  colorPalette: ['#4d8deb', '#e55f5f', '#ffc107', '#4caf70', '#a67de0', '#db79a8'],
+  players: [{ ...user, robotSpriteId: 'tank' as const, colorHex: '#4d8deb', connected: true }],
 }
 const browsing: MembershipState = { status: 'browsing', user, error: null }
 const waiting: MembershipState = { status: 'waiting', user, lobby, error: null }
