@@ -108,6 +108,7 @@ describe('activation scheduler', () => {
       .toEqual(Array.from({ length: 5 }, () => 'GEARS'))
     expect(player.robot.direction).toBe(Direction.NORTH)
     expect(game.lastActivePhase).toBe('upgrade')
+    expect(onRoundConcluded).not.toHaveBeenCalled()
     completeUpgrade(game)
     scheduler.announceProgress({ roundConcluded: false, declaredWinner: null })
     expect(events().at(-1)?.name).toBe('cards.dealt')

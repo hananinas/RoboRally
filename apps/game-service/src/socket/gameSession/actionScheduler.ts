@@ -78,12 +78,13 @@ export function createActionScheduler(
     if (progress.roundConcluded) {
       awaitingUpgrade = true
       io.to(publicRoom).emit('upgrade.started', { gameId: game.id })
-      onRoundConcluded()
     }
     // New hands are dealt once every player has finished the upgrade phase.
     if (awaitingUpgrade && game.requirePhase('programming').isOk()) {
       awaitingUpgrade = false
       announceHands()
+      // Record the round only now: a snapshot taken during the upgrade phase holds no hands.
+      onRoundConcluded()
     }
   }
 
