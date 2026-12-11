@@ -1,4 +1,4 @@
-import type { BoardMapName, Game, PlayerId } from '@/domain/game/index'
+import type { Game, PlayerId } from '@/domain/game/index'
 import type { GameRepository, PlayerIdentity } from '@/infra/GameRepository'
 import type { Seat } from '@/socket/gameSession/GameSession'
 import { logError } from '@/logger'
@@ -13,11 +13,11 @@ export type GameRecorder = Readonly<{
 export type GameRecorderDeps = Readonly<{
   repository: GameRepository
   game: Game
-  mapName: BoardMapName
+  mapId: string
   seats: () => Iterable<Seat>
 }>
 
-export function createGameRecorder({ repository, game, mapName, seats }: GameRecorderDeps): GameRecorder {
+export function createGameRecorder({ repository, game, mapId, seats }: GameRecorderDeps): GameRecorder {
   function identities(): PlayerIdentity[] {
     return [...seats()].map(({ user, player }) => ({
       playerId: player.id,
@@ -41,13 +41,13 @@ export function createGameRecorder({ repository, game, mapName, seats }: GameRec
       // reader benefits from an empty board the status column already implies.
       if (game.players.length === 0) return
       write('saveState', () => {
-        repository.saveRound(game.id, game.name, mapName, game.snapshot, identities())
+        repository.saveRound(game.id, game.name, mapId, game.snapshot, identities())
       })
     },
 
     saveFinished(winnerPlayerId) {
       write('saveFinished', () => {
-        repository.saveFinished(game.id, game.name, mapName, game.snapshot, identities(), winnerPlayerId)
+        repository.saveFinished(game.id, game.name, mapId, game.snapshot, identities(), winnerPlayerId)
       })
     },
 

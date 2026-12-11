@@ -15,6 +15,7 @@ import {
   EmptyTile,
   GearTile,
   PitTile,
+  createBoard,
   createGame,
   type TileKind,
 } from '@/domain/game/index.ts'
@@ -26,9 +27,10 @@ import {
 } from '@/socket/presenters/gamePresenter.ts'
 import { Integer } from '@/numbers'
 import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, createTestPlayer, instructionsOf } from '../../fixtures.ts'
+import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 
 function createGameWithPlayer() {
-  const game = createGame('empty-map', 'Test game')
+  const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
   const player = addTestPlayer(game, 'red')
   return { gameId: game.id, game, player }
 }

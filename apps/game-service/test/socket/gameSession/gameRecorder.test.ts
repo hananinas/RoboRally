@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Card, Deck, Direction, EmptyTile, createGame, type Player } from '@/domain/game/index'
+import { Card, Deck, Direction, EmptyTile, createBoard, createGame, type Player } from '@/domain/game/index'
+import { TEST_MAP_ID, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { createGameRecorder } from '@/socket/gameSession/gameRecorder'
 import type { Seat } from '@/socket/gameSession/GameSession'
 import { Integer } from '@/numbers'
@@ -8,7 +9,7 @@ import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, in
 import { createFakeGameRepository } from '../../repositoryTestHelper.ts'
 
 const GAME_NAME = 'Friday night'
-const MAP_NAME = 'test-map'
+const MAP_ID = TEST_MAP_ID
 
 function seatFor(player: Player, username: string): Seat {
   return {
@@ -19,11 +20,11 @@ function seatFor(player: Player, username: string): Seat {
 }
 
 function createRecorder() {
-  const game = createGame(MAP_NAME, GAME_NAME)
+  const game = createGame(createBoard(TEST_MAP_LAYOUT), GAME_NAME)
   const players = [addTestPlayer(game, 'red'), addTestPlayer(game, 'blue')]
   const seats = players.map((player, index) => seatFor(player, ['red', 'blue'][index]))
   const repository = createFakeGameRepository()
-  const recorder = createGameRecorder({ repository, game, mapName: MAP_NAME, seats: () => seats })
+  const recorder = createGameRecorder({ repository, game, mapId: MAP_ID, seats: () => seats })
   return { game, players, repository, recorder }
 }
 
@@ -40,7 +41,7 @@ function createRecorderForWonGame() {
   resolveRobotAction(game)
   const repository = createFakeGameRepository()
   const seats = [seatFor(player, 'red')]
-  return { game, player, repository, recorder: createGameRecorder({ repository, game, mapName: MAP_NAME, seats: () => seats }) }
+  return { game, player, repository, recorder: createGameRecorder({ repository, game, mapId: MAP_ID, seats: () => seats }) }
 }
 
 describe('gameRecorder', () => {
@@ -50,7 +51,7 @@ describe('gameRecorder', () => {
     recorder.saveState()
 
     expect(repository.saveRound).toHaveBeenCalledTimes(1)
-    expect(repository.saveRound).toHaveBeenCalledWith(game.id, GAME_NAME, MAP_NAME, game.snapshot, [
+    expect(repository.saveRound).toHaveBeenCalledWith(game.id, GAME_NAME, MAP_ID, game.snapshot, [
       { playerId: players[0].id, userId: 'user-red', username: 'red' },
       { playerId: players[1].id, userId: 'user-blue', username: 'blue' },
     ])
@@ -66,12 +67,17 @@ describe('gameRecorder', () => {
   })
 
   it('records the winner with the final state', () => {
-    const { game, players, repository, recorder } = createRecorder()
+    const { game, player, repository, recorder } = createRecorderForWonGame()
+    expect(game.winner).toBe(player.id)
+    expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.snapshot.players[0].deck.discardPile.map(({ id }) => id)).toEqual(
+      ['card-0', 'card-1', 'card-2', 'card-3', 'card-4'],
+    )
 
-    recorder.saveFinished(players[0].id)
+    recorder.saveFinished(player.id)
 
     expect(repository.saveFinished).toHaveBeenCalledWith(
-      game.id, GAME_NAME, MAP_NAME, game.snapshot, expect.any(Array), players[0].id,
+      game.id, GAME_NAME, MAP_ID, game.snapshot, expect.any(Array), player.id,
     )
   })
 

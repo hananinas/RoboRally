@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
-import type { Board } from '@/domain/game/Board'
+import type { Board } from '@/domain/game/board/Board'
 import { effects, isDamageInstruction, type CardDecision, type DamageDecision, type DamageInstruction, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
@@ -13,8 +13,8 @@ import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
 import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
 import { RobotPlacements } from '@/domain/game/RobotPlacements'
 import { Roster } from '@/domain/game/Roster'
-import { Direction, neighbour, opposite, orientationOf, samePosition, type Position } from '@/domain/game/spatial'
-import { RebootTile } from '@/domain/game/Tile'
+import { Direction, manhattanDistance, neighbour, opposite, orientationOf, samePosition, type Position } from '@/domain/game/spatial'
+import { RebootTile } from '@/domain/game/board/Tile'
 import { PositiveInteger, UnsignedInteger } from '@/numbers'
 import {
   GameLifecycle,
@@ -193,7 +193,7 @@ export class Game {
   }
 
   get snapshot(): GameSnapshot {
-    if (this.winner === undefined && this.roster.players.some((player) => player.registers.slots.some((card) => card !== null))) {
+    if (this.roster.players.some((player) => player.registers.slots.some((card) => card !== null))) {
       throw new Error('Cannot snapshot a game while cards sit in registers')
     }
     return {
@@ -748,13 +748,6 @@ export class Game {
     }
   }
 
-  private dealNewHands(): void {
-    for (const player of this.players) {
-      player.drawHand()
-      player.resetRegisters()
-    }
-  }
-
   private startActivationPhase(): void {
     this.lifecycle.enterActivation()
     this.registerIndex = 0
@@ -778,7 +771,7 @@ export class Game {
       const position = this.robotPlacements.positionOf(player.robot.id)
       const dx = position.x - antenna.x
       const dy = position.y - antenna.y
-      const distance = Math.abs(dx) + Math.abs(dy)
+      const distance = manhattanDistance(position, antenna)
       if (distance > nearestDistance) continue
       const angle = Math.atan2(dy, dx)
       const offset = ((angle - antennaAngle) % fullTurn + fullTurn) % fullTurn
@@ -855,7 +848,7 @@ export class Game {
     for (const other of this.players) {
       if (other === player || this.roster.getPlayer(other.id).isErr()) continue
       const target = this.getRobotPosition(other.robot.id)
-      if (Math.abs(origin.x - target.x) + Math.abs(origin.y - target.y) <= 6) {
+      if (manhattanDistance(origin, target) <= 6) {
         yield* this.awardDamage(other, 'VIRUS', 1)
       }
     }
@@ -920,7 +913,7 @@ export class Game {
 
   // Reboots on the free reboot tile closest to where the robot fell; ties keep board order.
   private rebootRobot(robot: Robot, fellAt: Position, cause?: 'WORM'): RebootResult {
-    const distance = (tile: Position) => Math.abs(tile.x - fellAt.x) + Math.abs(tile.y - fellAt.y)
+    const distance = (tile: Position) => manhattanDistance(tile, fellAt)
     const closestFirst = [...this.board.rebootTiles].sort((a, b) => distance(a) - distance(b))
     let destination: Position | undefined
     let clearance: RebootResult['clearance']
@@ -947,7 +940,6 @@ export class Game {
     this.cancelledRobotIds.add(robot.id)
     const player = this.roster.requireOwner(robot.id)
     player.discardProgram()
-    player.resetRegisters()
     return {
       robotId: robot.id, fellAt: { ...fellAt }, landedAt: { ...destination },
       ...(clearance ? { clearance } : {}),
@@ -970,7 +962,7 @@ export class Game {
   private finishRound(): void {
     this.discardPrograms()
     this.registerIndex = 0
-    this.dealNewHands()
+    for (const player of this.players) player.drawHand()
     this.#completedRounds++
     this.lifecycle.enterProgramming()
   }

@@ -1,11 +1,10 @@
-import { boards } from '@/domain/game/BoardFactory'
+import type { Board } from '@/domain/game/board/Board'
 import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
 import { Game } from '@/domain/game/Game'
-import type { BoardMapName } from '@/domain/game/boardMaps'
 
-export function createGame(mapName: BoardMapName, name: string): Game {
+export function createGame(board: Board, name: string): Game {
   return new Game({
-    board: boards[mapName],
+    board,
     players: [],
     deck: DECK_INSTRUCTIONS,
     name,

@@ -39,6 +39,7 @@ import {
 export type ProgramCard = Card
 
 export type Registers = readonly (ProgramCard | null)[]
+type CompleteProgram = readonly [ProgramCard, ProgramCard, ProgramCard, ProgramCard, ProgramCard]
 
 export type Player = {
   playerId: PlayerId
@@ -238,9 +239,8 @@ export function getFinalStandings(state: ClientGameState): readonly Standing[] {
 }
 
 export function createSubmission(state: ClientGameState): SubmitProgram | null {
-  if (!canProgram(state) || state.assignment === null) return null
+  if (!canProgram(state) || !isSubmittableProgram(state.registers)) return null
   const [first, second, third, fourth, fifth] = state.registers
-  if (!first || first.instruction === 'AGAIN' || !second || !third || !fourth || !fifth) return null
   return {
     cardIds: [first.id, second.id, third.id, fourth.id, fifth.id],
   }
@@ -564,7 +564,7 @@ export function gameStateReducer(
       if (!canProgram(state)) return state
       const card = state.hand.find((candidate) => candidate.id === event.cardId)
       if (!card) return state
-      if (event.registerIndex === 0 && card.instruction === 'AGAIN') {
+      if (!canPlaceInRegister(card, event.registerIndex)) {
         return { ...state, error: 'Again needs a previous register.' }
       }
       const registers = placeCard(state.registers, card, event.registerIndex)
@@ -691,7 +691,7 @@ export function placeCard(
     !Number.isInteger(registerIndex) ||
     registerIndex < 0 ||
     registerIndex >= registers.length ||
-    (registerIndex === 0 && card.instruction === 'AGAIN') ||
+    !canPlaceInRegister(card, registerIndex) ||
     registers.some((registeredCard) => registeredCard?.id === card.id)
 
   if (cannotPlace) return registers
@@ -729,8 +729,8 @@ export function moveCard(
     !isRegister(fromIndex) ||
     !isRegister(toIndex) ||
     fromIndex === toIndex ||
-    (toIndex === 0 && registers[fromIndex]?.instruction === 'AGAIN') ||
-    (fromIndex === 0 && registers[toIndex]?.instruction === 'AGAIN') ||
+    !canPlaceInRegister(registers[fromIndex], toIndex) ||
+    !canPlaceInRegister(registers[toIndex], fromIndex) ||
     registers[fromIndex] === null
 
   if (cannotMove) return registers
@@ -742,7 +742,11 @@ export function moveCard(
   })
 }
 
-// Checks whether every register is filled.
-export function registersAreFilled(registers: Registers): boolean {
-  return registers.length === REGISTER_COUNT && registers.every((card) => card !== null)
+function canPlaceInRegister(card: ProgramCard | null, index: number): boolean {
+  return index !== 0 || card?.instruction !== 'AGAIN'
+}
+
+export function isSubmittableProgram(registers: Registers): registers is CompleteProgram {
+  return registers.length === REGISTER_COUNT &&
+    registers.every((card, index) => card !== null && canPlaceInRegister(card, index))
 }

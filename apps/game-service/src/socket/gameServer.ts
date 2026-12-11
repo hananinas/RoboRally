@@ -13,6 +13,7 @@ import type {
 import { Server, type Socket } from 'socket.io'
 import type { Session, SessionStore } from '@/auth/sessionStore'
 import type { GameRepository } from '@/infra/GameRepository'
+import type { MapCatalog } from '@/maps/MapCatalog'
 import { createAuthGatedAdapter } from '@/socket/connection/authGatedAdapter'
 
 export type GameSocketData = { user: User; authSession: Session; sessionId: string }
@@ -26,12 +27,18 @@ export type GameSocketServer = Server<
 
 export type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, {}, GameSocketData>
 
-export type SocketContext = { io: GameSocketServer; registry: MembershipRegistry; repository: GameRepository }
+export type SocketContext = {
+  io: GameSocketServer
+  registry: MembershipRegistry
+  repository: GameRepository
+  catalog: MapCatalog
+}
 
 export function createGameSocketServer(
   httpServer: HttpServer,
   sessionStore: SessionStore,
   repository: GameRepository,
+  catalog: MapCatalog,
 ): GameSocketServer {
   const registry = new MembershipRegistry()
   const io = new Server<
@@ -45,7 +52,7 @@ export function createGameSocketServer(
     pingTimeout: 1000,
     adapter: createAuthGatedAdapter(sessionStore, registry),
   })
-  const context: SocketContext = { io, registry, repository }
+  const context: SocketContext = { io, registry, repository, catalog }
   httpServer.once('close', () => { for (const ctx of context.registry.games) ctx.actionScheduler.stop() })
 
   io.use((socket, next) => authenticateSocket(sessionStore, socket, next))

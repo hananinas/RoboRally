@@ -9,10 +9,23 @@ import {
   createBoardRenderModel,
   validateBoardRendering,
 } from './boardModel.ts'
+import { rectangularBoard } from './testBoards.ts'
 
 describe('createBoardRenderModel', () => {
-  it('creates a complete row-major grid', () => {
+  // A course assembled from several gameboards leaves part of its bounding box
+  // off the board, and those cells must not be drawn as floor.
+  it('omits cells outside the board area', () => {
     const board = createBoardRenderModel(3, 2, {
+      area: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 0, y: 1 }],
+    })
+
+    expect(board.cells.map(({ x, y }) => `${x},${y}`)).toEqual(['0,0', '1,0', '2,0', '0,1'])
+    expect(board.columns).toBe(3)
+    expect(board.rows).toBe(2)
+  })
+
+  it('creates a complete row-major grid', () => {
+    const board = rectangularBoard(3, 2, {
       hole: [[1, 0]],
       laser: [[2, 1]],
     })
@@ -30,16 +43,16 @@ describe('createBoardRenderModel', () => {
 
   it('copies antenna configuration and rejects off-board positions or invalid facing', () => {
     const antenna = { x: 1, y: 0, angle: Math.PI / 4 }
-    const board = createBoardRenderModel(2, 1, { antenna })
+    const board = rectangularBoard(2, 1, { antenna })
     antenna.x = 0
     expect(board.antenna).toEqual({ x: 1, y: 0, angle: Math.PI / 4 })
     expect(Object.isFrozen(board.antenna)).toBe(true)
-    expect(() => createBoardRenderModel(1, 1, { antenna: { ...antenna, x: 1 } })).toThrow(RangeError)
-    expect(() => createBoardRenderModel(1, 1, { antenna: { ...antenna, angle: NaN } })).toThrow(RangeError)
+    expect(() => rectangularBoard(1, 1, { antenna: { ...antenna, x: 1 } })).toThrow(RangeError)
+    expect(() => rectangularBoard(1, 1, { antenna: { ...antenna, angle: NaN } })).toThrow(RangeError)
   })
 
   it('keeps both gear directions alongside their walls', () => {
-    const board = createBoardRenderModel(3, 1, {
+    const board = rectangularBoard(3, 1, {
       gearClockwise: [[0, 0]], gearCounterclockwise: [[1, 0]],
       walls: [{ x: 0, y: 0, north: true }],
     })
@@ -48,22 +61,22 @@ describe('createBoardRenderModel', () => {
   })
 
   it('rejects gears outside the board and conflicting tile assignments', () => {
-    expect(() => createBoardRenderModel(1, 1, { gearClockwise: [[1, 0]] })).toThrow(/outside the board/)
-    expect(() => createBoardRenderModel(1, 1, {
+    expect(() => rectangularBoard(1, 1, { gearClockwise: [[1, 0]] })).toThrow(/outside the board/)
+    expect(() => rectangularBoard(1, 1, {
       gearClockwise: [[0, 0]], gearCounterclockwise: [[0, 0]],
     })).toThrow(/assigned twice/)
-    expect(() => createBoardRenderModel(1, 1, {
+    expect(() => rectangularBoard(1, 1, {
       hole: [[0, 0]], gearCounterclockwise: [[0, 0]],
     })).toThrow(/assigned twice/)
   })
 
   it('rejects invalid dimensions and assignments', () => {
-    expect(() => createBoardRenderModel(0, 1)).toThrow(RangeError)
-    expect(() => createBoardRenderModel(1, 1, { hole: [[1, 0]] })).toThrow(
+    expect(() => rectangularBoard(0, 1)).toThrow(RangeError)
+    expect(() => rectangularBoard(1, 1, { hole: [[1, 0]] })).toThrow(
       RangeError,
     )
     expect(() =>
-      createBoardRenderModel(2, 1, {
+      rectangularBoard(2, 1, {
         hole: [[1, 0]],
         laser: [[1, 0]],
       }),
@@ -71,7 +84,7 @@ describe('createBoardRenderModel', () => {
   })
 
   it('normalizes directional walls on every tile', () => {
-    const board = createBoardRenderModel(2, 1, {
+    const board = rectangularBoard(2, 1, {
       walls: [{ x: 1, y: 0, north: true, west: true }],
     })
 
@@ -93,7 +106,7 @@ describe('createBoardRenderModel', () => {
   })
 
   it('stores checkpoints on cells alongside walls and tile state', () => {
-    const board = createBoardRenderModel(2, 1, {
+    const board = rectangularBoard(2, 1, {
       walls: [{ x: 1, y: 0, north: true }],
       checkpoints: [{ x: 1, y: 0, checkpointNumber: 2 }],
     })
@@ -104,20 +117,20 @@ describe('createBoardRenderModel', () => {
 
   it('rejects invalid checkpoint assignments', () => {
     for (const checkpointNumber of [0, -1, 1.5, Infinity]) {
-      expect(() => createBoardRenderModel(1, 1, {
+      expect(() => rectangularBoard(1, 1, {
         checkpoints: [{ x: 0, y: 0, checkpointNumber }],
       })).toThrow(RangeError)
     }
-    expect(() => createBoardRenderModel(1, 1, {
+    expect(() => rectangularBoard(1, 1, {
       checkpoints: [{ x: 1, y: 0, checkpointNumber: 1 }],
     })).toThrow(/outside the board/)
-    expect(() => createBoardRenderModel(1, 1, {
+    expect(() => rectangularBoard(1, 1, {
       checkpoints: [{ x: 0, y: 0, checkpointNumber: 1 }, { x: 0, y: 0, checkpointNumber: 2 }],
     })).toThrow(RangeError)
   })
 
   it('marks reboot tiles on their cells', () => {
-    const board = createBoardRenderModel(3, 1, {
+    const board = rectangularBoard(3, 1, {
       checkpoints: [{ x: 2, y: 0, checkpointNumber: 1 }],
       rebootTiles: [{ x: 0, y: 0 }, { x: 2, y: 0 }],
     })
@@ -126,14 +139,14 @@ describe('createBoardRenderModel', () => {
   })
 
   it('rejects reboot tiles off the board, on pits or listed twice', () => {
-    expect(() => createBoardRenderModel(1, 1, { rebootTiles: [{ x: 1, y: 0 }] })).toThrow(/outside the board/)
-    expect(() => createBoardRenderModel(1, 1, { hole: [[0, 0]], rebootTiles: [{ x: 0, y: 0 }] })).toThrow(RangeError)
-    expect(() => createBoardRenderModel(1, 1, { rebootTiles: [{ x: 0, y: 0 }, { x: 0, y: 0 }] })).toThrow(RangeError)
+    expect(() => rectangularBoard(1, 1, { rebootTiles: [{ x: 1, y: 0 }] })).toThrow(/outside the board/)
+    expect(() => rectangularBoard(1, 1, { hole: [[0, 0]], rebootTiles: [{ x: 0, y: 0 }] })).toThrow(RangeError)
+    expect(() => rectangularBoard(1, 1, { rebootTiles: [{ x: 0, y: 0 }, { x: 0, y: 0 }] })).toThrow(RangeError)
   })
 
   it('rejects duplicate and off-board wall assignments', () => {
     expect(() =>
-      createBoardRenderModel(1, 1, {
+      rectangularBoard(1, 1, {
         walls: [
           { x: 0, y: 0, north: true },
           { x: 0, y: 0, east: true },
@@ -141,7 +154,7 @@ describe('createBoardRenderModel', () => {
       }),
     ).toThrow(/assigned twice/)
     expect(() =>
-      createBoardRenderModel(1, 1, {
+      rectangularBoard(1, 1, {
         walls: [{ x: -1, y: 0, north: true }],
       }),
     ).toThrow(/outside the board/)

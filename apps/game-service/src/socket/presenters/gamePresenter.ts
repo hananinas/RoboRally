@@ -40,7 +40,7 @@ import {
 import { Integer } from '@/numbers'
 import type { EnvironmentStepResult, RebootResult } from '@/domain/game/Game'
 import type { EnvironmentRobotState } from '@/domain/game/environment'
-import { ConveyorTile, GearTile, RebootTile } from '@/domain/game/Tile'
+import { ConveyorTile, GearTile, RebootTile } from '@/domain/game/board/Tile'
 
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',
@@ -76,11 +76,11 @@ function presentRegisters(game: Game, player: Player): PublicRegisters {
   return registers as PublicRegisters
 }
 
-function presentTile(game: Game, x: number, y: number): TilePayload {
+// A cell with no tile is not board, so it is simply absent from the payload
+// and the client draws nothing there.
+function presentTile(game: Game, x: number, y: number): TilePayload | undefined {
   const tile = game.board.getTile({ x: Integer(x), y: Integer(y) })
-  if (tile === undefined) {
-    throw new Error(`Missing tile at ${x},${y}`)
-  }
+  if (tile === undefined) return undefined
 
   const walls = [...tile.walls].map(orientationOf)
 
@@ -138,7 +138,7 @@ export function presentPublicGameState(
 ): PublicGameState {
   const tiles = Array.from({ length: game.board.height }, (_, y) =>
     Array.from({ length: game.board.width }, (_, x) => presentTile(game, x, y)),
-  ).flat()
+  ).flat().filter((tile) => tile !== undefined)
   const decision = game.pendingDecisions?.decisions[0]
 
   return {

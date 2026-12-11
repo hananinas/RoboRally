@@ -11,7 +11,7 @@ import OtherPlayersPanel from './components/OtherPlayersPanel.tsx'
 import useGameKeybinds from './components/useGameKeybinds.ts'
 import { 
   canProgram, 
-  registersAreFilled, 
+  isSubmittableProgram,
   getOtherPlayers,
   getFinalStandings,
   type ClientGameState , 
@@ -104,7 +104,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   )
   const [highlightedIndex, highlightCard, pendingDelete, awaitingSubmitConfirm] = useGameKeybinds(
     hand, registeredCardIds, disabled, handlePlaceCard, handleRemove,
-    handleClearRegisters, handleUndo, handleRedo, submit, registersAreFilled(state.registers),
+    handleClearRegisters, handleUndo, handleRedo, submit, isSubmittableProgram(state.registers),
   )
   const cardDrag = useCardDrag({
     cards: hand,

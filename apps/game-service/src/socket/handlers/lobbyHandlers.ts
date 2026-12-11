@@ -1,7 +1,6 @@
 import { err, ok, type Result } from 'neverthrow'
 import { Lobby } from '@/domain/lobby/Lobby'
 import { withValidatedRequest } from '@/socket/utilities/withValidatedRequest'
-import { isBoardMapName } from '@/domain/game/boardMaps'
 import { createGame } from '@/domain/game/GameFactory'
 import {
   emptyRequestSchema, lobbyRequestSchema, createLobbyRequestSchema, robotSelectionRequestSchema, COLOR_PALETTE,
@@ -53,12 +52,13 @@ export function handleListLobbies(
     socket, command: 'lobby.list', schema: emptyRequestSchema, payload, acknowledge,
     resolve: (user) => ok(user),
     run: (_user, ack) => {
+      context.catalog.refresh()
       ack({
         outcome: 'LOBBIES_FOUND',
-        maps: presentBoardMaps(),
+        maps: presentBoardMaps(context.catalog.offered),
         robots: robotCatalog,
         colorPalette: [...COLOR_PALETTE],
-        lobbies: context.registry.lobbies.map((lobbySession) => presentLobbySummary(lobbySession.lobby)),
+        lobbies: context.registry.lobbies.map((lobbySession) => presentLobbySummary(lobbySession.lobby, lobbySession.map)),
       })
     },
   })
@@ -72,10 +72,13 @@ export function handleCreateLobby(
 ): void {
   withValidatedRequest({
     socket, command: 'lobby.create', schema: createLobbyRequestSchema, payload, acknowledge,
-    resolve: (user, data) => isBoardMapName(data.mapName)
-      ? ok({ user, mapName: data.mapName, name: data.name })
-      : err({ outcome: 'INVALID_REQUEST' as const }),
-    run: ({ user, mapName, name }, ack) => {
+    resolve: (user, data) => {
+      const map = context.catalog.get(data.mapId)
+      return map
+        ? ok({ user, map, name: data.name })
+        : err({ outcome: 'INVALID_REQUEST' as const })
+    },
+    run: ({ user, map, name }, ack) => {
       const membership = context.registry.getActiveMembership(user.userId)
       if (membership) {
         const existingLobbySession = context.registry.getCurrentLobby(user.userId)
@@ -84,7 +87,8 @@ export function handleCreateLobby(
           : { outcome: 'ALREADY_HAS_MEMBERSHIP' })
       }
       // Seat the owner before registering anything, so a failed room join retains no lobby.
-      const lobbySession = new LobbySession(context.io, new Lobby(name, mapName, user, COLOR_PALETTE))
+      const lobby = new Lobby(name, { id: map.id, maxPlayers: map.board.maxPlayers }, user, COLOR_PALETTE)
+      const lobbySession = new LobbySession(context.io, lobby, map)
       lobbySession.attach(socket)
       context.registry.addLobby(lobbySession)
       context.registry.setActiveMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
@@ -169,9 +173,10 @@ export function handleLeaveLobby(
   })
 }
 
-function startGame(context: SocketContext, lobby: Lobby, connectedMembers: ConnectedLobbyMember[]) {
-  const game = createGame(lobby.mapName, lobby.name)
-  const gameSession = new GameSession(context.io, game, context.repository, lobby.mapName)
+function startGame(context: SocketContext, lobbySession: LobbySession, connectedMembers: ConnectedLobbyMember[]) {
+  const { lobby, map } = lobbySession
+  const game = createGame(map.board, lobby.name)
+  const gameSession = new GameSession(context.io, game, context.repository, map.id)
   const seated = gameSession.addSeats(
     connectedMembers.map((member) => ({ ...member, connectionId: member.socket.id })),
   )
@@ -208,7 +213,7 @@ export function handleStartLobby(
     },
     run: ({ lobbySession, connectedMembers }, ack) => {
       const { lobby } = lobbySession
-      const { gameSession, seatedMembers } = startGame(context, lobby, connectedMembers)
+      const { gameSession, seatedMembers } = startGame(context, lobbySession, connectedMembers)
       for (const seatedMember of seatedMembers) lobbySession.leaveRoom(seatedMember.socket)
       context.registry.promoteLobbyToGame(lobbySession, gameSession, seatedMembers.map((seatedMember) => seatedMember.user.userId))
       for (const seatedMember of seatedMembers) {

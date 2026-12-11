@@ -4,7 +4,8 @@
   "private": true,
   "exports": {
     "./board-background.css": "./board-background.css",
+    "./map-palette.css": "./map-palette.css",
     "./tokens.css": "./tokens.css"
   },
-  "files": ["board-background.css", "tokens.css"]
+  "files": ["board-background.css", "map-palette.css", "tokens.css"]
 }

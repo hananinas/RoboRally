@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { User } from '@robo-rally/game-events'
 import { Lobby } from '@/domain/lobby/Lobby'
-import { boards } from '@/domain/game/BoardFactory'
 import { DEFAULT_ROBOT_ID } from '@/domain/game/robotCatalog'
+import { TEST_MAP_ID, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
+
+const TEST_MAP = { id: TEST_MAP_ID, maxPlayers: TEST_MAP_LAYOUT.startTiles.length }
 
 function user(userId: string): User {
   return { userId, username: userId }
@@ -10,18 +12,18 @@ function user(userId: string): User {
 
 describe('Lobby', () => {
   it('generates its own id, a default name derived from it, and keeps the given map', () => {
-    const lobby = new Lobby(undefined, 'test-map', user('owner'))
+    const lobby = new Lobby(undefined, TEST_MAP, user('owner'))
     expect(lobby.name).toBe(`Lobby ${lobby.lobbyId.slice(0, 8)}`)
-    expect(lobby.mapName).toBe('test-map')
+    expect(lobby.mapId).toBe(TEST_MAP_ID)
   })
 
   it('uses the given name when one is provided', () => {
-    const lobby = new Lobby('Friday Night', 'test-map', user('owner'))
+    const lobby = new Lobby('Friday Night', TEST_MAP, user('owner'))
     expect(lobby.name).toBe('Friday Night')
   })
 
   it('seeds the owner as the sole initial member', () => {
-    const lobby = new Lobby('Lobby', 'test-map', user('owner'))
+    const lobby = new Lobby('Lobby', TEST_MAP, user('owner'))
     expect(lobby.size).toBe(1)
     expect(lobby.ownerUserId).toBe('owner')
     expect(lobby.getMember('owner')).toEqual({ user: user('owner'), robotSpriteId: DEFAULT_ROBOT_ID })
@@ -29,7 +31,7 @@ describe('Lobby', () => {
   })
 
   it('tracks members as they join and leave', () => {
-    const lobby = new Lobby('Lobby', 'test-map', user('owner'))
+    const lobby = new Lobby('Lobby', TEST_MAP, user('owner'))
     lobby.addMember(user('second'))
     expect(lobby.size).toBe(2)
     expect(lobby.members).toEqual([
@@ -43,19 +45,19 @@ describe('Lobby', () => {
   })
 
   it('transfers ownership to the next-earliest member when the owner leaves', () => {
-    const lobby = new Lobby('Lobby', 'test-map', user('owner'))
+    const lobby = new Lobby('Lobby', TEST_MAP, user('owner'))
     lobby.addMember(user('second'))
     lobby.removeMember('owner')
     expect(lobby.ownerUserId).toBe('second')
   })
 
   it('caps players at the number of start tiles on its map', () => {
-    const lobby = new Lobby('Lobby', 'test-map', user('owner'))
-    expect(lobby.maxPlayers).toBe(boards['test-map'].startTiles.length)
+    const lobby = new Lobby('Lobby', TEST_MAP, user('owner'))
+    expect(lobby.maxPlayers).toBe(TEST_MAP_LAYOUT.startTiles.length)
   })
 
   it('reports full only once membership reaches the player cap', () => {
-    const lobby = new Lobby('Lobby', 'test-map', user('owner'))
+    const lobby = new Lobby('Lobby', TEST_MAP, user('owner'))
     for (let i = 1; i < lobby.maxPlayers - 1; i++) lobby.addMember(user(`player-${i}`))
     expect(lobby.isFull).toBe(false)
 

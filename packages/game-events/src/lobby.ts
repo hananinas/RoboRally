@@ -19,18 +19,18 @@ export const robotSelectionRequestSchema = z.looseObject({
   colorHex: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
 }).readonly()
 export const createLobbyRequestSchema = z.strictObject({
-  mapName: z.string().min(1),
+  mapId: z.uuid(),
   name: z.string().trim().min(1).max(50).optional(),
 }).readonly()
 export type EmptyRequest = z.infer<typeof emptyRequestSchema>
 export type LobbyRequest = z.infer<typeof lobbyRequestSchema>
 export type RobotSpriteId = string
 export type RobotSelectionRequest = z.infer<typeof robotSelectionRequestSchema>
-export type BoardMapName = string
+export type MapId = string
 export type CreateLobbyRequest = z.infer<typeof createLobbyRequestSchema>
 
-export type BoardMapSummary = Readonly<{
-  mapName: BoardMapName
+export type MapSummary = Readonly<{
+  id: MapId
   name: string
   icon: string
 }>
@@ -42,9 +42,7 @@ export type RobotDefinition = Readonly<{
 export type LobbySummary = Readonly<{
   lobbyId: string
   name: string
-  mapName: BoardMapName
-  mapDisplayName: string
-  mapIcon: string
+  map: MapSummary
   playerCount: number
   maxPlayers: number
 }>
@@ -68,7 +66,7 @@ export type LobbyFailure = Readonly<{
 export type LobbyListResult = Readonly<{
   outcome: 'LOBBIES_FOUND'
   lobbies: readonly LobbySummary[]
-  maps: readonly BoardMapSummary[]
+  maps: readonly MapSummary[]
   robots: readonly RobotDefinition[]
   colorPalette: readonly string[]
 }> | LobbyFailure

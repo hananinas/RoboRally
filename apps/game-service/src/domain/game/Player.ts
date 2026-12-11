@@ -103,6 +103,7 @@ export class Player {
   discardProgram(): void {
     const program = this.#registers.program.filter((card) => !this.#spentDamage.has(card))
     this.discard([...program, ...this.#replacements])
+    this.resetRegisters()
   }
 
   resetRegisters(): void {

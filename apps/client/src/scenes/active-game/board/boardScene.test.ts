@@ -5,7 +5,7 @@ import {
   BOARD_RECIPES,
 } from './boardConfig.ts'
 import { createBoardScene } from './boardScene.ts'
-import { createBoardRenderModel } from './boardModel.ts'
+import { rectangularBoard } from './testBoards.ts'
 import { DEMO_BOARD } from './demoBoard.ts'
 
 describe('createBoardScene', () => {
@@ -25,7 +25,7 @@ describe('createBoardScene', () => {
 
   it.each([0, Math.PI / 2, Math.PI, Math.PI * 1.25])(
     'places the complete antenna at its configured coordinate and facing %s', (angle) => {
-      const board = createBoardRenderModel(4, 3, { antenna: { x: 1, y: 2, angle } })
+      const board = rectangularBoard(4, 3, { antenna: { x: 1, y: 2, angle } })
       const scene = createBoardScene(board, BOARD_CONFIG, BOARD_COMPONENTS, BOARD_RECIPES)
       const pieces = scene.planes.flat().filter(({ cell }) => cell.x === 1 && cell.y === 2)
       expect(pieces.map(({ componentName }) => componentName)).toEqual([
@@ -38,7 +38,7 @@ describe('createBoardScene', () => {
   )
 
   it('lays the reboot pad flat on the surface of reboot tiles', () => {
-    const board = createBoardRenderModel(2, 1, { rebootTiles: [{ x: 1, y: 0 }] })
+    const board = rectangularBoard(2, 1, { rebootTiles: [{ x: 1, y: 0 }] })
     const scene = createBoardScene(board, BOARD_CONFIG, BOARD_COMPONENTS, BOARD_RECIPES)
     const at = (x: number) => scene.planes.flat().filter(({ cell }) => cell.x === x)
     expect(at(1).map(({ componentName, slice }) => `${componentName}@${slice.layer}`)).toEqual([
@@ -56,7 +56,7 @@ describe('createBoardScene', () => {
   })
 
   it.each(['gearClockwise', 'gearCounterclockwise'] as const)('renders %s flush with the floor and preserves walls', (direction) => {
-    const board = createBoardRenderModel(1, 1, {
+    const board = rectangularBoard(1, 1, {
       [direction]: [[0, 0]], walls: [{ x: 0, y: 0, north: true }],
     })
     const scene = createBoardScene(board, BOARD_CONFIG, BOARD_COMPONENTS, BOARD_RECIPES)

@@ -35,8 +35,9 @@ const joined: GameInitialization = {
 
 const robot = { id: 'tank', name: 'Tank', icon: '' }
 const lobby = {
-  lobbyId: 'lobby-1', name: 'Lobby One', mapName: 'test-map' as const, mapDisplayName: 'Test Map',
-  mapIcon: 'test-map-icon', ownerUserId: user.userId, playerCount: 1, maxPlayers: 6,
+  lobbyId: 'lobby-1', name: 'Lobby One',
+  map: { id: 'd04a8035-abc8-4a5e-bffb-18f968043095', name: 'Test Map', icon: 'test-map-icon' },
+  ownerUserId: user.userId, playerCount: 1, maxPlayers: 6,
   players: [{ ...user, robotSpriteId: 'tank' as const, connected: true }], robots: [robot],
   colorPalette: ['#4d8deb', '#e55f5f', '#ffc107', '#4caf70', '#a67de0', '#db79a8'],
 }
