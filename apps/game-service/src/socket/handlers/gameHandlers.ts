@@ -60,7 +60,7 @@ export function handleUpgradeDone(
     socket, command: 'upgrade.done', schema: emptyRequestSchema, payload, acknowledge,
     resolve: (user) => resolveActiveMember(context, socket, user),
     run: ({ gameSession, player }, ack) => {
-      const result = gameSession.expireProgrammingIfDue().andThen(() => gameSession.game.markUpgradeDone(player.id))
+      const result = gameSession.game.markUpgradeDone(player.id)
       if (result.isErr()) return ack({ outcome: result.error })
       ack({ outcome: 'ACCEPTED' })
       gameSession.io.to(gameSession.publicRoom).emit('upgrade.done', { gameId: gameSession.game.id, playerId: player.id })
