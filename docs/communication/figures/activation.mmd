@@ -1,0 +1,20 @@
+%%{init: {'sequence': {'noteMargin': 20}}}%%
+sequenceDiagram
+    participant A as Player A
+    participant B as Player B
+    participant S as Game Service
+    participant Public as game:{gameId}:public
+
+    loop Registers 1 to 5
+        loop Each robot, in antenna priority
+            Note over S: Recompute priority,<br/>resolve the next robot's card
+            S->>Public: robot.actionResolved
+            Public-->>A: robot.actionResolved
+            Public-->>B: robot.actionResolved
+        end
+        loop Each board effect that changes something
+            S->>Public: environment.stepResolved
+            Public-->>A: environment.stepResolved
+            Public-->>B: environment.stepResolved
+        end
+    end
