@@ -296,6 +296,32 @@ describe('started game membership over Socket.IO', () => {
       }
       expect(game.lastActivePhase).toBe('programming')
     })
+
+    it('deals the remaining member a hand when the last member still upgrading leaves', async () => {
+      const { members: [first, second], initializations, game } = await concludeRound()
+      expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+      const hand = new Promise<CardsDealt>((resolve) => first.once('cards.dealt', resolve))
+      expect(await second.emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
+      const dealt = await hand
+      expect(dealt).toMatchObject({ gameId: game.id, playerId: initializations[0].assignment.playerId })
+      expect(dealt.cards).toHaveLength(HAND_SIZE)
+      expect(game.lastActivePhase).toBe('programming')
+    })
+
+    it('pauses the upgrade phase while a member is disconnected and resumes it when they return', async () => {
+      const { members: [first, second], initializations, game } = await concludeRound()
+      await disconnect(second)
+      expect(game.paused).toBe(true)
+      expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'GAME_PAUSED' })
+
+      const returning = await connect('Second')
+      expect((await getSnapshot(returning)).state).toMatchObject({ phase: 'UPGRADE', paused: false })
+      const hands = [first, returning].map((member) => new Promise<CardsDealt>((resolve) => member.once('cards.dealt', resolve)))
+      await finishUpgrade([first, returning])
+      const dealt = await Promise.all(hands)
+      expect(dealt.map(({ playerId }) => playerId)).toEqual(initializations.map(({ assignment }) => assignment.playerId))
+      expect(game.lastActivePhase).toBe('programming')
+    })
   })
   describe('disconnect voting', () => {
     async function openKickVote(target: Client, observer: Client) {

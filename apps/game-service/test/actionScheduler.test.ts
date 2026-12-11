@@ -116,6 +116,44 @@ describe('activation scheduler', () => {
     expect(onRoundConcluded).toHaveBeenCalledTimes(1)
   })
 
+  it('records the round with dealt hands once the upgrade phase ends', () => {
+    const { game, events } = createGame('gear')
+    const recordedHands: number[] = []
+    onRoundConcluded.mockImplementation(() => recordedHands.push(game.snapshot.players[0].hand.length))
+    scheduler.scheduleNextAction()
+    vi.runAllTimers()
+    expect(events().at(-1)?.name).toBe('upgrade.started')
+    expect(recordedHands).toEqual([])
+
+    completeUpgrade(game)
+    scheduler.announceProgress({ roundConcluded: false, declaredWinner: null })
+    expect(recordedHands).toEqual([game.players[0].hand.length])
+    expect(recordedHands[0]).toBeGreaterThan(0)
+  })
+
+  it('announces hands from a scheduler created while the game was already upgrading', () => {
+    const { game, events } = createGame('gear')
+    scheduler.scheduleNextAction()
+    vi.runAllTimers()
+    expect(game.lastActivePhase).toBe('upgrade')
+
+    const rebuilt = createActionScheduler({ io, game, publicRoom: 'public', playerRoom: (id) => `private:${id}`, onWinnerDeclared: vi.fn(),
+      onRoundConcluded: vi.fn(), onAborted: vi.fn(), onProgrammingStarted: vi.fn(), onStop: vi.fn() })
+    completeUpgrade(game)
+    rebuilt.announceProgress({ roundConcluded: false, declaredWinner: null })
+    rebuilt.stop()
+    expect(events().at(-1)).toMatchObject({ name: 'cards.dealt', rooms: ['private:player'] })
+  })
+
+  it('does not announce an upgrade phase when the last player leaves as the round ends', () => {
+    const { game, player, events } = createGame('gear')
+    const progress = game.removePlayer(player.id)
+    expect(progress.roundConcluded).toBe(true)
+    scheduler.announceProgress(progress)
+    expect(events().map(({ name }) => name)).not.toContain('upgrade.started')
+    expect(game.lastActivePhase).toBe('programming')
+  })
+
   it('broadcasts each blue move before the next action and omits empty conveyor passes', () => {
     const { game, player, events } = createGame('conveyor')
     scheduler.scheduleNextAction()
