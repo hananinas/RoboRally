@@ -415,16 +415,20 @@ export class Game {
       })
   }
 
+  // An empty roster leaves the phase too: nobody is left to press Done.
   private recheckUpgradePhase(): void {
     if (
       this.requirePhase('upgrade').isOk() &&
-      this.players.length > 0 &&
       this.players.every((player) => this.upgradeDonePlayerIds.has(player.id))
     ) {
-      this.dealNewHands()
-      this.upgradeDonePlayerIds.clear()
-      this.lifecycle.enterProgramming()
+      this.startProgrammingPhase()
     }
+  }
+
+  private startProgrammingPhase(): void {
+    this.dealNewHands()
+    this.upgradeDonePlayerIds.clear()
+    this.lifecycle.enterProgramming()
   }
 
   get hasPendingEnvironment(): boolean {
@@ -895,8 +899,9 @@ export class Game {
     // Played cards are already discarded; the slots stay empty until the next programming phase.
     for (const player of this.players) player.resetRegisters()
     this.registerIndex = 0
-    this.upgradeDonePlayerIds.clear()
     this.#completedRounds++
+    this.upgradeDonePlayerIds.clear()
     this.lifecycle.enterUpgrade()
+    this.recheckUpgradePhase()
   }
 }

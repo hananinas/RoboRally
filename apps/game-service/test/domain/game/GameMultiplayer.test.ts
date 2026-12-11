@@ -126,7 +126,7 @@ describe('Game multiplayer activation', () => {
     const { roundConcluded } = game.removePlayer(players[0].id)
 
     expect(roundConcluded).toBe(true)
-    expect(game.lastActivePhase).toBe('upgrade')
+    expect(game.lastActivePhase).toBe('programming')
     expect(game.currentRegister).toBe(0)
     expect(game.players).toEqual([])
   })
