@@ -14,12 +14,14 @@ security: []
 
 tags:
   - name: Authentication
-    description: The redirect-based OpenID Connect flow. 
+    description: The redirect-based OpenID Connect flow.
+  - name: Games
+    description: The signed-in user's own games. Session required.
   - name: Maps
     description: Reference data.
   - name: Colors
     description: Reference data.
-  - name: Robots
+  - name: Robot designs
     description: Reference data.
 
 paths:
@@ -199,14 +201,14 @@ paths:
         '304':
           $ref: '#/components/responses/NotModified'
 
-  /robots:
+  /robot-designs:
     get:
-      tags: [Robots]
+      tags: [Robot designs]
       summary: List the robot designs
       responses:
         '200':
           description: >
-            Every robot, ordered by name. A retired design is still listed, so a
+            Every design, ordered by name. A retired design is still listed, so a
             robot already in play can be drawn, but is marked so it is not offered.
           headers:
             Cache-Control:
@@ -218,16 +220,106 @@ paths:
             application/json:
               schema:
                 type: array
-                items: { $ref: '#/components/schemas/RobotDefinition' }
+                items: { $ref: '#/components/schemas/RobotDesign' }
               example:
                 - { id: fork-clamp, name: Fork Clamp, sprite: '<svg …><symbol …>…</symbol></svg>', previewSize: 150, retired: false }
                 - { id: tank, name: Tank, sprite: '<svg …><symbol …>…</symbol></svg>', previewSize: 175, retired: false }
         '304':
           $ref: '#/components/responses/NotModified'
 
+  /games/resumable:
+    get:
+      tags: [Games]
+      security: [{ sessionCookie: [] }]
+      summary: List the user's unfinished games they are not currently playing
+      description: |-
+        Games the user holds a seat in that have neither finished nor been aborted, and that they are
+        not a member of.
+      responses:
+        '200':
+          description: The user's resumable games, most recently played first.
+          headers:
+            Cache-Control:
+              description: Always `private, no-cache`.
+              schema: { type: string }
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ResumableGame' }
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /games/past:
+    get:
+      tags: [Games]
+      security: [{ sessionCookie: [] }]
+      summary: List the games the user held a seat in that have ended
+      description: |-
+        Finished and aborted games, whether or not the user was still in one at the end.
+      responses:
+        '200':
+          description: The user's ended games, most recently ended first.
+          headers:
+            Cache-Control:
+              description: Always `private, no-cache`.
+              schema: { type: string }
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PastGame' }
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /games/past/{gameId}:
+    get:
+      tags: [Games]
+      security: [{ sessionCookie: [] }]
+      summary: Fetch one ended game with its roster
+      parameters:
+        - name: gameId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/GameId' }
+      responses:
+        '200':
+          description: The game and the roster as it last stood.
+          headers:
+            Cache-Control:
+              description: Always `private, no-cache`.
+              schema: { type: string }
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PastGameDetail' }
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: >
+            Unknown game, one the user never held a seat in, or one that has not ended.
+
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: game_session
+      description: The server-side session named by the login flow's cookie.
+
   schemas:
-    RobotDefinition:
+    RobotDesign:
       type: object
       additionalProperties: false
       required: [id, name, sprite, previewSize, retired]
@@ -262,6 +354,103 @@ components:
       format: uuid
       description: Stable for the life of a map. Superseding a map mints a new one.
 
+    GameId:
+      type: string
+      format: uuid
+
+    Username:
+      type: string
+      minLength: 1
+      maxLength: 30
+
+    Timestamp:
+      type: integer
+      minimum: 0
+      maximum: 9007199254740991
+      description: Server Unix time in milliseconds.
+
+    ResumableGame:
+      type: object
+      additionalProperties: false
+      required: [gameId, name, map, roundCount, lastPlayedAt, playerCount]
+      properties:
+        gameId: { $ref: '#/components/schemas/GameId' }
+        name:
+          type: string
+        map: { $ref: '#/components/schemas/MapSummary' }
+        roundCount:
+          type: integer
+          minimum: 0
+          description: Rounds completed so far.
+        lastPlayedAt:
+          allOf: [{ $ref: '#/components/schemas/Timestamp' }]
+          description: When the most recent round was stored.
+        playerCount:
+          type: integer
+          minimum: 1
+          description: Seats still held, counting the user's own.
+
+    PastGame:
+      type: object
+      additionalProperties: false
+      required: [gameId, name, map, roundCount, endedAt, ending, won, winnerUsername]
+      properties:
+        gameId: { $ref: '#/components/schemas/GameId' }
+        name:
+          type: string
+        map: { $ref: '#/components/schemas/MapSummary' }
+        roundCount:
+          type: integer
+          minimum: 0
+          description: Rounds completed before the game ended.
+        endedAt:
+          allOf: [{ $ref: '#/components/schemas/Timestamp' }]
+          description: When the game was won or aborted.
+        ending:
+          type: string
+          enum: [FINISHED, ABORTED]
+        won:
+          type: boolean
+          description: Whether the requesting user won.
+        winnerUsername:
+          description: The winner's username, null for an aborted game.
+          oneOf:
+            - $ref: '#/components/schemas/Username'
+            - type: 'null'
+
+    PastGamePlayer:
+      type: object
+      additionalProperties: false
+      required: [username, robotDesignId, colorHex, lastCheckpoint, left, winner]
+      properties:
+        username: { $ref: '#/components/schemas/Username' }
+        robotDesignId:
+          type: string
+          description: A design from `/robot-designs`.
+        colorHex:
+          type: string
+          pattern: '^#[0-9a-f]{6}$'
+        lastCheckpoint:
+          type: integer
+          minimum: 0
+        left:
+          type: boolean
+          description: Whether this player was out of the game before it ended.
+        winner:
+          type: boolean
+
+    PastGameDetail:
+      type: object
+      additionalProperties: false
+      required: [game, players]
+      properties:
+        game: { $ref: '#/components/schemas/PastGame' }
+        players:
+          type: array
+          minItems: 1
+          description: The roster in the order the members were seated, including those who left.
+          items: { $ref: '#/components/schemas/PastGamePlayer' }
+
     MapSummary:
       type: object
       description: |-
@@ -280,6 +469,12 @@ components:
       description: The client's copy is still current, so no body is sent.
       headers:
         ETag:
+          schema: { type: string }
+
+    Unauthenticated:
+      description: No live session.
+      content:
+        text/plain:
           schema: { type: string }
 
     InternalError:

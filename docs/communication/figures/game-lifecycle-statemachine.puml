@@ -1,5 +1,6 @@
 @startuml
-[*] --> active
+[*] --> active : started from a lobby
+[*] --> assembling : reopened from storage
 
 state active {
   [*] --> programming
@@ -7,6 +8,8 @@ state active {
   activation --> programming : 5 registers done\n(no winner)
   state "History" as H <<history>>
 }
+
+assembling --> programming : CONTINUE
 
 active --> paused : PAUSE
 paused --> H : RESUME

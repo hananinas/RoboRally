@@ -27,9 +27,11 @@ A **connection** is one Socket.IO socket.
 
 A **lobby** is a group of users waiting to start a game on a chosen map, with one of them as its owner.
 
-A **player** is a seat in one specific game, identified by `playerId`. It belongs to one user, who holds at most one at a time.
+A **player** is one participant in a game as the rules see it, identified by `playerId`: a robot, a deck of cards, and checkpoint progress. It knows nothing about accounts.
 
-A **robot** is a player's piece on the board, identified by `robotId`.
+A **seat** binds a user to a player. It is what survives a lost connection, and it ends only when that user leaves the game or is removed from it. A user holds at most one seat per game, and may hold seats in several unfinished games at once.
+
+A **robot** is a player's piece on the board, identified by `robotId`. The design it is drawn as is a `robotDesignId`, chosen from the catalogue.
 
 
 ## Two channels
@@ -42,7 +44,9 @@ Client and service talk over two channels.
 
 The deciding property is caching. A Socket.IO payload cannot be cached by the browser, so it is re-sent on every reconnect. An HTTP response is cached and revalidated with an `ETag`, sending an empty `304` when nothing has changed. 
 
-The HTTP surface is small — `/auth/*` for the login flow, `GET /maps` and `GET /maps/{mapId}/icon` for the maps, `GET /colors` for the player colours, `GET /robots` for the robot designs — and is defined by [OpenAPI](openapi.yaml).
+The HTTP surface is small — `/auth/*` for the login flow, `GET /maps` and `GET /maps/{mapId}/icon` for the maps, `GET /colors` for the player colours, `GET /robot-designs` for the robot designs, and `GET /games/resumable`, `GET /games/past` and `GET /games/past/{gameId}` for a user's own games — and is defined by [OpenAPI](openapi.yaml).
+
+The reference routes are anonymous. The `/games` routes are the only ones that need a session, and their responses are marked `private` so no shared cache can hold one user's games.
 
 ## Two kinds of message
 
@@ -128,7 +132,7 @@ Source: [figures/auth-logout.mmd](figures/auth-logout.mmd)
 
 ## Membership
 
-A **membership** is a user's place in one lobby or one game. The service keeps at most one per user, so nobody is in two lobbies, two games, or a lobby and a game at once.
+A **membership** is a user's place in one lobby or one game. The service keeps at most one per user, so nobody is playing two games, sitting in two lobbies, or in a lobby and a game at once. A seat is not a membership: a user may hold seats in several unfinished games while being a member of none of them.
 
 A membership has a kind, `lobby` or `game`. When a lobby starts, every member's membership is promoted from the first to the second: the membership survives, only its kind changes.
 
@@ -138,9 +142,10 @@ A membership is held by at most one connection at a time, and that connection ca
 
 | Outcome | Meaning |
 |---|---|
-| `NO_MEMBERSHIP {user}` | the user belongs to nothing, so the client shows the lobby browser |
+| `NO_MEMBERSHIP {user}` | the user belongs to nothing, so the client shows the lobby browser and their own games |
 | `IN_LOBBY {lobby, user}` | the user is in a lobby |
 | `IN_GAME {initialization, user}` | the user is in a game, and this is everything needed to rebuild it |
+| `IN_ASSEMBLY {assembly, user}` | the user is in a game that has been reopened but not restarted |
 
 A client sends it after logging in, and again whenever it has lost track of the authoritative state — see [Reconnecting](#reconnecting).
 
@@ -158,7 +163,7 @@ The maps, the colours and the robots are served via [HTTP](#two-channels):
 
 - `GET /maps` lists the maps a lobby may be created on, and `GET /maps/{mapId}/icon` serves one map's picker icon.
 - `GET /colors` lists the colours a member may choose from, each `{hex, name}`.
-- `GET /robots` lists the robot designs a member may choose from, each with its name and the artwork it is drawn from.
+- `GET /robot-designs` lists the robot designs a member may choose from, each with its name and the artwork it is drawn from.
 
 ### Creating or joining a lobby
 
@@ -176,7 +181,7 @@ Source: [figures/lobby-join.mmd](figures/lobby-join.mmd)
 
 A member chooses a robot design and a colour with:
 
-`lobby.selectRobot {robotSpriteId, colorHex}`
+`lobby.selectRobot {robotDesignId, colorHex}`
 
 New members start on a default robot and the first free colour in the palette.
 
@@ -220,7 +225,7 @@ Source: [figures/lobby-start.mmd](figures/lobby-start.mmd)
 
 ## Playing a game
 ### Game lifecycle
-A game is always in one lifecycle state: `active`, `paused`, `aborted`, or `finished`. While the game is `active` it can be in one of these phases: `programming` or `activation`. A phase only exists while the game is active. Pausing does not clear the current phase, it is remembered and restored once the game resumes.
+A game is always in one lifecycle state: `assembling`, `active`, `paused`, `aborted`, or `finished`. A game created from a lobby starts `active`; one reopened from storage starts `assembling`. While the game is `active` it can be in one of these phases: `programming` or `activation`. A phase only exists while the game is active. Pausing does not clear the current phase, it is remembered and restored once the game resumes.
 
 The diagram below shows every state and every transition between them:
 
@@ -228,6 +233,7 @@ The diagram below shows every state and every transition between them:
 
 Source: [figures/game-lifecycle-statemachine.puml](figures/game-lifecycle-statemachine.puml)
 
+- **`assembling` → `active{programming}`**, when the owner continues a reopened game. See [Resuming a game](#resuming-a-game).
 - **`programming` → `activation`**, once every player has submitted their program. See [Programming](#programming).
 - **`activation` → `programming`**, once all five registers have resolved and no robot has won. See [Dealing the next hand](#dealing-the-next-hand).
 - **`active` → `finished`**, when a robot completes the final checkpoint. See [Winning](#winning).
@@ -246,7 +252,7 @@ The service creates a fresh game, moves every member into its [public](#the-publ
 
 `state` is the public game state every player shares, including `board` with the map's tiles and `robots` with each robot's position and facing.
 
-Each robot carries the `robotSpriteId` and `colour` chosen by its player in the lobby.
+Each robot carries the `robotDesignId` and `colour` chosen by its player in the lobby.
 
 The board's start tiles decide where robots begin. Robots are placed in roster order, each taking the first free tile, so the earliest-joined member starts on the first one. Every robot starts facing north.
 
@@ -405,7 +411,7 @@ The server broadcasts this to the [public room](#the-public-game-room) with `gam
 
 ### Leaving a game
 
-An explicit `game.leave {}` removes the owning connection's player and robot, frees the occupied tile, and revokes its [public](#the-public-game-room) and [private](#the-private-player-room) room access. It answers `LEFT`. Remaining members receive `game.playerLeft {gameId, playerId, robotId}` through the public room. A disconnected player remains a member: disconnecting is not leaving.
+An explicit `game.leave {}` removes the owning connection's player and robot, frees the occupied tile, and revokes its [public](#the-public-game-room) and [private](#the-private-player-room) room access. It answers `LEFT`. Remaining members receive `game.playerLeft {gameId, playerId, robotId}` through the public room. A disconnected player remains a member: disconnecting is not leaving, and neither is [detaching](#backing-out).
 
 ### Interruptions
 
@@ -459,3 +465,42 @@ If state recovery is unsuccessful, the client reinitializes by sending `membersh
 ![Failed connection state recovery sequence](figures/reconnect-recovery-failure.svg)
 
 Source: [figures/reconnect-recovery-failure.mmd](figures/reconnect-recovery-failure.mmd)
+
+## Resuming a game
+
+If every member loses their connection and no one returns within five minutes, the service drops the game from memory. The stored game stays unfinished. 
+
+### Finding a game
+
+Two [HTTP](#two-channels) requests list the signed-in user's own games:
+
+- `GET /games/resumable` — unfinished games the user holds a seat in but is not a member of.
+- `GET /games/past` — games they held a seat in that have finished or been aborted.
+
+A game the user left, or was removed from, is in neither list while the others keep playing it, and in the past list once it ends.
+
+### Assembling
+
+`game.reopen {gameId}` loads a game back into memory and makes the sender a member of it, or a member of an assembly another member has already opened. It answers `ASSEMBLING {assembly}`, and every other member of the [public room](#the-public-game-room) receives `game.assemblyUpdated`. A client that reconnects into one is answered `IN_ASSEMBLY` by `membership.get`.
+
+An assembly is lobby-shaped: the roster, each seat-holder's robot design, colour and checkpoint progress, and who is connected right now.
+
+`game.reopen` can also answer:
+
+| Outcome | Meaning |
+|---|---|
+| `NO_LONGER_A_MEMBER` | the other members continued the game without this user, who was removed |
+| `GAME_ENDED` | the game finished or was aborted, so it is in the past list |
+| `ALREADY_HAS_MEMBERSHIP` | the user is already a member of another lobby or game |
+| `BOARD_UNAVAILABLE` | the game's map can no longer be loaded |
+| `GAME_NOT_FOUND` | unknown game, or one the user never held a seat in |
+
+### Continuing
+
+The owner of an assembly is whoever reopened it, and only the owner may send `game.start {}`. Every seat-holder not connected at that moment is removed from the game: their seat is released and their robot leaves the board.
+
+The game moves to `active{programming}`, and each remaining player receives `game.started {initialization}` through their own [private room](#the-private-player-room) — the same event a lobby start sends.
+
+### Backing out
+
+`game.detach {}` releases the membership and keeps the seat, so the game returns to the sender's resumable list.
