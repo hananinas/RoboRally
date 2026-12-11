@@ -1,56 +1,47 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { RobotDesignId } from '@robo-rally/game-events'
-import type { GameId, GameSnapshot, PlayerId } from '@/domain/game/index'
+import type { CardSnapshot, GameId, PlayerId, PlayerSnapshot } from '@/domain/game/index'
 
-export const SCHEMA_VERSION = 1
-
-export type PlayerIdentity = Readonly<{
-  playerId: PlayerId
+export type StoredSeat = Readonly<{
   userId: string
   username: string
   colorHex: string
   robotDesignId: RobotDesignId
+  player: PlayerSnapshot
 }>
 
-type StoredGame = Readonly<{
-  snapshot: GameSnapshot
-  identities: readonly PlayerIdentity[]
+export type StoredGame = Readonly<{
+  id: GameId
+  name: string
+  mapId: string
+  completedRounds: number
+  seats: readonly StoredSeat[]
 }>
 
 export type GameRepository = Readonly<{
-  saveRound: (
-    gameId: GameId,
-    name: string,
-    mapId: string,
-    snapshot: GameSnapshot,
-    identities: readonly PlayerIdentity[],
-  ) => void
-  saveFinished: (
-    gameId: GameId,
-    name: string,
-    mapId: string,
-    snapshot: GameSnapshot,
-    identities: readonly PlayerIdentity[],
-    winnerPlayerId: PlayerId,
-  ) => void
+  saveRound: (game: StoredGame) => void
+  saveFinished: (game: StoredGame, winnerPlayerId: PlayerId) => void
   saveAborted: (gameId: GameId) => void
   markPlayerLeft: (gameId: GameId, playerId: PlayerId) => void
 }>
 
-function serializeState(snapshot: GameSnapshot, identities: readonly PlayerIdentity[]): string {
-  const stored: StoredGame = { snapshot, identities }
-  return JSON.stringify(stored)
+type Pile = 'hand' | 'draw' | 'discard'
+
+function piledCards({ hand, deck }: PlayerSnapshot): readonly (readonly [CardSnapshot, Pile])[] {
+  return [
+    ...hand.map((card) => [card, 'hand'] as const),
+    ...deck.drawPile.map((card) => [card, 'draw'] as const),
+    ...deck.discardPile.map((card) => [card, 'discard'] as const),
+  ]
 }
 
 export function createGameRepository(database: DatabaseSync): GameRepository {
-  const saveStateQuery = database.prepare(`
-    INSERT INTO game (id, name, map_id, status, created_at, updated_at, round_count, schema_version, state)
-    VALUES ($gameId, $name, $mapId, 'in_progress', $now, $now, $roundCount, $schemaVersion, $state)
+  const saveGameQuery = database.prepare(`
+    INSERT INTO game (id, name, map_id, status, created_at, updated_at, round_count)
+    VALUES ($gameId, $name, $mapId, 'in_progress', $now, $now, $roundCount)
     ON CONFLICT (id) DO UPDATE SET
       updated_at = excluded.updated_at,
-      round_count = excluded.round_count,
-      schema_version = excluded.schema_version,
-      state = excluded.state
+      round_count = excluded.round_count
   `)
   const saveOutcomeQuery = database.prepare(`
     UPDATE game
@@ -58,11 +49,26 @@ export function createGameRepository(database: DatabaseSync): GameRepository {
     WHERE id = $gameId
   `)
   const saveSeatQuery = database.prepare(`
-    INSERT INTO game_player (game_id, player_id, user_id) VALUES ($gameId, $playerId, $userId)
-    ON CONFLICT (game_id, player_id) DO NOTHING
+    INSERT INTO seat (
+      player_id, game_id, user_id, username, color_hex, robot_design_id,
+      position_x, position_y, orientation, last_checkpoint
+    ) VALUES (
+      $playerId, $gameId, $userId, $username, $colorHex, $robotDesignId,
+      $positionX, $positionY, $orientation, $lastCheckpoint
+    )
+    ON CONFLICT (player_id) DO UPDATE SET
+      position_x = excluded.position_x,
+      position_y = excluded.position_y,
+      orientation = excluded.orientation,
+      last_checkpoint = excluded.last_checkpoint
   `)
   const markPlayerLeftQuery = database.prepare(`
-    UPDATE game_player SET left_at = $now WHERE game_id = $gameId AND player_id = $playerId
+    UPDATE seat SET left_at = $now WHERE game_id = $gameId AND player_id = $playerId
+  `)
+  const deleteCardsQuery = database.prepare('DELETE FROM card WHERE player_id = $playerId')
+  const saveCardQuery = database.prepare(`
+    INSERT INTO card (card_id, player_id, instruction, pile)
+    VALUES ($cardId, $playerId, $instruction, $pile)
   `)
 
   function inTransaction(write: () => void): void {
@@ -76,36 +82,40 @@ export function createGameRepository(database: DatabaseSync): GameRepository {
     }
   }
 
-  function saveState(
-    gameId: GameId,
-    name: string,
-    mapId: string,
-    snapshot: GameSnapshot,
-    identities: readonly PlayerIdentity[],
-  ): void {
-    saveStateQuery.run({
-      gameId,
-      name,
-      mapId,
-      now: Date.now(),
-      roundCount: snapshot.completedRounds,
-      schemaVersion: SCHEMA_VERSION,
-      state: serializeState(snapshot, identities),
-    })
-    for (const { playerId, userId } of identities) {
-      saveSeatQuery.run({ gameId, playerId, userId })
+  function saveState({ id, name, mapId, completedRounds, seats }: StoredGame): void {
+    const now = Date.now()
+    saveGameQuery.run({ gameId: id, name, mapId, now, roundCount: completedRounds })
+
+    for (const seat of seats) {
+      const { player } = seat
+      saveSeatQuery.run({
+        playerId: player.playerId,
+        gameId: id,
+        userId: seat.userId,
+        username: seat.username,
+        colorHex: seat.colorHex,
+        robotDesignId: seat.robotDesignId,
+        positionX: player.position.x,
+        positionY: player.position.y,
+        orientation: player.orientation,
+        lastCheckpoint: player.lastCheckpoint,
+      })
+      deleteCardsQuery.run({ playerId: player.playerId })
+      for (const [card, pile] of piledCards(player)) {
+        saveCardQuery.run({ cardId: card.id, playerId: player.playerId, instruction: card.instruction, pile })
+      }
     }
   }
 
   return {
-    saveRound(gameId, name, mapId, snapshot, identities) {
-      inTransaction(() => saveState(gameId, name, mapId, snapshot, identities))
+    saveRound(game) {
+      inTransaction(() => saveState(game))
     },
 
-    saveFinished(gameId, name, mapId, snapshot, identities, winnerPlayerId) {
+    saveFinished(game, winnerPlayerId) {
       inTransaction(() => {
-        saveState(gameId, name, mapId, snapshot, identities)
-        saveOutcomeQuery.run({ gameId, winnerPlayerId, status: 'finished', now: Date.now() })
+        saveState(game)
+        saveOutcomeQuery.run({ gameId: game.id, winnerPlayerId, status: 'finished', now: Date.now() })
       })
     },
 
@@ -114,7 +124,10 @@ export function createGameRepository(database: DatabaseSync): GameRepository {
     },
 
     markPlayerLeft(gameId, playerId) {
-      markPlayerLeftQuery.run({ gameId, playerId, now: Date.now() })
+      inTransaction(() => {
+        markPlayerLeftQuery.run({ gameId, playerId, now: Date.now() })
+        deleteCardsQuery.run({ playerId })
+      })
     },
   }
 }

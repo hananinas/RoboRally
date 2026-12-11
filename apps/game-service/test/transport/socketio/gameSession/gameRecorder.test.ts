@@ -47,16 +47,39 @@ function createRecorderForWonGame() {
 }
 
 describe('gameRecorder', () => {
-  it('saves the snapshot with the identity of every seat', () => {
+  it('pairs every seat with the state of the player it holds', () => {
     const { game, players, repository, recorder } = createRecorder()
+    const snapshot = game.snapshot
+    const stateByPlayerId = new Map(snapshot.players.map((state) => [state.playerId, state]))
 
     recorder.saveState()
 
     expect(repository.saveRound).toHaveBeenCalledTimes(1)
-    expect(repository.saveRound).toHaveBeenCalledWith(game.id, GAME_NAME, MAP_ID, game.snapshot, [
-      { playerId: players[0].id, userId: 'user-red', username: 'red', colorHex: '#e55f5f', robotDesignId: 'tank' },
-      { playerId: players[1].id, userId: 'user-blue', username: 'blue', colorHex: '#e55f5f', robotDesignId: 'tank' },
-    ])
+    expect(repository.saveRound).toHaveBeenCalledWith({
+      id: game.id,
+      name: GAME_NAME,
+      mapId: MAP_ID,
+      completedRounds: snapshot.completedRounds,
+      seats: [
+        {
+          userId: 'user-red', username: 'red', colorHex: '#e55f5f', robotDesignId: 'tank',
+          player: stateByPlayerId.get(players[0].id),
+        },
+        {
+          userId: 'user-blue', username: 'blue', colorHex: '#e55f5f', robotDesignId: 'tank',
+          player: stateByPlayerId.get(players[1].id),
+        },
+      ],
+    })
+  })
+
+  it('writes nothing when a seat outlives the player it holds', () => {
+    const { game, players, repository, recorder } = createRecorder()
+
+    game.removePlayer(players[1].id)
+    recorder.saveState()
+
+    expect(repository.saveRound).not.toHaveBeenCalled()
   })
 
   it('keeps the last state with players when the roster empties', () => {
@@ -74,7 +97,7 @@ describe('gameRecorder', () => {
     recorder.saveFinished(players[0].id)
 
     expect(repository.saveFinished).toHaveBeenCalledWith(
-      game.id, GAME_NAME, MAP_ID, game.snapshot, expect.any(Array), players[0].id,
+      expect.objectContaining({ id: game.id, name: GAME_NAME, mapId: MAP_ID }), players[0].id,
     )
   })
 
