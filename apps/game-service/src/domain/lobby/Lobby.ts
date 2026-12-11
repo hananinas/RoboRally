@@ -1,26 +1,31 @@
 import { randomUUID } from 'node:crypto'
 import type { RobotSpriteId, User } from '@robo-rally/game-events'
-import { boards } from '@/domain/game/BoardFactory'
-import type { BoardMapName } from '@/domain/game/boardMaps'
 import { DEFAULT_ROBOT_ID } from '@/domain/game/robotCatalog'
 
-export type LobbyMember = { user: User; connectionId: string; robotSpriteId: RobotSpriteId; colorHex?: string }
+export type LobbyMember = { user: User; robotSpriteId: RobotSpriteId; colorHex?: string }
 
 export class Lobby {
   readonly lobbyId: string
   readonly name: string
-  readonly mapName: BoardMapName
+  readonly mapId: string
+  readonly maxPlayers: number
   private readonly membersById = new Map<string, LobbyMember>()
 
-  constructor(name: string | undefined, mapName: BoardMapName, owner: User, connectionId: string, palette?: readonly string[]) {
+  constructor(
+    name: string | undefined,
+    map: Readonly<{ id: string; maxPlayers: number }>,
+    owner: User,
+    palette?: readonly string[],
+  ) {
     this.lobbyId = randomUUID()
     this.name = name ?? `Lobby ${this.lobbyId.slice(0, 8)}`
-    this.mapName = mapName
+    this.mapId = map.id
+    this.maxPlayers = map.maxPlayers
     let colorHex: string | undefined
     if (palette && palette.length > 0) {
       colorHex = palette[0]
     }
-    this.membersById.set(owner.userId, { user: owner, connectionId, robotSpriteId: DEFAULT_ROBOT_ID, colorHex })
+    this.membersById.set(owner.userId, { user: owner, robotSpriteId: DEFAULT_ROBOT_ID, colorHex })
   }
 
   get size(): number {
@@ -29,10 +34,6 @@ export class Lobby {
 
   get ownerUserId(): string {
     return this.membersById.keys().next().value!
-  }
-
-  get maxPlayers(): number {
-    return boards[this.mapName].startTiles.length
   }
 
   get isFull(): boolean {
@@ -47,13 +48,13 @@ export class Lobby {
     return this.membersById.get(userId)
   }
 
-  addMember(user: User, connectionId: string, palette?: readonly string[]): void {
+  addMember(user: User, palette?: readonly string[]): void {
     let colorHex: string | undefined
     if (palette && palette.length > 0) {
       const takenColors = new Set([...this.membersById.values()].map((m) => m.colorHex).filter(Boolean))
       colorHex = palette.find((hex) => !takenColors.has(hex))
     }
-    this.membersById.set(user.userId, { user, connectionId, robotSpriteId: DEFAULT_ROBOT_ID, colorHex })
+    this.membersById.set(user.userId, { user, robotSpriteId: DEFAULT_ROBOT_ID, colorHex })
   }
 
   selectRobot(userId: string, robotSpriteId: RobotSpriteId): void {

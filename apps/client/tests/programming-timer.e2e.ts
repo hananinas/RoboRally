@@ -20,30 +20,33 @@ test('corrects delivery delay, ignores stale clock replies and waits for server 
   await page.clock.runFor(2000)
   await game.control({ type: 'timer', serverTime, timer: { status: 'RUNNING', deadline } })
   await expect.poll(async () => (await game.snapshot()).pendingClocks).toBe(1)
-  await expect(countdown).toHaveText('Time remaining: 30s')
+  await expect(countdown).toHaveText('30s')
+  await expect(countdown).toHaveCSS('--countdown-fill', '100%')
   await page.clock.runFor(2000)
   await game.control({ type: 'respond-clock' })
-  await expect(countdown).toHaveText('Time remaining: 26s')
+  await expect(countdown).toHaveText('26s')
 
   // Editing and rerendering must not restart the countdown.
   const hand = page.getByRole('region', { name: 'Programming hand' }).getByRole('button')
   await hand.first().click()
   await page.clock.runFor(1000)
-  await expect(countdown).toHaveText('Time remaining: 25s')
+  await expect(countdown).toHaveText('25s')
   await page.clock.setSystemTime(new Date('2050-01-01T00:00:00Z'))
   await page.clock.runFor(1000)
-  await expect(countdown).toHaveText('Time remaining: 24s')
+  await expect(countdown).toHaveText('24s')
 
   // Reload samples the clock again and corrects the display using the reply's timestamp.
   await game.control({ type: 'clock', serverTime: serverTime + 27_000, deferred: false })
   await page.reload()
-  await expect(countdown).toHaveText('Time remaining: 3s')
+  await expect(countdown).toHaveText('3s')
+  await expect(countdown).toHaveCSS('--countdown-fill', '10%')
+  await expect(countdown).toHaveAttribute('data-urgent', 'true')
 
   await game.control({ type: 'clock', serverTime: serverTime + 27_000, deferred: true })
   await game.control({ type: 'timer', serverTime, timer: { status: 'RUNNING', deadline } })
   await expect.poll(async () => (await game.snapshot()).pendingClocks).toBe(1)
   await page.clock.runFor(4000)
-  await expect(countdown).toHaveText('Time remaining: 0s')
+  await expect(countdown).toHaveText('0s')
   await expect(hand.nth(1)).toBeEnabled()
   expect((await game.snapshot()).submissions).toEqual([])
 
@@ -63,17 +66,17 @@ test('corrects delivery delay, ignores stale clock replies and waits for server 
   const nextDeadline = serverTime + 90_000
   await game.control({ type: 'clock', serverTime: serverTime + 60_000, deferred: false })
   await game.control({ type: 'timer', timer: { status: 'RUNNING', deadline: nextDeadline } })
-  await expect(countdown).toHaveText('Time remaining: 30s')
+  await expect(countdown).toHaveText('30s')
   await game.control({ type: 'respond-clock' })
   await page.clock.runFor(1000)
-  await expect(countdown).toHaveText('Time remaining: 29s')
+  await expect(countdown).toHaveText('29s')
 
   // A failed sample keeps the existing countdown running.
   await game.control({ type: 'clock', serverTime: serverTime + 61_000, deferred: true })
   await game.control({ type: 'timer', timer: { status: 'RUNNING', deadline: nextDeadline } })
   await expect.poll(async () => (await game.snapshot()).pendingClocks).toBe(1)
   await page.clock.runFor(5000)
-  await expect(countdown).toHaveText('Time remaining: 24s')
+  await expect(countdown).toHaveText('24s')
   await game.control({ type: 'respond-clock' })
 })
 
@@ -86,15 +89,15 @@ test('shows an estimate after the initial clock timeout and retries the sample',
   await game.control({ type: 'clock', serverTime, deferred: true })
   await game.control({ type: 'timer', serverTime, timer: { status: 'RUNNING', deadline: serverTime + 30_000 } })
   const countdown = page.getByRole('timer')
-  await expect(countdown).toHaveText('Time remaining: 30s')
+  await expect(countdown).toHaveText('30s')
   await page.clock.runFor(4999)
   await game.control({ type: 'clock', serverTime: serverTime + 7000, deferred: true })
   await page.clock.runFor(1)
-  await expect(countdown).toHaveText('Time remaining: 25s')
+  await expect(countdown).toHaveText('25s')
   await expect.poll(async () => (await game.snapshot()).pendingClocks).toBe(2)
   // Deliver both the stale reply and the retry; only the retry corrects the estimate.
   await game.control({ type: 'respond-clock' })
-  await expect(countdown).toHaveText('Time remaining: 23s')
+  await expect(countdown).toHaveText('23s')
 })
 
 
@@ -142,7 +145,7 @@ test('makes the next hand editable immediately when a timer starts during playba
   await game.control({ type: 'clock', serverTime, deferred: false })
   await game.control({ type: 'timer', serverTime, timer: { status: 'RUNNING', deadline: serverTime + 30_000 } })
   await expect(hand.first()).toBeEnabled()
-  await expect(page.getByRole('timer')).toHaveText('Time remaining: 30s')
+  await expect(page.getByRole('timer')).toHaveText('30s')
   await hand.first().click()
   await expect(page.locator('.registers').getByRole('button', { name: /remove from register/ })).toHaveCount(1)
 })

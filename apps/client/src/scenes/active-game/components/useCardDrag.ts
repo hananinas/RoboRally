@@ -8,8 +8,8 @@ export type CardDrag = {
   x: number
   y: number
   moved: boolean
-  overRegister: number | null
   handIndex: number | null
+  registerTarget: { index: number; x: number; y: number } | null
 }
 
 type DragGesture = CardDrag & {
@@ -35,6 +35,8 @@ function measureDropZone(hand: HTMLElement, fromRegister: boolean) {
   const bounds = hand.getBoundingClientRect()
   const slots = [...hand.querySelectorAll('.programming-hand__slot:not([aria-hidden])')]
     .map((slot) => slot.getBoundingClientRect())
+    // The fan can move before its DOM order is updated.
+    .sort((a, b) => (a.left + a.right) - (b.left + b.right))
   const centers = slots.map((slot) => (slot.left + slot.right) / 2)
 
   return {
@@ -56,12 +58,12 @@ function arrangeHand(cards: readonly Card[], card: Card, index: number | null) {
 
 const dragThreshold = 4
 
-function registerAtPoint(x: number, y: number): number | null {
+function registerAtPoint(x: number, y: number) {
   const target = document.elementFromPoint(x, y)
   const register = target?.closest<HTMLElement>('[data-register-index]')
   const registerIndex = Number(register?.dataset.registerIndex)
 
-  return Number.isInteger(registerIndex) ? registerIndex : null
+  return register && Number.isInteger(registerIndex) ? { element: register, index: registerIndex } : null
 }
 
 function hasMoved(drag: DragGesture, x: number, y: number): boolean {
@@ -74,12 +76,12 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
   const available = cards.filter((card) => registerOf(card) === -1)
 
   function dropTarget(zone: DragGesture['dropZone'], x: number, y: number) {
-    const overRegister = registerAtPoint(x, y)
+    const register = registerAtPoint(x, y)
     const insideHand = zone && x >= zone.left && x <= zone.right && y >= zone.top && y <= zone.bottom
-    const handIndex = overRegister === null && insideHand
+    const handIndex = register === null && insideHand
       ? zone.boundaries.filter((boundary) => x >= boundary).length
       : null
-    return { overRegister, handIndex }
+    return { register, handIndex }
   }
 
   function onTap(card: Card) {
@@ -130,8 +132,8 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
       y: event.clientY,
       moved: false,
       dropZone,
-      overRegister: registerAtPoint(event.clientX, event.clientY),
       handIndex: null,
+      registerTarget: null,
     })
   }
 
@@ -139,7 +141,13 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
     const { pointerId, clientX: x, clientY: y } = event
     if (gesture?.pointerId !== pointerId || !event.currentTarget.hasPointerCapture(pointerId)) return
 
-    const target = dropTarget(gesture.dropZone, x, y)
+    const { register, handIndex } = dropTarget(gesture.dropZone, x, y)
+    const bounds = register?.element.getBoundingClientRect()
+    const registerTarget = register && bounds ? {
+      index: register.index,
+      x: (bounds.left + bounds.width / 2 - x) / 2,
+      y: (bounds.top + bounds.height / 2 - y) / 2,
+    } : null
 
     setGesture((current) => {
       if (!current || current.pointerId !== pointerId || !hasMoved(current, x, y)) return current
@@ -155,7 +163,8 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
         y,
         pickupOffset,
         moved: true,
-        ...target,
+        handIndex,
+        registerTarget,
       }
     })
   }
@@ -172,8 +181,8 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
         return
       }
 
-      const { overRegister, handIndex } = dropTarget(gesture.dropZone, x, y)
-      onDrop(gesture.card, overRegister, handIndex)
+      const { register, handIndex } = dropTarget(gesture.dropZone, x, y)
+      onDrop(gesture.card, register?.index ?? null, handIndex)
     }, moved)
   }
 

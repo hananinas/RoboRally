@@ -10,6 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import * as actionScheduler from '@/socket/gameSession/actionScheduler'
 import type { Game } from '@/domain/game/Game'
 import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
+import { createFakeGameRepository } from './repositoryTestHelper.ts'
+import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import { EMPTY_MAP_ID, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 import * as gameSessionModule from '@/socket/gameSession/GameSession'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
@@ -33,7 +36,7 @@ describe('public registers over Socket.IO', () => {
     contexts = vi.spyOn(gameSessionModule, 'GameSession')
     const http = createServer()
     sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore)
+    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog())
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
   })
@@ -64,8 +67,8 @@ describe('public registers over Socket.IO', () => {
     return client
   }
 
-  async function start(members: Client[]): Promise<GameInitialization[]> {
-    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapName: 'test-map' })
+  async function start(members: Client[], mapId: string = TEST_MAP_ID): Promise<GameInitialization[]> {
+    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapId })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     const { lobbyId } = created.lobby
     for (const member of members.slice(1)) {
@@ -290,17 +293,17 @@ describe('public registers over Socket.IO', () => {
       scheduler = createScheduler(deps)
       return scheduler
     })
-    const [a, b] = await start([first, second])
+    const [a, b] = await start([first, second], EMPTY_MAP_ID)
     for (const [index, client] of [first, second].entries()) {
       expect(await raw(client, update([a, b][index], full))).toEqual({ outcome: 'ACCEPTED' })
     }
     await snapshot(first)
     await snapshot(second)
     const game = currentGame()
-    const execute = game.executeNextAction.bind(game)
-    vi.spyOn(game, 'executeNextAction').mockImplementation(() => {
+    const execute = game.executeNextStep.bind(game)
+    vi.spyOn(game, 'executeNextStep').mockImplementation(() => {
       const result = execute()
-      if (game.lastActivePhase === 'activation') game.pause()
+      if (result.type === 'robot' && game.lastActivePhase === 'activation') game.pause()
       return result
     })
     const submit = game.submitProgram.bind(game)
@@ -463,8 +466,8 @@ describe('public registers over Socket.IO', () => {
     const returning = await connect('B')
     await snapshot(returning)
     const game = currentGame()
-    const execute = game.executeNextAction.bind(game)
-    vi.spyOn(game, 'executeNextAction').mockImplementation(() => {
+    const execute = game.executeNextStep.bind(game)
+    vi.spyOn(game, 'executeNextStep').mockImplementation(() => {
       const result = execute()
       game.pause()
       return result
@@ -509,14 +512,16 @@ describe('public registers over Socket.IO', () => {
     await raw(first, update(joined[0], full))
     await raw(second, update(joined[1], full))
     const game = currentGame()
-    const execute = game.executeNextAction.bind(game)
+    const execute = game.executeNextStep.bind(game)
     let count = 0
     let lastActor = ''
-    vi.spyOn(game, 'executeNextAction').mockImplementation(() => {
+    vi.spyOn(game, 'executeNextStep').mockImplementation(() => {
       const result = execute()
-      count++
-      lastActor = game.players.find((player) => player.robot.id === result.action.robotId)!.id
-      if (count === 9) game.pause()
+      if (result.type === 'robot') {
+        count++
+        lastActor = result.result.playerId
+        if (count === 9) game.pause()
+      }
       return result
     })
     const ninth = new Promise<void>((resolve) => first.on('robot.actionResolved', () => {

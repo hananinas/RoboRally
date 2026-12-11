@@ -1,7 +1,6 @@
 import { err, ok, type Result } from 'neverthrow'
 import { Lobby } from '@/domain/lobby/Lobby'
 import { withValidatedRequest } from '@/socket/utilities/withValidatedRequest'
-import { isBoardMapName } from '@/domain/game/boardMaps'
 import { createGame } from '@/domain/game/GameFactory'
 import {
   emptyRequestSchema, lobbyRequestSchema, createLobbyRequestSchema, robotSelectionRequestSchema, COLOR_PALETTE,
@@ -10,10 +9,11 @@ import {
 } from '@robo-rally/game-events'
 import { robotCatalog } from '@/domain/game/robotCatalog'
 import { GameSession } from '@/socket/gameSession/GameSession'
-import type { GameSocket, GameSocketServer, SocketContext } from '@/socket/gameServer'
+import type { GameSocket, SocketContext } from '@/socket/gameServer'
 import { LobbySession, type ConnectedLobbyMember } from '@/socket/LobbySession'
 import { presentInitialization } from '@/socket/presenters/gamePresenter'
 import { presentBoardMaps, presentLobby, presentLobbySummary } from '@/socket/presenters/lobbyPresenter'
+import { logError } from '@/logger'
 
 export function leaveLobby(context: SocketContext, socket: GameSocket): Result<void, 'NO_MEMBERSHIP' | 'NOT_A_MEMBER'> {
   const userId = socket.data.user.userId
@@ -22,9 +22,24 @@ export function leaveLobby(context: SocketContext, socket: GameSocket): Result<v
   if (!lobbySession) return err('NOT_A_MEMBER')
   return lobbySession.isMember(socket).map(() => {
     lobbySession.leave(socket)
-    context.registry.clearActiveMembership(userId)
-    if (lobbySession.lobby.size === 0) context.registry.removeLobby(lobbySession.lobby.lobbyId)
+    dropMembership(context, lobbySession, userId)
   })
+}
+
+/** Runs on the reconnect-grace timer: an escaping throw there would take the process down. */
+export function releaseExpiredSeat(context: SocketContext, lobbySession: LobbySession, userId: string): void {
+  try {
+    if (context.registry.getCurrentLobby(userId) !== lobbySession) return
+    lobbySession.releaseSeat(userId)
+    dropMembership(context, lobbySession, userId)
+  } catch (error) {
+    logError('Failed to release expired lobby seat', error, { userId })
+  }
+}
+
+function dropMembership(context: SocketContext, lobbySession: LobbySession, userId: string): void {
+  context.registry.clearActiveMembership(userId)
+  if (lobbySession.lobby.size === 0) context.registry.removeLobby(lobbySession.lobby.lobbyId)
 }
 
 export function handleListLobbies(
@@ -37,12 +52,13 @@ export function handleListLobbies(
     socket, command: 'lobby.list', schema: emptyRequestSchema, payload, acknowledge,
     resolve: (user) => ok(user),
     run: (_user, ack) => {
+      context.catalog.refresh()
       ack({
         outcome: 'LOBBIES_FOUND',
-        maps: presentBoardMaps(),
+        maps: presentBoardMaps(context.catalog.offered),
         robots: robotCatalog,
         colorPalette: [...COLOR_PALETTE],
-        lobbies: context.registry.lobbies.map((lobbySession) => presentLobbySummary(lobbySession.lobby)),
+        lobbies: context.registry.lobbies.map((lobbySession) => presentLobbySummary(lobbySession.lobby, lobbySession.map)),
       })
     },
   })
@@ -56,22 +72,27 @@ export function handleCreateLobby(
 ): void {
   withValidatedRequest({
     socket, command: 'lobby.create', schema: createLobbyRequestSchema, payload, acknowledge,
-    resolve: (user, data) => isBoardMapName(data.mapName)
-      ? ok({ user, mapName: data.mapName, name: data.name })
-      : err({ outcome: 'INVALID_REQUEST' as const }),
-    run: ({ user, mapName, name }, ack) => {
+    resolve: (user, data) => {
+      const map = context.catalog.get(data.mapId)
+      return map
+        ? ok({ user, map, name: data.name })
+        : err({ outcome: 'INVALID_REQUEST' as const })
+    },
+    run: ({ user, map, name }, ack) => {
       const membership = context.registry.getActiveMembership(user.userId)
       if (membership) {
         const existingLobbySession = context.registry.getCurrentLobby(user.userId)
         return ack(existingLobbySession && existingLobbySession.isMember(socket).isOk()
-          ? { outcome: 'LOBBY_JOINED', lobby: presentLobby(existingLobbySession.lobby) }
+          ? { outcome: 'LOBBY_JOINED', lobby: presentLobby(existingLobbySession) }
           : { outcome: 'ALREADY_HAS_MEMBERSHIP' })
       }
-      const lobby = new Lobby(name, mapName, user, socket.id, COLOR_PALETTE)
-      void socket.join(LobbySession.roomFor(lobby.lobbyId))
-      context.registry.addLobby(lobby)
-      context.registry.setActiveMembership(user.userId, { kind: 'lobby', lobbyId: lobby.lobbyId })
-      ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobby) })
+      // Seat the owner before registering anything, so a failed room join retains no lobby.
+      const lobby = new Lobby(name, { id: map.id, maxPlayers: map.board.maxPlayers }, user, COLOR_PALETTE)
+      const lobbySession = new LobbySession(context.io, lobby, map)
+      lobbySession.attach(socket)
+      context.registry.addLobby(lobbySession)
+      context.registry.setActiveMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
+      ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
     },
   })
 }
@@ -93,13 +114,13 @@ export function handleJoinLobby(
       if (membership) {
         return ack(membership.kind === 'lobby' && membership.lobbyId === lobbySession.lobby.lobbyId
           && lobbySession.isMember(socket).isOk()
-          ? { outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession.lobby) }
+          ? { outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) }
           : { outcome: 'ALREADY_HAS_MEMBERSHIP' })
       }
       if (lobbySession.lobby.isFull) return ack({ outcome: 'LOBBY_FULL' })
       lobbySession.join(socket, COLOR_PALETTE)
       context.registry.setActiveMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
-      ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession.lobby) })
+      ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
     },
   })
 }
@@ -122,16 +143,14 @@ export function handleSelectRobot(
     },
     run: ({ user, lobbySession, robotSpriteId, colorHex }, ack) => {
       lobbySession.lobby.selectRobot(user.userId, robotSpriteId)
-      
       if (colorHex !== undefined) {
         const selectColorResult = lobbySession.lobby.selectColor(user.userId, colorHex, COLOR_PALETTE)
         if (selectColorResult === 'TAKEN') {
-          const lobby = presentLobby(lobbySession.lobby)
+          const lobby = presentLobby(lobbySession)
           return ack({ outcome: 'COLOUR_TAKEN', lobby })
         }
       }
-      
-      const lobby = presentLobby(lobbySession.lobby)
+      const lobby = presentLobby(lobbySession)
       ack({ outcome: 'ROBOT_SELECTED', lobby })
       socket.to(lobbySession.room).emit('lobby.updated', { lobby })
     },
@@ -154,15 +173,17 @@ export function handleLeaveLobby(
   })
 }
 
-function startGame(io: GameSocketServer, lobby: Lobby, connectedMembers: ConnectedLobbyMember[]) {
-  const gameSession = new GameSession(io, createGame(lobby.mapName, lobby.name))
-  for (const { user, connectionId, robotSpriteId, colorHex } of connectedMembers) {
-    const result = gameSession.addSeat(user, connectionId, robotSpriteId, colorHex)
-    if (result.isErr()) throw new Error(result.error)
-  }
+function startGame(context: SocketContext, lobbySession: LobbySession, connectedMembers: ConnectedLobbyMember[]) {
+  const { lobby, map } = lobbySession
+  const game = createGame(map.board, lobby.name)
+  const gameSession = new GameSession(context.io, game, context.repository, map.id)
+  const seated = gameSession.addSeats(
+    connectedMembers.map((member) => ({ ...member, connectionId: member.socket.id })),
+  )
+  if (seated.isErr()) throw new Error(seated.error)
   const state = gameSession.publicState()
-  const seatedMembers = connectedMembers.map(({ user, socket }) => {
-    const { player } = gameSession.getSeat(user.userId)!
+  const seatedMembers = connectedMembers.map(({ user, socket }, index) => {
+    const player = seated.value[index]
     return { user, player, socket, initialization: presentInitialization(gameSession.game, player, state) }
   })
   for (const seatedMember of seatedMembers) {
@@ -186,14 +207,14 @@ export function handleStartLobby(
       const lobbySession = context.registry.getCurrentLobby(user.userId)
       if (!lobbySession || lobbySession.isMember(socket).isErr()) return err({ outcome: 'NOT_A_MEMBER' as const })
       if (lobbySession.lobby.ownerUserId !== user.userId) return err({ outcome: 'NOT_LOBBY_OWNER' as const })
-      const connectedResult = lobbySession.resolveConnectedMembers(context.io)
+      const connectedResult = lobbySession.resolveConnectedMembers()
       if (connectedResult.isErr()) return err({ outcome: connectedResult.error })
       return ok({ lobbySession, connectedMembers: connectedResult.value })
     },
     run: ({ lobbySession, connectedMembers }, ack) => {
       const { lobby } = lobbySession
-      const { gameSession, seatedMembers } = startGame(io, lobby, connectedMembers)
-      for (const seatedMember of seatedMembers) lobbySession.disconnect(seatedMember.socket)
+      const { gameSession, seatedMembers } = startGame(context, lobbySession, connectedMembers)
+      for (const seatedMember of seatedMembers) lobbySession.leaveRoom(seatedMember.socket)
       context.registry.promoteLobbyToGame(lobbySession, gameSession, seatedMembers.map((seatedMember) => seatedMember.user.userId))
       for (const seatedMember of seatedMembers) {
         io.to(gameSession.playerRoom(seatedMember.player.id)).emit('game.started', {

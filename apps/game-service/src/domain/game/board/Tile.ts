@@ -1,5 +1,5 @@
 import type { GearRotation } from '@robo-rally/game-events'
-import type { Direction } from '@/domain/game/spatial'
+import { Direction } from '@/domain/game/spatial'
 
 export type TileKind = 'EMPTY' | 'PIT' | 'CONVEYOR' | 'GEAR' | 'REBOOT' | 'START'
 export type TileEntryEffect = 'reboot'
@@ -53,16 +53,26 @@ export class PitTile extends Tile {
   }
 }
 
+export type ConveyorSpeed = 1 | 2
+export type ConveyorLayout =
+  | 'straight' | 'from-left' | 'from-right' | 'left-right'
+  | 'straight-left' | 'straight-right' | 'three-way'
+
 export class ConveyorTile extends Tile {
   readonly kind = 'CONVEYOR'
 
   constructor(
-    readonly sprite: string,
+    readonly speed: ConveyorSpeed,
+    readonly layout: ConveyorLayout,
     readonly direction: Direction,
     walls: Iterable<Direction> = [],
     checkpointNumber?: number
   ) {
     super(walls, checkpointNumber)
+  }
+
+  get sprite(): string {
+    return `conveyor-${this.speed}-${this.layout}`
   }
 }
 
@@ -79,7 +89,7 @@ export class StartTile extends Tile {
 export class RebootTile extends Tile {
   readonly kind = 'REBOOT'
 
-  constructor(walls: Iterable<Direction> = []) {
+  constructor(walls: Iterable<Direction> = [], readonly clearanceDirection = Direction.EAST) {
     super(walls)
   }
 }

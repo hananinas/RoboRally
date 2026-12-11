@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card } from '@/domain/game/Card'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
-import { DECK_INSTRUCTIONS, Direction, EmptyTile, createGame } from '@/domain/game/index'
+import { DECK_INSTRUCTIONS, Direction, EmptyTile, createBoard, createGame } from '@/domain/game/index'
+import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { Integer } from '@/numbers'
 import { addTestPlayer, createTestBoard, createTestGame, createTestPlayer, createTestRobot, instructionsOf } from '../../fixtures.ts'
 
@@ -39,7 +40,7 @@ describe('Deck', () => {
     const hand = deck.draw(HAND_SIZE)
     expect(hand).toHaveLength(HAND_SIZE)
     expect(new Set(hand.map((card) => card.id)).size).toBe(HAND_SIZE)
-    expect(deck.size).toBe(DECK_INSTRUCTIONS.length - HAND_SIZE)
+    expect(deck.snapshot.drawPile).toHaveLength(DECK_INSTRUCTIONS.length - HAND_SIZE)
   })
 
   it('draws the remainder from the reshuffled discard pile when the draw pile runs short', () => {
@@ -52,8 +53,8 @@ describe('Deck', () => {
     expect(second).toHaveLength(9)
     expect(new Set(second.map((card) => card.id)).size).toBe(9)
     const remaining = cards.filter((card) => !second.includes(card))
-    expect(deck.size).toBe(remaining.length)
-    expect(deck.discarded).toBe(0)
+    expect(deck.snapshot.drawPile).toHaveLength(remaining.length)
+    expect(deck.snapshot.discardPile).toEqual([])
     // The 3 cards left in the draw pile are always drawn.
     const leftover = cards.filter((card) => !first.includes(card))
     expect(leftover.every((card) => second.includes(card))).toBe(true)
@@ -62,7 +63,7 @@ describe('Deck', () => {
   it('draws everything available when the deck cannot fill a hand', () => {
     const deck = new Deck([new Card('a', 'MOVE_1'), new Card('b', 'MOVE_2')])
     expect(deck.draw(9)).toHaveLength(2)
-    expect(deck.isEmpty).toBe(true)
+    expect(deck.snapshot).toEqual({ drawPile: [], discardPile: [] })
   })
 })
 
@@ -75,13 +76,13 @@ describe('Deck.remove', () => {
     expect(deck.remove('b')?.id).toBe('b')
     expect(deck.remove('a')?.id).toBe('a')
     expect(deck.remove('a')).toBeUndefined()
-    expect(deck.isEmpty).toBe(true)
+    expect(deck.snapshot).toEqual({ drawPile: [], discardPile: [] })
   })
 })
 
 describe('Game card cycle', () => {
   it('gives each player a private hand of nine and cycles cards through the discard pile', () => {
-    const game = createGame('empty-map', 'Test game')
+    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
     const first = addTestPlayer(game, 'red')
     const second = addTestPlayer(game, 'blue')
     expect(first.hand).toHaveLength(HAND_SIZE)

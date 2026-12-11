@@ -38,8 +38,8 @@ channels:
         $ref: '#/components/messages/SubmitProgram'
       finishUpgrade:
         $ref: '#/components/messages/FinishUpgrade'
-      chooseCardAction:
-        $ref: '#/components/messages/ChooseCardAction'
+      submitDecisions:
+        $ref: '#/components/messages/SubmitDecisions'
       updateRegisters:
         $ref: '#/components/messages/UpdateRegisters'
       getClock:
@@ -142,12 +142,12 @@ channels:
       result:
         $ref: '#/components/messages/UpdateRegistersResult'
 
-  cardChoiceReplies:
+  decisionReplies:
     address: null
-    description: Delivered through the acknowledgement of card.choose.
+    description: Delivered through the acknowledgement of game.submitDecisions.
     messages:
       result:
-        $ref: '#/components/messages/CardChoiceResult'
+        $ref: '#/components/messages/DecisionResult'
 
   player:
     address: 'game:{gameId}:player:{playerId}'
@@ -180,8 +180,8 @@ channels:
         $ref: '#/components/messages/UpgradeDone'
       programTimerChanged:
         $ref: '#/components/messages/ProgramTimerChanged'
-      cardChoiceChanged:
-        $ref: '#/components/messages/CardChoiceChanged'
+      decisionsChanged:
+        $ref: '#/components/messages/DecisionsChanged'
       robotActionResolved:
         $ref: '#/components/messages/RobotActionResolved'
       environmentStepResolved:
@@ -404,17 +404,17 @@ operations:
       x-socketio:
         acknowledgement: true
 
-  handleCardChoice:
+  handleSubmitDecisions:
     action: receive
     channel:
       $ref: '#/channels/commands'
     messages:
-      - $ref: '#/channels/commands/messages/chooseCardAction'
+      - $ref: '#/channels/commands/messages/submitDecisions'
     reply:
       channel:
-        $ref: '#/channels/cardChoiceReplies'
+        $ref: '#/channels/decisionReplies'
       messages:
-        - $ref: '#/channels/cardChoiceReplies/messages/result'
+        - $ref: '#/channels/decisionReplies/messages/result'
       x-socketio:
         acknowledgement: true
 
@@ -987,28 +987,34 @@ components:
               - id: 00000000-0000-4000-8000-000000000111
                 instruction: BACK_UP
 
-    ChooseCardAction:
-      name: card.choose
-      description: >-
-        The authenticated owner answers the current pending decision. The unique
-        choiceId prevents duplicate and late submissions from executing another action.
+    SubmitDecisions:
+      name: game.submitDecisions
+      description: The authenticated chooser submits one answer. The service supports one decision per activation.
       payload:
         type: object
         additionalProperties: false
-        required: [choiceId, instruction]
+        required: [groupId, answers]
         properties:
-          choiceId:
+          groupId:
             type: string
             format: uuid
-          instruction:
-            $ref: '#/components/schemas/ResolvedInstruction'
+          answers:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [decisionId, option]
+              properties:
+                decisionId:
+                  type: string
+                  format: uuid
+                option:
+                  type: string
+                  minLength: 1
 
-    CardChoiceResult:
-      name: card.chooseResult
-      description: >-
-        Socket.IO acknowledgement. ACCEPTED stores the selection for execution.
-        INVALID_CHOICE rejects a wrong owner, stale ID, unavailable action or duplicate.
-        After a missing acknowledgement, use membership.get to restore the current decision.
+    DecisionResult:
+      name: game.submitDecisionsResult
+      description: Socket.IO acknowledgement. All answers are validated before the group is accepted.
       payload:
         type: object
         additionalProperties: false
@@ -1016,23 +1022,32 @@ components:
         properties:
           outcome:
             type: string
-            enum: [ACCEPTED, INVALID_REQUEST, NOT_A_MEMBER, INVALID_CHOICE, GAME_PAUSED, GAME_ABORTED, GAME_FINISHED, WRONG_PHASE, INTERNAL_ERROR]
+            enum: [ACCEPTED, INVALID_REQUEST, NOT_A_MEMBER, INVALID_DECISIONS, GAME_PAUSED, GAME_ABORTED, GAME_FINISHED, WRONG_PHASE, INTERNAL_ERROR]
 
-    CardChoiceChanged:
-      name: card.choiceChanged
-      description: >-
-        Public event announcing the current interactive card and choices. A null
-        choice clears the pending decision before its resolved action is broadcast.
+    DecisionsChanged:
+      name: game.decisionsChanged
+      description: Announces who the game is waiting for. Only the chooser receives the decision group.
       payload:
         type: object
-        required: [gameId, choice]
+        required: [gameId, decisionPlayerId]
         properties:
           gameId:
             $ref: '#/components/schemas/GameId'
-          choice:
+          decisionPlayerId:
             oneOf:
-              - $ref: '#/components/schemas/PendingCardChoice'
+              - $ref: '#/components/schemas/PlayerId'
               - type: 'null'
+          decisionGroup:
+            $ref: '#/components/schemas/DecisionGroup'
+          rebootDecision:
+            $ref: '#/components/schemas/RebootDecision'
+          completedReboot:
+            $ref: '#/components/schemas/RebootEffect'
+          startedAction:
+            description: Play the card movement or simultaneous conveyor arrivals before the first fall.
+            oneOf:
+              - $ref: '#/components/messages/RobotActionResolved/payload'
+              - $ref: '#/components/schemas/ConveyorsResolved'
 
     ProgramTimerChanged:
       name: program.timerChanged
@@ -1095,7 +1110,7 @@ components:
             $ref: "#/components/schemas/Position"
           pushedRobots:
             type: array
-            description: Final states of other robots displaced by this instruction, after all movement steps and reboots. Empty when no other robot changed position.
+            description: Final states of other robots whose position or facing changed after movement and reboots.
             items:
               type: object
               required: [robotId, position]
@@ -1110,11 +1125,13 @@ components:
               Every reboot this instruction caused, in the order it happened, for the
               acting robot and pushed robots alike. Use it to show each fall before
               the robot appears on its reboot tile. Empty when no robot rebooted.
-              position and pushedRobots still give the final states. A reboot keeps
-              the robot's facing. A pushed robot that reboots onto the tile it started
-              from is not in pushedRobots, so only this list shows that it fell.
+              position and pushedRobots give the final states. Each reboot supplies
+              its landing orientation and any movement used to clear the pad.
             items:
               $ref: "#/components/schemas/RebootEffect"
+          rebootsStaged:
+            const: true
+            description: Reboot animations were sent through game.decisionsChanged.
           gameId:
             $ref: "#/components/schemas/GameId"
           registerIndex:
@@ -1170,7 +1187,7 @@ components:
       name: environment.stepResolved
       description: >-
         Reports changed robots or checkpoint progress. Apply changes together after
-        the register's robot actions. Steps without changes produce no event.
+        the register's robot actions, in event order. Steps without changes produce no event.
       payload:
         $ref: '#/components/schemas/EnvironmentStepResolved'
       examples:
@@ -1343,10 +1360,11 @@ components:
       type: object
       additionalProperties: false
       required:
-        - mapName
+        - mapId
       properties:
-        mapName:
+        mapId:
           type: string
+          format: uuid
         name:
           type: string
           minLength: 1
@@ -1366,20 +1384,21 @@ components:
         icon:
           type: string
           format: uri
-    BoardMapSummary:
+    MapSummary:
       type: object
       additionalProperties: false
       required:
-        - mapName
+        - id
         - name
         - icon
       examples:
-        - mapName: test-map
+        - id: d04a8035-abc8-4a5e-bffb-18f968043095
           name: Test Map
           icon: data:image/svg+xml;base64,PHN2Zy8+
       properties:
-        mapName:
+        id:
           type: string
+          format: uuid
         name:
           type: string
         icon:
@@ -1391,9 +1410,7 @@ components:
       required:
         - lobbyId
         - name
-        - mapName
-        - mapDisplayName
-        - mapIcon
+        - map
         - playerCount
         - maxPlayers
       properties:
@@ -1402,13 +1419,8 @@ components:
           format: uuid
         name:
           type: string
-        mapName:
-          type: string
-        mapDisplayName:
-          type: string
-        mapIcon:
-          type: string
-          format: uri
+        map:
+          $ref: '#/components/schemas/MapSummary'
         playerCount:
           type: integer
           minimum: 0
@@ -1421,9 +1433,10 @@ components:
       examples:
         - lobbyId: 00000000-0000-4000-8000-000000000001
           name: Lobby 1
-          mapName: test-map
-          mapDisplayName: Test Map
-          mapIcon: data:image/svg+xml;base64,PHN2Zy8+
+          map:
+            id: d04a8035-abc8-4a5e-bffb-18f968043095
+            name: Test Map
+            icon: data:image/svg+xml;base64,PHN2Zy8+
           playerCount: 1
           maxPlayers: 6
           ownerUserId: 00000000-0000-4000-8000-000000000004
@@ -1438,9 +1451,7 @@ components:
       required:
         - lobbyId
         - name
-        - mapName
-        - mapDisplayName
-        - mapIcon
+        - map
         - playerCount
         - maxPlayers
         - ownerUserId
@@ -1452,13 +1463,8 @@ components:
           format: uuid
         name:
           type: string
-        mapName:
-          type: string
-        mapDisplayName:
-          type: string
-        mapIcon:
-          type: string
-          format: uri
+        map:
+          $ref: '#/components/schemas/MapSummary'
         playerCount:
           type: integer
           minimum: 0
@@ -1514,7 +1520,7 @@ components:
               type: array
               minItems: 1
               items:
-                $ref: '#/components/schemas/BoardMapSummary'
+                $ref: '#/components/schemas/MapSummary'
             robots:
               type: array
               minItems: 1
@@ -1700,6 +1706,8 @@ components:
             - JOINED
         assignment:
           $ref: "#/components/schemas/PlayerAssignment"
+        decisionGroup:
+          $ref: '#/components/schemas/DecisionGroup'
         state:
           $ref: "#/components/schemas/PublicGameState"
         hand:
@@ -1898,6 +1906,8 @@ components:
           $ref: '#/components/schemas/ServerTime'
         programmingTimer:
           $ref: '#/components/schemas/ProgrammingTimer'
+        rebootDecision:
+          $ref: '#/components/schemas/RebootDecision'
         gameId:
           $ref: "#/components/schemas/GameId"
         board:
@@ -1914,10 +1924,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PlayerState"
-        pendingChoice:
+        decisionPlayerId:
           oneOf:
             - type: 'null'
-            - $ref: '#/components/schemas/PendingCardChoice'
+            - $ref: '#/components/schemas/PlayerId'
         proposals:
           $ref: '#/components/schemas/OpenProposals'
         paused:
@@ -1993,8 +2003,29 @@ components:
 
     EnvironmentStepResolved:
       oneOf:
+        - $ref: '#/components/schemas/ConveyorsResolved'
         - $ref: '#/components/schemas/GearsResolved'
         - $ref: '#/components/schemas/CheckpointsResolved'
+
+    ConveyorsResolved:
+      type: object
+      additionalProperties: false
+      description: One conveyor pass, with reboots in destination assignment order.
+      required: [gameId, kind, robots, reboots]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        kind:
+          const: CONVEYORS
+        robots:
+          $ref: '#/components/schemas/EnvironmentRobotPositions'
+        reboots:
+          type: array
+          items:
+            $ref: '#/components/schemas/RebootEffect'
+        rebootsStaged:
+          const: true
+          description: Reboot animations were sent through game.decisionsChanged.
 
     GearsResolved:
       type: object
@@ -2006,17 +2037,20 @@ components:
         kind:
           const: GEARS
         robots:
-          type: array
-          description: Final positions of changed robots. Apply together; each robotId appears at most once.
-          items:
-            type: object
-            additionalProperties: false
-            required: [ robotId, position ]
-            properties:
-              robotId:
-                $ref: '#/components/schemas/RobotId'
-              position:
-                $ref: '#/components/schemas/Position'
+          $ref: '#/components/schemas/EnvironmentRobotPositions'
+
+    EnvironmentRobotPositions:
+      type: array
+      description: Final poses, including any reboot destinations. Each robotId appears at most once.
+      items:
+        type: object
+        additionalProperties: false
+        required: [ robotId, position ]
+        properties:
+          robotId:
+            $ref: '#/components/schemas/RobotId'
+          position:
+            $ref: '#/components/schemas/Position'
 
     CheckpointsResolved:
       type: object
@@ -2092,15 +2126,33 @@ components:
       type: string
       enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN]
 
-    PendingCardChoice:
+    DecisionGroup:
       type: object
-      required: [choiceId, playerId, registerIndex, instruction, options]
+      required: [id, playerId, decisions]
       properties:
-        choiceId:
+        id:
           type: string
           format: uuid
         playerId:
           $ref: '#/components/schemas/PlayerId'
+        decisions:
+          type: array
+          minItems: 1
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/CardDecision'
+              - $ref: '#/components/schemas/RebootDecision'
+
+    CardDecision:
+      type: object
+      required: [id, kind, registerIndex, instruction, options]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          const: card
         registerIndex:
           type: integer
           minimum: 0
@@ -2108,9 +2160,6 @@ components:
         instruction:
           type: string
           enum: [SANDBOX_ROUTINE, WEASEL_ROUTINE]
-        cardInstruction:
-          description: The card in the current register, which can be a repeat card.
-          $ref: '#/components/schemas/Instruction'
         options:
           type: array
           items:
@@ -2146,12 +2195,34 @@ components:
           type: integer
           minimum: 0
 
+    RebootDecision:
+      type: object
+      required: [id, kind, robotId, registerIndex, orientation, options, fellAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          const: reboot
+        robotId:
+          $ref: '#/components/schemas/RobotId'
+        registerIndex:
+          type: integer
+          minimum: 0
+          maximum: 4
+        orientation:
+          $ref: '#/components/schemas/Orientation'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/Orientation'
+        fellAt:
+          $ref: '#/components/schemas/RebootEffect/properties/fellAt'
+
     RebootEffect:
       type: object
       additionalProperties: false
-      description: >-
-        One robot rebooting during an instruction. The robot keeps its facing
-        direction.
+      description: One robot rebooting during an instruction.
       required: [ robotId, fellAt, landedAt ]
       properties:
         robotId:
@@ -2171,6 +2242,18 @@ components:
               minimum: -1
         landedAt:
           $ref: "#/components/schemas/Coordinate"
+        orientation:
+          $ref: '#/components/schemas/Orientation'
+        clearance:
+          type: object
+          required: [robotId, from, to]
+          properties:
+            robotId:
+              $ref: '#/components/schemas/RobotId'
+            from:
+              $ref: '#/components/schemas/Position'
+            to:
+              $ref: '#/components/schemas/Position'
 
     Position:
       type: object
@@ -2225,8 +2308,9 @@ components:
             PIT triggers an immediate server-side reboot on entry during movement,
             discarding the remaining steps of that instruction. Walls can block entry.
             REBOOT is a reboot tile: a robot that falls into a pit or off the board
-            reappears on the free REBOOT tile closest to where it fell. Robots can
-            stand on and move across it like an EMPTY tile.
+            reappears on the nearest empty or clearable REBOOT tile. A blocking
+            robot can move one square along clearanceDirection into a safe, empty space.
+            Robots can stand on and move across it like an EMPTY tile.
             START marks a position where a robot spawns when the game begins; it
             behaves like an EMPTY tile for the rest of the game, and the number of
             START tiles is the map's player capacity.
@@ -2246,6 +2330,8 @@ components:
           type: string
         direction:
           $ref: '#/components/schemas/Orientation'
+        clearanceDirection:
+          $ref: '#/components/schemas/Orientation'
         rotation:
           enum: [ CLOCKWISE, COUNTERCLOCKWISE ]
       allOf:
@@ -2264,6 +2350,12 @@ components:
                 const: CONVEYOR
           then:
             required: [ sprite, direction ]
+        - if:
+            properties:
+              type:
+                const: REBOOT
+          then:
+            required: [ clearanceDirection ]
     Antenna:
       type: object
       additionalProperties: false

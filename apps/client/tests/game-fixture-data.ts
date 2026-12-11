@@ -1,7 +1,10 @@
 import type {
   Card,
-  BoardMapName,
+  DecisionGroup,
+  DecisionsChanged,
+  MapId,
   CardsDealt,
+  SubmitDecisions,
   EnvironmentStepResolved,
   PlayerLeft,
   PlayerConnectionChanged,
@@ -12,6 +15,7 @@ import type {
   PublicGameState,
   RegistersChanged,
   RobotActionResolved,
+  RebootEffect,
   SubmitProgram,
   UpdateRegisters,
 } from '@robo-rally/game-events'
@@ -78,6 +82,7 @@ export const ROUND_ACTIONS: readonly RobotActionResolved[] = [
 export type FixtureControl =
   | { type: 'inject-environment'; result: EnvironmentStepResolved }
   | { type: 'player-left'; player: PlayerLeft }
+  | { type: 'decision-group'; group?: DecisionGroup; completedReboot?: RebootEffect; startedAction?: DecisionsChanged['startedAction']; rejectFirstReply?: boolean; dropReply?: boolean }
   | { type: 'connection-changed'; payload: PlayerConnectionChanged }
   | { type: 'registers-changed'; payload: RegistersChanged }
   | { type: 'submission'; outcome: ProgramResultOutcome; deferred: boolean }
@@ -103,10 +108,11 @@ export type FixtureSnapshot = {
   cards: readonly Card[]
   state: PublicGameState
   submissions: readonly SubmitProgram[]
+  choices: readonly SubmitDecisions[]
   registerUpdates: readonly UpdateRegisters[]
   entryRequests: readonly (
     | { event: 'membership.get' | 'lobby.start'; socketId: string; payload: Record<string, never> }
-    | { event: 'lobby.create'; socketId: string; payload: { mapName?: BoardMapName } }
+    | { event: 'lobby.create'; socketId: string; payload: { mapId?: MapId } }
     | { event: 'lobby.join'; socketId: string; payload: { lobbyId: string } }
   )[]
   pendingStarts: number

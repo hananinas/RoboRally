@@ -1,7 +1,8 @@
 import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.ts'
 import { describe, expect, it } from 'vitest'
-import { Card, Deck, createGame } from '@/domain/game/index'
+import { Card, Deck, createBoard, createGame } from '@/domain/game/index'
 import { addTestPlayer, createTestPlayer } from '../../fixtures.ts'
+import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 
 describe('Player', () => {
   it('keeps its robot and manages hands through its private deck', () => {
@@ -104,7 +105,7 @@ describe('Player', () => {
   )
 
   it('preserves checkpoint progress across rounds and program clearing', () => {
-    const game = createGame('empty-map', 'Test game')
+    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
     const player = addTestPlayer(game, 'red')
     player.completeCheckpoint(1)
 

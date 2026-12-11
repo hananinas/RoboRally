@@ -1,16 +1,16 @@
-import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.js'
+import { completeUpgrade, resolveEnvironment, resolveRobotAction, submitRebootFacing } from '../../activationTestHelper.js'
 import { Integer } from '@/numbers'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card, Direction, EmptyTile, PitTile, type Player, type Position, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
-import { createBoard } from '@/domain/game/BoardFactory'
-import { boardMaps } from '@/domain/game/boardMaps'
+import { createBoard } from '@/domain/game/board/BoardFactory'
+import { TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { addTestPlayer, createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf, programLeadingWith } from '../../fixtures.ts'
 
 function createGame(
   pit = { x: Integer(1), y: Integer(1) },
-  rebootTiles: readonly Position[] = [{ x: Integer(0), y: Integer(2) }],
+  rebootTiles: readonly (Position & { clearanceDirection?: Direction })[] = [{ x: Integer(0), y: Integer(2) }],
   walls: readonly Direction[] = [],
   startTiles?: Position[],
 ) {
@@ -85,9 +85,9 @@ describe('pit entry and rebooting', () => {
     game.submitProgram(other.id, programLeadingWith(other.hand, 'TURN_LEFT').map((card) => card.id))._unsafeUnwrap()
 
     expect(resolveRobotAction(game).action.robotId).toBe(other.robot.id)
-    expect(resolveRobotAction(game).action.position).toEqual({ x: Integer(0), y: Integer(1) })
-    expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(0), y: Integer(1) })
-    expect(game.getRobotPosition(other.robot.id)).toEqual({ x: Integer(0), y: Integer(2) })
+    expect(resolveRobotAction(game).action.position).toEqual({ x: Integer(0), y: Integer(2) })
+    expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(0), y: Integer(2) })
+    expect(game.getRobotPosition(other.robot.id)).toEqual({ x: Integer(1), y: Integer(2) })
   })
 
   it('reboots at the board boundary just like a pit', () => {
@@ -118,7 +118,7 @@ describe('pit entry and rebooting', () => {
     expect(player.hand).toHaveLength(Object.values(c).length)
     expect(player.hand).toEqual(expect.arrayContaining(Object.values(c)))
     expect(game.lastActivePhase).toBe('programming')
-    expect(() => game.executeNextAction()).toThrow()
+    expect(() => game.executeNextStep()).toThrow()
   })
 
   it('keeps its facing when rebooting onto the tile it vacated', () => {
@@ -151,8 +151,11 @@ describe('pit entry and rebooting', () => {
     expect(resolveRobotAction(game).action.position).toEqual({ x: Integer(0), y: Integer(0) })
   })
 
-  it('uses the next closest reboot tile when the closest one is taken', () => {
-    const rebootTiles = [{ x: Integer(0), y: Integer(2) }, { x: Integer(4), y: Integer(2) }]
+  it('uses the next closest reboot tile when the closest one cannot be cleared', () => {
+    const rebootTiles = [
+      { x: Integer(0), y: Integer(2), clearanceDirection: Direction.WEST },
+      { x: Integer(4), y: Integer(2), clearanceDirection: Direction.EAST },
+    ]
     const { player, cards: c, game } = createGame(
       { x: Integer(1), y: Integer(1) }, rebootTiles, undefined, [{ x: Integer(2), y: Integer(1) }],
     )
@@ -166,8 +169,11 @@ describe('pit entry and rebooting', () => {
     expect(resolveRobotAction(game).action.position).toEqual({ x: Integer(4), y: Integer(2) })
   })
 
-  it('falls back to the nearest free tile when every reboot tile is taken', () => {
-    const rebootTiles = [{ x: Integer(0), y: Integer(2) }, { x: Integer(4), y: Integer(2) }]
+  it('falls back to the nearest free tile when no reboot tile can be cleared', () => {
+    const rebootTiles = [
+      { x: Integer(0), y: Integer(2), clearanceDirection: Direction.WEST },
+      { x: Integer(4), y: Integer(2), clearanceDirection: Direction.EAST },
+    ]
     const { game } = createGame(
       { x: Integer(1), y: Integer(1) }, rebootTiles, undefined,
       [{ x: Integer(2), y: Integer(1) }, { x: Integer(1), y: Integer(0) }],
@@ -188,7 +194,8 @@ describe('pit entry and rebooting', () => {
 
   it('skips the antenna when choosing a fallback for an occupied reboot tile', () => {
     const { robot, player, cards: c, game } = createGame(
-      { x: Integer(1), y: Integer(1) }, [{ x: Integer(2), y: Integer(1) }], undefined, [{ x: Integer(1), y: Integer(0) }],
+      { x: Integer(1), y: Integer(1) }, [{ x: Integer(2), y: Integer(1), clearanceDirection: Direction.NORTH }],
+      undefined, [{ x: Integer(1), y: Integer(0) }],
     )
     const other = addTestPlayer(game)
     other.robot.turn(2) // NORTH -> SOUTH, facing the pit
@@ -251,8 +258,9 @@ describe('reboot cancels the rest of the round', () => {
     expect(resolveRobotAction(game).action).toMatchObject({
       robotId: robot.id, position: { x: Integer(1), y: Integer(2) }, direction: Direction.WEST,
     })
-    const fall = game.executeNextStep()
-    expect(fall).toMatchObject({
+    expect(game.executeNextStep().type).toBe('reboot')
+    submitRebootFacing(game, player.id, 'WEST')._unsafeUnwrap()
+    expect(game.executeNextStep()).toMatchObject({
       type: 'robot',
       result: {
         registerIndex: 1,
@@ -262,8 +270,7 @@ describe('reboot cancels the rest of the round', () => {
       },
     })
     expect(game.registerViewsFor(player).slice(2)).toEqual(Array.from({ length: 3 }, () => ({ kind: 'empty' })))
-    expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: { kind: 'GEARS', roundConcluded: false } })
-    expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: { kind: 'CHECKPOINTS', roundConcluded: true } })
+    expect(resolveEnvironment(game)).toBe(true)
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(1), y: Integer(0) })
     expect(player.registers.slots).toEqual([null, null, null, null, null])
     expect(game.lastActivePhase).toBe('upgrade')
@@ -271,7 +278,7 @@ describe('reboot cancels the rest of the round', () => {
     expect(player.hand).toEqual(expect.arrayContaining(deck))
     expect(game.lastActivePhase).toBe('programming')
     expect(game.currentRegister).toBe(0)
-    expect(() => game.executeNextAction()).toThrow()
+    expect(() => game.executeNextStep()).toThrow()
   })
 
   it('still resolves every remaining register for the other robots after one reboots', () => {
@@ -333,7 +340,7 @@ describe('reboots reported in action results', () => {
 
   // Regression: the reboot tile (13,2) is on the path, so the final position alone hides the fall.
   it('reports the fall when MOVE_3 crosses a reboot tile into a pit on Test Map', () => {
-    const board = createBoard(boardMaps['test-map'])
+    const board = createBoard(TEST_MAP_LAYOUT)
     const cards = moveCards()
     const placement = createTestPlacement({ x: Integer(13), y: Integer(1) }, {
       id: 'robot', direction: Direction.SOUTH, deck: new Deck(cards),
@@ -345,7 +352,7 @@ describe('reboots reported in action results', () => {
     const result = resolveRobotAction(game)
 
     expect(result.action.position).toEqual({ x: 13, y: 2 })
-    expect(result.reboots).toEqual([{ robotId: 'robot', fellAt: { x: 13, y: 4 }, landedAt: { x: 13, y: 2 } }])
+    expect(result.reboots).toEqual([{ robotId: 'robot', fellAt: { x: 13, y: 4 }, landedAt: { x: 13, y: 2 }, direction: Direction.SOUTH }])
   })
 
   it('reports the square just outside the board when a robot drives off the edge', () => {
@@ -354,11 +361,11 @@ describe('reboots reported in action results', () => {
     game.submitProgram(player.id, programLeadingWith(Object.values(c), 'MOVE_1').map((card) => card.id))._unsafeUnwrap()
 
     expect(resolveRobotAction(game).reboots).toEqual([
-      { robotId: robot.id, fellAt: { x: -1, y: 1 }, landedAt: { x: 0, y: 2 } },
+      { robotId: robot.id, fellAt: { x: -1, y: 1 }, landedAt: { x: 0, y: 2 }, direction: Direction.WEST },
     ])
   })
 
-  it('reports a pushed robot and the acting robot in the order they fell', () => {
+  it('takes separate choices in fall order and keeps the first robot’s choice during clearance', () => {
     const tiles = createEmptyTileGrid(5, 3)
     tiles[1][2] = new PitTile()
     const board = createTestBoard(
@@ -381,15 +388,29 @@ describe('reboots reported in action results', () => {
     game.submitProgram(pusher.id, pusherCards.map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(pushed.id, programLeadingWith(pushedCards, 'TURN_LEFT').map((card) => card.id))._unsafeUnwrap()
 
-    const result = resolveRobotAction(game)
-
-    // Both fall at (2,1). The pushed robot takes (0,2), first in reading order of the
-    // equally close tiles, so the pusher lands on (4,2).
+    // Both fall at (2,1). The pushed robot takes (0,2), then is moved east so the pusher can land there.
+    expect(game.executeNextStep().type).toBe('reboot')
+    const first = game.pendingDecisions!
+    expect(first.playerId).toBe(pushed.id)
+    expect(submitRebootFacing(game, pusher.id, 'SOUTH').isErr()).toBe(true)
+    submitRebootFacing(game, pushed.id, 'WEST')._unsafeUnwrap()
+    expect(game.executeNextStep().type).toBe('reboot')
+    const next = game.pendingDecisions!
+    expect(next.playerId).toBe(pusher.id)
+    expect(next.id).not.toBe(first.id)
+    submitRebootFacing(game, pusher.id, 'SOUTH')._unsafeUnwrap()
+    const step = game.executeNextStep()
+    if (step.type !== 'robot') throw new Error('Expected the resolved robot action')
+    const { result } = step
     expect(result.action.robotId).toBe('pusher')
     expect(result.reboots).toEqual([
-      { robotId: 'pushed', fellAt: { x: 2, y: 1 }, landedAt: { x: 0, y: 2 } },
-      { robotId: 'pusher', fellAt: { x: 2, y: 1 }, landedAt: { x: 4, y: 2 } },
+      { robotId: 'pushed', fellAt: { x: 2, y: 1 }, landedAt: { x: 0, y: 2 }, direction: Direction.WEST },
+      {
+        robotId: 'pusher', fellAt: { x: 2, y: 1 }, landedAt: { x: 0, y: 2 }, direction: Direction.SOUTH,
+        clearance: { robotId: 'pushed', from: { x: 0, y: 2 }, to: { x: 1, y: 2 }, direction: Direction.WEST },
+      },
     ])
+    expect(result.pushedRobots).toEqual([{ robotId: 'pushed', position: { x: 1, y: 2 }, direction: Direction.WEST }])
   })
 
   // A pushed robot can land back where it started. pushedRobots then leaves it out, and only
@@ -397,10 +418,11 @@ describe('reboots reported in action results', () => {
   it('reports a pushed robot that reboots onto its starting tile only in reboots', () => {
     const tiles = createEmptyTileGrid(5, 3)
     tiles[1][3] = new PitTile()
+    tiles[1][1] = new EmptyTile([Direction.NORTH])
     const board = createTestBoard(
       tiles,
       { x: Integer(0), y: Integer(0), angle: Math.PI / 2 },
-      [{ x: Integer(1), y: Integer(1) }, { x: Integer(4), y: Integer(2) }],
+      [{ x: Integer(1), y: Integer(1), clearanceDirection: Direction.NORTH }, { x: Integer(4), y: Integer(2) }],
     )
     const pusherCards = moveCards()
     const pushedCards = moveCards().map((card) => new Card(`pushed-${card.id}`, card.instruction))
@@ -423,8 +445,8 @@ describe('reboots reported in action results', () => {
     expect(result.action.position).toEqual({ x: 4, y: 2 })
     expect(result.pushedRobots).toEqual([])
     expect(result.reboots).toEqual([
-      { robotId: 'pushed', fellAt: { x: 3, y: 1 }, landedAt: { x: 1, y: 1 } },
-      { robotId: 'pusher', fellAt: { x: 3, y: 1 }, landedAt: { x: 4, y: 2 } },
+      { robotId: 'pushed', fellAt: { x: 3, y: 1 }, landedAt: { x: 1, y: 1 }, direction: Direction.NORTH },
+      { robotId: 'pusher', fellAt: { x: 3, y: 1 }, landedAt: { x: 4, y: 2 }, direction: Direction.EAST },
     ])
   })
 

@@ -38,7 +38,9 @@ test('creating a lobby uses the selected map and can return to the lobby list', 
   await expect(page.getByRole('heading', { name: 'Friday Night', exact: true })).toBeVisible()
   await expect(mapPanel.getByRole('img', { name: 'Test Map map preview' })).toHaveAttribute('src', /data:image\/svg\+xml;base64,/)
   const createRequest = (await game.snapshot()).entryRequests.find((request) => request.event === 'lobby.create')
-  expect(createRequest).toMatchObject({ payload: { mapName: 'test-map', name: 'Friday Night' } })
+  expect(createRequest).toMatchObject({
+    payload: { mapId: 'd04a8035-abc8-4a5e-bffb-18f968043095', name: 'Friday Night' },
+  })
   await page.getByRole('button', { name: 'Leave lobby', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Create lobby', exact: true })).toBeVisible()
 })

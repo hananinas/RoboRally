@@ -15,6 +15,7 @@ import {
   EmptyTile,
   GearTile,
   PitTile,
+  createBoard,
   createGame,
   type TileKind,
 } from '@/domain/game/index.ts'
@@ -26,9 +27,10 @@ import {
 } from '@/socket/presenters/gamePresenter.ts'
 import { Integer } from '@/numbers'
 import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, createTestPlayer, instructionsOf } from '../../fixtures.ts'
+import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 
 function createGameWithPlayer() {
-  const game = createGame('empty-map', 'Test game')
+  const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
   const player = addTestPlayer(game, 'red')
   return { gameId: game.id, game, player }
 }
@@ -36,7 +38,7 @@ function createGameWithPlayer() {
 describe('game presenter', () => {
   it('presents environment results without a card or domain directions', () => {
     const resolved = presentEnvironmentStepResolved('game', {
-      roundConcluded: true, kind: 'GEARS',
+      roundConcluded: true, declaredWinner: null, kind: 'GEARS',
       robots: [
         { robotId: 'robot', position: { x: Integer(2), y: Integer(3) }, direction: Direction.WEST },
         { robotId: 'other', position: { x: Integer(4), y: Integer(5) }, direction: Direction.EAST },
@@ -55,7 +57,8 @@ describe('game presenter', () => {
   it('serializes pushed robots and reboots, in order, alongside the acting robot', () => {
     const { game, player } = createGameWithPlayer()
     const card = new Card('move-1', 'MOVE_1')
-    const resolved = presentRobotActionResolved(game, {
+    const resolved = presentRobotActionResolved(game.id, {
+      playerId: player.id,
       registerIndex: 0,
       action: {
         robotId: player.robot.id,
@@ -73,6 +76,7 @@ describe('game presenter', () => {
         { robotId: player.robot.id, fellAt: { x: Integer(2), y: Integer(4) }, landedAt: { x: Integer(2), y: Integer(3) } },
       ],
       roundConcluded: false,
+      declaredWinner: null,
     })
 
     expect(resolved.pushedRobots).toEqual([
@@ -102,7 +106,7 @@ describe('game presenter', () => {
 
     expect(state.checkpointCount).toBe(1)
     expect(state.board.tiles).toEqual([
-      { position: { x: 0, y: 0 }, type: 'REBOOT' },
+      { position: { x: 0, y: 0 }, type: 'REBOOT', clearanceDirection: 'EAST' },
       { position: { x: 1, y: 0 }, type: 'PIT' },
       { position: { x: 2, y: 0 }, type: 'PIT', walls: ['NORTH', 'WEST'] },
       { position: { x: 3, y: 0 }, type: 'EMPTY', walls: ['SOUTH'], checkpointNumber: 1 },
@@ -120,7 +124,7 @@ describe('game presenter', () => {
     const game = createTestGame({ board, players: [], deck: instructionsOf(cards) })
 
     expect(presentPublicGameState(game, { status: 'IDLE' }, [], null).board.tiles).toEqual([
-      { position: { x: 0, y: 0 }, type: 'REBOOT' },
+      { position: { x: 0, y: 0 }, type: 'REBOOT', clearanceDirection: 'EAST' },
       { position: { x: 1, y: 0 }, type: 'GEAR', rotation: 'CLOCKWISE', walls: ['NORTH'] },
       { position: { x: 2, y: 0 }, type: 'GEAR', rotation: 'COUNTERCLOCKWISE', walls: ['SOUTH', 'WEST'] },
       { position: { x: 3, y: 0 }, type: 'PIT' },
@@ -193,7 +197,7 @@ describe('game presenter', () => {
         checkpointNumber: 1,
       },
       { position: { x: 1, y: 0 }, type: 'EMPTY' },
-      { position: { x: 0, y: 1 }, type: 'REBOOT' },
+      { position: { x: 0, y: 1 }, type: 'REBOOT', clearanceDirection: 'EAST' },
       { position: { x: 1, y: 1 }, type: 'EMPTY' },
     ])
     expect(state.robots[0].position.orientation).toBe('EAST')
@@ -271,7 +275,9 @@ describe('game presenter', () => {
       direction: Direction.SOUTH,
     }
 
-    const resolved = presentRobotActionResolved(game, { registerIndex: 4, action, pushedRobots: [], reboots: [], roundConcluded: false })
+    const resolved = presentRobotActionResolved(game.id, {
+      playerId: player.id, registerIndex: 4, action, pushedRobots: [], reboots: [], roundConcluded: false, declaredWinner: null,
+    })
 
     expectTypeOf(resolved).toEqualTypeOf<RobotActionResolved>()
     expect(resolved).toEqual({

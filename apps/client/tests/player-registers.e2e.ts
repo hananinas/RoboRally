@@ -1,5 +1,5 @@
 import type { RobotActionResolved } from '@robo-rally/game-events'
-import { GAME_ID } from './game-fixture-data.ts'
+import { GAME_ID, ROUND_ACTIONS } from './game-fixture-data.ts'
 import { ADA_ID, ADA_OCCUPANCY, NOOR_ID, REGISTER_ROBOT_IDS, createRegisterState, executionPlayers } from './player-registers-fixtures.ts'
 import { expect, openGame, test } from './game-fixture.ts'
 import { reconnect } from './browserClient.ts'
@@ -133,6 +133,7 @@ test('reveals each register during playback and clears the panel when the new ha
   await expect(ada.locator('.other-player__slot-label')).toHaveText(['Move 1', 'Turn Right', 'Filled', 'Filled', 'Filled'])
   const publicCards = ada.locator('.other-player__slot')
   const localSlot = page.locator('.register__card').first()
+  await expect(publicCards.first()).toHaveCSS('width', await localSlot.evaluate((slot) => getComputedStyle(slot).width))
   await expect(publicCards.first()).toHaveCSS('height', await localSlot.evaluate((slot) => getComputedStyle(slot).height))
   await expect(publicCards.first()).toHaveCSS('border-radius', await localSlot.evaluate((slot) => getComputedStyle(slot).borderRadius))
   const moveOneIcon = await page.getByRole('button', { name: 'Move 1', exact: true }).first().locator('img').getAttribute('src')
@@ -149,9 +150,11 @@ test('reveals each register during playback and clears the panel when the new ha
   await expect(ada).not.toHaveAccessibleName(/Back Up/)
   await expect(ada.locator('.other-player__slot--current .other-player__slot-label')).toHaveText('Move 2')
   await game.control({ type: 'deal' })
-  await page.clock.runFor(600)
+  await page.clock.runFor(150)
+  await expect(page.locator(`[data-robot-id="${REGISTER_ROBOT_IDS[0]}"]`).first()).toHaveAttribute('data-board-tile', '3,1')
+  await page.clock.runFor(525)
   await expect(ada.locator('.other-player__slot--current .other-player__slot-label')).toHaveText('Back Up')
-  await page.clock.runFor(700)
+  await page.clock.runFor(150)
   await expect(ada.locator('.other-player__slot-label')).toHaveText(['Empty', 'Empty', 'Empty', 'Empty', 'Empty'])
   await expect(ada.locator('.other-player__status')).toHaveText('0/5 programmed')
   await game.control({ type: 'registers-changed', payload: { gameId: GAME_ID, playerId: ADA_ID, registers: ADA_OCCUPANCY } })
@@ -159,6 +162,42 @@ test('reveals each register during playback and clears the panel when the new ha
   await expect(ada.locator('.other-player__status')).toHaveText('3/5 programmed')
   await game.control({ type: 'submitted', submission: { gameId: GAME_ID, playerId: ADA_ID } })
   await expect(ada.locator('.other-player__status')).toHaveText('Ready')
+})
+
+test('filled activation registers match opponent cards just above the mobile breakpoint', async ({ page, game }) => {
+  const state = createRegisterState()
+  await game.control({ type: 'joined-state', state: {
+    ...state,
+    paused: false,
+    players: state.players.map((player) => player.playerId === ADA_ID
+      ? { ...executionPlayers[0], connected: true }
+      : { ...player, connected: true }),
+  }, hand: game.initial.cards, programSubmitted: false })
+  await openGame(page, 577, 740)
+
+  const hand = page.getByRole('region', { name: 'Programming hand' })
+  await hand.getByRole('button', { name: 'Move 1', exact: true }).first().click()
+  await game.control({ type: 'round', actions: [ROUND_ACTIONS[0]], deferHand: true })
+
+  const ada = page.getByRole('group', { name: /^Ada,/ })
+  await ada.focus()
+  const local = page.locator('.register-panel--executing .register__card').first()
+  const opponent = ada.locator('.other-player__slot').first()
+  await expect(local.locator('.program-card__icon')).toBeVisible()
+  await expect(opponent.locator('.program-card__icon')).toBeVisible()
+  const { width, height } = (await opponent.boundingBox())!
+  expect(await local.boundingBox()).toMatchObject({ width, height })
+  expect(width / height).toBeCloseTo(11 / 14, 2)
+
+  for (const card of [local, opponent]) {
+    const bounds = (await card.boundingBox())!
+    const icon = (await card.locator('.program-card__icon').boundingBox())!
+    expect(icon.width).toBeCloseTo(icon.height, 1)
+    expect(icon.x).toBeGreaterThanOrEqual(bounds.x)
+    expect(icon.x + icon.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+    expect(icon.y).toBeGreaterThanOrEqual(bounds.y)
+    expect(icon.y + icon.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+  }
 })
 
 test('expanded registers fit a narrow active scene and reconnect replaces the public snapshot', async ({ page, game }) => {
@@ -178,4 +217,12 @@ test('expanded registers fit a narrow active scene and reconnect replaces the pu
   await ada.focus()
   await expect(ada.locator('.other-player__slot-label')).toHaveText(['Move 1', 'Turn Right', 'Move 2', 'Filled', 'Filled'])
   await expect(ada.locator('.other-player__status')).toHaveText('Waiting')
+  const opponentSize = await ada.locator('.other-player__slot').first().evaluate((slot) => {
+    const { width, height } = getComputedStyle(slot)
+    return { width, height }
+  })
+  const localSlot = page.locator('.register__card').first()
+  await expect(localSlot).toHaveCSS('width', opponentSize.width)
+  await expect(localSlot).toHaveCSS('height', opponentSize.height)
+  expect(Number.parseFloat(opponentSize.width) / Number.parseFloat(opponentSize.height)).toBeCloseTo(44 / 56, 3)
 })

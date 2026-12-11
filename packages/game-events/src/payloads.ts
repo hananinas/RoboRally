@@ -60,8 +60,9 @@ export type Tile = Readonly<{
   checkpointNumber?: number
 }> & (
   | Readonly<{
-      type: 'EMPTY' | 'PIT' | 'REBOOT' | 'START'
+      type: 'EMPTY' | 'PIT' | 'START'
     }>
+  | Readonly<{ type: 'REBOOT'; clearanceDirection?: Orientation }>
   | Readonly<{ type: 'GEAR'; rotation: GearRotation }>
   | Readonly<{
     type: 'CONVEYOR'
@@ -79,6 +80,8 @@ export type Board = Readonly<{
 export type GamePhase = 'PROGRAMMING' | 'EXECUTING' | 'UPGRADE'
 
 export type Antenna = Readonly<Coordinate & { angle: number }>
+
+export const PROGRAMMING_DURATION_MS = 30_000
 
 export type ProgrammingTimer =
   | Readonly<{ status: 'IDLE' | 'CLOSED' }>
@@ -99,6 +102,13 @@ export type EnvironmentStepResolved = Readonly<{
       checkpointProgress?: never
     }>
   | Readonly<{
+      kind: 'CONVEYORS'
+      robots: readonly Pick<Robot, 'robotId' | 'position'>[]
+      reboots: readonly RebootEffect[]
+      rebootsStaged?: true
+      checkpointProgress?: never
+    }>
+  | Readonly<{
       kind: 'CHECKPOINTS'
       checkpointProgress: readonly Pick<PlayerState, 'playerId' | 'lastCheckpoint'>[]
       robots?: never
@@ -111,7 +121,8 @@ export type PublicGameState = Readonly<{
   gameId: GameId
   serverTime: number
   programmingTimer: ProgrammingTimer
-  pendingChoice?: PendingCardChoice | null
+  decisionPlayerId?: PlayerId | null
+  rebootDecision?: RebootDecision
   checkpointCount: number
   antenna: Antenna
   board: Board
@@ -215,6 +226,18 @@ export type RebootEffect = Readonly<{
   robotId: RobotId
   fellAt: Coordinate
   landedAt: Coordinate
+  orientation?: Orientation
+  clearance?: Readonly<{ robotId: RobotId; from: Position; to: Position }>
+}>
+
+export type RebootDecision = Readonly<{
+  id: string
+  kind: 'reboot'
+  robotId: RobotId
+  registerIndex: number
+  orientation: Orientation
+  options: readonly Orientation[]
+  fellAt: Coordinate
 }>
 
 export type RobotActionResolved = Readonly<{
@@ -229,6 +252,8 @@ export type RobotActionResolved = Readonly<{
   pushedRobots: readonly Pick<Robot, 'robotId' | 'position'>[]
   // Every reboot the action caused, in order.
   reboots: readonly RebootEffect[]
+  // The fall and landing arrived through game.decisionsChanged.
+  rebootsStaged?: true
 }>
 
 export type PublicRegisterStatus = 'EMPTY' | 'HIDDEN' | 'REVEALED'
@@ -275,31 +300,43 @@ export type RegistersChanged = Readonly<{
   ]
 }>
 
-export type PendingCardChoice = Readonly<{
-  choiceId: string
-  playerId: PlayerId
+export type CardDecision = Readonly<{
+  id: string
+  kind: 'card'
   registerIndex: number
   instruction: Extract<Instruction, 'SANDBOX_ROUTINE' | 'WEASEL_ROUTINE'>
-  cardInstruction?: Instruction
   options: readonly ResolvedInstruction[]
 }>
 
-export type CardChoiceChanged = Readonly<{
+type Decision = CardDecision | RebootDecision
+
+export type DecisionGroup = Readonly<{
+  id: string
+  playerId: PlayerId
+  decisions: readonly [Decision, ...Decision[]]
+}>
+
+export type DecisionsChanged = Readonly<{
   gameId: GameId
-  choice: PendingCardChoice | null
+  decisionPlayerId: PlayerId | null
+  decisionGroup?: DecisionGroup
+  rebootDecision?: RebootDecision
+  completedReboot?: RebootEffect
+  startedAction?: RobotActionResolved | Extract<EnvironmentStepResolved, { kind: 'CONVEYORS' }>
 }>
 
-export type ChooseCardAction = Readonly<{
-  choiceId: string
-  instruction: ResolvedInstruction
+export type SubmitDecisions = Readonly<{
+  groupId: string
+  answers: readonly Readonly<{ decisionId: string; option: string }>[]
 }>
 
-export type CardChoiceResult = Readonly<{
-  outcome: 'ACCEPTED' | 'INVALID_REQUEST' | 'NOT_A_MEMBER' | 'INVALID_CHOICE' | 'GAME_PAUSED' | 'GAME_ABORTED' | 'GAME_FINISHED' | 'WRONG_PHASE' | 'INTERNAL_ERROR'
+export type DecisionResult = Readonly<{
+  outcome: 'ACCEPTED' | 'INVALID_REQUEST' | 'NOT_A_MEMBER' | 'INVALID_DECISIONS' | 'GAME_PAUSED' | 'GAME_ABORTED' | 'GAME_FINISHED' | 'WRONG_PHASE' | 'INTERNAL_ERROR'
 }>
 export type GameInitialization = Readonly<{
   outcome: 'JOINED'
   assignment: PlayerAssignment
+  decisionGroup?: DecisionGroup
   state: PublicGameState
   hand: readonly Card[]
   program: PrivateProgram

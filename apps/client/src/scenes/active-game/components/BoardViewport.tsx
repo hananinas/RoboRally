@@ -51,6 +51,8 @@ type PieceStyle = CSSProperties &
     '--tank-colour'?: string
     '--robot-colour'?: string
     '--tank-move-duration'?: string
+    '--tank-move-delay'?: string
+    '--tank-move-easing'?: string
     '--tank-turn-duration'?: string
     '--pit-fall-duration'?: string
     '--pit-respawn-duration'?: string
@@ -84,7 +86,9 @@ function pieceStyle(piece: BoardScenePiece): PieceStyle {
     '--board-piece-angle':
       piece.componentName === 'conveyor' && piece.cell.tile === 'conveyor'
         ? `${orientationAngle[piece.cell.direction]}deg`
-        : `${piece.angle}deg`,
+        : piece.componentName === 'rebootClearance' && piece.cell.clearanceDirection
+          ? `${orientationAngle[piece.cell.clearanceDirection] - 90}deg`
+          : `${piece.angle ?? 0}deg`,
   }
 
   if (!piece.slice.wall) return style
@@ -136,12 +140,15 @@ function BoardPiece({ piece, rebooting }: Readonly<{ piece: BoardScenePiece; reb
 
   if (piece.component.asset) {
     const { symbol, viewBox } = piece.component.asset
+    const label = piece.componentName === 'rebootClearance'
+      ? `Reboot clearance: ${piece.cell.clearanceDirection?.toLowerCase()}`
+      : piece.component.label
     return (
       <svg
         {...sharedProps}
-        aria-hidden={piece.component.label ? undefined : true}
-        role={piece.component.label ? 'img' : undefined}
-        aria-label={piece.component.label}
+        aria-hidden={label ? undefined : true}
+        role={label ? 'img' : undefined}
+        aria-label={label}
         preserveAspectRatio="xMidYMid meet"
         viewBox={viewBox}
       >
@@ -189,6 +196,8 @@ function RobotPiece({
   if (spriteLayer === undefined) return null
   const centre = tileCentre(robot.position.coordinate, board, BOARD_CONFIG)
   const height = layer / BOARD_CONFIG.parallaxReferenceLayer
+  const { motion } = robot
+  const motionDuration = motion && `${motion.durationMs}ms`
   const style: PieceStyle = {
     left: centre.worldX,
     top: centre.worldY,
@@ -197,6 +206,10 @@ function RobotPiece({
     '--board-piece-angle': `${robot.angle}deg`,
     '--tank-colour': robot.colour,
     '--robot-colour': robot.colour,
+    '--tank-move-duration': motionDuration,
+    '--tank-move-delay': motion?.delayMs ? `${motion.delayMs}ms` : undefined,
+    '--tank-move-easing': motion?.moveEasing,
+    '--tank-turn-duration': motion?.turnDurationMs === undefined ? motionDuration : `${motion.turnDurationMs}ms`,
   }
 
   return (
@@ -357,7 +370,8 @@ function BoardViewport({ board, robots, focus = null, celebration = null }: Boar
                 <BoardPiece
                   key={piece.key}
                   piece={piece}
-                  rebooting={piece.componentName.startsWith('reboot') && rebootingAt.has(`${piece.cell.x},${piece.cell.y}`)}
+                  rebooting={piece.componentName !== 'rebootClearance' &&
+                    piece.componentName.startsWith('reboot') && rebootingAt.has(`${piece.cell.x},${piece.cell.y}`)}
                 />
               ))}
               {checkpointTiles.map((tile) => (

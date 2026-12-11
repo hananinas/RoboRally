@@ -4,9 +4,9 @@ import { useState } from 'react'
 import './ActiveGame.css'
 import BoardViewport from './components/BoardViewport.tsx'
 import PlayerPanel from './components/PlayerPanel.tsx'
+import PlayerInteractionConsole from './components/PlayerInteractionConsole.tsx'
 import ProgrammingHand from './components/ProgrammingHand.tsx'
 import RegisterPanel from './components/RegisterPanel.tsx'
-import CardChoicePanel from './components/CardChoicePanel.tsx'
 import OtherPlayersPanel from './components/OtherPlayersPanel.tsx'
 import useGameKeybinds from './components/useGameKeybinds.ts'
 import { 
@@ -31,7 +31,7 @@ function isGameOver(state: ClientGameState): boolean {
   return state.winner !== null && !state.playback.active
 }
 
-function getGameStatus(state: ClientGameState): string {
+function getGameStatus(state: ClientGameState, decisionStatus: string | null): string {
   if (!state.connected) return 'Not connected'
   if (state.assignment === null) return 'Loading game…'
   if (isGameOver(state)) return 'Game over'
@@ -39,10 +39,7 @@ function getGameStatus(state: ClientGameState): string {
     const names = state.players.filter((player) => !player.connected).map((player) => player.username)
     return names.length > 0 ? `Game paused · Waiting for ${names.join(', ')}` : 'Game paused'
   }
-  if (state.pendingChoice && !state.playback.active) {
-    const name = state.players.find((player) => player.playerId === state.pendingChoice?.playerId)?.username ?? 'player'
-    return state.pendingChoice.playerId === state.assignment.playerId ? 'Choose an action' : `Waiting for ${name} to choose`
-  }
+  if (decisionStatus) return decisionStatus
   if (state.playback.active || state.phase === 'EXECUTING') return 'Executing'
   if (state.phase === 'UPGRADE') {
     const done = state.players.find((player) => player.playerId === state.assignment?.playerId)?.upgradeDone
@@ -80,13 +77,15 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const handleUndo = () => dispatch({ type: 'undo' })
   const handleRedo = () => dispatch({ type: 'redo' })
   const hasHand = state.handVersion > 0
+  const showInteractionConsole = state.decisionPlayerId !== null && !state.playback.active && !state.aborted && state.winner === null
+  const decisionPlayerName = state.players.find(({ playerId }) => playerId === state.decisionPlayerId)?.username ?? 'another player'
+  const decisionStatus = state.decisionGroup ? 'Your turn to choose' : `Waiting for ${decisionPlayerName} to choose`
   const handRetired = !state.handReady || state.phase !== 'PROGRAMMING' ||
     state.programmingTimer.status === 'CLOSED' || state.submission === 'accepted'
-  const status = getGameStatus(state)
-  const visibleChoice = !state.playback.active && !state.aborted && state.winner === null ? state.pendingChoice : null
+  const status = getGameStatus(state, showInteractionConsole ? decisionStatus : null)
   const disconnectedNames = state.players.filter((player) => !player.connected).map((player) => player.username)
   const { active } = state.playback
-  const activeCard = active && !('kind' in active) ? active : null
+  const activeCard = active && !('kind' in active) && !active.rebootsStaged ? active : null
   const lastCheckpoint = state.assignment ? state.playback.checkpoints.get(state.assignment.playerId) ?? 0 : 0
   const player = state.players.find((candidate) => candidate.playerId === state.assignment?.playerId)
   const displayedRegisters = state.playbackProgram ?? state.registers
@@ -98,7 +97,8 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   ))
   const gameOver = isGameOver(state) && state.connected
   const upgrading = isUpgrading(state)
-  const robotColour = state.playback.robots.find((robot) => robot.robotId === state.assignment?.robotId)?.colour
+  const ownRobot = state.playback.robots.find((robot) => robot.robotId === state.assignment?.robotId)
+  const robotColour = ownRobot?.colour
   const winnerRobotId = state.players.find((candidate) => candidate.playerId === state.winner?.playerId)?.robotId
   const winnerRobot = state.playback.robots.find((robot) => robot.robotId === winnerRobotId)
   const winnerColour = winnerRobot?.colour
@@ -153,6 +153,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               <RegisterPanel
                 registers={displayedRegisters}
                 activeRegister={activeRegister}
+                executing={Boolean(state.playback.active) || state.phase === 'EXECUTING'}
                 playedCardIds={playedCardIds}
                 disabled={disabled}
                 submission={state.submission}
@@ -175,17 +176,6 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
                 onDone={game.finishUpgrade}
               />
             )}
-
-            {visibleChoice && (
-              <CardChoicePanel
-                choice={visibleChoice}
-                status={status}
-                choosing={state.choosing}
-                disabled={leaving || state.paused || !state.connected}
-                error={state.error}
-                onChoose={visibleChoice.playerId === state.assignment?.playerId ? game.chooseAction : undefined}
-              />
-            )}
           </div>
         </aside>
         {gameOver && (
@@ -197,11 +187,11 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             checkpointCount={state.checkpointCount}
             phase={state.playback.active ? 'EXECUTING' : state.phase}
             activeAction={activeCard}
-            queuedActions={state.playback.pending.flatMap(({ action }) => 'kind' in action ? [] : [action])}
+            queuedActions={state.playback.pending.flatMap(({ action }) => 'kind' in action || action.rebootsStaged ? [] : [action])}
             paused={state.paused || !state.connected}
           />
         )}
-        {hasHand && !gameOver && !upgrading && (
+        {hasHand && !gameOver && !upgrading && !state.rebootDecision && (
           <ProgrammingHand
             key={state.handVersion}
             cards={hand}
@@ -212,6 +202,17 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             highlightedIndex={highlightedIndex}
             onHighlightCard={highlightCard}
             cardDrag={cardDrag}
+          />
+        )}
+        {showInteractionConsole && (
+          <PlayerInteractionConsole
+            group={state.decisionGroup}
+            robot={ownRobot}
+            waitingFor={decisionPlayerName}
+            disabled={leaving || state.paused || !state.connected}
+            submitting={state.submittingDecisions}
+            error={state.error}
+            onDone={game.submitDecisions}
           />
         )}
         {gameOver && (

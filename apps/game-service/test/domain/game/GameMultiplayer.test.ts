@@ -1,4 +1,4 @@
-import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.js'
+import { completeUpgrade, resolveEnvironment, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
 import { Card, Deck, Direction, EmptyTile, Player, Robot } from '@/domain/game/index.ts'
 import type { Antenna, Position } from '@/domain/game/index.ts'
@@ -63,7 +63,7 @@ describe('Game fixed-roster programming', () => {
     const empty = createTestGame({ board, players: [], deck: instructionsOf(deck) })
     expect(empty.lastActivePhase).toBe('programming')
     expect(empty.currentRegister).toBe(0)
-    expect(() => empty.executeNextAction()).toThrow()
+    expect(() => empty.executeNextStep()).toThrow()
     expect(empty.submitProgram(player.id, deck.slice(0, 5).map((card) => card.id))._unsafeUnwrapErr()).toBe('PLAYER_NOT_IN_GAME')
   })
 
@@ -113,8 +113,7 @@ describe('Game multiplayer activation', () => {
 
     expect(roundConcluded).toBe(false)
     expect(game.currentRegister).toBe(0)
-    game.executeNextStep()
-    game.executeNextStep()
+    resolveEnvironment(game)
     expect(game.currentRegister).toBe(1)
     expect(resolveRobotAction(game).action.robotId).toBe(players[0].robot.id)
     expect(game.currentRegister).toBe(2)

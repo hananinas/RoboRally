@@ -124,15 +124,23 @@
 
 .map-options {
   display: grid;
-  gap: 10px;
+  gap: var(--entry-space-3);
   margin-block: var(--entry-space-4);
+  /* The minimum is what sizes the cards: auto-fill spends extra width on more
+     columns, not bigger ones. At the panel's width this gives three across. */
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  /* Each card is as tall as its own board, so the shape of a course reads from
+     the card's silhouette before you have looked at the picture. */
+  align-items: start;
 }
 
 .map-option {
   display: flex;
-  align-items: center;
-  gap: var(--entry-space-3);
-  padding: var(--entry-space-3);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--entry-space-2);
+  padding: 0 0 var(--entry-space-3);
+  overflow: hidden;
   border: 1px solid var(--entry-border);
   border-radius: var(--entry-radius-md);
   background: transparent;
@@ -142,11 +150,42 @@
   cursor: pointer;
 }
 
+/* Edge to edge at the board's own proportions, so no course is cropped and
+   none is padded out with empty grey. */
 .map-option img {
-  width: 96px;
-  height: 64px;
-  border-radius: 4px;
-  object-fit: cover;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.map-option__name {
+  padding-inline: var(--entry-space-3);
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--entry-space-2) var(--entry-space-4);
+  margin: 0 0 var(--entry-space-4);
+  color: var(--entry-muted);
+  font-size: 13px;
+}
+
+.map-legend__entry {
+  display: flex;
+  align-items: center;
+  gap: var(--entry-space-2);
+}
+
+.map-legend__entry dd {
+  margin: 0;
+}
+
+.map-legend__swatch {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
 }
 
 .lobby--selected,
@@ -195,6 +234,50 @@
   width: min(100% - 32px, 420px);
   margin-block: auto;
   padding-block: var(--entry-space-5);
+}
+
+/* Choosing a map wants room for a grid of boards, so the panel grows for it,
+   and is capped to the viewport so only the grid inside it scrolls. Scoped to
+   the picker: every other entry screen keeps growing with its content. */
+.entry-layout:has(.map-picker) {
+  width: min(100% - 48px, 984px);
+  max-height: 100dvh;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.entry-layout:has(.map-picker) > .entry-panel {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.map-picker {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* The one part that scrolls, so the heading, legend and form stay put. */
+.map-picker .map-options {
+  min-height: 0;
+  flex: 1;
+  grid-auto-rows: max-content;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Too short to frame a whole card: let the page scroll instead of leaving a
+   sliver of one. */
+@media (max-height: 840px) {
+  .entry-layout:has(.map-picker) {
+    max-height: none;
+  }
+
+  .map-picker .map-options {
+    flex: none;
+    overflow-y: visible;
+  }
 }
 
 .entry-layout--wide {

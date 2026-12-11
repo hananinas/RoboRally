@@ -7,6 +7,7 @@ export function createBoardFromSnapshot(board: Board, antenna: Antenna): BoardRe
     board.height,
     {
       antenna,
+      area: board.tiles.map((tile) => tile.position),
       hole: board.tiles.filter((tile) => tile.type === 'PIT')
         .map((tile) => [tile.position.x, tile.position.y] as const),
       gearClockwise: board.tiles.filter((tile) => tile.type === 'GEAR' && tile.rotation === 'CLOCKWISE')
@@ -18,7 +19,8 @@ export function createBoardFromSnapshot(board: Board, antenna: Antenna): BoardRe
       }] : []),
       checkpoints: board.tiles.flatMap((tile) => tile.checkpointNumber === undefined
         ? [] : [{ ...tile.position, checkpointNumber: tile.checkpointNumber }]),
-      rebootTiles: board.tiles.filter((tile) => tile.type === 'REBOOT').map((tile) => tile.position),
+      rebootTiles: board.tiles.flatMap((tile) => tile.type === 'REBOOT'
+        ? [{ ...tile.position, clearanceDirection: tile.clearanceDirection }] : []),
       walls: board.tiles.map((tile) => ({
         ...tile.position,
         north: tile.walls?.includes('NORTH'),

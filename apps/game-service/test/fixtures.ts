@@ -4,11 +4,11 @@ import type { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
 import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
 import { Game, type PlayerPlacement } from '@/domain/game/Game'
-import { Board, type Antenna } from '@/domain/game/Board'
+import { Board, type Antenna } from '@/domain/game/board/Board'
 import { Player } from '@/domain/game/Player'
 import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
 import { Direction, type Position } from '@/domain/game/spatial'
-import { EmptyTile, RebootTile, StartTile, type Tile } from '@/domain/game/Tile'
+import { EmptyTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
 
 type RobotOverrides = Partial<{
   id: string
@@ -71,10 +71,12 @@ export function createEmptyTileGrid(width: number, height: number): Tile[][] {
   return Array.from({ length: height }, () => Array.from({ length: width }, () => new EmptyTile()))
 }
 
-export function gridWithRebootTiles(tiles: readonly (readonly Tile[])[], ...positions: Position[]): Tile[][] {
+type TestRebootTile = Position & { clearanceDirection?: Direction }
+
+export function gridWithRebootTiles(tiles: readonly (readonly Tile[])[], ...positions: TestRebootTile[]): Tile[][] {
   const grid = tiles.map((row) => [...row])
-  for (const { x, y } of positions) {
-    grid[y][x] = new RebootTile(grid[y][x].walls)
+  for (const { x, y, clearanceDirection } of positions) {
+    grid[y][x] = new RebootTile(grid[y][x].walls, clearanceDirection)
   }
   return grid
 }
@@ -90,7 +92,7 @@ export function gridWithStartTiles(tiles: readonly (readonly Tile[])[], ...posit
 export function createTestBoard(
   tiles: readonly (readonly Tile[])[],
   antenna: Antenna,
-  rebootTiles: Position | readonly Position[],
+  rebootTiles: TestRebootTile | readonly TestRebootTile[],
   startTiles: readonly Position[] = [],
 ): Board {
   const reboots = [rebootTiles].flat()

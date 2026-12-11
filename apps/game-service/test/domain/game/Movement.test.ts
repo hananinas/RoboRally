@@ -1,4 +1,4 @@
-import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.ts'
+import { completeUpgrade, playRobotAction, resolveRobotAction } from '../../activationTestHelper.ts'
 import { describe, expect, it } from 'vitest'
 import { Card, Direction, EmptyTile, PitTile, type Position, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
@@ -20,7 +20,8 @@ function createGame(options: {
   tiles[0][4] = new EmptyTile([], 1)
   tiles[2][0] = new EmptyTile([], 2)
   tiles[0][2] = new EmptyTile([], 3)
-  const board = createTestBoard(tiles, { x: Integer(4), y: Integer(1), angle: Math.PI / 2 }, { x: Integer(3), y: Integer(2) }, [{ x: Integer(2), y: Integer(1) }])
+  const board = createTestBoard(tiles, { x: Integer(4), y: Integer(1), angle: Math.PI / 2 },
+    { x: Integer(3), y: Integer(2), clearanceDirection: Direction.SOUTH }, [{ x: Integer(2), y: Integer(1) }])
   const pit = { x: Integer(1), y: Integer(1) }
   const reboot = { x: Integer(3), y: Integer(2) }
   const program = [
@@ -42,7 +43,7 @@ describe('shared gameplay movement', () => {
     const { robot, player, program, game } = createGame({ direction: Direction.EAST, start: { x: Integer(0), y: Integer(0) } })
     game.submitProgram(player.id, programLeadingWith(program, 'MOVE_3').map((card) => card.id))._unsafeUnwrap()
 
-    const result = game.executeNextAction()
+    const result = playRobotAction(game)
 
     expect(result.action.position).toEqual({ x: Integer(3), y: Integer(0) })
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(3), y: Integer(0) })
@@ -54,7 +55,7 @@ describe('shared gameplay movement', () => {
     const { robot, player, program, game } = createGame({ direction: Direction.EAST, start: { x: Integer(2), y: Integer(1) } })
     game.submitProgram(player.id, programLeadingWith(program, 'MOVE_3').map((card) => card.id))._unsafeUnwrap()
 
-    const result = game.executeNextAction()
+    const result = playRobotAction(game)
 
     expect(result.action.position).toEqual(destination)
     expect(game.getRobotPosition(robot.id)).toEqual(destination)
@@ -67,7 +68,7 @@ describe('shared gameplay movement', () => {
     const { robot, player, program, game, start } = createGame({ pitWalls, startWalls, direction: Direction.EAST })
     game.submitProgram(player.id, programLeadingWith(program, 'MOVE_3').map((card) => card.id))._unsafeUnwrap()
 
-    const result = game.executeNextAction()
+    const result = playRobotAction(game)
 
     expect(result.action.position).toEqual(start)
     expect(game.getRobotPosition(robot.id)).toEqual(start)
@@ -157,7 +158,7 @@ describe('shared gameplay movement', () => {
 
     const pushResult = resolveRobotAction(game)
     expect(pushResult.pushedRobots).toEqual([{ robotId: bystander.robot.id, position: reboot, direction: Direction.EAST }])
-    expect(pushResult.reboots).toEqual([{ robotId: bystander.robot.id, fellAt: { x: 3, y: 0 }, landedAt: reboot }])
+    expect(pushResult.reboots).toEqual([{ robotId: bystander.robot.id, fellAt: { x: 3, y: 0 }, landedAt: reboot, direction: Direction.EAST }])
     expect(game.getRobotPosition(bystander.robot.id)).toEqual(reboot)
     expect(bystander.registers.slots).toEqual([null, null, null, null, null])
     expect(game.currentRegister).toBe(1)

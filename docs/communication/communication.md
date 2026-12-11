@@ -245,41 +245,33 @@ The event carries `playerId`, `registerIndex` and `instruction`, so each client 
 
 A movement card can push a chain of robots. A wall or the antenna blocks the whole step. Pushed robots keep their facing direction and pending actions.
 
-Movement resolves one square at a time. Robots entering pits or leaving the board reboot at once. The move stops if the acting robot reboots. A pushed robot rebooting does not stop it.
+Movement resolves one square at a time. Entering a pit or leaving the board starts a reboot. The move stops if the acting robot falls. If a pushed robot falls, the acting robot can continue its move.
 
-Each map has four reboot tiles, sent as tiles with type `REBOOT` in the board. A rebooting robot goes to the free reboot tile closest to where it fell and keeps its facing direction. If every reboot tile is taken, it goes to the nearest free tile instead.
+Each map has four `REBOOT` tiles. Their `clearanceDirection` is shown as a small rounded triangle on the outgoing edge. The server tries pads from nearest to farthest, with ties in reading order. An occupied pad is usable if its blocker can move one square along the triangle into an empty, safe space without crossing a wall. The blocker keeps its facing. If no pad is usable, the server picks the nearest free safe tile to the closest pad.
 
-The event includes final positions after reboots: `position` for the acting robot and `pushedRobots` for other robots whose positions changed. Clients apply them together when the action plays.
+Activation waits for each rebooting robot's owner in fall order. The existing `game.decisionsChanged` event includes public fall and landing data for playback. A `startedAction` in the first update plays the acting robot’s card or the simultaneous conveyor arrivals before the fall. The chooser receives a reboot decision in their decision group, which is also restored on reconnect. After the fall finishes, the chooser confirms a cardinal orientation through `game.submitDecisions`.
 
-`reboots` lists every reboot the instruction caused, in order: the robot, `fellAt` (the pit, or the square just off the board edge) and `landedAt` (the reboot tile). Clients play each fall from it instead of guessing from the path, because a reboot tile can be on the path itself: on Test Map, `MOVE_3` south from (13,1) passes (13,2), falls into the pit at (13,4) and lands back on the reboot tile at (13,2).
+The final `robot.actionResolved` event includes `position` for the acting robot and `pushedRobots` for any other robots whose position or facing changed. Its `reboots` list records each reboot in fall order and gives the robot, `fellAt` (a pit or a square just off the board), and `landedAt` (the reboot destination). A robot can cross the same pad it lands on. On Test Map, `MOVE_3` south from (13,1) crosses (13,2), falls at (13,4), and lands back at (13,2).
 
-Drive the fall animation from each `reboots` entry, and animate only the robot in that entry. A robot can appear in `reboots` without being in `pushedRobots`: a pushed robot that reboots onto the tile it started from has not changed position. When one instruction reboots several robots, play them one after another in list order. A robot whose reboot comes later waits where it started and stays visible until its turn. A reboot keeps the robot's facing.
+When the final action has `rebootsStaged`, its reboot entries are the report of motion already sent through `game.decisionsChanged`. Apply its final states when the action plays. For each landing, animate any blocker from `clearance.from` to `clearance.to` before the rebooting robot appears with the reported `orientation`. A pushed robot that lands on its original tile and keeps its facing can appear only in `reboots`.
 
-#### Interactive card choices
+#### Player decisions
 
-When Sandbox Routine or Weasel Routine activates directly or through Repeat Routine or
-Again, the service broadcasts `card.choiceChanged {gameId, choice}` to the public game room.
-Each activation gets a fresh `choiceId`. The choice includes the owner's `playerId`,
-the zero-based `registerIndex`, the routine's `instruction` and the allowed `options`.
-The `cardInstruction` identifies the card occupying the current register, including a
-repeat card. Activation waits for the owner's choice for that register.
+Sandbox Routine and Weasel Routine open a decision group when they activate, including
+when played through Again or Repeat Routine. The service supports one decision per
+activation and waits for that player's answer.
+The player receives `game.decisionsChanged` with the ordered `decisionGroup` and its legal
+options. Other members receive the same event with only `gameId` and `decisionPlayerId`.
+A null `decisionPlayerId` clears the pending status.
 
-The owner submits `card.choose {choiceId, instruction}`. Existing session and membership
-checks identify the player; a wrong owner, invalid option, stale choice ID or duplicate
-submission cannot execute an action. The acknowledgement returns `ACCEPTED` or a rejection
-listed in AsyncAPI. On acceptance, the scheduler clears the public choice and emits the
-normal `robot.actionResolved` event. Its `instruction` identifies the card in the current
-register (including `REPEAT_ROUTINE` or `AGAIN` for a repeat), and its `resolvedInstruction`
-gives the movement or turn chosen for playback.
+Done sends `game.submitDecisions {groupId, answers}`, with one `{decisionId, option}` per
+decision. The service validates the full submission against the active group and its owner
+before accepting it. Stale or duplicate submissions cannot advance activation again.
+The resolved action still uses `robot.actionResolved` for playback.
 
-`PublicGameState.pendingChoice` restores outstanding decisions through `membership.get`.
-Disconnecting preserves the decision and applies the existing game pause policy. Leaving
-removes the departing owner's decision so other players can continue. No choice timeout
-is imposed. Waiting for a choice is distinct from a disconnection pause.
-
-The owner sees the choices directly underneath their filled registers after earlier
-actions finish animating. Other players see a waiting message. The buttons are disabled
-while disconnected, paused, or submitting a response.
+On reconnect, `membership.get` restores the group in the chooser's private initialization.
+Disconnecting preserves the group and pauses the game. Leaving clears the departing
+player's group so play can continue.
 
 #### Activation ordering
 
@@ -434,5 +426,12 @@ If an unexpected service failure makes gameplay unrecoverable, members receive `
 After all robots execute their cards, the server resolves the implemented board
 effects in rulebook order. Each step uses the board state left by the previous
 step and applies its changes together. The client plays the results in server order.
+
+The conveyor passes run blue, blue, then green. Each pass with movement emits
+one `environment.stepResolved` event of kind `CONVEYORS`, with final robot poses
+and any reboots. For simultaneous falls, the server assigns reboot destinations
+by the fall squares in board reading order. A robot rebooted by a belt sits out
+the remaining conveyor passes in that register and loses its remaining program
+for the round.
 
 `Robot actions → Board effects → Next register or hand`

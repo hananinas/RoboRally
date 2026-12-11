@@ -1,6 +1,7 @@
-import type { PendingCardChoice } from '@robo-rally/game-events'
-import type { Game } from '@/domain/game/index'
-import { presentCardsDealt, presentEnvironmentStepResolved, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
+import type { DecisionGroup } from '@robo-rally/game-events'
+import type { ActivationProgress, Game, PlayerId } from '@/domain/game/index'
+import type { RebootResult, StartedAction } from '@/domain/game/Game'
+import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
 import type { GameSocketServer } from '@/socket/gameServer'
 import { logError } from '@/logger'
 
@@ -9,21 +10,26 @@ export type ActionSchedulerDeps = {
   game: Game
   publicRoom: string
   playerRoom: (playerId: string) => string
-  announceWinnerIfConcluded: () => void
+  onWinnerDeclared: (playerId: PlayerId) => void
+  onRoundConcluded: () => void
+  onAborted: () => void
   onProgrammingStarted: () => void
   onStop: () => void
 }
 
 export type ActionScheduler = {
-  scheduleNextAction: () => void
-  announceProgress: (result: { roundConcluded: boolean }) => void
+  scheduleNextAction: (completed?: RebootResult) => void
+  announceProgress: (progress: ActivationProgress) => void
   stop: () => void
 }
 
 export function createActionScheduler(
-  { io, game, publicRoom, playerRoom, announceWinnerIfConcluded, onProgrammingStarted, onStop }: ActionSchedulerDeps,
+  {
+    io, game, publicRoom, playerRoom, onWinnerDeclared, onRoundConcluded, onAborted,
+    onProgrammingStarted, onStop,
+  }: ActionSchedulerDeps,
 ): ActionScheduler {
-  let announcedChoiceId: string | null = null
+  let announcedGroupId: string | null = null
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
   let awaitingUpgrade = false
@@ -35,19 +41,44 @@ export function createActionScheduler(
     onProgrammingStarted()
   }
 
-  function announceChoice(choice: PendingCardChoice | null): void {
-    const choiceId = choice?.choiceId ?? null
-    if (choiceId === announcedChoiceId) return
-    announcedChoiceId = choiceId
-    io.to(publicRoom).emit('card.choiceChanged', { gameId: game.id, choice })
+  function announceDecisions(
+    decisionGroup: DecisionGroup | null, completed?: RebootResult, startedAction?: StartedAction,
+  ): void {
+    const groupId = decisionGroup?.id ?? null
+    if (groupId === announcedGroupId) return
+    announcedGroupId = groupId
+
+    const decision = decisionGroup?.decisions[0]
+    const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
+    const update = {
+      gameId: game.id, decisionPlayerId: decisionGroup?.playerId ?? null, rebootDecision,
+      ...(startedAction ? { startedAction: 'kind' in startedAction
+        ? presentConveyorStep(game.id, startedAction)
+        : presentRobotActionResolved(game.id, startedAction) } : {}),
+      ...(completed ? { completedReboot: presentRebootEffect(completed) } : {}),
+    }
+    if (!decisionGroup) {
+      io.to(publicRoom).emit('game.decisionsChanged', update)
+      return
+    }
+    const chooser = game.players.find(({ id }) => id === decisionGroup.playerId)!
+    const room = playerRoom(chooser.id)
+    if (!rebootDecision) io.to(publicRoom).emit('game.registersChanged', presentRegistersChanged(game, chooser))
+    // A broadcast can disconnect an expired session and trigger a vote that removes the chooser.
+    if (game.pendingDecisions !== decisionGroup) return
+    io.to(publicRoom).except(room).emit('game.decisionsChanged', update)
+    if (game.pendingDecisions === decisionGroup) {
+      io.to(room).emit('game.decisionsChanged', { ...update, decisionGroup })
+    }
   }
 
-  function announceProgress(result: { roundConcluded: boolean }): void {
-    announceChoice(game.pendingChoice)
-    announceWinnerIfConcluded()
-    if (result.roundConcluded) {
+  function announceProgress(progress: ActivationProgress, startedAction?: StartedAction): void {
+    announceDecisions(game.pendingDecisions, undefined, startedAction)
+    if (progress.declaredWinner !== null) onWinnerDeclared(progress.declaredWinner)
+    if (progress.roundConcluded) {
       awaitingUpgrade = true
       io.to(publicRoom).emit('upgrade.started', { gameId: game.id })
+      onRoundConcluded()
     }
     // New hands are dealt once every player has finished the upgrade phase.
     if (awaitingUpgrade && game.requirePhase('programming').isOk()) {
@@ -56,25 +87,27 @@ export function createActionScheduler(
     }
   }
 
-  function scheduleNextAction(): void {
-    if (closed || scheduledAction || game.requirePhase('activation').isErr()) return
+  function scheduleNextAction(completed?: RebootResult): void {
+    if (closed) return
+    if (completed) announceDecisions(game.pendingDecisions, completed)
+    if (closed || game.requirePhase('activation').isErr() || scheduledAction) return
     scheduledAction = setImmediate(() => {
       scheduledAction = undefined
       if (closed || game.requirePhase('activation').isErr()) return
       try {
-        const choice = game.prepareNextChoice()
-        announceChoice(choice)
-        if (choice) return
+        const group = game.prepareNextDecisions()
+        announceDecisions(group)
+        if (group || game.paused) return
 
         const step = game.executeNextStep()
         if (step.type === 'robot') {
-          io.to(publicRoom).emit('robot.actionResolved', presentRobotActionResolved(game, step.result))
-        } else {
+          io.to(publicRoom).emit('robot.actionResolved', presentRobotActionResolved(game.id, step.result))
+        } else if (step.type === 'environment') {
           const result = presentEnvironmentStepResolved(game.id, step.result)
-          const changed = result.kind === 'GEARS' ? result.robots.length > 0 : result.checkpointProgress.length > 0
+          const changed = result.kind === 'CHECKPOINTS' ? result.checkpointProgress.length > 0 : result.robots.length > 0
           if (changed) io.to(publicRoom).emit('environment.stepResolved', result)
         }
-        announceProgress(step.result)
+        announceProgress(step.result, step.type === 'reboot' ? step.startedAction : undefined)
         scheduleNextAction()
       } catch (error) {
         logError('Failed to execute next activation step', error, {
@@ -86,6 +119,7 @@ export function createActionScheduler(
         stop()
         game.abort()
         io.to(publicRoom).emit('game.aborted', { gameId: game.id })
+        onAborted()
       }
     })
   }
