@@ -29,7 +29,7 @@ export default defineConfig({
         '/colors': {
           target: process.env.GAME_SERVICE_URL,
         },
-        '/robots': {
+        '/robot-designs': {
           target: process.env.GAME_SERVICE_URL,
         },
       },

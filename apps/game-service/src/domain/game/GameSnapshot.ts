@@ -1,4 +1,4 @@
-import type { Instruction, Orientation, RobotSpriteId } from '@robo-rally/game-events'
+import type { Instruction, Orientation, RobotDesignId } from '@robo-rally/game-events'
 import type { Card } from '@/domain/game/Card'
 import type { CardId, PlayerId, RobotId } from '@/domain/game/ids'
 
@@ -20,7 +20,7 @@ export type PlayerSnapshot = Readonly<{
   playerId: PlayerId
   robotId: RobotId
   robotColour: string
-  robotSpriteId: RobotSpriteId
+  robotDesignId: RobotDesignId
   position: Readonly<{ x: number; y: number }>
   orientation: Orientation
   lastCheckpoint: number

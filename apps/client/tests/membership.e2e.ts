@@ -62,7 +62,7 @@ test('the owner keeps their seat and robot on reload and every client sees that 
 
     for (const client of [page, other]) {
       await expect(client.getByRole('main', { name: 'Game board' })).toBeVisible()
-      await expect(client.locator('svg[data-robot-sprite-id="fork-clamp"]')).toHaveCount(8)
+      await expect(client.locator('svg[data-robot-design-id="fork-clamp"]')).toHaveCount(8)
     }
   } finally {
     await context.close()

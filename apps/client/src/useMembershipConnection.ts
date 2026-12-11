@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ColorOption, LobbySummary, MapId, MapSummary, RobotDefinition, RobotSpriteId, ServerToClientEvents } from '@robo-rally/game-events'
+import type { ColorOption, LobbySummary, MapId, MapSummary, RobotDesign, RobotDesignId, ServerToClientEvents } from '@robo-rally/game-events'
 import useGameConnection from './scenes/active-game/useGameConnection.ts'
 import { createMembershipState, membershipReducer, type MembershipEvent } from './membershipState.ts'
 import useGameSocket, { ACKNOWLEDGEMENT_TIMEOUT_MS } from './useGameSocket.ts'
@@ -37,8 +37,8 @@ export default function useMembershipConnection() {
   const [maps, setMaps] = useState<readonly MapSummary[]>([])
   const [mapsLoaded, setMapsLoaded] = useState(false)
   const colors = useReferenceList<ColorOption>('/colors', membership.status === 'waiting' ? 'lobby' : null)
-  const robots = useReferenceList<RobotDefinition>(
-    '/robots',
+  const robots = useReferenceList<RobotDesign>(
+    '/robot-designs',
     membership.status === 'waiting' ? 'lobby' : membership.status === 'joined' ? 'board' : null,
   )
   const [listError, setListError] = useState<string | null>(null)
@@ -165,7 +165,7 @@ export default function useMembershipConnection() {
       result: await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('lobby.create', { mapId, name }),
     }))
   }
-  async function selectRobot(robotSpriteId: RobotSpriteId, colorHex?: string): Promise<boolean> {
+  async function selectRobot(robotDesignId: RobotDesignId, colorHex?: string): Promise<boolean> {
     if (pending.current || !socket.connected) return false
     if (current.current.status !== 'waiting') return false
     pending.current = true
@@ -173,7 +173,7 @@ export default function useMembershipConnection() {
     const attempt = generation.current
     try {
       const result = await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS)
-        .emitWithAck('lobby.selectRobot', { robotSpriteId, ...(colorHex !== undefined ? { colorHex } : {}) })
+        .emitWithAck('lobby.selectRobot', { robotDesignId, ...(colorHex !== undefined ? { colorHex } : {}) })
       if (generation.current !== attempt || !socket.connected) return false
       if (result.outcome === 'ROBOT_SELECTED') {
         dispatch({ type: 'lobby-updated', lobby: result.lobby })

@@ -189,7 +189,7 @@ function RobotPiece({
 }>) {
   const component = BOARD_COMPONENTS[componentName]
   if (!component.asset) throw new Error(`Missing robot sprite ${componentName}`)
-  const sprite = useRobotSprite(robot.robotSpriteId)
+  const sprite = useRobotSprite(robot.robotDesignId)
   const componentIndex = ROBOT_COMPONENTS.indexOf(componentName)
   const spriteLayer = sprite.layers[componentIndex]
   if (spriteLayer === undefined) return null
@@ -225,7 +225,7 @@ function RobotPiece({
       data-robot-id={robot.robotId}
       data-playback-phase={robot.phase}
       data-celebrating={celebrating || undefined}
-      data-robot-sprite-id={robot.robotSpriteId}
+      data-robot-design-id={robot.robotDesignId}
       preserveAspectRatio="xMidYMid meet"
       style={style}
       viewBox={sprite.viewBox}

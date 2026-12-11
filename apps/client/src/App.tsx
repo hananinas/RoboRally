@@ -82,7 +82,7 @@ function App() {
           <aside className="entry-panel" aria-label="Your robot">
             <RobotPicker
               robots={offeredRobots}
-              selectedRobotId={membership.lobby.players.find((player) => player.userId === membership.user.userId)?.robotSpriteId
+              selectedRobotId={membership.lobby.players.find((player) => player.userId === membership.user.userId)?.robotDesignId
                 ?? offeredRobots[0]?.id
                 ?? ''}
               selectedColorHex={membership.lobby.players.find((player) => player.userId === membership.user.userId)?.colorHex}

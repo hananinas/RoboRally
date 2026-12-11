@@ -37,7 +37,7 @@ const lobby = {
   lobbyId: 'lobby-1', name: 'Lobby One',
   map: { id: 'd04a8035-abc8-4a5e-bffb-18f968043095', name: 'Test Map' },
   ownerUserId: user.userId, playerCount: 1, maxPlayers: 6,
-  players: [{ ...user, robotSpriteId: 'tank' as const, colorHex: '#4d8deb', connected: true }],
+  players: [{ ...user, robotDesignId: 'tank' as const, colorHex: '#4d8deb', connected: true }],
 }
 const browsing: MembershipState = { status: 'browsing', user, error: null }
 const waiting: MembershipState = { status: 'waiting', user, lobby, error: null }

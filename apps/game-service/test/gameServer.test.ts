@@ -12,7 +12,7 @@ import { HAND_SIZE } from '@/domain/game/Deck'
 import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
 import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
-import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
+import { fakeRobotDesignRepository } from './robotDesignRepositoryTestHelper.ts'
 import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
 import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
@@ -33,7 +33,7 @@ describe('started game membership over Socket.IO', () => {
   async function start() {
     const http = createServer()
     sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository(), fakeRobotRepository())
+    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository(), fakeRobotDesignRepository())
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
   }
@@ -830,7 +830,7 @@ describe('started game membership over Socket.IO', () => {
       expect(snapshot.state.phase).toBe('PROGRAMMING')
       expect(snapshot.state.robots).toEqual([{
         robotId: initial.assignment.robotId, playerId: initial.assignment.playerId,
-        robotSpriteId: initial.state.robots[0].robotSpriteId,
+        robotDesignId: initial.state.robots[0].robotDesignId,
         colour: initial.state.robots[0].colour,
         position: actions[0].position,
       }])

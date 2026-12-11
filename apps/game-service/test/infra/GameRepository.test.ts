@@ -14,7 +14,7 @@ function playerSnapshot(playerId: string): PlayerSnapshot {
     playerId,
     robotId: `robot-${playerId}`,
     robotColour: '#c74f4f',
-    robotSpriteId: 'tank',
+    robotDesignId: 'tank',
     position: { x: 1, y: 2 },
     orientation: 'NORTH',
     lastCheckpoint: 0,

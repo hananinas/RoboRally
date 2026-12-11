@@ -26,7 +26,7 @@ export class Player {
       playerId: this.id,
       robotId: this.robot.id,
       robotColour: this.robot.colour,
-      robotSpriteId: this.robot.robotSpriteId,
+      robotDesignId: this.robot.robotDesignId,
       position: { x: position.x, y: position.y },
       orientation: orientationOf(this.robot.direction),
       lastCheckpoint: this.completedCheckpoint,

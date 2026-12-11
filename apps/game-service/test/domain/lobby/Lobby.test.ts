@@ -28,7 +28,7 @@ describe('Lobby', () => {
     const lobby = new Lobby('Lobby', TEST_MAP, user('owner'), DESIGNS, PALETTE)
     expect(lobby.size).toBe(1)
     expect(lobby.ownerUserId).toBe('owner')
-    expect(lobby.getMember('owner')).toEqual({ user: user('owner'), robotSpriteId: ROBOT_ID, colorHex: PALETTE[0] })
+    expect(lobby.getMember('owner')).toEqual({ user: user('owner'), robotDesignId: ROBOT_ID, colorHex: PALETTE[0] })
     expect(lobby.getMember('nobody')).toBeUndefined()
   })
 
@@ -37,8 +37,8 @@ describe('Lobby', () => {
     lobby.addMember(user('second'))
     expect(lobby.size).toBe(2)
     expect(lobby.members).toEqual([
-      { user: user('owner'), robotSpriteId: ROBOT_ID, colorHex: PALETTE[0] },
-      { user: user('second'), robotSpriteId: ROBOT_ID, colorHex: PALETTE[1] },
+      { user: user('owner'), robotDesignId: ROBOT_ID, colorHex: PALETTE[0] },
+      { user: user('second'), robotDesignId: ROBOT_ID, colorHex: PALETTE[1] },
     ])
 
     lobby.removeMember('second')

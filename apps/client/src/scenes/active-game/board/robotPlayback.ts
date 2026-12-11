@@ -5,7 +5,7 @@ import type {
   PlayerId,
   PublicRegisters,
   Position,
-  RobotSpriteId,
+  RobotDesignId,
   RobotActionResolved,
   RebootEffect,
 } from '@robo-rally/game-events'
@@ -16,7 +16,7 @@ export type { Orientation }
 export type RobotPosition = Position
 export type Robot = Readonly<{
   robotId: string
-  robotSpriteId: RobotSpriteId
+  robotDesignId: RobotDesignId
   colour: string
   position: RobotPosition
   playerId?: PlayerId

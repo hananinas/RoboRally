@@ -4,7 +4,7 @@ import type { GameInitialization, User } from './payloads.js'
 export const emptyRequestSchema = z.strictObject({}).readonly()
 export const lobbyRequestSchema = z.strictObject({ lobbyId: z.uuid() }).readonly()
 export const robotSelectionRequestSchema = z.strictObject({
-  robotSpriteId: z.string().trim().min(1),
+  robotDesignId: z.string().trim().min(1),
   colorHex: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
 }).readonly()
 export const createLobbyRequestSchema = z.strictObject({
@@ -13,7 +13,7 @@ export const createLobbyRequestSchema = z.strictObject({
 }).readonly()
 export type EmptyRequest = z.infer<typeof emptyRequestSchema>
 export type LobbyRequest = z.infer<typeof lobbyRequestSchema>
-export type RobotSpriteId = string
+export type RobotDesignId = string
 export type RobotSelectionRequest = z.infer<typeof robotSelectionRequestSchema>
 export type MapId = string
 export type CreateLobbyRequest = z.infer<typeof createLobbyRequestSchema>
@@ -32,8 +32,8 @@ export type ColorOption = Readonly<{
   hex: string
   name: string
 }>
-export type RobotDefinition = Readonly<{
-  id: RobotSpriteId
+export type RobotDesign = Readonly<{
+  id: RobotDesignId
   name: string
   sprite: string
   previewSize: number
@@ -47,7 +47,7 @@ export type LobbySummary = Readonly<{
   maxPlayers: number
 }>
 export type LobbyPlayer = User & Readonly<{
-  robotSpriteId: RobotSpriteId
+  robotDesignId: RobotDesignId
   colorHex: string
   /** False while the member's seat is held for them after a lost connection. */
   connected: boolean

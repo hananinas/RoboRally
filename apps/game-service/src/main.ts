@@ -6,8 +6,8 @@ import { createAuthRoutes } from '@/transport/http/authRoutes'
 import { createColorRoutes } from '@/transport/http/colorRoutes'
 import { createMapRoutes } from '@/transport/http/mapRoutes'
 import { createColorRepository } from '@/infra/ColorRepository'
-import { createRobotRepository } from '@/infra/RobotRepository'
-import { createRobotRoutes } from '@/transport/http/robotRoutes'
+import { createRobotDesignRepository } from '@/infra/RobotDesignRepository'
+import { createRobotDesignRoutes } from '@/transport/http/robotDesignRoutes'
 import { createSessionStore } from '@/auth/sessionStore'
 import { createOidcClient } from '@/infra/oidcClient'
 import { openDatabase } from '@/infra/database'
@@ -28,7 +28,7 @@ const httpServer = createServer()
 const database = openDatabase(config.gameDataDir)
 const catalog = MapCatalog.load(createMapRepository(database))
 const colors = createColorRepository(database)
-const robots = createRobotRepository(database)
+const robotDesigns = createRobotDesignRepository(database)
 
 const httpApp = express()
 httpApp.use(createAuthRoutes({
@@ -39,7 +39,7 @@ httpApp.use(createAuthRoutes({
 }))
 httpApp.use(createMapRoutes(catalog))
 httpApp.use(createColorRoutes(colors))
-httpApp.use(createRobotRoutes(robots))
+httpApp.use(createRobotDesignRoutes(robotDesigns))
 httpServer.on('request', httpApp)
 
 const io = createGameSocketServer(
@@ -48,7 +48,7 @@ const io = createGameSocketServer(
   createGameRepository(database),
   catalog,
   colors,
-  robots,
+  robotDesigns,
 )
 
 httpServer.listen(config.port, host, () => {

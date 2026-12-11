@@ -1,5 +1,5 @@
 import type { Instruction, ResolvedInstruction } from './instructions.js'
-import type { RobotSpriteId } from './lobby.js'
+import type { RobotDesignId } from './lobby.js'
 import type { VoteProposal } from './vote.js'
 
 export type { UpdateRegisters } from './updateRegisters.js'
@@ -49,7 +49,7 @@ export type Position = Readonly<{
 export type Robot = Readonly<{
   robotId: RobotId
   playerId: PlayerId
-  robotSpriteId: RobotSpriteId
+  robotDesignId: RobotDesignId
   colour: string
   position: Position
 }>

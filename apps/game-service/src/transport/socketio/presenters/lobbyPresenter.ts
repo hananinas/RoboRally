@@ -22,10 +22,10 @@ export function presentLobby(lobbySession: LobbySession): LobbyState {
   return {
     ...presentLobbySummary(lobby, map),
     ownerUserId: lobby.ownerUserId,
-    players: lobby.members.map(({ user, robotSpriteId, colorHex }) => ({
+    players: lobby.members.map(({ user, robotDesignId, colorHex }) => ({
       userId: user.userId,
       username: user.username,
-      robotSpriteId,
+      robotDesignId,
       colorHex,
       connected: lobbySession.isConnected(user.userId),
     })),

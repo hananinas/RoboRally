@@ -240,8 +240,8 @@ export class GameSession {
 
   addSeats(members: readonly SeatAssignment[]): Result<readonly Player[], AddPlayerError> {
     const players: Player[] = []
-    for (const { user, connectionId, robotSpriteId, colorHex } of members) {
-      const seated = this.game.addPlayer(robotSpriteId, colorHex)
+    for (const { user, connectionId, robotDesignId, colorHex } of members) {
+      const seated = this.game.addPlayer(robotDesignId, colorHex)
       if (seated.isErr()) return err(seated.error)
       this.seats.add({ user, player: seated.value, connectionId })
       players.push(seated.value)

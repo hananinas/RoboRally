@@ -164,7 +164,7 @@ export function presentPublicGameState(
       return {
         robotId: player.robot.id,
         playerId: player.id,
-        robotSpriteId: player.robot.robotSpriteId,
+        robotDesignId: player.robot.robotDesignId,
         colour: player.robot.colour,
         position: presentPosition(position, direction),
       }

@@ -31,7 +31,7 @@ test('renders sprite artwork at its configured aspect ratio', async ({ page }) =
       const renderedHeight = Number.parseFloat(style.height)
       const viewBox = element.viewBox.baseVal
       const symbol = element.querySelector('use')?.getAttribute('href')
-      const robotSpriteId = element.getAttribute('data-robot-sprite-id')
+      const robotDesignId = element.getAttribute('data-robot-design-id')
       const component = element.getAttribute('data-board-component')
       
       const expectedWidth = symbol?.startsWith('#laser')
@@ -40,7 +40,7 @@ test('renders sprite artwork at its configured aspect ratio', async ({ page }) =
           ? { rendered: 84, viewBox: 84 }
           : symbol?.startsWith('#testTank')
             ? { rendered: 46.8, viewBox: 57 }
-            : robotSpriteId && robotSpriteId !== 'tank'
+            : robotDesignId && robotDesignId !== 'tank'
               ? { rendered: 46.8, viewBox: 100 }
               : component?.startsWith('testTank')
                 ? { rendered: 46.8, viewBox: 57 }

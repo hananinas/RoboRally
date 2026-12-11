@@ -21,8 +21,8 @@ function palette(context: SocketContext): Palette {
 }
 
 function offeredDesigns(context: SocketContext): Designs {
-  const [first, ...rest] = context.robots.loadAll().filter((robot) => !robot.retired).map((robot) => robot.id)
-  if (first === undefined) throw new Error('No robot is offered, so nobody can be seated')
+  const [first, ...rest] = context.robotDesigns.loadAll().filter((design) => !design.retired).map((design) => design.id)
+  if (first === undefined) throw new Error('No robot design is offered, so nobody can be seated')
   return [first, ...rest]
 }
 
@@ -148,10 +148,10 @@ export function handleSelectRobot(
     resolve: (user, data) => {
       const lobbySession = context.registry.getCurrentLobby(user.userId)
       if (!lobbySession || lobbySession.isMember(socket).isErr()) return err({ outcome: 'NOT_A_MEMBER' as const })
-      return ok({ user, lobbySession, robotSpriteId: data.robotSpriteId, colorHex: data.colorHex })
+      return ok({ user, lobbySession, robotDesignId: data.robotDesignId, colorHex: data.colorHex })
     },
-    run: ({ user, lobbySession, robotSpriteId, colorHex }, ack) => {
-      if (lobbySession.lobby.selectRobot(user.userId, robotSpriteId) === 'NOT_OFFERED') {
+    run: ({ user, lobbySession, robotDesignId, colorHex }, ack) => {
+      if (lobbySession.lobby.selectRobot(user.userId, robotDesignId) === 'NOT_OFFERED') {
         return ack({ outcome: 'INVALID_REQUEST' })
       }
       if (colorHex !== undefined) {

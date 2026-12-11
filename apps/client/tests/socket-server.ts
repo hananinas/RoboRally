@@ -308,7 +308,7 @@ const httpServer = createServer(async (request, response) => {
     send(200, { ready: true })
     return
   }
-  if (url.pathname === '/robots') {
+  if (url.pathname === '/robot-designs') {
     send(200, [
       { id: 'fork-clamp', name: 'Fork Clamp', sprite: robotSheet('0 0 84 84', '<rect x="22" y="28" width="40" height="38" rx="4" fill="var(--robot-colour)" />'), previewSize: 150, retired: false },
       { id: 'tank', name: 'Tank', sprite: robotSheet('0 0 57 87', '<rect x="16" y="35" width="26" height="41" rx="3" fill="var(--robot-colour)" />'), previewSize: 175, retired: false },
@@ -410,7 +410,7 @@ io.on('connection', (socket) => {
     const map = maps.find((candidate) => candidate.id === mapId) ?? maps[1]!
     return {
       lobbyId: GAME_ID, name: lobbyName, map, ownerUserId: user.userId,
-      playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'fork-clamp', colorHex: '#4d8deb', connected: true }],
+      playerCount: 1, maxPlayers: 6, players: [{ ...user, robotDesignId: 'fork-clamp', colorHex: '#4d8deb', connected: true }],
     }
   }
   socket.on('clock.get', (_, acknowledge) => {
@@ -441,7 +441,7 @@ io.on('connection', (socket) => {
     lobby = {
       ...lobby,
       players: lobby.players.map((player) => player.userId === user.userId
-        ? { ...player, robotSpriteId: payload.robotSpriteId } : player),
+        ? { ...player, robotDesignId: payload.robotDesignId } : player),
     }
     acknowledge({ outcome: 'ROBOT_SELECTED', lobby })
   })
