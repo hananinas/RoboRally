@@ -1,16 +1,12 @@
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type { ClientToServerEvents, GameInitialization, LobbyState, ServerToClientEvents } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import * as GameFactory from '@/domain/game/GameFactory'
 import { BOARD_LAYOUTS, EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
-import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
-import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
-import { fakeRobotDesignRepository } from './robotDesignRepositoryTestHelper.ts'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import { startTestSocketServer } from './gameServerTestHelper.ts'
 import { withAddableMaps, type FakeMapCatalog } from './mapCatalogTestHelper.ts'
-import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -24,12 +20,8 @@ describe('lobby lifecycle over Socket.IO', () => {
   beforeEach(async () => {
     clients = []
     createGame = vi.spyOn(GameFactory, 'createGame')
-    const http = createServer()
-    sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
     maps = withAddableMaps()
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), maps.catalog, fakeColorRepository(), fakeRobotDesignRepository())
-    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
-    url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
+    ;({ server, sessionStore, url } = await startTestSocketServer({ catalog: maps.catalog }))
   })
   afterEach(async () => {
     for (const client of clients) client.disconnect()

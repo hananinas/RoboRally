@@ -1,16 +1,11 @@
-import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { Card, ConveyorTile, Deck, Direction, EmptyTile, GearTile, NO_PROGRESS } from '@/domain/game/index'
 import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
-import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
-import { createSessionStore } from '@/auth/sessionStore'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { Integer } from '@/numbers'
 import { createTestBoard, createTestGame, createTestPlayer, createTestRobot, instructionsOf } from './fixtures.ts'
 import { completeUpgrade } from './activationTestHelper.ts'
-import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
-import { fakeRobotDesignRepository } from './robotDesignRepositoryTestHelper.ts'
-import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import { createTestSocketServer } from './gameServerTestHelper.ts'
 
 describe('activation scheduler', () => {
   let io: GameSocketServer
@@ -40,13 +35,7 @@ describe('activation scheduler', () => {
     const position = { x: Integer(start === 'checkpoint' ? 1 : 0), y: Integer(1) }
     const game = createTestGame({ board, players: [{ player, position }], deck: instructionsOf(cards) })
     game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
-    io = createGameSocketServer(
-      createServer(),
-      createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 }),
-      createFakeGameRepository(),
-      createFakeMapCatalog(),
-      fakeColorRepository(), fakeRobotDesignRepository(),
-    )
+    io = createTestSocketServer()
     const broadcast = vi.spyOn(io.of('/').adapter, 'broadcast')
     onRoundConcluded = vi.fn()
     scheduler = createActionScheduler({ io, game, publicRoom: 'public', playerRoom: (id) => `private:${id}`, onWinnerDeclared: vi.fn(),

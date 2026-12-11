@@ -1,31 +1,17 @@
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type { CardsDealt, ClientToServerEvents, RobotActionResolved, ServerToClientEvents, SubmitProgram } from '@robo-rally/game-events'
 import { io as connectSocket, type Socket } from 'socket.io-client'
 import { expect, it, vi, type MockInstance } from 'vitest'
-import { createGameSocketServer } from '@/transport/socketio/gameServer.ts'
 import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession.ts'
-import { createSessionStore } from '@/auth/sessionStore.ts'
 import { authCookieHeader } from './authTestHelper.ts'
-import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
-import { fakeRobotDesignRepository } from './robotDesignRepositoryTestHelper.ts'
-import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import { startTestSocketServer } from './gameServerTestHelper.ts'
 import { TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 
 it('waits for the roster, broadcasts register-major actions, and deals two private next rounds', async () => {
-  const httpServer = createServer()
-  const sessionStore = createSessionStore({
-    oidcClient: { refreshToken: () => Promise.reject(new Error('not used in this test')) },
-    refreshBufferSeconds: 0,
-  })
   const contexts: MockInstance<typeof gameSessionModule.GameSession> = vi.spyOn(gameSessionModule, 'GameSession')
-  const server = createGameSocketServer(httpServer, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository(), fakeRobotDesignRepository())
+  const { server, sessionStore, url } = await startTestSocketServer()
   const clients: Socket<ServerToClientEvents, ClientToServerEvents>[] = []
   const events: { name: string; payload: unknown }[][] = [[], []]
   try {
-    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve))
-    const url = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}`
     const usernames = ['Bence', 'Dane']
     for (let index = 0; index < 2; index++) {
       const socket: Socket<ServerToClientEvents, ClientToServerEvents> = connectSocket(url, {

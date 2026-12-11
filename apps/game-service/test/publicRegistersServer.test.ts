@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type {
   CardsDealt, ClientToServerEvents, GameInitialization, RegistersChanged,
   RobotActionResolved, ServerToClientEvents,
@@ -9,14 +7,11 @@ import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import * as actionScheduler from '@/transport/socketio/gameSession/actionScheduler'
 import type { Game } from '@/domain/game/Game'
-import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
-import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
-import { fakeRobotDesignRepository } from './robotDesignRepositoryTestHelper.ts'
-import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import { startTestSocketServer } from './gameServerTestHelper.ts'
 import { EMPTY_MAP_ID, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession'
-import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -36,11 +31,7 @@ describe('public registers over Socket.IO', () => {
   beforeEach(async () => {
     clients = []
     contexts = vi.spyOn(gameSessionModule, 'GameSession')
-    const http = createServer()
-    sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository(), fakeRobotDesignRepository())
-    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
-    url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
+    ;({ server, sessionStore, url } = await startTestSocketServer())
   })
 
   afterEach(async () => {

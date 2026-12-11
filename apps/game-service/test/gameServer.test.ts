@@ -1,6 +1,4 @@
 import { resolveRobotAction } from './activationTestHelper.js'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { submitProgramSchema, type Instruction, type VotesChanged } from '@robo-rally/game-events'
 import type { ClientToServerEvents, CardsDealt, GameWon, RobotActionResolved, GameInitialization, PlayerConnectionChanged, EnvironmentStepResolved, ServerToClientEvents } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
@@ -9,13 +7,10 @@ import { DECK_INSTRUCTIONS, Game, createBoard, type BoardLayout } from '@/domain
 import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID, TEST_MAP_LAYOUT } from './fixtures/boardLayouts.ts'
 import * as GameFactory from '@/domain/game/GameFactory'
 import { HAND_SIZE } from '@/domain/game/Deck'
-import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
-import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
-import { fakeRobotDesignRepository } from './robotDesignRepositoryTestHelper.ts'
-import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import { startTestSocketServer } from './gameServerTestHelper.ts'
 import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession'
-import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -31,11 +26,7 @@ describe('started game membership over Socket.IO', () => {
     await start()
   })
   async function start() {
-    const http = createServer()
-    sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository(), fakeRobotDesignRepository())
-    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
-    url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
+    ({ server, sessionStore, url } = await startTestSocketServer())
   }
   afterEach(async () => {
     for (const client of clients) client.disconnect()
