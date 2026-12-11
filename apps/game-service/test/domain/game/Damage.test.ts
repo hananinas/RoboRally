@@ -1,13 +1,12 @@
 import { isDamageInstruction, type Instruction } from '@robo-rally/game-events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Board } from '@/domain/game/Board'
 import { Card } from '@/domain/game/Card'
 import { DamageSupply } from '@/domain/game/DamageSupply'
 import { Deck } from '@/domain/game/Deck'
 import { Direction } from '@/domain/game/spatial'
 import { Integer } from '@/numbers'
 import { playRobotAction, resolveRobotAction, submitRebootFacing } from '../../activationTestHelper.ts'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, gridWithRebootTiles } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement } from '../../fixtures.ts'
 
 const position = (x: number, y: number) => ({ x: Integer(x), y: Integer(y) })
 const rebootPad = position(0, 1)
@@ -116,13 +115,11 @@ describe('damage cards', () => {
     expect(game.snapshot.damageSupply?.SPAM).toBe(36)
   })
 
-  it('reboots at the original start when Worm is played on the starting board', () => {
+  it('reboots at the closest reboot pad when Worm is played near the start', () => {
     const start = position(1, 0)
     const next = position(2, 0)
-    const board = new Board(
-      gridWithRebootTiles(createEmptyTileGrid(4, 3), rebootPad),
-      { ...position(0, 0), angle: 0 },
-      [start, next],
+    const board = createTestBoard(
+      createEmptyTileGrid(4, 3), { ...position(0, 0), angle: 0 }, [rebootPad, position(3, 0)],
     )
     const instructions = ['MOVE_1', 'WORM', 'TURN_LEFT', 'TURN_LEFT', 'TURN_LEFT'] as const
     const program = instructions.map((instruction, index) => new Card(`start-${index}`, instruction))
@@ -133,7 +130,7 @@ describe('damage cards', () => {
     expect(resolveRobotAction(game).action.position).toEqual(next)
     expect(game.executeNextStep().type).toBe('reboot')
     submitRebootFacing(game, player.id, 'WEST')._unsafeUnwrap()
-    expect(playRobotAction(game).reboots).toMatchObject([{ fellAt: next, landedAt: start, direction: Direction.WEST }])
+    expect(playRobotAction(game).reboots).toMatchObject([{ fellAt: next, landedAt: position(3, 0), direction: Direction.WEST }])
   })
 
   it('prepares an interactive replacement only once across repeated scheduler checks', () => {

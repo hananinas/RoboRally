@@ -152,7 +152,6 @@ export class Game {
   #completedRounds = 0
   private resolution: ResolvingStep | null = null
   private readonly damageSupply = new DamageSupply()
-  private readonly startPositions = new Map<RobotId, Position>()
   private environment: EnvironmentProgress | null = null
   private pendingRebootAction: PendingRebootAction | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
@@ -177,7 +176,6 @@ export class Game {
     this.deck = [...deck]
     for (const { player, position } of players) {
       this.robotPlacements.place(player.robot.id, position)
-      this.startPositions.set(player.robot.id, position)
     }
     this.dealInitialHands()
   }
@@ -300,7 +298,6 @@ export class Game {
       const player = new Player(randomUUID(), robot, Deck.fromTemplate(this.deck))
       player.drawHand()
       this.robotPlacements.place(robot.id, position)
-      this.startPositions.set(robot.id, position)
       this.roster.add(player)
       return player
     })
@@ -311,7 +308,6 @@ export class Game {
     if (removed.isErr()) return NO_PROGRESS
     const player = removed.value
     this.robotPlacements.remove(player.robot.id)
-    this.startPositions.delete(player.robot.id)
     this.submittedPlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
@@ -499,10 +495,10 @@ export class Game {
     this.robotPlacements.moveSimultaneously(changes.robots)
     // Assign reboot destinations in fall-square reading order.
     const arrivals = [...changes.robots].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
-    for (const { robotId, position, direction, travelDirection } of arrivals) {
+    for (const { robotId, position, direction } of arrivals) {
       const robot = this.roster.requireOwner(robotId).robot
       robot.turn(direction - robot.direction)
-      this.resolveMovementEntry(robot, position, neighbour(position, opposite(travelDirection)), reboots)
+      this.resolveMovementEntry(robot, position, reboots)
     }
 
     if (reboots.length > 0) {
@@ -663,7 +659,7 @@ export class Game {
       for (const id of movedRobotIds) {
         const movedRobot = this.roster.requireOwner(id).robot
         const position = this.getRobotPosition(id)
-        const entry = this.resolveMovementEntry(movedRobot, position, neighbour(position, opposite(direction)), movement.reboots)
+        const entry = this.resolveMovementEntry(movedRobot, position, movement.reboots)
         if (entry === 'stop') {
           movement.beforeFall ??= id === robot.id ? start : movedTo
           if (id === robot.id) return
@@ -820,7 +816,7 @@ export class Game {
         if (type === 'WORM') {
           const position = this.getRobotPosition(player.robot.id)
           movement.beforeFall = position
-          movement.reboots.push(this.rebootRobot(player.robot, position, position, 'WORM'))
+          movement.reboots.push(this.rebootRobot(player.robot, position, 'WORM'))
           return undefined
         }
         yield* this.applyDamageCard(player, type)
@@ -906,14 +902,14 @@ export class Game {
     return resolved
   }
 
-  private resolveMovementEntry(robot: Robot, position: Position, from: Position, reboots: RebootResult[]): 'continue' | 'stop' {
+  private resolveMovementEntry(robot: Robot, position: Position, reboots: RebootResult[]): 'continue' | 'stop' {
     const tile = this.board.getTile(position)
     const effect = tile === undefined ? 'reboot' : tile.entryEffect
     switch (effect) {
       case undefined:
         return 'continue'
       case 'reboot':
-        reboots.push(this.rebootRobot(robot, position, from))
+        reboots.push(this.rebootRobot(robot, position))
         return 'stop'
       default: {
         const unexpectedEffect: never = effect
@@ -923,12 +919,9 @@ export class Game {
   }
 
   // Reboots on the free reboot tile closest to where the robot fell; ties keep board order.
-  private rebootRobot(robot: Robot, fellAt: Position, from: Position, cause?: 'WORM'): RebootResult {
+  private rebootRobot(robot: Robot, fellAt: Position, cause?: 'WORM'): RebootResult {
     const distance = (tile: Position) => Math.abs(tile.x - fellAt.x) + Math.abs(tile.y - fellAt.y)
-    const start = this.startPositions.get(robot.id)
-    const rebootBoardPosition = this.board.getTile(fellAt) ? fellAt : from
-    const closestFirst = start && this.board.isOnStartingBoard(rebootBoardPosition) ? [start]
-      : [...this.board.rebootTiles].sort((a, b) => distance(a) - distance(b))
+    const closestFirst = [...this.board.rebootTiles].sort((a, b) => distance(a) - distance(b))
     let destination: Position | undefined
     let clearance: RebootResult['clearance']
     for (const position of closestFirst) {
