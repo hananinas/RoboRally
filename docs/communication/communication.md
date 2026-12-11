@@ -335,7 +335,7 @@ The client shows the upgrade screen with a Done button once queued resolved acti
 
 ### Dealing the next hand
 
-Once every player has sent `upgrade.done`, the service deals each player a private hand for the next programming round. This is the `upgrade` → `programming` transition. A player leaving or being removed during the upgrade phase can also complete it.
+Once every player has sent `upgrade.done`, the service deals each player a private hand for the next programming round. This is the `upgrade` → `programming` transition. A player leaving or being removed during the upgrade phase can also complete it, and a round that ends with nobody left goes straight to programming. The service records the round after this deal, so a saved game always holds the dealt hands.
 
 Each player receives:
 
