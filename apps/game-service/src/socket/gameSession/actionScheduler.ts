@@ -32,7 +32,7 @@ export function createActionScheduler(
   let announcedGroupId: string | null = null
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
-  let awaitingUpgrade = false
+  let announcedHandDeals = game.handDeals
 
   function announceHands(): void {
     for (const player of game.players) {
@@ -75,13 +75,12 @@ export function createActionScheduler(
   function announceProgress(progress: ActivationProgress, startedAction?: StartedAction): void {
     announceDecisions(game.pendingDecisions, undefined, startedAction)
     if (progress.declaredWinner !== null) onWinnerDeclared(progress.declaredWinner)
-    if (progress.roundConcluded) {
-      awaitingUpgrade = true
+    if (progress.roundConcluded && game.lastActivePhase === 'upgrade') {
       io.to(publicRoom).emit('upgrade.started', { gameId: game.id })
     }
     // New hands are dealt once every player has finished the upgrade phase.
-    if (awaitingUpgrade && game.requirePhase('programming').isOk()) {
-      awaitingUpgrade = false
+    if (game.handDeals !== announcedHandDeals) {
+      announcedHandDeals = game.handDeals
       announceHands()
       // Record the round only now: a snapshot taken during the upgrade phase holds no hands.
       onRoundConcluded()

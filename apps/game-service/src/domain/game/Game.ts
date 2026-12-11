@@ -139,6 +139,7 @@ export class Game {
   private readonly lifecycle = new GameLifecycle('programming')
   private registerIndex = 0
   #completedRounds = 0
+  #handDeals = 0
   private decisionState: { group: ActivationDecisionGroup; answer?: ResolvedInstruction } | null = null
   private environment: EnvironmentProgress | null = null
   private pendingRebootAction: PendingRebootAction | null = null
@@ -177,6 +178,11 @@ export class Game {
 
   get completedRounds(): number {
     return this.#completedRounds
+  }
+
+  // Counts the deals that start a programming phase, so observers can tell when new hands exist.
+  get handDeals(): number {
+    return this.#handDeals
   }
 
   get snapshot(): GameSnapshot {
@@ -742,6 +748,7 @@ export class Game {
   }
 
   private dealNewHands(): void {
+    this.#handDeals++
     for (const player of this.players) {
       player.drawHand()
       player.resetRegisters()
