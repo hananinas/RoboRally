@@ -44,8 +44,8 @@ describe('public register lifecycle', () => {
 
   it('stores private selections without submitting them', () => {
     const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, 'blue')
+    const first = addTestPlayer(game)
+    const second = addTestPlayer(game)
     const hand = first.hand
     expect(game.registerViewsFor(first)).toEqual(empty)
     expect(game.updateRegisters(first.id, selection(first))._unsafeUnwrap()).toBeUndefined()
@@ -66,8 +66,8 @@ describe('public register lifecycle', () => {
 
   it('rejects unavailable writes without changing slots or stored programs', () => {
     const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, 'blue')
+    const first = addTestPlayer(game)
+    const second = addTestPlayer(game)
     game.updateRegisters(first.id, selection(first))._unsafeUnwrap()
     expectRejectedWithoutMutation(game, 'removed-player', 'PLAYER_NOT_IN_GAME')
     game.pause()
@@ -84,7 +84,7 @@ describe('public register lifecycle', () => {
 
   it('rejects register updates after aborting', () => {
     const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
-    const player = addTestPlayer(game, 'red')
+    const player = addTestPlayer(game)
     game.updateRegisters(player.id, selection(player))._unsafeUnwrap()
     game.abort()
 
@@ -94,8 +94,8 @@ describe('public register lifecycle', () => {
 
   it('checks lifecycle restrictions before membership and submission without mutating state', () => {
     const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, 'blue')
+    const first = addTestPlayer(game)
+    const second = addTestPlayer(game)
     for (const player of [first, second]) game.updateRegisters(player.id, selection(player))._unsafeUnwrap()
     game.submitProgram(first.id, first.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
 
@@ -122,7 +122,7 @@ describe('public register lifecycle', () => {
 
   it('reveals only the executed instruction and clears slots when the next hand is dealt', () => {
     const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
-    const player = addTestPlayer(game, 'red')
+    const player = addTestPlayer(game)
     const hand = player.hand
     game.updateRegisters(player.id, hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(player.id, hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
@@ -188,16 +188,13 @@ describe('public register lifecycle', () => {
     expect(player.registers.slots).toEqual([null, null, null, null, null])
   })
 
-  it('preserves colours across departure', () => {
+  it('rejects a departed player without disturbing the rest', () => {
     const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, '#4d8deb')
-    expect(first.robot.colour).not.toBe(second.robot.colour)
-    const colour = second.robot.colour
+    const first = addTestPlayer(game)
+    const second = addTestPlayer(game)
     game.submitProgram(first.id, first.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     game.removePlayer(first.id)
     expect(game.players).toEqual([second])
-    expect(second.robot.colour).toBe(colour)
     expectRejectedWithoutMutation(game, first.id, 'PLAYER_NOT_IN_GAME')
   })
 })

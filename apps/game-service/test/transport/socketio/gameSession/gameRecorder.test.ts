@@ -15,13 +15,15 @@ function seatFor(player: Player, username: string): Seat {
   return {
     user: { userId: `user-${username}`, username },
     player,
+    colorHex: '#e55f5f',
+    robotDesignId: 'tank',
     connectionId: `connection-${username}`,
   }
 }
 
 function createRecorder() {
   const game = createGame(createBoard(TEST_MAP_LAYOUT), GAME_NAME)
-  const players = [addTestPlayer(game, 'red'), addTestPlayer(game, 'blue')]
+  const players = [addTestPlayer(game), addTestPlayer(game)]
   const seats = players.map((player, index) => seatFor(player, ['red', 'blue'][index]))
   const repository = createFakeGameRepository()
   const recorder = createGameRecorder({ repository, game, mapId: MAP_ID, seats: () => seats })
@@ -52,8 +54,8 @@ describe('gameRecorder', () => {
 
     expect(repository.saveRound).toHaveBeenCalledTimes(1)
     expect(repository.saveRound).toHaveBeenCalledWith(game.id, GAME_NAME, MAP_ID, game.snapshot, [
-      { playerId: players[0].id, userId: 'user-red', username: 'red' },
-      { playerId: players[1].id, userId: 'user-blue', username: 'blue' },
+      { playerId: players[0].id, userId: 'user-red', username: 'red', colorHex: '#e55f5f', robotDesignId: 'tank' },
+      { playerId: players[1].id, userId: 'user-blue', username: 'blue', colorHex: '#e55f5f', robotDesignId: 'tank' },
     ])
   })
 

@@ -10,22 +10,15 @@ import { Robot } from '@/domain/game/Robot'
 import { Direction, type Position } from '@/domain/game/spatial'
 import { EmptyTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
 
-function testColour(seat: number): string {
-  return `#${(seat + 1).toString(16).padStart(6, '0')}`
-}
-
 type RobotOverrides = Partial<{
   id: string
   direction: Direction
-  colour: string
 }>
 
 export function createTestRobot(overrides: RobotOverrides = {}): Robot {
   return new Robot(
     overrides.id ?? randomUUID(),
     overrides.direction ?? Direction.NORTH,
-    overrides.colour ?? testColour(0),
-    'tank',
   )
 }
 
@@ -67,8 +60,8 @@ export function createTestPlacement(
   return { player: createTestPlayer({ robot, deck: overrides.deck }), position }
 }
 
-export function addTestPlayer(game: Game, colour?: string): Player {
-  return game.addPlayer('tank', colour ?? testColour(game.players.length))._unsafeUnwrap()
+export function addTestPlayer(game: Game): Player {
+  return game.addPlayer()._unsafeUnwrap()
 }
 
 export function createEmptyTileGrid(width: number, height: number): Tile[][] {

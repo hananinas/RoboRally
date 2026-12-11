@@ -106,7 +106,7 @@ describe('Player', () => {
 
   it('preserves checkpoint progress across rounds and program clearing', () => {
     const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
-    const player = addTestPlayer(game, 'red')
+    const player = addTestPlayer(game)
     player.completeCheckpoint(1)
 
     for (let round = 0; round < 2; round++) {

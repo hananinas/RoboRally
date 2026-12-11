@@ -29,7 +29,7 @@ describe('game factory', () => {
     { mapName: 'test-map', layout: TEST_MAP_LAYOUT, closest: { x: 2, y: 6 } },
   ] as const)('reboots on the closest reboot tile after falling off $mapName', ({ layout, closest }) => {
     const game = gameStartingAt(layout, [0, 0])
-    const player = addTestPlayer(game, 'red')
+    const player = addTestPlayer(game)
     game.submitProgram(player.id, player.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
 
     expect(resolveRobotAction(game).action.position).toEqual(closest)
@@ -39,7 +39,7 @@ describe('game factory', () => {
 
   it('uses the closest map reboot tile when a robot enters a test pit', () => {
     const game = gameStartingAt(TEST_MAP_LAYOUT, [5, 11])
-    const player = addTestPlayer(game, 'red')
+    const player = addTestPlayer(game)
     game.submitProgram(player.id, player.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
 
     expect(resolveRobotAction(game).action.position).toEqual({ x: 10, y: 10 })
@@ -55,8 +55,8 @@ describe('game factory', () => {
 
   it('creates players with unique ids, a north-facing robot, and card ids the submit-program schema accepts', () => {
     const game = createGame(createBoard(TEST_MAP_LAYOUT), 'Test game')
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, 'blue')
+    const first = addTestPlayer(game)
+    const second = addTestPlayer(game)
     const cardIds = first.hand.map((card) => card.id)
 
     expect(first.id).not.toBe(second.id)
@@ -72,34 +72,34 @@ describe('game factory', () => {
   it('only picks starting tiles that are still free', () => {
     const game = createGame(createBoard(TEST_MAP_LAYOUT), 'Test game')
     const positions = Array.from({ length: 3 }, () =>
-      game.getRobotPosition(addTestPlayer(game, 'red').robot.id))
+      game.getRobotPosition(addTestPlayer(game).robot.id))
     expect(positions).toEqual([{ x: 8, y: 7 }, { x: 3, y: 8 }, { x: 10, y: 13 }])
   })
 
   it('gives six players six different starting tiles and has no tile for a seventh', () => {
     const game = createGame(createBoard(TEST_MAP_LAYOUT), 'Test game')
     const starts = Array.from({ length: 6 }, () =>
-      game.getRobotPosition(addTestPlayer(game, 'red').robot.id))
+      game.getRobotPosition(addTestPlayer(game).robot.id))
 
     expect(new Set(starts.map(({ x, y }) => `${x},${y}`))).toEqual(
       new Set(TEST_MAP_LAYOUT.startTiles.map(([x, y]) => `${x},${y}`)),
     )
-    expect(game.addPlayer('tank', 'red')._unsafeUnwrapErr()).toBe('NO_SPAWN_AVAILABLE')
+    expect(game.addPlayer()._unsafeUnwrapErr()).toBe('NO_SPAWN_AVAILABLE')
   })
 
   it('frees the starting tile when the player leaves', () => {
     const game = createGame(createBoard(TEST_MAP_LAYOUT), 'Test game')
-    const player = addTestPlayer(game, 'red')
+    const player = addTestPlayer(game)
 
     game.removePlayer(player.id)
-    expect(game.getRobotPosition(addTestPlayer(game, 'red').robot.id)).toEqual({ x: 8, y: 7 })
+    expect(game.getRobotPosition(addTestPlayer(game).robot.id)).toEqual({ x: 8, y: 7 })
   })
 
   it('keeps game state separate when two games share a board', () => {
     const board = createBoard(TEST_MAP_LAYOUT)
     const first = createGame(board, 'Test game')
     const second = createGame(board, 'Test game')
-    const player = addTestPlayer(first, 'red')
+    const player = addTestPlayer(first)
 
     expect(first).not.toBe(second)
     expect(first.board).toBe(second.board)

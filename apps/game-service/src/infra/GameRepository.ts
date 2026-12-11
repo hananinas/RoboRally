@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { RobotDesignId } from '@robo-rally/game-events'
 import type { GameId, GameSnapshot, PlayerId } from '@/domain/game/index'
 
 export const SCHEMA_VERSION = 1
@@ -7,6 +8,8 @@ export type PlayerIdentity = Readonly<{
   playerId: PlayerId
   userId: string
   username: string
+  colorHex: string
+  robotDesignId: RobotDesignId
 }>
 
 type StoredGame = Readonly<{

@@ -6,15 +6,19 @@ import { EMPTY_MAP_ID, TEST_MAP_ID } from '../fixtures/boardLayouts.ts'
 import { createMigratedDatabase } from '../migratedDatabaseHelper.ts'
 
 function identityFor(playerId: string): PlayerIdentity {
-  return { playerId, userId: `user-${playerId}`, username: `name-${playerId}` }
+  return {
+    playerId,
+    userId: `user-${playerId}`,
+    username: `name-${playerId}`,
+    colorHex: '#e55f5f',
+    robotDesignId: 'tank',
+  }
 }
 
 function playerSnapshot(playerId: string): PlayerSnapshot {
   return {
     playerId,
     robotId: `robot-${playerId}`,
-    robotColour: '#c74f4f',
-    robotDesignId: 'tank',
     position: { x: 1, y: 2 },
     orientation: 'NORTH',
     lastCheckpoint: 0,

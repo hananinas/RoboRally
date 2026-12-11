@@ -83,8 +83,8 @@ describe('Deck.remove', () => {
 describe('Game card cycle', () => {
   it('gives each player a private hand of nine and cycles cards through the discard pile', () => {
     const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, 'blue')
+    const first = addTestPlayer(game)
+    const second = addTestPlayer(game)
     expect(first.hand).toHaveLength(HAND_SIZE)
     const firstIds = new Set(first.hand.map((card) => card.id))
     expect(second.hand.some((card) => firstIds.has(card.id))).toBe(false)

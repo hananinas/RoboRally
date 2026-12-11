@@ -17,6 +17,7 @@ import {
   PitTile,
   createBoard,
   createGame,
+  type Player,
   type TileKind,
 } from '@/domain/game/index.ts'
 import {
@@ -29,10 +30,22 @@ import { Integer } from '@/numbers'
 import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, createTestPlayer, instructionsOf } from '../../../fixtures.ts'
 import { EMPTY_MAP_LAYOUT } from '../../../fixtures/boardLayouts.ts'
 
+const COLOUR = '#e55f5f'
+
+function seatFor(player: Player) {
+  return {
+    user: { userId: 'user-red', username: 'Red' },
+    player,
+    colorHex: COLOUR,
+    robotDesignId: 'tank',
+    connectionId: 'connection-red',
+  }
+}
+
 function createGameWithPlayer() {
   const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
-  const player = addTestPlayer(game, 'red')
-  return { gameId: game.id, game, player }
+  const player = addTestPlayer(game)
+  return { gameId: game.id, game, player, seat: seatFor(player) }
 }
 
 describe('game presenter', () => {
@@ -133,8 +146,8 @@ describe('game presenter', () => {
   })
 
   it('presents a complete public programming state in row-major order', () => {
-    const { gameId, game, player } = createGameWithPlayer()
-    const state = presentPublicGameState(game, { status: 'IDLE' }, [], null)
+    const { gameId, game, player, seat } = createGameWithPlayer()
+    const state = presentPublicGameState(game, { status: 'IDLE' }, [seat], null)
 
     expectTypeOf(state).toEqualTypeOf<PublicGameState>()
     expect(state).toMatchObject({
@@ -146,7 +159,7 @@ describe('game presenter', () => {
       robots: [
         {
           robotId: player.robot.id,
-          colour: player.robot.colour,
+          colour: COLOUR,
           playerId: player.id,
           position: {
             coordinate: { x: 10, y: 7 },
@@ -187,7 +200,7 @@ describe('game presenter', () => {
     const game = createTestGame({ board, players: [placement], deck: instructionsOf(cards) })
     game.submitProgram(player.id, cards.map((card) => card.id))
 
-    const state = presentPublicGameState(game, { status: 'CLOSED' }, [], null)
+    const state = presentPublicGameState(game, { status: 'CLOSED' }, [seatFor(player)], null)
 
     expect(state.phase).toBe('EXECUTING')
     expect(state.board.tiles).toEqual([

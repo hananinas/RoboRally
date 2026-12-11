@@ -11,6 +11,7 @@ import type {
   PlayerConnectionChanged,
   PrivateProgram,
   PublicGameState,
+  RobotDesignId,
   VoteProposal,
   PublicRegisters,
   PublicRegisterSlot,
@@ -134,7 +135,13 @@ export function presentWinner(playerId: PlayerId, username: string): Winner {
 export function presentPublicGameState(
   game: Game,
   programmingTimer: ProgrammingTimer,
-  seats: Iterable<{ user: User; player: Player; connectionId: string | null }>,
+  seats: Iterable<{
+    user: User
+    player: Player
+    colorHex: string
+    robotDesignId: RobotDesignId
+    connectionId: string | null
+  }>,
   winner: Winner | null,
   proposals: readonly VoteProposal[] = [],
 ): PublicGameState {
@@ -142,6 +149,7 @@ export function presentPublicGameState(
     Array.from({ length: game.board.width }, (_, x) => presentTile(game, x, y)),
   ).flat().filter((tile) => tile !== undefined)
   const decision = game.pendingDecisions?.decisions[0]
+  const seated = [...seats]
 
   return {
     gameId: game.id,
@@ -151,7 +159,7 @@ export function presentPublicGameState(
     proposals,
     ...(decision?.kind === 'reboot' ? { rebootDecision: decision } : {}),
     checkpointCount: game.board.checkpointCount,
-    players: [...seats].map(({ user, player, connectionId }) =>
+    players: seated.map(({ user, player, connectionId }) =>
       presentPlayerState(game, player, user.username, connectionId !== null)),
     antenna: game.board.antenna,
     board: {
@@ -159,13 +167,13 @@ export function presentPublicGameState(
       height: game.board.height,
       tiles,
     },
-    robots: game.players.map((player) => {
+    robots: seated.map(({ player, colorHex, robotDesignId }) => {
       const { position, direction } = game.robotSnapshot(player.robot)
       return {
         robotId: player.robot.id,
         playerId: player.id,
-        robotDesignId: player.robot.robotDesignId,
-        colour: player.robot.colour,
+        robotDesignId,
+        colour: colorHex,
         position: presentPosition(position, direction),
       }
     }),

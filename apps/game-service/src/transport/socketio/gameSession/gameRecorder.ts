@@ -19,10 +19,12 @@ export type GameRecorderDeps = Readonly<{
 
 export function createGameRecorder({ repository, game, mapId, seats }: GameRecorderDeps): GameRecorder {
   function identities(): PlayerIdentity[] {
-    return [...seats()].map(({ user, player }) => ({
+    return [...seats()].map(({ user, player, colorHex, robotDesignId }) => ({
       playerId: player.id,
       userId: user.userId,
       username: user.username,
+      colorHex,
+      robotDesignId,
     }))
   }
 

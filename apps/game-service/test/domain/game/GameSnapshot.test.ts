@@ -11,8 +11,8 @@ function heldCardIds(player: PlayerSnapshot): Set<string> {
 describe('Game.snapshot', () => {
   it('holds the same cards after a round as when they were dealt', () => {
     const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Snapshot game')
-    const red = addTestPlayer(game, 'red')
-    const blue = addTestPlayer(game, 'blue')
+    const red = addTestPlayer(game)
+    const blue = addTestPlayer(game)
 
     const dealt = game.snapshot
     expect(dealt.completedRounds).toBe(0)
@@ -34,8 +34,8 @@ describe('Game.snapshot', () => {
 
   it('refuses to describe a game while cards sit in registers', () => {
     const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Snapshot game')
-    const red = addTestPlayer(game, 'red')
-    addTestPlayer(game, 'blue')
+    const red = addTestPlayer(game)
+    addTestPlayer(game)
 
     game.submitProgram(red.id, red.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
 
