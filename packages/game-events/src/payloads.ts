@@ -262,18 +262,10 @@ export type UpdateRegistersResult = Readonly<{
     | 'INTERNAL_ERROR'
 }>
 
-type ProgrammingRegisterSlot = Readonly<{ status: 'EMPTY' | 'HIDDEN' }>
-
 export type RegistersChanged = Readonly<{
   gameId: GameId
   playerId: PlayerId
-  registers: readonly [
-    ProgrammingRegisterSlot,
-    ProgrammingRegisterSlot,
-    ProgrammingRegisterSlot,
-    ProgrammingRegisterSlot,
-    ProgrammingRegisterSlot,
-  ]
+  registers: PublicRegisters
 }>
 
 export type CardDecision = Readonly<{

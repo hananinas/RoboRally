@@ -60,6 +60,7 @@ export type ClientGameState = {
   phase: GamePhase | null
   decisionGroup: DecisionGroup | null
   decisionPlayerId: PlayerId | null
+  choosingRegisterIndex: number | null
   submittingDecisions: boolean
   programmingTimer: ProgrammingTimer
   rebootDecision: RebootDecision | null
@@ -152,6 +153,7 @@ export function createClientGameState(): ClientGameState {
     registersFuture: [],
     decisionGroup: null,
     decisionPlayerId: null,
+    choosingRegisterIndex: null,
     submittingDecisions: false,
     playbackProgram: null,
     handVersion: 0,
@@ -254,6 +256,7 @@ function adoptPendingHand(state: ClientGameState): ClientGameState {
     hand: hand.cards,
     handVersion: state.handVersion + 1,
     pendingHand: null,
+    choosingRegisterIndex: null,
     registers: hand.program ?? emptyRegisters(),
     registersPast: [],
     registersFuture: [],
@@ -279,9 +282,12 @@ function activateHand(state: ClientGameState): ClientGameState {
 
 function updatePlayback(state: ClientGameState, playback: RobotPlaybackState): ClientGameState {
   const active = playback.active && !('kind' in playback.active) ? playback.active : null
+  const choicePlaying = active && active.playerId === state.assignment?.playerId &&
+    active.handVersion === state.handVersion && active.registerIndex === state.choosingRegisterIndex
   return {
     ...state,
     playback,
+    choosingRegisterIndex: choicePlaying ? null : state.choosingRegisterIndex,
     playbackRegisters: playback.active ? (active?.publicRegisters ?? state.playbackRegisters) : null,
     playbackProgram: active?.program ?? (state.decisionPlayerId ? state.registers : state.playbackProgram),
   }
@@ -324,10 +330,14 @@ export function gameStateReducer(
 
       const { decisionGroup, decisionPlayerId, rebootDecision, completedReboot, startedAction } = event.payload
       const ready = decisionPlayerId ? adoptPendingHand(state) : state
+      const cardDecision = decisionGroup?.playerId === state.assignment.playerId
+        ? decisionGroup.decisions.find((decision) => decision.kind === 'card')
+        : undefined
       let next: ClientGameState = {
         ...ready,
         decisionGroup: decisionGroup ?? null,
         decisionPlayerId,
+        choosingRegisterIndex: cardDecision?.registerIndex ?? ready.choosingRegisterIndex,
         rebootDecision: rebootDecision ?? null,
         submittingDecisions: false,
         error: null,
@@ -365,10 +375,18 @@ export function gameStateReducer(
       return { ...state, submittingDecisions: false, error: event.message }
     case 'registers-changed': {
       const { gameId, playerId, registers } = event.payload
-      if (gameId !== state.assignment?.gameId ||
-          !state.players.some((player) => player.playerId === playerId)) return state
+      if (gameId !== state.assignment?.gameId) return state
+      const player = state.players.find((player) => player.playerId === playerId)
+      if (!player) return state
+
+      // Activation reveals the chooser's slot before delivering the private prompt.
+      const revealedIndex = playerId === state.assignment.playerId
+        ? registers.findLastIndex((slot, index) =>
+          slot.status === 'REVEALED' && player.registers[index].status !== 'REVEALED')
+        : -1
       return {
         ...state,
+        choosingRegisterIndex: revealedIndex >= 0 ? revealedIndex : state.choosingRegisterIndex,
         players: state.players.map((player) => player.playerId === playerId ? { ...player, registers } : player),
       }
     }
@@ -435,6 +453,7 @@ export function gameStateReducer(
       return {
         ...state,
         aborted: true,
+        choosingRegisterIndex: null,
         rebootDecision: null,
         programmingTimer: { status: 'CLOSED' },
         error: 'This game has encountered an error and cannot continue.',
@@ -452,6 +471,9 @@ export function gameStateReducer(
     case 'joined': {
       const { result } = event
       const snapshot = result.state
+      const cardDecision = result.decisionGroup?.playerId === result.assignment.playerId
+        ? result.decisionGroup.decisions.find((decision) => decision.kind === 'card')
+        : undefined
       const joined: ClientGameState = {
         ...createClientGameState(),
         connected: true,
@@ -467,6 +489,7 @@ export function gameStateReducer(
         phase: snapshot.phase,
         decisionGroup: result.decisionGroup ?? null,
         decisionPlayerId: snapshot.decisionPlayerId ?? null,
+        choosingRegisterIndex: cardDecision?.registerIndex ?? null,
         programmingTimer: snapshot.programmingTimer,
         rebootDecision: snapshot.rebootDecision ?? null,
         paused: snapshot.paused,

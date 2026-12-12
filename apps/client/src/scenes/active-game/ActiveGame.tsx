@@ -83,10 +83,16 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const player = state.players.find((candidate) => candidate.playerId === state.assignment?.playerId)
   const displayedRegisters = state.playbackProgram ?? state.registers
   const publicRegisters = player && (state.playbackRegisters?.get(player.playerId) ?? player.registers)
+  const choiceIndex = state.choosingRegisterIndex
+  const choiceCard = choiceIndex === null ? null : state.registers[choiceIndex]
+  const choosingRegister = choiceIndex !== null && choiceCard &&
+    displayedRegisters[choiceIndex]?.id === choiceCard.id ? choiceIndex : null
+  const waitingForCard = active === null && state.phase === 'EXECUTING' && !state.aborted && state.winner === null
   const activeRegister = activeCard && activeCard.playerId === state.assignment?.playerId
-    ? activeCard.registerIndex : null
+    ? activeCard.registerIndex : waitingForCard ? choosingRegister : null
   const playedCardIds = new Set(displayedRegisters.flatMap((card, index) =>
-    card && publicRegisters?.[index]?.status === 'REVEALED' && index !== activeRegister ? [card.id] : [],
+    card && publicRegisters?.[index]?.status === 'REVEALED' &&
+      index !== activeRegister && index !== choosingRegister ? [card.id] : [],
   ))
   const gameOver = isGameOver(state) && state.connected
   const ownRobot = state.playback.robots.find((robot) => robot.robotId === state.assignment?.robotId)
