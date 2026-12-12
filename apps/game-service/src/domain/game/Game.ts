@@ -195,8 +195,9 @@ export class Game {
   }
 
   get snapshot(): GameSnapshot {
-    if (this.roster.players.some((player) => player.registers.slots.some((card) => card !== null))) {
-      throw new Error('Cannot snapshot a game while cards sit in registers')
+    const midRound = this.roster.players.some((player) => player.registers.slots.some((card) => card !== null))
+    if (midRound && this.winner === undefined && !this.aborted) {
+      throw new Error('Cannot snapshot a game that could still resume while cards sit in registers')
     }
     return {
       completedRounds: this.#completedRounds,

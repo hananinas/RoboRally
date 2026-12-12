@@ -110,6 +110,16 @@ describe('gameRecorder', () => {
     expect(repository.saveRound).not.toHaveBeenCalled()
   })
 
+  it('stores a won game while the winning program still sits in the registers', () => {
+    const { game, player, repository, recorder } = createRecorderForWonGame()
+    expect(game.winner).toBe(player.id)
+    expect(player.registers.slots.some((card) => card !== null)).toBe(true)
+
+    recorder.saveFinished(player.id)
+
+    expect(repository.saveFinished).toHaveBeenCalledWith(expect.objectContaining({ id: game.id }), player.id)
+  })
+
   it('never aborts a game that was already won', () => {
     const { game, player, repository, recorder } = createRecorderForWonGame()
     expect(game.winner).toBe(player.id)
