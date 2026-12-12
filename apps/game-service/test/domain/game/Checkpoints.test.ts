@@ -68,7 +68,8 @@ describe('checkpoint activation', () => {
     expect(game.winner).toBe(player.id)
     expect(game.lastActivePhase).toBe('activation')
     expect(game.currentRegister).toBe(1)
-    expect(player.registers.slots).toEqual(program)
+    expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.snapshot.players[0].deck.discardPile).toEqual(expect.arrayContaining(program))
     expect(game.submitProgram(player.id, program.map((card) => card.id))._unsafeUnwrapErr()).toBe('GAME_FINISHED')
   })
 
@@ -103,11 +104,8 @@ describe('checkpoint activation', () => {
     expect(game.lastActivePhase).toBe('activation')
     expect(game.currentRegister).toBe(4)
     expect(game.hasSubmittedProgram(player.id)).toBe(false)
-    expect(player.registers.slots).toEqual(program)
-    expect(game.registerViewsFor(player)).toEqual([
-      ...program.slice(0, 4).map((card) => ({ kind: 'revealed', instruction: card.instruction })),
-      { kind: 'hidden' },
-    ])
+    expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.registerViewsFor(player)).toEqual(Array.from({ length: 5 }, () => ({ kind: 'empty' })))
 
     const state = () => ({
       phase: game.lastActivePhase,

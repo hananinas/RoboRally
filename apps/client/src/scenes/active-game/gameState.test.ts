@@ -12,6 +12,7 @@ import {
   createSubmission,
   gameStateReducer,
   getFinalStandings,
+  isSubmittableProgram,
   moveCard,
   placeCard,
   REGISTER_COUNT,
@@ -369,6 +370,24 @@ describe('client game state', () => {
     expect(createSubmission(state)).toBeNull()
     state = gameStateReducer(state, { type: 'remove', registerIndex: 0 })
     expect(state.registers).toEqual(registers)
+  })
+
+  it('rejects Again in the first register during editing and submission', () => {
+    const again: ProgramCard = { ...firstCard, instruction: 'AGAIN' }
+    const state = { ...programmingState(), hand: [again, ...cards.slice(1)] }
+    const rejected = gameStateReducer(state, { type: 'place', cardId: again.id, registerIndex: 0 })
+    expect(rejected.error).toBe('Again needs a previous register.')
+    expect(placeCard(state.registers, again, 0)).toBe(state.registers)
+
+    const valid = [secondCard, again, ...cards.slice(2, 5)]
+    expect(moveCard(valid, 1, 0)).toBe(valid)
+    expect(moveCard(valid, 0, 1)).toBe(valid)
+    expect(isSubmittableProgram(valid)).toBe(true)
+    expect(createSubmission({ ...state, registers: valid })?.cardIds).toEqual(valid.map(({ id }) => id))
+
+    const invalid = [again, secondCard, ...cards.slice(2, 5)]
+    expect(isSubmittableProgram(invalid)).toBe(false)
+    expect(createSubmission({ ...state, registers: invalid })).toBeNull()
   })
 
   it('only places cards from the hand and needs five selected cards to submit', () => {

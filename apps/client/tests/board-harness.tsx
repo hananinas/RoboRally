@@ -17,7 +17,7 @@ import {
 import {
   moveCard,
   placeCard,
-  registersAreFilled,
+  isSubmittableProgram,
   removeCard,
   type ProgramCard,
   type Registers,
@@ -95,7 +95,7 @@ export default function BoardHarness() {
   const handleSubmit = () => setConfirmed(true)
   const [highlightedIndex, highlightCard, pendingDelete, awaitingSubmitConfirm] = useGameKeybinds(
     hand, registeredCardIds, confirmed, handlePlaceCard, handleRemove,
-    handleClearRegisters, handleUndo, handleRedo, handleSubmit, registersAreFilled(registers),
+    handleClearRegisters, handleUndo, handleRedo, handleSubmit, isSubmittableProgram(registers),
   )
   const cardDrag = useCardDrag({
     cards: hand,
@@ -112,7 +112,8 @@ export default function BoardHarness() {
       <div className="game-overlay">
         <aside className="game-hud" aria-label="Game controls">
           <div className="game-hud__content">
-            <PlayerPanel player={{ name: 'Board fixture player', lastCheckpoint: 0 }} checkpointCount={0} onLogout={() => {}} onSettings={() => {}} />
+            <PlayerPanel player={{ name: 'Board fixture player', lastCheckpoint: 0 }} damageCounts={{ drawPile: 0, discardPile: 0 }}
+              checkpointCount={0} onLogout={() => {}} onSettings={() => {}} />
             <RegisterPanel
               registers={registers}
               activeRegister={null}

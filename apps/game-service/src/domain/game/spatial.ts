@@ -8,6 +8,10 @@ export function samePosition(a: Position, b: Position): boolean {
   return a.x === b.x && a.y === b.y
 }
 
+export function manhattanDistance(a: Position, b: Position): number {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+}
+
 export enum Direction {
   NORTH = 0,
   WEST = 1,

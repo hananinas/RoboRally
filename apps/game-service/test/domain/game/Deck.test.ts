@@ -107,7 +107,7 @@ describe('Game card cycle', () => {
 })
 
 describe('Again card', () => {
-  function run(instructions: Instruction[]) {
+  function setup(instructions: Instruction[]) {
     const board = createTestBoard(
       [Array.from({ length: 9 }, () => new EmptyTile())],
       { x: Integer(8), y: Integer(0), angle: 0 },
@@ -119,6 +119,11 @@ describe('Again card', () => {
     const player = createTestPlayer({ robot, deck: new Deck(cards) })
     const position = { x: Integer(0), y: Integer(0) }
     const game = createTestGame({ board, players: [{ player, position }], deck: instructionsOf(cards) })
+    return { game, player, cards }
+  }
+
+  function run(instructions: Instruction[]) {
+    const { game, player, cards } = setup(instructions)
     game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
     const results = cards.map(() => resolveRobotAction(game))
     return results.map(({ action }) => action)
@@ -139,7 +144,12 @@ describe('Again card', () => {
     ])
   })
 
-  it('does nothing in the first register', () => {
-    expect(run(['AGAIN', 'MOVE_1', 'AGAIN', 'AGAIN', 'AGAIN']).map((a) => a.position.x)).toEqual([0, 1, 2, 3, 4])
+  it('rejects Again in register one and fills a timed-out program with a legal starter', () => {
+    const { game, player, cards } = setup(['AGAIN', 'MOVE_1', 'AGAIN', 'AGAIN', 'AGAIN'])
+    const ids = cards.map(({ id }) => id)
+    expect(game.submitProgram(player.id, ids)._unsafeUnwrapErr()).toBe('INVALID_PROGRAM')
+    expect(game.updateRegisters(player.id, [ids[0], null, null, null, null])._unsafeUnwrapErr()).toBe('INVALID_PROGRAM')
+    game.updateRegisters(player.id, [null, ...ids.slice(1)])._unsafeUnwrap()
+    expect(game.completePrograms()._unsafeUnwrap()[0].cards[0].instruction).toBe('MOVE_1')
   })
 })

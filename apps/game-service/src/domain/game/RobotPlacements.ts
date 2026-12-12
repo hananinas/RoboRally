@@ -1,6 +1,6 @@
 import type { Board } from '@/domain/game/board/Board'
 import type { RobotId } from '@/domain/game/ids'
-import { neighbour, samePosition, type Direction, type Position } from '@/domain/game/spatial'
+import { manhattanDistance, neighbour, samePosition, type Direction, type Position } from '@/domain/game/spatial'
 import { Integer } from '@/numbers'
 
 // Issue #273: a moving robot may push at most this many robots in a single step.
@@ -71,7 +71,7 @@ export class RobotPlacements {
       for (let x = 0; x < this.#board.width; x++) {
         const position = { x: Integer(x), y: Integer(y) }
         if (!this.#board.allowsPlacement(position) || occupied.has(this.#keyOf(position))) continue
-        const distance = Math.abs(x - origin.x) + Math.abs(y - origin.y)
+        const distance = manhattanDistance(position, origin)
         if (distance < nearestDistance) {
           nearest = position
           nearestDistance = distance

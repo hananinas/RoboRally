@@ -1,5 +1,5 @@
 import {
-  registersAreFilled,
+  isSubmittableProgram,
   type ClientGameState,
   type ProgramCard as Card,
   type Registers,
@@ -62,6 +62,7 @@ function RegisterSlot({
       <div
         className="register__card register-card"
         data-register-index={registerIndex}
+        data-card-kind={card && !dragging ? cardPresentation[card.instruction].kind : undefined}
         data-empty={!card || dragging || undefined}
         data-drop-target={dropTarget || undefined}
         data-active={active || undefined}
@@ -139,7 +140,7 @@ function RegisterPanel({
               (awaitingSubmitConfirm ? ' register-panel__done--awaiting-confirm' : '')
             }
             type="button"
-            disabled={!registersAreFilled(registers) || disabled}
+            disabled={!isSubmittableProgram(registers) || disabled}
             onClick={onConfirm}
           >
             {submission === 'pending' ? 'Submitting…'

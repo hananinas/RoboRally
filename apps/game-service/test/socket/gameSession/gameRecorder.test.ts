@@ -67,12 +67,17 @@ describe('gameRecorder', () => {
   })
 
   it('records the winner with the final state', () => {
-    const { game, players, repository, recorder } = createRecorder()
+    const { game, player, repository, recorder } = createRecorderForWonGame()
+    expect(game.winner).toBe(player.id)
+    expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.snapshot.players[0].deck.discardPile.map(({ id }) => id)).toEqual(
+      ['card-0', 'card-1', 'card-2', 'card-3', 'card-4'],
+    )
 
-    recorder.saveFinished(players[0].id)
+    recorder.saveFinished(player.id)
 
     expect(repository.saveFinished).toHaveBeenCalledWith(
-      game.id, GAME_NAME, MAP_ID, game.snapshot, expect.any(Array), players[0].id,
+      game.id, GAME_NAME, MAP_ID, game.snapshot, expect.any(Array), player.id,
     )
   })
 
