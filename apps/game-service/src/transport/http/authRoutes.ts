@@ -3,7 +3,8 @@ import { parseCookie, stringifySetCookie } from 'cookie'
 import { calculatePKCECodeChallenge, randomPKCECodeVerifier, randomState } from 'openid-client'
 import { err, ok, type Result } from 'neverthrow'
 import type { OidcClient } from '@/infra/oidcClient'
-import { SESSION_COOKIE_NAME, type Session, type SessionStore } from '@/auth/sessionStore'
+import { readSessionCookie } from '@/auth/sessionCookie'
+import { SESSION_COOKIE_NAME, type SessionStore } from '@/auth/sessionStore'
 import { logError, logInfo, logWarn } from '@/logger'
 
 const TRANSACTION_COOKIE_PATH = '/auth/callback'
@@ -24,7 +25,7 @@ export function createAuthRoutes({ oidcClient, sessionStore, kratosSettingsUrl, 
   const routes = express.Router()
 
   routes.get('/auth/login', async (req, res) => {
-    const { session } = readSession(req, sessionStore)
+    const { session } = readSessionCookie(req.headers.cookie, sessionStore)
     if (session) {
       res.redirect('/')
       return
@@ -82,7 +83,7 @@ export function createAuthRoutes({ oidcClient, sessionStore, kratosSettingsUrl, 
   })
 
   routes.get('/auth/logout', async (req, res) => {
-    const { sessionId, session } = readSession(req, sessionStore)
+    const { sessionId, session } = readSessionCookie(req.headers.cookie, sessionStore)
     if (sessionId) {
       sessionStore.destroy(sessionId)
     }
@@ -99,7 +100,7 @@ export function createAuthRoutes({ oidcClient, sessionStore, kratosSettingsUrl, 
   })
 
   routes.get('/auth/settings', (req, res) => {
-    const { session } = readSession(req, sessionStore)
+    const { session } = readSessionCookie(req.headers.cookie, sessionStore)
 
     if (!session) {
       res.redirect('/auth/login')
@@ -168,15 +169,6 @@ async function exchangeCallback(
     refreshToken: tokens.refresh_token,
     expiresIn: tokens.expires_in ?? DEFAULT_SESSION_EXPIRES_IN_SECONDS,
   })
-}
-
-function readSession(
-  req: Request,
-  sessionStore: SessionStore,
-): { sessionId: string | undefined; session: Session | undefined } {
-  const cookies = parseCookie(req.headers.cookie ?? '')
-  const sessionId = cookies[SESSION_COOKIE_NAME]
-  return { sessionId, session: sessionId ? sessionStore.get(sessionId) : undefined }
 }
 
 function cookie(name: string, value: string, path: string, maxAge: number): string {

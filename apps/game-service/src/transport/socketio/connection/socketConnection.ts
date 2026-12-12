@@ -1,18 +1,12 @@
-import { parseCookie } from 'cookie'
-import { SESSION_COOKIE_NAME, type SessionStore } from '@/auth/sessionStore'
+import { readSessionCookie } from '@/auth/sessionCookie'
+import type { SessionStore } from '@/auth/sessionStore'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import type { MembershipRegistry } from '@/membership/MembershipRegistry'
 import { logError } from '@/logger'
 
 export function authenticateSocket(sessionStore: SessionStore, socket: GameSocket, next: (error?: Error) => void): void {
-  const cookies = parseCookie(socket.handshake.headers.cookie ?? '')
-  const sessionId = cookies[SESSION_COOKIE_NAME]
-  if (!sessionId) {
-    next(new Error('UNAUTHENTICATED'))
-    return
-  }
-  const authSession = sessionStore.get(sessionId)
-  if (!authSession) {
+  const { sessionId, session: authSession } = readSessionCookie(socket.handshake.headers.cookie, sessionStore)
+  if (!sessionId || !authSession) {
     next(new Error('UNAUTHENTICATED'))
     return
   }
