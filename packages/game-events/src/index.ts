@@ -72,3 +72,10 @@ export { effects } from './instructions.js'
 export type { Instruction, ResolvedInstruction } from './instructions.js'
 
 export * from './lobby.js'
+export type {
+  GameEnding,
+  PastGame,
+  PastGameDetail,
+  PastGamePlayer,
+  ResumableGame,
+} from './games.js'
