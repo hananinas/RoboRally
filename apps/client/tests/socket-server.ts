@@ -284,6 +284,16 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
   }
 }
 
+// The ids the game-service seeds, so what the client sends back is something the
+// real server's lobby.create schema would accept.
+const EMPTY_MAP_ID = 'b5d60245-1b28-4970-ab36-4ed34ea6f621'
+const TEST_MAP_ID = 'd04a8035-abc8-4a5e-bffb-18f968043095'
+
+const mapSvg: Record<string, string> = {
+  [EMPTY_MAP_ID]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 3"><rect width="3" height="3" fill="#6b7280"/><path d="M1 0V3M2 0V3M0 1H3M0 2H3" stroke="#d1d5db" stroke-width="0.05"/></svg>',
+  [TEST_MAP_ID]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="#6b7280"/><path d="M1 0V3M2 0V3M3 0V3M0 1H4M0 2H4" stroke="#d1d5db" stroke-width="0.05"/></svg>',
+}
+
 const httpServer = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1:4174')
   const send = (status: number, body: unknown) => {
@@ -293,6 +303,24 @@ const httpServer = createServer(async (request, response) => {
 
   if (url.pathname === '/health') {
     send(200, { ready: true })
+    return
+  }
+  if (url.pathname === '/maps') {
+    send(200, [
+      { id: EMPTY_MAP_ID, name: 'Empty Map' },
+      { id: TEST_MAP_ID, name: 'Test Map' },
+    ])
+    return
+  }
+  const icon = /^\/maps\/([^/]+)\/icon$/.exec(url.pathname)
+  if (icon) {
+    const svg = mapSvg[icon[1]]
+    if (!svg) {
+      send(404, { error: 'Map not found' })
+      return
+    }
+    response.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=3600' })
+    response.end(svg)
     return
   }
   if (url.pathname === '/fixtures' && request.method === 'POST') {
@@ -354,14 +382,12 @@ io.on('connection', (socket) => {
     state: { ...fixture.state, serverTime: Date.now() }, hand: fixture.cards, program: fixture.program, programSubmitted: fixture.programSubmitted,
   })
   const mapIcons: Record<string, string> = {
-    'empty-map': `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 3"><rect width="3" height="3" fill="#6b7280"/><path d="M1 0V3M2 0V3M0 1H3M0 2H3" stroke="#d1d5db" stroke-width="0.05"/></svg>').toString('base64')}`,
-    'test-map': `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="#6b7280"/><path d="M1 0V3M2 0V3M3 0V3M0 1H4M0 2H4" stroke="#d1d5db" stroke-width="0.05"/></svg>').toString('base64')}`,
+    'empty-map': `data:image/svg+xml;base64,${Buffer.from(mapSvg[EMPTY_MAP_ID]).toString('base64')}`,
+    'test-map': `data:image/svg+xml;base64,${Buffer.from(mapSvg[TEST_MAP_ID]).toString('base64')}`,
   } as const
-  // The ids the game-service seeds, so what the client sends back is something
-  // the real server's lobby.create schema would accept.
   const maps = [
-    { id: 'b5d60245-1b28-4970-ab36-4ed34ea6f621', name: 'Empty Map', icon: mapIcons['empty-map'] },
-    { id: 'd04a8035-abc8-4a5e-bffb-18f968043095', name: 'Test Map', icon: mapIcons['test-map'] },
+    { id: EMPTY_MAP_ID, name: 'Empty Map' },
+    { id: TEST_MAP_ID, name: 'Test Map' },
   ]
   const robots = [
     {
@@ -421,7 +447,7 @@ io.on('connection', (socket) => {
     acknowledge(fixture.started ? { outcome: 'IN_GAME', initialization: initialization(), user }
       : lobby ? { outcome: 'IN_LOBBY', lobby, user } : { outcome: 'NO_MEMBERSHIP', user })
   })
-  socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()], maps, robots, colorPalette: [...COLOR_PALETTE] }))
+  socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()], robots, colorPalette: [...COLOR_PALETTE] }))
   socket.on('lobby.create', (payload, acknowledge) => {
     fixture.entryRequests.push({ event: 'lobby.create', socketId: socket.id, payload })
     lobby = lobbyState(payload.mapId, payload.name)

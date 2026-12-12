@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/board/Board'
-import { effects, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
+import { effects, ORIENTATIONS, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
@@ -494,7 +494,7 @@ export class Game {
         const { id: playerId, robot } = this.roster.requireOwner(robotId)
         const decision: RebootDecision = {
           id: randomUUID(), kind: 'reboot', registerIndex: this.registerIndex, robotId, fellAt,
-          orientation: orientationOf(robot.direction), options: ['NORTH', 'EAST', 'SOUTH', 'WEST'],
+          orientation: orientationOf(robot.direction), options: [...ORIENTATIONS],
         }
         return { result, group: { id: decision.id, playerId, decisions: [decision] } }
       }),

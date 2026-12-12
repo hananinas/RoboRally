@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import * as GameFactory from '@/domain/game/GameFactory'
 import { BOARD_LAYOUTS, EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 import { findRobotDefinition, robotCatalog } from '@/domain/game/robotCatalog'
-import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
+import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
 import { withAddableMaps, type FakeMapCatalog } from './mapCatalogTestHelper.ts'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
@@ -83,9 +83,6 @@ describe('lobby lifecycle over Socket.IO', () => {
     const listed = await client.emitWithAck('lobby.list', {})
     if (listed.outcome !== 'LOBBIES_FOUND') throw new Error(listed.outcome)
     expect(listed.lobbies).toEqual([])
-    expect(listed.maps).toEqual(Object.entries(BOARD_LAYOUTS).map(([mapId, { name }]) => ({
-      id: mapId, name, icon: `icon:${mapId}`,
-    })))
     expect(listed.robots).toEqual(robotCatalog)
     expect(new Set(listed.robots.map((robot) => robot.id)).size).toBe(listed.robots.length)
     expect(createGame).not.toHaveBeenCalled()
@@ -251,7 +248,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     }
     expect(server.sockets.adapter.rooms.has(`lobby:${lobby.lobbyId}`)).toBe(false)
     expect(await owner.emitWithAck('lobby.list', {})).toMatchObject({
-      outcome: 'LOBBIES_FOUND', lobbies: [], maps: expect.any(Array), robots: expect.any(Array),
+      outcome: 'LOBBIES_FOUND', lobbies: [], robots: expect.any(Array),
     })
     expect(await owner.emitWithAck('lobby.start', {})).toEqual({ outcome: 'NOT_A_MEMBER' })
     const outsider = await connect('Outsider')
@@ -269,20 +266,31 @@ describe('lobby lifecycle over Socket.IO', () => {
       id: added, name: 'Added Map', icon: `icon:${added}`, layout: EMPTY_MAP_LAYOUT, retiredAt: null,
     })
 
-    const listed = await client.emitWithAck('lobby.list', {})
-    if (listed.outcome !== 'LOBBIES_FOUND') throw new Error(listed.outcome)
+    maps.catalog.refresh()
 
-    expect(listed.maps.map((map) => map.id)).toContain(added)
     const created = await client.emitWithAck('lobby.create', { mapId: added })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     expect(created.lobby.map.name).toBe('Added Map')
+  })
+
+  it('refuses to open a lobby on a retired map', async () => {
+    const client = await connect('Latecomer')
+    const retired = '9c2e7b10-5a4d-4e8f-9b61-77c3d2e4f5a8'
+    maps.add({
+      id: retired, name: 'Retired Map', icon: `icon:${retired}`, layout: EMPTY_MAP_LAYOUT,
+      retiredAt: 1_700_000_000_000,
+    })
+
+    maps.catalog.refresh()
+
+    expect(await client.emitWithAck('lobby.create', { mapId: retired })).toEqual({ outcome: 'INVALID_REQUEST' })
   })
 
   it('creates the game on the map selected when its lobby was created', async () => {
     const owner = await connect('Map Owner')
     const lobby = await create(owner, EMPTY_MAP_ID)
     expect(lobby.map).toEqual({
-      id: EMPTY_MAP_ID, name: BOARD_LAYOUTS[EMPTY_MAP_ID].name, icon: `icon:${EMPTY_MAP_ID}`,
+      id: EMPTY_MAP_ID, name: BOARD_LAYOUTS[EMPTY_MAP_ID].name,
     })
 
     const ready = started(owner)
@@ -330,7 +338,7 @@ describe('lobby lifecycle over Socket.IO', () => {
       })
     })
     expect(await owner.emitWithAck('lobby.list', {})).toMatchObject({
-      outcome: 'LOBBIES_FOUND', lobbies: [], maps: expect.any(Array), robots: expect.any(Array),
+      outcome: 'LOBBIES_FOUND', lobbies: [], robots: expect.any(Array),
     })
     expect(server.sockets.adapter.rooms.has(`lobby:${lobby.lobbyId}`)).toBe(false)
   })
@@ -438,7 +446,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     expect(await owner.emitWithAck('lobby.create', { mapId: TEST_MAP_ID })).toEqual({ outcome: 'INTERNAL_ERROR' })
     expect(await owner.emitWithAck('membership.get', {})).toEqual({ outcome: 'NO_MEMBERSHIP', user: { userId: 'Owner', username: 'Owner' } })
     expect(await owner.emitWithAck('lobby.list', {})).toMatchObject({
-      outcome: 'LOBBIES_FOUND', lobbies: [], maps: expect.any(Array), robots: expect.any(Array),
+      outcome: 'LOBBIES_FOUND', lobbies: [], robots: expect.any(Array),
     })
     expect(connection.rooms).toEqual(new Set([owner.id]))
     expect((await create(owner)).playerCount).toBe(1)

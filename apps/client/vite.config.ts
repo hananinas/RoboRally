@@ -23,6 +23,9 @@ export default defineConfig({
           target: process.env.GAME_SERVICE_URL,
           ws: true,
         },
+        '/maps': {
+          target: process.env.GAME_SERVICE_URL,
+        },
       },
     }),
   },
