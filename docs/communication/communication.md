@@ -332,7 +332,7 @@ Some steps ask their owner a question before activation can continue. Sandbox Ro
 
 The service sends the chooser a private `game.decisionsChanged` and sends the other players a public version. Both carry `decisionPlayerId`, which is `null` when no answer is pending. The `decisionGroup` and its options go privately to the chooser. A staged reboot also carries public `rebootDecision` data for playback, including the available landing orientations.
 
-When a decision interrupts a card, both versions can carry `awaitingRegister` with the card owner's `playerId`, zero-based `registerIndex`, and original card `instruction`. Its `kind` is `card-choice` for an interactive card or `card-reboot` for a staged reboot during a card action. During a reboot, the card owner and the player choosing a landing orientation can differ.
+For interactive card choices, both versions carry `awaitingRegister` with the card owner's `playerId`, zero-based `registerIndex`, and original card `instruction`. Clients use it to reveal the card and keep it highlighted from the choice through the end of action playback. If the action triggers a staged reboot, the highlight ends when reboot playback begins.
 
 The chooser answers with:
 
@@ -448,7 +448,7 @@ Source: [figures/reconnect-recovery-success.mmd](figures/reconnect-recovery-succ
 ##### Failed connection state recovery
 If state recovery is unsuccessful, the client reinitializes by sending `membership.get {}`, the same command used for normal game initialization. If the user is still a game member, the service reattaches the connection to their existing player membership and returns the current authoritative state through `IN_GAME {initialization, user}`. The client replaces its local game state with this initialization before processing further game events.
 
-The public state in the reconnect snapshot can include `awaitingRegister`. During a staged reboot, it lets the client identify the executing card even after the reboot clears its slot. Only the chooser receives the pending `decisionGroup` in their private initialization.
+The public state in the reconnect snapshot can include `awaitingRegister` to restore an interactive card's highlight or `rebootDecision` to resume reboot playback. Only the chooser receives the pending `decisionGroup` in their private initialization.
 
 ![Failed connection state recovery sequence](figures/reconnect-recovery-failure.svg)
 

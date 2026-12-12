@@ -921,8 +921,8 @@ components:
     DecisionsChanged:
       name: game.decisionsChanged
       description: >-
-        Announces who the game is waiting for and identifies the executing card
-        when applicable. Only the chooser receives the decision group.
+        Announces who the game is waiting for and identifies the interactive
+        card when applicable. Only the chooser receives the decision group.
       payload:
         type: object
         required: [gameId, decisionPlayerId]
@@ -1782,14 +1782,10 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        Public identification of a card awaiting a choice or whose action has
-        a staged reboot. It gives the card's original instruction even after
-        its slot is cleared.
-      required: [ kind, playerId, registerIndex, instruction ]
+        Public identification of an interactive card from the choice until the
+        card action resolves. The instruction is the original card face.
+      required: [ playerId, registerIndex, instruction ]
       properties:
-        kind:
-          type: string
-          enum: [ card-choice, card-reboot ]
         playerId:
           $ref: '#/components/schemas/PlayerId'
         registerIndex:
