@@ -39,6 +39,8 @@ export type {
   PublicRegisterStatus,
   PublicRegisterSlot,
   PublicRegisters,
+  RegisterRef,
+  RegisterAwaitingDecision,
   RegistersChanged,
   Robot,
   RobotId,

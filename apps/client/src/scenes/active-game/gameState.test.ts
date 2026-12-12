@@ -712,13 +712,13 @@ describe('client game state', () => {
     for (const [index, action] of actions.entries()) {
       expect(state.playback.active).toMatchObject(action)
       expect(state.playback.active).toMatchObject({ registerIndex: index })
-      expect(state.playbackProgram).toEqual(program)
+      expect(state.playbackRegisters?.program).toEqual(program)
       expect(canProgram(state)).toBe(false)
       state = gameStateReducer(state, { type: 'complete' })
     }
 
     expect(state.playback.active).toBeNull()
-    expect(state.playbackProgram).toBeNull()
+    expect(state.playbackRegisters).toBeNull()
     expect(state.registers).toEqual(emptyRegisters)
     expect(canProgram(state)).toBe(true)
   })
@@ -737,7 +737,7 @@ describe('client game state', () => {
       },
     })
     state = gameStateReducer(state, { type: 'complete' })
-    expect(state.playbackProgram).toEqual(program)
+    expect(state.playbackRegisters).toBeNull()
     expect(state.registers).toEqual(program)
 
     state = gameStateReducer(state, {
@@ -750,13 +750,13 @@ describe('client game state', () => {
       },
     })
     state = gameStateReducer(state, { type: 'action', action: actions[1] })
-    expect(state.playbackProgram).toEqual(program)
+    expect(state.playbackRegisters?.program).toEqual(program)
     expect(state.registers).toEqual(program)
     state = gameStateReducer(state, { type: 'complete' })
-    expect(state.playbackProgram).toEqual(program)
+    expect(state.playbackRegisters).toBeNull()
 
     state = gameStateReducer(state, { type: 'dealt', hand })
-    expect(state.playbackProgram).toBeNull()
+    expect(state.playbackRegisters).toBeNull()
     expect(state.registers).toEqual(emptyRegisters)
   })
 

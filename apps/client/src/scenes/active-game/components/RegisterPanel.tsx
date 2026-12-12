@@ -2,6 +2,7 @@ import {
   registersAreFilled,
   type ClientGameState,
   type ProgramCard as Card,
+  type RegisterTiming,
   type Registers,
 } from '../gameState.ts'
 import Panel from './Panel.tsx'
@@ -14,7 +15,7 @@ type RegisterPanelProps = {
   registers: Registers
   activeRegister: number | null
   executing?: boolean
-  playedCardIds?: ReadonlySet<string>
+  registerTimings?: readonly RegisterTiming[]
   disabled: boolean
   pendingDelete: boolean
   awaitingSubmitConfirm: boolean
@@ -89,7 +90,7 @@ function RegisterPanel({
   registers,
   activeRegister,
   executing = false,
-  playedCardIds,
+  registerTimings,
   disabled,
   pendingDelete,
   awaitingSubmitConfirm,
@@ -122,7 +123,7 @@ function RegisterPanel({
             index={index}
             active={index === activeRegister}
             dropTarget={index === drag?.registerTarget?.index}
-            played={card !== null && playedCardIds?.has(card.id) === true}
+            played={card !== null && registerTimings?.[index] === 'past'}
             disabled={disabled}
             pendingDelete={pendingDelete}
             dragging={card !== null && isDragging(card)}

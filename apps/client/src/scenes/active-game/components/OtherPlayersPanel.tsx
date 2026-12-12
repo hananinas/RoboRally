@@ -1,4 +1,4 @@
-import type { GamePhase, PublicRegisterSlot, RobotActionResolved } from '@robo-rally/game-events'
+import type { GamePhase, PublicRegisterSlot } from '@robo-rally/game-events'
 import { useEffect, useState } from 'react'
 import type { OpponentPlayer } from '../gameState.ts'
 import { cardPresentation } from './cardInstructions.ts'
@@ -13,52 +13,40 @@ function slotLabel(slot: PublicRegisterSlot): string {
 
 type PlaybackProps = {
   phase: GamePhase
-  activeAction: RobotActionResolved | null
-  queuedActions: readonly RobotActionResolved[]
   paused: boolean
 }
 
-function OtherPlayerRow({ player, checkpointCount, phase, activeAction, queuedActions, paused }: PlaybackProps & {
+function OtherPlayerRow({ player, checkpointCount, phase, paused }: PlaybackProps & {
   player: OpponentPlayer
   checkpointCount: number
 }) {
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const [dismissed, setDismissed] = useState(false)
-  const [dismissedAction, setDismissedAction] = useState<RobotActionResolved | null>(null)
-  const active = phase === 'EXECUTING' &&
-    activeAction?.robotId === player.robotId && player.registers[activeAction.registerIndex]?.status === 'REVEALED'
-  const executing = active && !paused && player.connected
+  const [dismissedRegister, setDismissedRegister] = useState<string | null>(null)
+  const { activeRegister, handVersion, registerTimings } = player
+  const activeSlot = activeRegister === null ? null : player.registers[activeRegister]
+  const registerKey = activeRegister === null ? null : `${handVersion}:${activeRegister}`
+  const executing = activeSlot?.status === 'REVEALED' && !paused && player.connected
   const expanded = ((hovered || focused) && !dismissed) ||
-    (executing && activeAction !== dismissedAction)
+    (executing && registerKey !== dismissedRegister)
   useEffect(() => {
     if (!expanded) return
     const dismiss = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setDismissed(true)
-        setDismissedAction(activeAction)
+        setDismissedRegister(registerKey)
       }
     }
     window.addEventListener('keydown', dismiss)
     return () => window.removeEventListener('keydown', dismiss)
-  }, [expanded, activeAction])
-  const timing = (slot: PublicRegisterSlot, index: number) => {
-    if (active && activeAction.registerIndex === index) return 'current'
-    if (phase !== 'EXECUTING') return ''
-    if (slot.status !== 'REVEALED' ||
-        (activeAction && index > activeAction.registerIndex) ||
-        queuedActions.some((action) => action.robotId === player.robotId && action.registerIndex === index)) return 'future'
-    return 'past'
-  }
+  }, [expanded, registerKey])
   const slots = player.registers.map((slot, index) => ({
-    slot,
-    filled: slot.status !== 'EMPTY',
-    label: slotLabel(slot),
-    state: timing(slot, index),
+    slot, filled: slot.status !== 'EMPTY', label: slotLabel(slot), state: registerTimings[index],
   }))
   const filled = slots.filter((slot) => slot.filled).length
   const status = !player.connected ? 'Reconnecting'
-    : executing ? `${cardPresentation[activeAction.instruction].label} · executing`
+    : executing ? `${slotLabel(activeSlot)} · executing`
       : phase === 'EXECUTING' ? 'Waiting'
         : player.programSubmitted ? 'Ready' : `${filled}/5 programmed`
   const registersLabel = slots.map(({ label, state }, index) =>
@@ -77,13 +65,13 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, queuedAc
         if (event.pointerType === 'touch') return
         setHovered(true)
         setDismissed(false)
-        setDismissedAction(null)
+        setDismissedRegister(null)
       }}
       onMouseDown={(event) => {
         if (event.button === 0) event.preventDefault()
       }}
       onPointerLeave={() => setHovered(false)}
-      onFocus={() => { setFocused(true); setDismissed(false); setDismissedAction(null) }}
+      onFocus={() => { setFocused(true); setDismissed(false); setDismissedRegister(null) }}
       onBlur={() => { setFocused(false); setDismissed(false) }}
     >
       <div className="other-player__identity">

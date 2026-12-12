@@ -10,7 +10,6 @@ export const REGISTER_ROBOT_IDS = [
   '33333333-3333-4333-8333-333333333337',
 ] as const
 
-// `game.registersChanged` carries occupancy only: a slot is EMPTY or HIDDEN, never REVEALED.
 export type RegistersOccupancy = RegistersChanged['registers']
 
 export const ADA_OCCUPANCY: RegistersOccupancy = [

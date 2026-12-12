@@ -117,11 +117,17 @@ export type EnvironmentStepResolved = Readonly<{
 
 export type EnvironmentStepKind = EnvironmentStepResolved['kind']
 
+export type RegisterRef = Readonly<{ playerId: PlayerId; registerIndex: number }>
+export type RegisterAwaitingDecision = RegisterRef & Readonly<{
+  instruction: Instruction
+}>
+
 export type PublicGameState = Readonly<{
   gameId: GameId
   serverTime: number
   programmingTimer: ProgrammingTimer
   decisionPlayerId?: PlayerId | null
+  awaitingRegister?: RegisterAwaitingDecision
   rebootDecision?: RebootDecision
   checkpointCount: number
   antenna: Antenna
@@ -262,19 +268,15 @@ export type UpdateRegistersResult = Readonly<{
     | 'INTERNAL_ERROR'
 }>
 
-type ProgrammingRegisterSlot = Readonly<{ status: 'EMPTY' | 'HIDDEN' }>
-
 export type RegistersChanged = Readonly<{
   gameId: GameId
   playerId: PlayerId
   registers: readonly [
-    ProgrammingRegisterSlot,
-    ProgrammingRegisterSlot,
-    ProgrammingRegisterSlot,
-    ProgrammingRegisterSlot,
-    ProgrammingRegisterSlot,
+    RegisterOccupancy, RegisterOccupancy, RegisterOccupancy, RegisterOccupancy, RegisterOccupancy,
   ]
 }>
+
+type RegisterOccupancy = Readonly<{ status: 'EMPTY' | 'HIDDEN' }>
 
 export type CardDecision = Readonly<{
   id: string
@@ -295,6 +297,7 @@ export type DecisionGroup = Readonly<{
 export type DecisionsChanged = Readonly<{
   gameId: GameId
   decisionPlayerId: PlayerId | null
+  awaitingRegister?: RegisterAwaitingDecision
   decisionGroup?: DecisionGroup
   rebootDecision?: RebootDecision
   completedReboot?: RebootEffect

@@ -13,6 +13,7 @@ import {
   canProgram, 
   registersAreFilled, 
   getOtherPlayers,
+  getRegisterPlayback,
   getFinalStandings,
   type ClientGameState , 
   type ProgramCard 
@@ -77,17 +78,15 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
     state.programmingTimer.status === 'CLOSED' || state.submission === 'accepted'
   const status = getGameStatus(state, showInteractionConsole ? decisionStatus : null)
   const disconnectedNames = state.players.filter((player) => !player.connected).map((player) => player.username)
-  const { active } = state.playback
-  const activeCard = active && !('kind' in active) && !active.rebootsStaged ? active : null
+  const registerPlayback = getRegisterPlayback(state)
   const lastCheckpoint = state.assignment ? state.playback.checkpoints.get(state.assignment.playerId) ?? 0 : 0
   const player = state.players.find((candidate) => candidate.playerId === state.assignment?.playerId)
-  const displayedRegisters = state.playbackProgram ?? state.registers
-  const publicRegisters = player && (state.playbackRegisters?.get(player.playerId) ?? player.registers)
-  const activeRegister = activeCard && activeCard.playerId === state.assignment?.playerId
-    ? activeCard.registerIndex : null
-  const playedCardIds = new Set(displayedRegisters.flatMap((card, index) =>
-    card && publicRegisters?.[index]?.status === 'REVEALED' && index !== activeRegister ? [card.id] : [],
-  ))
+  const displayedRegisters = state.playbackRegisters?.program ?? state.registers
+  const ownRegisterPlayback = player && registerPlayback.forPlayer(player)
+  const playedCardIds = ownRegisterPlayback?.handVersion === state.handVersion
+    ? new Set(displayedRegisters.flatMap((card, index) =>
+      card && ownRegisterPlayback.registerTimings[index] === 'past' ? [card.id] : []))
+    : undefined
   const gameOver = isGameOver(state) && state.connected
   const ownRobot = state.playback.robots.find((robot) => robot.robotId === state.assignment?.robotId)
   const robotColour = ownRobot?.colour
@@ -144,9 +143,9 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             {!gameOver && (
               <RegisterPanel
                 registers={displayedRegisters}
-                activeRegister={activeRegister}
-                executing={Boolean(state.playback.active) || state.phase === 'EXECUTING'}
-                playedCardIds={playedCardIds}
+                activeRegister={ownRegisterPlayback?.activeRegister ?? null}
+                executing={registerPlayback.phase === 'EXECUTING'}
+                registerTimings={ownRegisterPlayback?.registerTimings}
                 disabled={disabled}
                 submission={state.submission}
                 locked={state.phase === 'PROGRAMMING' && !state.playback.active && state.submission === 'accepted'}
@@ -165,13 +164,11 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
         {gameOver && (
           <FinalStandings standings={getFinalStandings(state)} checkpointCount={state.checkpointCount} />
         )}
-        {state.phase && !gameOver && (
+        {registerPlayback.phase && !gameOver && (
           <OtherPlayersPanel
-            players={getOtherPlayers(state)}
+            players={getOtherPlayers(state, registerPlayback)}
             checkpointCount={state.checkpointCount}
-            phase={state.playback.active ? 'EXECUTING' : state.phase}
-            activeAction={activeCard}
-            queuedActions={state.playback.pending.flatMap(({ action }) => 'kind' in action || action.rebootsStaged ? [] : [action])}
+            phase={registerPlayback.phase}
             paused={state.paused || !state.connected}
           />
         )}

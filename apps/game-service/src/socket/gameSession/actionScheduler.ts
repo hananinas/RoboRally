@@ -1,7 +1,7 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
 import type { ActivationProgress, Game, PlayerId } from '@/domain/game/index'
 import type { RebootResult, StartedAction } from '@/domain/game/Game'
-import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
+import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRebootEffect, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
 import type { GameSocketServer } from '@/socket/gameServer'
 import { logError } from '@/logger'
 
@@ -49,8 +49,10 @@ export function createActionScheduler(
 
     const decision = decisionGroup?.decisions[0]
     const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
+    const awaitingRegister = game.awaitingRegister
     const update = {
       gameId: game.id, decisionPlayerId: decisionGroup?.playerId ?? null, rebootDecision,
+      ...(awaitingRegister && { awaitingRegister }),
       ...(startedAction ? { startedAction: 'kind' in startedAction
         ? presentConveyorStep(game.id, startedAction)
         : presentRobotActionResolved(game.id, startedAction) } : {}),
@@ -60,12 +62,9 @@ export function createActionScheduler(
       io.to(publicRoom).emit('game.decisionsChanged', update)
       return
     }
-    const chooser = game.players.find(({ id }) => id === decisionGroup.playerId)!
-    const room = playerRoom(chooser.id)
-    if (!rebootDecision) io.to(publicRoom).emit('game.registersChanged', presentRegistersChanged(game, chooser))
-    // A broadcast can disconnect an expired session and trigger a vote that removes the chooser.
-    if (game.pendingDecisions !== decisionGroup) return
+    const room = playerRoom(decisionGroup.playerId)
     io.to(publicRoom).except(room).emit('game.decisionsChanged', update)
+    // A broadcast can disconnect an expired session and trigger a vote that removes the chooser.
     if (game.pendingDecisions === decisionGroup) {
       io.to(room).emit('game.decisionsChanged', { ...update, decisionGroup })
     }

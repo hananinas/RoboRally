@@ -898,6 +898,105 @@ const sandbox = {
   options: ['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
 } satisfies CardDecision
 
+test('highlights an interactive register from the choice through action playback', async ({ page, game }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
+  await openGame(page)
+  await pauseClock(page)
+
+  const [first, second, third, fourth, fifth] = game.initial.cards
+  await game.control({
+    type: 'finalized',
+    program: {
+      gameId: GAME_ID, playerId: PLAYER_ID, reason: 'SUBMITTED',
+      cards: [{ ...first, instruction: sandbox.instruction }, second, third, fourth, fifth],
+    },
+  })
+  const slot = page.locator('.register').first()
+  const card = slot.locator('.register__card')
+  await expect(slot.getByRole('button', { name: /Sandbox Routine/ })).toBeVisible()
+
+  await game.control({
+    type: 'decision-group',
+    rejectFirstReply: true,
+    group: { id: '11111111-1111-4111-8111-111111111114', playerId: PLAYER_ID, decisions: [sandbox] },
+  })
+  const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+  await panel.getByRole('button', { name: 'Move 1', exact: true }).click()
+  await expect(slot).toHaveAttribute('aria-current', 'step')
+  await expect(card).toHaveCSS('opacity', '1')
+
+  const done = panel.getByRole('button', { name: 'Done', exact: true })
+  await done.click()
+  await expect(panel.getByRole('alert')).toContainText('Answers rejected')
+  await expect(slot).toHaveAttribute('aria-current', 'step')
+  await expect(card).toHaveCSS('opacity', '1')
+
+  await done.click()
+  await expect(panel).toHaveCount(0)
+  await expect(slot).toHaveAttribute('aria-current', 'step')
+  await expect(card).toHaveCSS('opacity', '1')
+
+  await game.control({
+    type: 'round',
+    actions: [{ ...ROUND_ACTIONS[0], instruction: sandbox.instruction }],
+    deferHand: true,
+  })
+  await expect(page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()).toHaveAttribute('data-board-tile', '5,4')
+  await expect(slot).toHaveAttribute('aria-current', 'step')
+  await expect(card).toHaveCSS('opacity', '1')
+
+  await page.clock.runFor(250)
+  await expect(slot).not.toHaveAttribute('aria-current', 'step')
+  await expect(card).toHaveCSS('opacity', '0.4')
+})
+
+test('keeps the owner’s played register faded when the same card returns in the next round', async ({ page, game }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
+  await openGame(page)
+  await pauseClock(page)
+
+  const [first, second, third, fourth, fifth] = game.initial.cards
+  const cards = [{ ...first, instruction: sandbox.instruction }, second, third, fourth, fifth] as const
+  const program = { gameId: GAME_ID, playerId: PLAYER_ID, reason: 'TIMEOUT', cards } as const
+  const firstAction = { ...ROUND_ACTIONS[0], instruction: sandbox.instruction }
+  const firstSlot = page.locator('.register__card').first()
+  const lastSlot = page.locator('.register__card').last()
+  const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+
+  await game.control({ type: 'finalized', program })
+  await game.control({ type: 'round', actions: [firstAction], deferHand: true })
+  await expect(firstSlot).toHaveAttribute('data-active', 'true')
+  await page.clock.runFor(250)
+  await expect(firstSlot).toHaveAttribute('data-played', 'true')
+
+  await game.control({ type: 'round', actions: [ROUND_ACTIONS[4]], deferHand: true })
+  await expect(lastSlot).toHaveAttribute('data-active', 'true')
+  await game.control({ type: 'hand', hand: { gameId: GAME_ID, playerId: PLAYER_ID, cards } })
+  await game.control({ type: 'finalized', program })
+  await game.control({
+    type: 'decision-group',
+    group: { id: '11111111-1111-4111-8111-111111111114', playerId: PLAYER_ID, decisions: [sandbox] },
+  })
+  // The next hand is installed while the final action of the previous hand is still playing.
+  await expect(page.getByRole('region', { name: 'Programming hand' }).getByRole('button', { name: 'Sandbox Routine', exact: true, includeHidden: true }))
+    .toHaveCount(1)
+  await expect(lastSlot).toHaveAttribute('data-active', 'true')
+  await expect(firstSlot).toHaveAttribute('data-played', 'true')
+  await expect(panel).toHaveCount(0)
+
+  await page.clock.runFor(250)
+  await expect(panel).toBeVisible()
+  await expect(firstSlot).toHaveAttribute('data-active', 'true')
+  await expect(firstSlot).not.toHaveAttribute('data-played')
+  await game.control({ type: 'decision-group' })
+  await game.control({ type: 'round', actions: [firstAction], deferHand: true })
+  await expect(firstSlot).toHaveAttribute('data-active', 'true')
+  await page.clock.runFor(250)
+  await expect(firstSlot).toHaveAttribute('data-played', 'true')
+})
+
 test('announces the chooser after playback and fits the console below the HUD in landscape', async ({ page, game }) => {
   await page.setViewportSize({ width: 568, height: 320 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
