@@ -49,8 +49,10 @@ export function createActionScheduler(
 
     const decision = decisionGroup?.decisions[0]
     const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
+    const awaitingRegister = game.awaitingRegister
     const update = {
       gameId: game.id, decisionPlayerId: decisionGroup?.playerId ?? null, rebootDecision,
+      ...(awaitingRegister && { awaitingRegister }),
       ...(startedAction ? { startedAction: 'kind' in startedAction
         ? presentConveyorStep(game.id, startedAction)
         : presentRobotActionResolved(game.id, startedAction) } : {}),
@@ -62,7 +64,11 @@ export function createActionScheduler(
     }
     const chooser = game.players.find(({ id }) => id === decisionGroup.playerId)!
     const room = playerRoom(chooser.id)
-    if (!rebootDecision) io.to(publicRoom).emit('game.registersChanged', presentRegistersChanged(game, chooser))
+    if (decision?.kind === 'card') {
+      io.to(publicRoom).emit('game.registersChanged', {
+        ...presentRegistersChanged(game, chooser), choosingRegisterIndex: decision.registerIndex,
+      })
+    }
     // A broadcast can disconnect an expired session and trigger a vote that removes the chooser.
     if (game.pendingDecisions !== decisionGroup) return
     io.to(publicRoom).except(room).emit('game.decisionsChanged', update)

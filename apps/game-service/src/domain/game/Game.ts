@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/board/Board'
-import { effects, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
+import { effects, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type RegisterAwaitingDecision, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
@@ -194,6 +194,19 @@ export class Game {
   get pendingDecisions(): DecisionGroup | null {
     return this.nextReboot?.group ??
       (this.decisionState?.answer === undefined ? this.decisionState?.group ?? null : null)
+  }
+
+  get awaitingRegister(): RegisterAwaitingDecision | undefined {
+    const step = this.pendingRebootAction?.step
+    if (step) {
+      if (step.type !== 'robot') return undefined
+      const { playerId, registerIndex } = step.result
+      if (!this.roster.players.some((player) => player.id === playerId)) return undefined
+      return { kind: 'card-reboot', playerId, registerIndex }
+    }
+
+    const group = this.decisionState?.group
+    return group && { kind: 'card-choice', playerId: group.playerId, registerIndex: group.decisions[0].registerIndex }
   }
 
   get players(): readonly Player[] {

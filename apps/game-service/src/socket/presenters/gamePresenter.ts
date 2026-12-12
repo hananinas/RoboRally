@@ -140,12 +140,14 @@ export function presentPublicGameState(
     Array.from({ length: game.board.width }, (_, x) => presentTile(game, x, y)),
   ).flat().filter((tile) => tile !== undefined)
   const decision = game.pendingDecisions?.decisions[0]
+  const awaitingRegister = game.awaitingRegister
 
   return {
     gameId: game.id,
     serverTime: Date.now(),
     programmingTimer,
     decisionPlayerId: game.pendingDecisions?.playerId ?? null,
+    ...(awaitingRegister && { awaitingRegister }),
     proposals,
     ...(decision?.kind === 'reboot' ? { rebootDecision: decision } : {}),
     checkpointCount: game.board.checkpointCount,
