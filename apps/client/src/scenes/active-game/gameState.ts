@@ -141,6 +141,18 @@ function emptyRegisters(): Registers {
   return Array.from({ length: REGISTER_COUNT }, () => null)
 }
 
+// Every round starts over: no program, no upgrade done and no revealed cards.
+// While the previous round still plays back, the board reads the registers of
+// the action being animated, so clearing them here never hides a played card.
+function startRound(player: Player): Player {
+  return {
+    ...player,
+    programSubmitted: false,
+    upgradeDone: false,
+    registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }],
+  }
+}
+
 export function createClientGameState(): ClientGameState {
   return {
     connected: false,
@@ -412,7 +424,7 @@ export function gameStateReducer(
         phase: 'UPGRADE',
         handReady: false,
         upgradeRequest: 'idle',
-        players: state.players.map((player) => ({ ...player, upgradeDone: false })),
+        players: state.players.map(startRound),
       }
     case 'upgrade-player-done': {
       const { gameId, playerId } = event.payload
@@ -561,12 +573,7 @@ export function gameStateReducer(
         phase: 'PROGRAMMING',
         handReady: false,
         pendingHand: hand,
-        players: state.players.map((player) => ({
-          ...player,
-          programSubmitted: false,
-          upgradeDone: false,
-          registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }],
-        })),
+        players: state.players.map(startRound),
       }))
     }
     case 'action': {
