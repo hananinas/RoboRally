@@ -79,11 +79,11 @@ describe('a game played over Socket.IO', () => {
   }
 
   function gameRow() {
-    return database.prepare('SELECT * FROM games').get()!
+    return database.prepare('SELECT * FROM game').get()!
   }
 
   function playerRows() {
-    return database.prepare('SELECT * FROM game_players ORDER BY user_id').all()
+    return database.prepare('SELECT * FROM game_player ORDER BY user_id').all()
   }
 
   async function leave(client: Client) {

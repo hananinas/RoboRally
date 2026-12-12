@@ -21,31 +21,44 @@ describe('MapRepository', () => {
   afterEach(() => closeDatabase())
 
   function insertMap(id: string, layout: string): void {
-    database.prepare('INSERT INTO maps (id, name, icon, layout) VALUES (?, ?, ?, ?)')
-      .run(id, 'Extra', 'icon', layout)
+    database.prepare(`
+      INSERT INTO map (id, name, icon, layout, difficulty_id, game_length_id)
+      VALUES (?, ?, ?, ?, 'ungraded', 'ungraded')
+    `).run(id, 'Extra', 'icon', layout)
   }
 
   type StoredRectangle = Readonly<{ x: number, y: number, width: number, height: number }>
 
   function insertMapWithArea(id: string, area: readonly StoredRectangle[]): void {
-    const { layout } = database.prepare('SELECT layout FROM maps WHERE id = ?')
+    const { layout } = database.prepare('SELECT layout FROM map WHERE id = ?')
       .get(EMPTY_MAP_ID) as { layout: string }
     insertMap(id, JSON.stringify({ ...JSON.parse(layout), area }))
   }
 
-  it('indexes every seeded map in name order', () => {
+  // The picker groups the index as it arrives, so each difficulty has to come
+  // back as one contiguous run.
+  it('indexes every seeded map by difficulty then name, with its grades', () => {
     const index = repository.loadIndex()
 
-    expect(index.map((entry) => entry.name)).toEqual(index.map((entry) => entry.name).toSorted())
+    const runs = index.map((entry) => entry.difficulty).filter((name, at, all) => name !== all[at - 1])
+    expect(runs).toEqual([...new Set(runs)])
+    for (const difficulty of runs) {
+      const names = index.filter((entry) => entry.difficulty === difficulty).map((entry) => entry.name)
+      expect(names, difficulty).toEqual(names.toSorted())
+    }
     expect(index.map((entry) => entry.id)).toEqual(expect.arrayContaining([EMPTY_MAP_ID, TEST_MAP_ID]))
-    for (const entry of index) expect(entry.name, entry.id).not.toBe('')
+    for (const entry of index) {
+      expect(entry.name, entry.id).not.toBe('')
+      expect(entry.gameLength, entry.name).not.toBe('')
+    }
   })
 
   // The icon and the layout are what a map costs to read, so the index carries
   // neither: a refresh that finds nothing new must not pay for them.
   it('indexes a map without its icon or layout', () => {
     for (const entry of repository.loadIndex()) {
-      expect(Object.keys(entry).toSorted(), entry.id).toEqual(['id', 'name', 'retiredAt'])
+      expect(Object.keys(entry).toSorted(), entry.id)
+        .toEqual(['difficulty', 'gameLength', 'id', 'name', 'retiredAt'])
     }
   })
 
@@ -138,13 +151,13 @@ describe('MapRepository', () => {
     it('refuses to let a layout change', () => {
       const { id } = repository.loadIndex()[0]
 
-      expect(() => database.prepare('UPDATE maps SET layout = ? WHERE id = ?').run('{}', id))
+      expect(() => database.prepare('UPDATE map SET layout = ? WHERE id = ?').run('{}', id))
         .toThrow(/immutable/)
     })
 
     it('allows the display fields to change', () => {
       const { id } = repository.loadIndex()[0]
-      database.prepare('UPDATE maps SET name = ? WHERE id = ?').run('Renamed', id)
+      database.prepare('UPDATE map SET name = ? WHERE id = ?').run('Renamed', id)
 
       expect(repository.loadIndex().some((entry) => entry.name === 'Renamed')).toBe(true)
     })

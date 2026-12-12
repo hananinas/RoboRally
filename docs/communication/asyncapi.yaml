@@ -1278,11 +1278,12 @@ components:
         icon:
           type: string
           format: uri
-    MapSummary:
+    MapReference:
       type: object
       description: |-
-        The icon is not part of this: it is fetched from
-        GET /maps/{mapId}/icon so the browser can cache it. See openapi.yaml.
+        Identifies the map a lobby is on. The icon is fetched from
+        GET /maps/{mapId}/icon, and the map picker's listing from GET /maps.
+        See openapi.yaml.
       additionalProperties: false
       required:
         - id
@@ -1312,7 +1313,7 @@ components:
         name:
           type: string
         map:
-          $ref: '#/components/schemas/MapSummary'
+          $ref: '#/components/schemas/MapReference'
         playerCount:
           type: integer
           minimum: 0
@@ -1355,7 +1356,7 @@ components:
         name:
           type: string
         map:
-          $ref: '#/components/schemas/MapSummary'
+          $ref: '#/components/schemas/MapReference'
         playerCount:
           type: integer
           minimum: 0

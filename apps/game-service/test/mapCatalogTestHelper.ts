@@ -10,6 +10,8 @@ export type FakeMap = Readonly<{
   icon: string
   layout: BoardLayout
   retiredAt: number | null
+  difficulty: string
+  gameLength: string
 }>
 
 export type FakeMapCatalog = Readonly<{
@@ -19,7 +21,9 @@ export type FakeMapCatalog = Readonly<{
 
 export function fakeMapRepository(stored: readonly FakeMap[]): MapRepository {
   return {
-    loadIndex: () => stored.map(({ id, name, retiredAt }) => ({ id, name, retiredAt })),
+    loadIndex: () => stored.map(({ id, name, retiredAt, difficulty, gameLength }) => ({
+      id, name, retiredAt, difficulty, gameLength,
+    })),
     load: (id) => {
       const map = stored.find((candidate) => candidate.id === id)
       return map === undefined ? err('is no longer stored') : ok({ icon: map.icon, layout: map.layout })
@@ -36,6 +40,8 @@ export function withAddableMaps(): FakeMapCatalog {
     icon: `icon:${id}`,
     layout,
     retiredAt: null,
+    difficulty: 'Ungraded',
+    gameLength: 'Ungraded',
   }))
   return {
     catalog: MapCatalog.load(fakeMapRepository(stored)),

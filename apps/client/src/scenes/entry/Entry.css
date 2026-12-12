@@ -129,6 +129,9 @@
   /* The minimum is what sizes the cards: auto-fill spends extra width on more
      columns, not bigger ones. At the panel's width this gives three across. */
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  /* A wide course takes two columns, which leaves a slot free whenever one
+     lands last in a row; dense backfills it with the next narrow course. */
+  grid-auto-flow: row dense;
   /* Each card is as tall as its own board, so the shape of a course reads from
      the card's silhouette before you have looked at the picture. */
   align-items: start;
@@ -150,6 +153,12 @@
   cursor: pointer;
 }
 
+/* A wide course takes two columns, so its cells stay near the size the
+   narrow ones draw at instead of less than half. */
+.map-option--wide {
+  grid-column: span 2;
+}
+
 /* Edge to edge at the board's own proportions, so no course is cropped and
    none is padded out with empty grey. */
 .map-option img {
@@ -160,6 +169,21 @@
 
 .map-option__name {
   padding-inline: var(--entry-space-3);
+}
+
+.map-option__length {
+  padding-inline: var(--entry-space-3);
+  color: var(--entry-muted);
+  font-size: 0.875rem;
+}
+
+.map-difficulty__name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--entry-muted);
 }
 
 .map-legend {
@@ -259,12 +283,15 @@
 }
 
 /* The one part that scrolls, so the heading, legend and form stay put. */
-.map-picker .map-options {
+.map-picker .map-groups {
   min-height: 0;
   flex: 1;
-  grid-auto-rows: max-content;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.map-picker .map-options {
+  grid-auto-rows: max-content;
 }
 
 /* Too short to frame a whole card: let the page scroll instead of leaving a
@@ -274,7 +301,7 @@
     max-height: none;
   }
 
-  .map-picker .map-options {
+  .map-picker .map-groups {
     flex: none;
     overflow-y: visible;
   }
@@ -305,5 +332,9 @@
   .entry-layout--wide {
     grid-template-columns: 1fr;
     width: min(100% - 32px, 470px);
+  }
+
+  .map-option--wide {
+    grid-column: auto;
   }
 }

@@ -264,6 +264,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     const added = '3f1d9c54-0f1e-4a5e-9f39-2b4c0d5e6a71'
     maps.add({
       id: added, name: 'Added Map', icon: `icon:${added}`, layout: EMPTY_MAP_LAYOUT, retiredAt: null,
+      difficulty: 'Ungraded', gameLength: 'Ungraded',
     })
 
     maps.catalog.refresh()
@@ -278,7 +279,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     const retired = '9c2e7b10-5a4d-4e8f-9b61-77c3d2e4f5a8'
     maps.add({
       id: retired, name: 'Retired Map', icon: `icon:${retired}`, layout: EMPTY_MAP_LAYOUT,
-      retiredAt: 1_700_000_000_000,
+      retiredAt: 1_700_000_000_000, difficulty: 'Ungraded', gameLength: 'Ungraded',
     })
 
     maps.catalog.refresh()

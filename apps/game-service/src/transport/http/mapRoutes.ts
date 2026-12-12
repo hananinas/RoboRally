@@ -1,18 +1,22 @@
 import type { MapSummary } from '@robo-rally/game-events'
 import express, { type Router } from 'express'
-import type { MapCatalog } from '@/maps/MapCatalog'
+import type { CatalogMap, MapCatalog } from '@/maps/MapCatalog'
 import { logError } from '@/logger'
 
 const ICON_MAX_AGE_SECONDS = 3600
 
 const DATA_URI = /^data:([\w.+-]+\/[\w.+-]+);base64,(.+)$/
 
+function offer({ id, name, difficulty, gameLength, board }: CatalogMap): MapSummary {
+  return { id, name, difficulty, gameLength, width: board.width, height: board.height }
+}
+
 export function createMapRoutes(catalog: MapCatalog): Router {
   const routes = express.Router()
 
   routes.get('/maps', (_req, res) => {
     catalog.refresh()
-    const offered: readonly MapSummary[] = catalog.offered.map(({ id, name }) => ({ id, name }))
+    const offered: readonly MapSummary[] = catalog.offered.map(offer)
     res.set('Cache-Control', 'no-cache')
     res.json(offered)
   })

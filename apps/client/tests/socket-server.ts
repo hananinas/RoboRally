@@ -307,8 +307,8 @@ const httpServer = createServer(async (request, response) => {
   }
   if (url.pathname === '/maps') {
     send(200, [
-      { id: EMPTY_MAP_ID, name: 'Empty Map' },
-      { id: TEST_MAP_ID, name: 'Test Map' },
+      { id: EMPTY_MAP_ID, name: 'Empty Map', difficulty: 'Beginner', gameLength: 'Short', width: 21, height: 15 },
+      { id: TEST_MAP_ID, name: 'Test Map', difficulty: 'Beginner', gameLength: 'Medium', width: 16, height: 15 },
     ])
     return
   }

@@ -20,6 +20,8 @@ function storedMap(overrides: Partial<FakeMap> = {}): FakeMap {
     icon: 'data:image/svg+xml;base64,aaa',
     layout: TEST_MAP_LAYOUT,
     retiredAt: null,
+    difficulty: 'Ungraded',
+    gameLength: 'Ungraded',
     ...overrides,
   }
 }
@@ -105,8 +107,8 @@ describe('MapCatalog', () => {
   it('skips an id the index offers but the content no longer has', () => {
     const catalog = MapCatalog.load({
       loadIndex: () => [
-        { id: 'vanished', name: 'Vanished', retiredAt: null },
-        { id: 'map-1', name: 'Test Map', retiredAt: null },
+        { id: 'vanished', name: 'Vanished', retiredAt: null, difficulty: 'Ungraded', gameLength: 'Ungraded' },
+        { id: 'map-1', name: 'Test Map', retiredAt: null, difficulty: 'Ungraded', gameLength: 'Ungraded' },
       ],
       load: (id) => id === 'vanished' ? err('is no longer stored') : fakeMapRepository([storedMap()]).load(id),
     })

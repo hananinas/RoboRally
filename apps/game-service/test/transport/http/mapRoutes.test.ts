@@ -16,6 +16,8 @@ function storedMap(overrides: Partial<FakeMap> = {}): FakeMap {
     icon: `data:image/svg+xml;base64,${Buffer.from(SVG).toString('base64')}`,
     layout: TEST_MAP_LAYOUT,
     retiredAt: null,
+    difficulty: 'Beginner',
+    gameLength: 'Short',
     ...overrides,
   }
 }
@@ -38,13 +40,13 @@ describe('the map routes', () => {
 
   afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())))
 
-  it('lists the offered maps without their icons', async () => {
+  it('lists the offered maps with their grades and board size, but without their icons', async () => {
     const response = await fetch(`${baseUrl}/maps`)
 
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual([
-      { id: 'offered-map', name: 'Offered Map' },
-      { id: 'bad-icon', name: 'Bad Icon' },
+      { id: 'offered-map', name: 'Offered Map', difficulty: 'Beginner', gameLength: 'Short', width: 16, height: 15 },
+      { id: 'bad-icon', name: 'Bad Icon', difficulty: 'Beginner', gameLength: 'Short', width: 16, height: 15 },
     ])
   })
 

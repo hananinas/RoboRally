@@ -1,11 +1,11 @@
-import type { LobbyState, LobbySummary, MapSummary } from '@robo-rally/game-events'
+import type { LobbyState, LobbySummary, MapReference } from '@robo-rally/game-events'
 import { COLOR_PALETTE } from '@robo-rally/game-events'
 import { robotCatalog } from '@/domain/game/robotCatalog'
 import { Lobby } from '@/domain/lobby/Lobby'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import type { LobbySession } from '@/transport/socketio/LobbySession'
 
-function presentMap(map: CatalogMap): MapSummary {
+function presentMap(map: CatalogMap): MapReference {
   return { id: map.id, name: map.name }
 }
 

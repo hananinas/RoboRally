@@ -6,6 +6,8 @@ export type CatalogMap = Readonly<{
   id: string
   name: string
   icon: string
+  difficulty: string
+  gameLength: string
   board: Board
 }>
 
@@ -70,6 +72,8 @@ export class MapCatalog {
         id: entry.id,
         name: entry.name,
         icon: content.value.icon,
+        difficulty: entry.difficulty,
+        gameLength: entry.gameLength,
         board: createBoard(content.value.layout),
       }
       this.#mapsById.set(map.id, map)
