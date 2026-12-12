@@ -1,6 +1,7 @@
 import type { LobbySummary, MapId, MapSummary } from '@robo-rally/game-events'
 import { useState } from 'react'
 import MapLegend from './MapLegend.tsx'
+import { mapIconUrl } from './mapIcon.ts'
 
 // Cells in a board wider than this get too small in a single column.
 const WIDE_BOARD = 18
@@ -60,7 +61,7 @@ export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pendi
                     disabled={pending || !connected}
                     onClick={() => setSelectedMap(map.id)}
                   >
-                    <img src={map.icon} alt="" />
+                    <img src={mapIconUrl(map.id)} alt="" loading="lazy" />
                     <span className="map-option__name">{map.name}</span>
                     <span className="map-option__length">{map.gameLength}</span>
                   </button>

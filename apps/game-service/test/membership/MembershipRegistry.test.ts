@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { User } from '@robo-rally/game-events'
-import type { GameSession } from '@/socket/gameSession/GameSession'
-import type { GameSocketServer } from '@/socket/gameServer'
+import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { Lobby } from '@/domain/lobby/Lobby'
 import { MembershipRegistry } from '@/membership/MembershipRegistry'
 import type { CatalogMap } from '@/maps/MapCatalog'
-import { LobbySession } from '@/socket/LobbySession'
+import { LobbySession } from '@/transport/socketio/LobbySession'
 import { TEST_MAP_ID } from '../fixtures/boardLayouts.ts'
 
 function user(userId: string): User {

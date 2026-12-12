@@ -108,14 +108,27 @@ export default function useMembershipConnection() {
       else if (result.outcome === 'LOBBIES_FOUND') {
         setListError(null)
         setLobbies(result.lobbies)
-        setMaps(result.maps)
-        setMapsLoaded(true)
       }
       else setListError(result.outcome)
     })
   }, [socket])
+
   useEffect(() => {
-    if (membership.status === 'browsing') refreshLobbies()
+    if (membership.status !== 'browsing') return
+    refreshLobbies()
+    const pendingMaps = new AbortController()
+    void fetch('/maps', { signal: pendingMaps.signal })
+      .then((response) => response.ok ? response.json() as Promise<readonly MapSummary[]> : [])
+      .then((offered) => {
+        setMaps(offered)
+        setMapsLoaded(true)
+      })
+      .catch(() => {
+        if (pendingMaps.signal.aborted) return
+        setMaps([])
+        setMapsLoaded(true)
+      })
+    return () => pendingMaps.abort()
   }, [membership.status, refreshLobbies])
 
   function joinLobby(lobbyId: string) {

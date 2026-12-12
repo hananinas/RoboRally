@@ -53,10 +53,16 @@ export class PitTile extends Tile {
   }
 }
 
-export type ConveyorSpeed = 1 | 2
-export type ConveyorLayout =
-  | 'straight' | 'from-left' | 'from-right' | 'left-right'
-  | 'straight-left' | 'straight-right' | 'three-way'
+export const CONVEYOR_SPEEDS = [1, 2] as const
+
+export type ConveyorSpeed = typeof CONVEYOR_SPEEDS[number]
+
+export const CONVEYOR_LAYOUTS = [
+  'straight', 'from-left', 'from-right', 'left-right',
+  'straight-left', 'straight-right', 'three-way',
+] as const
+
+export type ConveyorLayout = typeof CONVEYOR_LAYOUTS[number]
 
 export class ConveyorTile extends Tile {
   readonly kind = 'CONVEYOR'
