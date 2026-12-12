@@ -130,7 +130,7 @@ describe('public registers', () => {
     state = gameStateReducer(state, { type: 'action', action: { ...action, registerIndex: 0 } })
     state = gameStateReducer(state, { type: 'complete' })
 
-    expect(state.playbackProgram).toEqual(cards)
+    expect(state.playbackRegisters?.program).toEqual(cards)
     expect(getOtherPlayers(state)[0].registers).toEqual([
       { status: 'REVEALED', instruction: 'MOVE_2' },
       { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' },

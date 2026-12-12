@@ -951,6 +951,52 @@ test('highlights an interactive register from the choice through action playback
   await expect(card).toHaveCSS('opacity', '0.4')
 })
 
+test('keeps the owner’s played register faded when the same card returns in the next round', async ({ page, game }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
+  await openGame(page)
+  await pauseClock(page)
+
+  const [first, second, third, fourth, fifth] = game.initial.cards
+  const cards = [{ ...first, instruction: sandbox.instruction }, second, third, fourth, fifth] as const
+  const program = { gameId: GAME_ID, playerId: PLAYER_ID, reason: 'TIMEOUT', cards } as const
+  const firstAction = { ...ROUND_ACTIONS[0], instruction: sandbox.instruction }
+  const firstSlot = page.locator('.register__card').first()
+  const lastSlot = page.locator('.register__card').last()
+  const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+
+  await game.control({ type: 'finalized', program })
+  await game.control({ type: 'round', actions: [firstAction], deferHand: true })
+  await expect(firstSlot).toHaveAttribute('data-active', 'true')
+  await page.clock.runFor(250)
+  await expect(firstSlot).toHaveAttribute('data-played', 'true')
+
+  await game.control({ type: 'round', actions: [ROUND_ACTIONS[4]], deferHand: true })
+  await expect(lastSlot).toHaveAttribute('data-active', 'true')
+  await game.control({ type: 'hand', hand: { gameId: GAME_ID, playerId: PLAYER_ID, cards } })
+  await game.control({ type: 'finalized', program })
+  await game.control({
+    type: 'decision-group',
+    group: { id: '11111111-1111-4111-8111-111111111114', playerId: PLAYER_ID, decisions: [sandbox] },
+  })
+  // The next hand is installed while the final action of the previous hand is still playing.
+  await expect(page.getByRole('region', { name: 'Programming hand' }).getByRole('button', { name: 'Sandbox Routine', exact: true, includeHidden: true }))
+    .toHaveCount(1)
+  await expect(lastSlot).toHaveAttribute('data-active', 'true')
+  await expect(firstSlot).toHaveAttribute('data-played', 'true')
+  await expect(panel).toHaveCount(0)
+
+  await page.clock.runFor(250)
+  await expect(panel).toBeVisible()
+  await expect(firstSlot).toHaveAttribute('data-active', 'true')
+  await expect(firstSlot).not.toHaveAttribute('data-played')
+  await game.control({ type: 'decision-group' })
+  await game.control({ type: 'round', actions: [firstAction], deferHand: true })
+  await expect(firstSlot).toHaveAttribute('data-active', 'true')
+  await page.clock.runFor(250)
+  await expect(firstSlot).toHaveAttribute('data-played', 'true')
+})
+
 test('announces the chooser after playback and fits the console below the HUD in landscape', async ({ page, game }) => {
   await page.setViewportSize({ width: 568, height: 320 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

@@ -1,4 +1,4 @@
-import type { GamePhase, Instruction, PublicRegisterSlot, RegisterRef } from '@robo-rally/game-events'
+import type { GamePhase, PublicRegisterSlot } from '@robo-rally/game-events'
 import { useEffect, useState } from 'react'
 import type { OpponentPlayer } from '../gameState.ts'
 import { cardPresentation } from './cardInstructions.ts'
@@ -11,16 +11,12 @@ function slotLabel(slot: PublicRegisterSlot): string {
     : slot.status === 'HIDDEN' ? 'Filled' : 'Empty'
 }
 
-type RegisterPlayback = RegisterRef & { handVersion?: number }
-
 type PlaybackProps = {
   phase: GamePhase
-  currentRegister: (RegisterPlayback & { instruction: Instruction }) | null
-  pendingRegisters: readonly RegisterPlayback[]
   paused: boolean
 }
 
-function OtherPlayerRow({ player, checkpointCount, phase, currentRegister, pendingRegisters, paused }: PlaybackProps & {
+function OtherPlayerRow({ player, checkpointCount, phase, paused }: PlaybackProps & {
   player: OpponentPlayer
   checkpointCount: number
 }) {
@@ -28,13 +24,9 @@ function OtherPlayerRow({ player, checkpointCount, phase, currentRegister, pendi
   const [focused, setFocused] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const [dismissedRegister, setDismissedRegister] = useState<string | null>(null)
-  const currentRoundRegister = currentRegister?.handVersion === player.registerHandVersion ? currentRegister : null
-  const activeIndex = phase === 'EXECUTING' && currentRoundRegister?.playerId === player.playerId
-    ? currentRoundRegister.registerIndex : null
-  const activeSlot = activeIndex === null || !currentRoundRegister ? null
-    : { status: 'REVEALED' as const, instruction: currentRoundRegister.instruction }
-  const registerKey = activeIndex === null ? null : `${player.registerHandVersion}:${activeIndex}`
-  const executing = activeSlot?.status === 'REVEALED' && !paused && player.connected
+  const { activeRegister, handVersion, registerTimings } = player
+  const registerKey = activeRegister && `${handVersion}:${activeRegister.index}`
+  const executing = activeRegister !== null && !paused && player.connected
   const expanded = ((hovered || focused) && !dismissed) ||
     (executing && registerKey !== dismissedRegister)
   useEffect(() => {
@@ -48,22 +40,14 @@ function OtherPlayerRow({ player, checkpointCount, phase, currentRegister, pendi
     window.addEventListener('keydown', dismiss)
     return () => window.removeEventListener('keydown', dismiss)
   }, [expanded, registerKey])
-  const timing = (slot: PublicRegisterSlot, index: number) => {
-    if (activeIndex === index && slot.status === 'REVEALED') return 'current'
-    if (phase !== 'EXECUTING') return ''
-    if (slot.status !== 'REVEALED' ||
-        (currentRoundRegister && index > currentRoundRegister.registerIndex) ||
-        pendingRegisters.some((register) => register.handVersion === player.registerHandVersion &&
-          register.playerId === player.playerId && register.registerIndex === index)) return 'future'
-    return 'past'
-  }
   const slots = player.registers.map((register, index) => {
-    const slot = index === activeIndex && activeSlot ? activeSlot : register
-    return { slot, filled: slot.status !== 'EMPTY', label: slotLabel(slot), state: timing(slot, index) }
+    const slot = activeRegister?.index === index
+      ? { status: 'REVEALED' as const, instruction: activeRegister.instruction } : register
+    return { slot, filled: slot.status !== 'EMPTY', label: slotLabel(slot), state: registerTimings[index] }
   })
   const filled = slots.filter((slot) => slot.filled).length
   const status = !player.connected ? 'Reconnecting'
-    : executing ? `${cardPresentation[activeSlot.instruction].label} · executing`
+    : executing ? `${cardPresentation[activeRegister.instruction].label} · executing`
       : phase === 'EXECUTING' ? 'Waiting'
         : player.programSubmitted ? 'Ready' : `${filled}/5 programmed`
   const registersLabel = slots.map(({ label, state }, index) =>

@@ -24,15 +24,15 @@ export type Robot = Readonly<{
   playerId?: PlayerId
 }>
 export type ResolvedRobotAction = RobotActionResolved & Readonly<{
-  // Program snapshot captured locally when this action is queued.
+  // Round and register snapshot captured locally when this action is queued.
   handVersion?: number
-  program?: readonly (Card | null)[]
-  publicRegisters?: PlaybackRegisters
+  registers?: PlaybackRegisters
   startsStagedReboot?: true
 }>
 export type PlaybackRegister = RegisterRef & Readonly<{ handVersion: number; instruction: Instruction }>
 export type PlaybackRegisters = Readonly<{
   handVersion: number
+  program: readonly (Card | null)[]
   players: ReadonlyMap<PlayerId, PublicRegisters>
 }>
 type RebootAnimation = Readonly<{
