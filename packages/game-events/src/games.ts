@@ -1,10 +1,10 @@
-import type { MapSummary, RobotDesignId } from './lobby.js'
+import type { MapReference, RobotDesignId } from './lobby.js'
 import type { GameId } from './payloads.js'
 
 export type ResumableGame = Readonly<{
   gameId: GameId
   name: string
-  map: MapSummary
+  map: MapReference
   roundCount: number
   lastPlayedAt: number
   playerCount: number
@@ -15,7 +15,7 @@ export type GameEnding = 'FINISHED' | 'ABORTED'
 export type PastGame = Readonly<{
   gameId: GameId
   name: string
-  map: MapSummary
+  map: MapReference
   roundCount: number
   endedAt: number
   ending: GameEnding

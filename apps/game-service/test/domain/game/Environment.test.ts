@@ -133,7 +133,7 @@ describe('environment execution', () => {
     const { game, players } = createGame(1)
     if (stage === 'ENVIRONMENT') game.executeNextStep()
     game.removePlayer(players[0].id)
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.abandoned).toBe(true)
     expect(players[0].lastCheckpoint).toBe(0)
     expect(() => game.executeNextStep()).toThrow()
   })

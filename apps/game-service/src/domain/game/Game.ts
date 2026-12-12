@@ -231,6 +231,10 @@ export class Game {
     return this.lifecycle.isAborted
   }
 
+  get abandoned(): boolean {
+    return this.lifecycle.isAbandoned
+  }
+
   get winner(): PlayerId | undefined {
     return this.lifecycle.winnerId
   }
@@ -315,11 +319,15 @@ export class Game {
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
     if (this.decisionState?.group.playerId === playerId) this.decisionState = null
+    if (this.roster.players.length === 0) {
+      this.pendingRebootAction = null
+      this.lifecycle.abandon()
+      return NO_PROGRESS
+    }
     if (this.pendingRebootAction) {
       this.pendingRebootAction.reboots = this.pendingRebootAction.reboots.filter(
         ({ group, result }) => group.playerId !== playerId || result.direction !== undefined,
       )
-      if (this.roster.players.length === 0) this.pendingRebootAction = null
     }
     const progress = this.recheckActivationPhase()
     this.recheckProgrammingPhase()
@@ -450,7 +458,6 @@ export class Game {
     if (this.requirePhase('activation').isErr()) {
       return NO_PROGRESS
     }
-    if (this.roster.players.length === 0) return this.concludeRegister()
     if (!this.hasPendingEnvironment && this.roster.players.every(({ robot }) =>
       this.activatedRobotIds.has(robot.id) || this.cancelledRobotIds.has(robot.id))) {
       this.environment = { stepIndex: 0 }
@@ -618,9 +625,6 @@ export class Game {
 
   private concludeRegister(): GameProgress {
     this.environment = null
-    if (this.roster.players.length === 0) {
-      return mergeProgress(this.finishRound(), { ...NO_PROGRESS, roundConcluded: true })
-    }
     this.finishRegister()
     const declaredWinner = this.winner
     if (declaredWinner !== undefined) {

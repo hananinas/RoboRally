@@ -119,15 +119,15 @@ describe('Game multiplayer activation', () => {
     expect(game.currentRegister).toBe(2)
   })
 
-  it('returns to programming when the last member leaves during activation', () => {
+  it('abandons the game when the last member leaves during activation', () => {
     const { players, deck, game } = createMultiplayerGame([{ x: Integer(4), y: Integer(5) }])
     game.submitProgram(players[0].id, deck.slice(0, 5).map((card) => card.id))
 
     const { roundConcluded } = game.removePlayer(players[0].id)
 
-    expect(roundConcluded).toBe(true)
-    expect(game.lastActivePhase).toBe('programming')
-    expect(game.currentRegister).toBe(0)
+    expect(roundConcluded).toBe(false)
+    expect(game.abandoned).toBe(true)
+    expect(game.lastActivePhase).toBe('activation')
     expect(game.players).toEqual([])
   })
 

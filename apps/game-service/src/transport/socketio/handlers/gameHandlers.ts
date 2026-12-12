@@ -23,6 +23,11 @@ import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { publishProgramFinalized } from '@/transport/socketio/gameSession/programFinalization'
 import { presentRegistersChanged } from '@/transport/socketio/presenters/gamePresenter'
 
+function excludeAbandoned<T extends string>(error: T): Exclude<T, 'GAME_ABANDONED'> {
+  if (error === 'GAME_ABANDONED') throw new Error('A member cannot act on an abandoned game')
+  return error as Exclude<T, 'GAME_ABANDONED'>
+}
+
 function resolveActiveMember(context: SocketContext, socket: GameSocket, user: User) {
   const gameSession = context.membershipRegistry.getCurrentGame(user.userId)
   if (!gameSession) return err({ outcome: 'NOT_A_MEMBER' as const })
@@ -42,7 +47,7 @@ export function handleSubmitProgram(
     resolve: (user) => resolveActiveMember(context, socket, user),
     run: ({ gameSession, player }, ack) => {
       const result = gameSession.expireProgrammingIfDue().andThen(() => gameSession.game.submitProgram(player.id, payload.cardIds))
-      if (result.isErr()) return ack({ outcome: result.error })
+      if (result.isErr()) return ack({ outcome: excludeAbandoned(result.error) })
       ack({ outcome: 'ACCEPTED' })
       publishProgramFinalized(gameSession, result.value, 'SUBMITTED')
       gameSession.noteProgramSubmitted()
@@ -61,7 +66,7 @@ export function handleUpgradeDone(
     resolve: (user) => resolveActiveMember(context, socket, user),
     run: ({ gameSession, player }, ack) => {
       const result = gameSession.game.markUpgradeDone(player.id)
-      if (result.isErr()) return ack({ outcome: result.error })
+      if (result.isErr()) return ack({ outcome: excludeAbandoned(result.error) })
       ack({ outcome: 'ACCEPTED' })
       gameSession.io.to(gameSession.publicRoom).emit('upgrade.playerDone', { gameId: gameSession.game.id, playerId: player.id })
       gameSession.noteUpgradeDone(result.value)
@@ -127,7 +132,7 @@ export function handleUpdateRegisters(
     resolve: (user) => resolveActiveMember(context, socket, user),
     run: ({ gameSession, player }, ack) => {
       const result = gameSession.expireProgrammingIfDue().andThen(() => gameSession.game.updateRegisters(player.id, payload.cardIds))
-      if (result.isErr()) return ack({ outcome: result.error })
+      if (result.isErr()) return ack({ outcome: excludeAbandoned(result.error) })
       ack({ outcome: 'ACCEPTED' })
       gameSession.io.to(gameSession.publicRoom).emit('game.registersChanged', presentRegistersChanged(gameSession.game, player))
     },
@@ -151,7 +156,7 @@ export function handleSubmitDecisions(
       .map((member) => ({ ...member, choice })),
     run: ({ gameSession, player, choice }, ack) => {
       const result = gameSession.game.submitDecisions(player.id, choice)
-      if (result.isErr()) return ack({ outcome: result.error })
+      if (result.isErr()) return ack({ outcome: excludeAbandoned(result.error) })
       ack({ outcome: 'ACCEPTED' })
       gameSession.actionScheduler.scheduleNextAction(result.value)
     },

@@ -21,10 +21,14 @@ describe('GameLifecycle', () => {
       expect(lifecycle.requirePhase('activation')._unsafeUnwrapErr()).toBe('WRONG_PHASE')
     })
 
-    it('rejects any phase while paused, aborted, or finished', () => {
+    it('rejects any phase while paused, abandoned, aborted, or finished', () => {
       const paused = new GameLifecycle('programming')
       paused.pause()
       expect(paused.requirePhase('programming')._unsafeUnwrapErr()).toBe('GAME_PAUSED')
+
+      const abandoned = new GameLifecycle('programming')
+      abandoned.abandon()
+      expect(abandoned.requirePhase('programming')._unsafeUnwrapErr()).toBe('GAME_ABANDONED')
 
       const aborted = new GameLifecycle('programming')
       aborted.abort()
@@ -48,6 +52,12 @@ describe('GameLifecycle', () => {
       const lifecycle = new GameLifecycle('programming')
       lifecycle.pause()
       expect(lifecycle.pause()._unsafeUnwrapErr()).toBe('ALREADY_PAUSED')
+    })
+
+    it('rejects pausing an abandoned game', () => {
+      const lifecycle = new GameLifecycle('programming')
+      lifecycle.abandon()
+      expect(lifecycle.pause()._unsafeUnwrapErr()).toBe('GAME_ABANDONED')
     })
 
     it('rejects pausing an aborted game', () => {
@@ -79,6 +89,13 @@ describe('GameLifecycle', () => {
       expect(lifecycle.resume()._unsafeUnwrapErr()).toBe('NOT_PAUSED')
     })
 
+    it('rejects resuming an abandoned game', () => {
+      const lifecycle = new GameLifecycle('programming')
+      lifecycle.pause()
+      lifecycle.abandon()
+      expect(lifecycle.resume()._unsafeUnwrapErr()).toBe('GAME_ABANDONED')
+    })
+
     it('rejects resuming an aborted game', () => {
       const lifecycle = new GameLifecycle('programming')
       lifecycle.pause()
@@ -90,6 +107,44 @@ describe('GameLifecycle', () => {
       const lifecycle = new GameLifecycle('activation')
       lifecycle.finish('player-1')
       expect(lifecycle.resume()._unsafeUnwrapErr()).toBe('GAME_FINISHED')
+    })
+  })
+
+  describe('abandon', () => {
+    it('moves from active to abandoned', () => {
+      const lifecycle = new GameLifecycle('activation')
+      lifecycle.abandon()._unsafeUnwrap()
+      expect(lifecycle.isAbandoned).toBe(true)
+      expect(lifecycle.isAborted).toBe(false)
+      expect(lifecycle.lastPhase).toBe('activation')
+    })
+
+    it('moves from paused to abandoned', () => {
+      const lifecycle = new GameLifecycle('programming')
+      lifecycle.pause()
+      lifecycle.abandon()._unsafeUnwrap()
+      expect(lifecycle.isAbandoned).toBe(true)
+      expect(lifecycle.lastPhase).toBe('programming')
+    })
+
+    it('rejects abandoning an already-abandoned game', () => {
+      const lifecycle = new GameLifecycle('programming')
+      lifecycle.abandon()
+      expect(lifecycle.abandon()._unsafeUnwrapErr()).toBe('ALREADY_ABANDONED')
+    })
+
+    it('rejects abandoning an aborted game', () => {
+      const lifecycle = new GameLifecycle('programming')
+      lifecycle.abort()
+      expect(lifecycle.abandon()._unsafeUnwrapErr()).toBe('GAME_ABORTED')
+    })
+
+    it('keeps a finished game finished when its last player leaves', () => {
+      const lifecycle = new GameLifecycle('activation')
+      lifecycle.finish('player-1')
+      expect(lifecycle.abandon()._unsafeUnwrapErr()).toBe('GAME_FINISHED')
+      expect(lifecycle.winnerId).toBe('player-1')
+      expect(lifecycle.isAbandoned).toBe(false)
     })
   })
 
@@ -113,6 +168,12 @@ describe('GameLifecycle', () => {
       const lifecycle = new GameLifecycle('programming')
       lifecycle.abort()
       expect(lifecycle.abort()._unsafeUnwrapErr()).toBe('ALREADY_ABORTED')
+    })
+
+    it('rejects aborting an abandoned game', () => {
+      const lifecycle = new GameLifecycle('programming')
+      lifecycle.abandon()
+      expect(lifecycle.abort()._unsafeUnwrapErr()).toBe('GAME_ABANDONED')
     })
 
     it('rejects aborting a finished game', () => {
@@ -217,6 +278,12 @@ describe('GameLifecycle', () => {
     it('keeps the last real phase across pausing', () => {
       const lifecycle = new GameLifecycle('activation')
       lifecycle.pause()
+      expect(lifecycle.lastPhase).toBe('activation')
+    })
+
+    it('keeps the last real phase across abandoning', () => {
+      const lifecycle = new GameLifecycle('activation')
+      lifecycle.abandon()
       expect(lifecycle.lastPhase).toBe('activation')
     })
 

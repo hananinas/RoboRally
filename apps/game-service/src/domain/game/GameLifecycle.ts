@@ -6,13 +6,15 @@ export type GamePhase = 'programming' | 'activation' | 'upgrade'
 export type LifecycleState =
   | { kind: 'active'; phase: GamePhase }
   | { kind: 'paused'; lastPhase: GamePhase }
+  | { kind: 'abandoned'; lastPhase: GamePhase }
   | { kind: 'aborted'; lastPhase: GamePhase }
   | { kind: 'finished'; winnerId: PlayerId; lastPhase: GamePhase }
 
-export type PauseError = 'ALREADY_PAUSED' | 'GAME_ABORTED' | 'GAME_FINISHED'
-export type ResumeError = 'NOT_PAUSED' | 'GAME_ABORTED' | 'GAME_FINISHED'
-export type AbortError = 'ALREADY_ABORTED' | 'GAME_FINISHED'
-export type PhaseError = 'GAME_ABORTED' | 'GAME_FINISHED' | 'GAME_PAUSED' | 'WRONG_PHASE'
+export type PauseError = 'ALREADY_PAUSED' | 'GAME_ABANDONED' | 'GAME_ABORTED' | 'GAME_FINISHED'
+export type ResumeError = 'NOT_PAUSED' | 'GAME_ABANDONED' | 'GAME_ABORTED' | 'GAME_FINISHED'
+export type AbortError = 'ALREADY_ABORTED' | 'GAME_ABANDONED' | 'GAME_FINISHED'
+export type AbandonError = 'ALREADY_ABANDONED' | 'GAME_ABORTED' | 'GAME_FINISHED'
+export type PhaseError = 'GAME_ABANDONED' | 'GAME_ABORTED' | 'GAME_FINISHED' | 'GAME_PAUSED' | 'WRONG_PHASE'
 
 export class GameLifecycle {
   #state: LifecycleState
@@ -29,6 +31,10 @@ export class GameLifecycle {
     return this.#state.kind === 'aborted'
   }
 
+  get isAbandoned(): boolean {
+    return this.#state.kind === 'abandoned'
+  }
+
   get winnerId(): PlayerId | undefined {
     return this.#state.kind === 'finished' ? this.#state.winnerId : undefined
   }
@@ -38,6 +44,7 @@ export class GameLifecycle {
       case 'active':
         return this.#state.phase
       case 'paused':
+      case 'abandoned':
       case 'aborted':
       case 'finished':
         return this.#state.lastPhase
@@ -50,6 +57,8 @@ export class GameLifecycle {
         return this.#state.phase === phase ? ok(undefined) : err('WRONG_PHASE')
       case 'paused':
         return err('GAME_PAUSED')
+      case 'abandoned':
+        return err('GAME_ABANDONED')
       case 'aborted':
         return err('GAME_ABORTED')
       case 'finished':
@@ -64,6 +73,8 @@ export class GameLifecycle {
         return ok(undefined)
       case 'paused':
         return err('ALREADY_PAUSED')
+      case 'abandoned':
+        return err('GAME_ABANDONED')
       case 'aborted':
         return err('GAME_ABORTED')
       case 'finished':
@@ -78,6 +89,25 @@ export class GameLifecycle {
         return ok(undefined)
       case 'active':
         return err('NOT_PAUSED')
+      case 'abandoned':
+        return err('GAME_ABANDONED')
+      case 'aborted':
+        return err('GAME_ABORTED')
+      case 'finished':
+        return err('GAME_FINISHED')
+    }
+  }
+
+  abandon(): Result<void, AbandonError> {
+    switch (this.#state.kind) {
+      case 'active':
+        this.#state = { kind: 'abandoned', lastPhase: this.#state.phase }
+        return ok(undefined)
+      case 'paused':
+        this.#state = { kind: 'abandoned', lastPhase: this.#state.lastPhase }
+        return ok(undefined)
+      case 'abandoned':
+        return err('ALREADY_ABANDONED')
       case 'aborted':
         return err('GAME_ABORTED')
       case 'finished':
@@ -93,6 +123,8 @@ export class GameLifecycle {
       case 'paused':
         this.#state = { kind: 'aborted', lastPhase: this.#state.lastPhase }
         return ok(undefined)
+      case 'abandoned':
+        return err('GAME_ABANDONED')
       case 'aborted':
         return err('ALREADY_ABORTED')
       case 'finished':

@@ -15,13 +15,18 @@ assembling --> programming : CONTINUE
 active --> paused : PAUSE
 paused --> H : RESUME
 
+active --> abandoned : ABANDON
+paused --> abandoned : ABANDON
+
 active --> aborted : ABORT
 paused --> aborted : ABORT
 
 activation --> finished : WIN
 
+abandoned --> [*]
 aborted --> [*]
 finished --> [*]
 
 note right of finished : carries winnerId
+note right of abandoned : every seat given up before a win
 @enduml
