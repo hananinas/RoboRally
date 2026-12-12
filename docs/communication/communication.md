@@ -272,11 +272,11 @@ Each player's registers appear in the public game state as five slots in registe
 |---|---|
 | `{status: EMPTY}` | nothing placed yet |
 | `{status: HIDDEN}` | a card is placed, but not which one |
-| `{status: REVEALED, instruction}` | the register has already been executed |
+| `{status: REVEALED, instruction}` | the card is awaiting a choice, playing back, or has already played |
 
-As a player edits their selection, the [public room](#the-public-game-room) receives `game.registersChanged {gameId, playerId, registers}`, so everyone can see how far along the others are without seeing which cards they chose. When a player locks their program in, the room receives `program.submitted {gameId, playerId}`.
+As a player edits their selection, the [public room](#the-public-game-room) receives `game.registersChanged {gameId, playerId, registers}`. Its five slots are in register order and contain only an `EMPTY` or `HIDDEN` status. When a player locks their program in, the room receives `program.submitted {gameId, playerId}`.
 
-A slot becomes `REVEALED` during activation, as `robot.actionResolved` reports the card that just ran, and stays that way until the next hand resets all five to `EMPTY`. A player's hand itself is never public.
+During activation, `game.decisionsChanged` reveals a card awaiting a choice, and `robot.actionResolved` identifies the card for action playback. A reboot can clear a slot during activation. The next hand resets all five slots to `EMPTY`. A player's hand stays private.
 
 ![Programming](figures/programming.svg)
 
@@ -330,7 +330,9 @@ Source: [figures/activation.mmd](figures/activation.mmd)
 
 Some steps ask their owner a question before activation can continue. Sandbox Routine and Weasel Routine let the player choose what the card does, and a reboot lets them choose which way the robot faces when it lands. Either way the stream stops until the answer arrives.
 
-The service emits `game.decisionsChanged` twice for the same moment: to the chooser's [private room](#the-private-player-room) carrying the question and its legal options, and to everyone else in the [public room](#the-public-game-room) excluding them. Both carry `decisionPlayerId`, so every client knows who is being waited on. A `null` means nothing is pending.
+The service sends the chooser a private `game.decisionsChanged` and sends the other players a public version. Both carry `decisionPlayerId`, which is `null` when no answer is pending. The `decisionGroup` and its options go privately to the chooser. A staged reboot also carries public `rebootDecision` data for playback, including the available landing orientations.
+
+When a decision interrupts a card, both versions can carry `awaitingRegister` with the card owner's `playerId`, zero-based `registerIndex`, and original card `instruction`. Its `kind` is `card-choice` for an interactive card or `card-reboot` for a staged reboot during a card action. During a reboot, the card owner and the player choosing a landing orientation can differ.
 
 The chooser answers with:
 
@@ -445,6 +447,8 @@ Source: [figures/reconnect-recovery-success.mmd](figures/reconnect-recovery-succ
 
 ##### Failed connection state recovery
 If state recovery is unsuccessful, the client reinitializes by sending `membership.get {}`, the same command used for normal game initialization. If the user is still a game member, the service reattaches the connection to their existing player membership and returns the current authoritative state through `IN_GAME {initialization, user}`. The client replaces its local game state with this initialization before processing further game events.
+
+The public state in the reconnect snapshot can include `awaitingRegister`. During a staged reboot, it lets the client identify the executing card even after the reboot clears its slot. Only the chooser receives the pending `decisionGroup` in their private initialization.
 
 ![Failed connection state recovery sequence](figures/reconnect-recovery-failure.svg)
 

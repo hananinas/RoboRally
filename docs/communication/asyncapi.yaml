@@ -920,7 +920,9 @@ components:
 
     DecisionsChanged:
       name: game.decisionsChanged
-      description: Announces who the game is waiting for. Only the chooser receives the decision group.
+      description: >-
+        Announces who the game is waiting for and identifies the executing card
+        when applicable. Only the chooser receives the decision group.
       payload:
         type: object
         required: [gameId, decisionPlayerId]
@@ -931,6 +933,8 @@ components:
             oneOf:
               - $ref: '#/components/schemas/PlayerId'
               - type: 'null'
+          awaitingRegister:
+            $ref: '#/components/schemas/RegisterAwaitingDecision'
           decisionGroup:
             $ref: '#/components/schemas/DecisionGroup'
           rebootDecision:
@@ -1717,7 +1721,7 @@ components:
         registers:
           $ref: '#/components/schemas/PublicRegisters'
       description: >-
-        Public participation and submission status; never contains cards.
+        Public participation, submission status, and register visibility.
 
     RegistersChanged:
       type: object
@@ -1740,7 +1744,7 @@ components:
               status:
                 type: string
                 enum: [ EMPTY, HIDDEN ]
-          description: Occupancy-only slots after an accepted update; revealed instructions arrive through robot.actionResolved.
+          description: Five status-only slots in register order after an accepted update.
 
     PublicRegisters:
       type: array
@@ -1770,8 +1774,31 @@ components:
         not:
           required: [ instruction ]
       description: >-
-        One register slot in register order. EMPTY and HIDDEN carry only their status;
-        REVEALED carries the executed instruction.
+        One register slot in register order. EMPTY and HIDDEN carry only their
+        status. REVEALED carries the original instruction of a card awaiting a
+        choice, playing back, or already played.
+
+    RegisterAwaitingDecision:
+      type: object
+      additionalProperties: false
+      description: >-
+        Public identification of a card awaiting a choice or whose action has
+        a staged reboot. It gives the card's original instruction even after
+        its slot is cleared.
+      required: [ kind, playerId, registerIndex, instruction ]
+      properties:
+        kind:
+          type: string
+          enum: [ card-choice, card-reboot ]
+        playerId:
+          $ref: '#/components/schemas/PlayerId'
+        registerIndex:
+          type: integer
+          minimum: 0
+          maximum: 4
+          description: Zero-based index of the executing card's register.
+        instruction:
+          $ref: '#/components/schemas/Instruction'
 
     PublicGameState:
       description: >-
@@ -1796,6 +1823,8 @@ components:
           $ref: '#/components/schemas/ServerTime'
         programmingTimer:
           $ref: '#/components/schemas/ProgrammingTimer'
+        awaitingRegister:
+          $ref: '#/components/schemas/RegisterAwaitingDecision'
         rebootDecision:
           $ref: '#/components/schemas/RebootDecision'
         gameId:
