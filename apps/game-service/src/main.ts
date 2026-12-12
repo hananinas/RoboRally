@@ -14,6 +14,7 @@ import { openDatabase } from '@/infra/database'
 import { createGameRepository } from '@/infra/GameRepository'
 import { createMapRepository } from '@/infra/MapRepository'
 import { MapCatalog } from '@/maps/MapCatalog'
+import { MembershipRegistry } from '@/membership/MembershipRegistry'
 import { logError } from '@/logger'
 
 process.on('uncaughtExceptionMonitor', (error, origin) => {
@@ -26,9 +27,11 @@ const oidcClient = await createOidcClient(config.oidc)
 const sessionStore = createSessionStore({ oidcClient, refreshBufferSeconds: config.oidc.refreshBufferSeconds })
 const httpServer = createServer()
 const database = openDatabase(config.gameDataDir)
-const catalog = MapCatalog.load(createMapRepository(database))
-const colors = createColorRepository(database)
-const robotDesigns = createRobotDesignRepository(database)
+const mapCatalog = MapCatalog.load(createMapRepository(database))
+const colorRepository = createColorRepository(database)
+const robotDesignRepository = createRobotDesignRepository(database)
+const gameRepository = createGameRepository(database)
+const membershipRegistry = new MembershipRegistry()
 
 const httpApp = express()
 httpApp.use(createAuthRoutes({
@@ -37,19 +40,20 @@ httpApp.use(createAuthRoutes({
   kratosSettingsUrl: config.kratosSettingsUrl,
   refreshTokenTtlSeconds: config.refreshTokenTtlSeconds,
 }))
-httpApp.use(createMapRoutes(catalog))
-httpApp.use(createColorRoutes(colors))
-httpApp.use(createRobotDesignRoutes(robotDesigns))
+httpApp.use(createMapRoutes(mapCatalog))
+httpApp.use(createColorRoutes(colorRepository))
+httpApp.use(createRobotDesignRoutes(robotDesignRepository))
 httpServer.on('request', httpApp)
 
-const io = createGameSocketServer(
+const io = createGameSocketServer({
   httpServer,
   sessionStore,
-  createGameRepository(database),
-  catalog,
-  colors,
-  robotDesigns,
-)
+  membershipRegistry,
+  gameRepository,
+  mapCatalog,
+  colorRepository,
+  robotDesignRepository,
+})
 
 httpServer.listen(config.port, host, () => {
   console.log(`Game Service listening at http://${host}:${config.port}`)

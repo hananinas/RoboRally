@@ -11,13 +11,13 @@ export type GameRecorder = Readonly<{
 }>
 
 export type GameRecorderDeps = Readonly<{
-  repository: GameRepository
+  gameRepository: GameRepository
   game: Game
   mapId: string
   seats: () => Iterable<Seat>
 }>
 
-export function createGameRecorder({ repository, game, mapId, seats }: GameRecorderDeps): GameRecorder {
+export function createGameRecorder({ gameRepository, game, mapId, seats }: GameRecorderDeps): GameRecorder {
   function storedGame(): StoredGame {
     const snapshot = game.snapshot
     const stateByPlayerId = new Map(snapshot.players.map((state) => [state.playerId, state]))
@@ -48,11 +48,11 @@ export function createGameRecorder({ repository, game, mapId, seats }: GameRecor
       // would overwrite the last state in which players stood somewhere, and no
       // reader benefits from an empty board the status column already implies.
       if (game.players.length === 0) return
-      write('saveState', () => repository.saveRound(storedGame()))
+      write('saveState', () => gameRepository.saveRound(storedGame()))
     },
 
     saveFinished(winnerPlayerId) {
-      write('saveFinished', () => repository.saveFinished(storedGame(), winnerPlayerId))
+      write('saveFinished', () => gameRepository.saveFinished(storedGame(), winnerPlayerId))
     },
 
     saveAborted() {
@@ -60,11 +60,11 @@ export function createGameRecorder({ repository, game, mapId, seats }: GameRecor
       // is how a finished game normally empties. Recording an abort here would
       // replace the stored winner with nothing.
       if (game.winner !== undefined) return
-      write('saveAborted', () => repository.saveAborted(game.id))
+      write('saveAborted', () => gameRepository.saveAborted(game.id))
     },
 
     markPlayerLeft(playerId) {
-      write('markPlayerLeft', () => repository.markPlayerLeft(game.id, playerId))
+      write('markPlayerLeft', () => gameRepository.markPlayerLeft(game.id, playerId))
     },
   }
 }

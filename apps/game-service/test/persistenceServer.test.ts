@@ -39,7 +39,7 @@ describe('a game played over Socket.IO', () => {
       'up',
     ], { stdio: 'pipe' })
     database = openDatabase(dataDir)
-    ;({ server, sessionStore, url } = await startTestSocketServer({ repository: createGameRepository(database) }))
+    ;({ server, sessionStore, url } = await startTestSocketServer({ gameRepository: createGameRepository(database) }))
   })
 
   afterEach(async () => {

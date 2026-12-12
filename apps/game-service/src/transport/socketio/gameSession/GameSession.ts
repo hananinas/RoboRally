@@ -39,13 +39,13 @@ export class GameSession {
   private readonly recorder: GameRecorder
   private declaredWinner: Winner | null = null
 
-  constructor(io: GameSocketServer, game: Game, repository: GameRepository, mapId: string) {
+  constructor(io: GameSocketServer, game: Game, gameRepository: GameRepository, mapId: string) {
     this.io = io
     this.game = game
     this.publicRoom = `game:${game.id}:public`
 
     this.recorder = createGameRecorder({
-      repository, game, mapId, seats: () => this.seats.values(),
+      gameRepository, game, mapId, seats: () => this.seats.values(),
     })
     this.actionScheduler = createActionScheduler({
       io, game, publicRoom: this.publicRoom,

@@ -21,7 +21,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     clients = []
     createGame = vi.spyOn(GameFactory, 'createGame')
     maps = withAddableMaps()
-    ;({ server, sessionStore, url } = await startTestSocketServer({ catalog: maps.catalog }))
+    ;({ server, sessionStore, url } = await startTestSocketServer({ mapCatalog: maps.catalog }))
   })
   afterEach(async () => {
     for (const client of clients) client.disconnect()

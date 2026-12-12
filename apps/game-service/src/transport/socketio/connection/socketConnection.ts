@@ -38,12 +38,12 @@ export function recoveryError(registry: MembershipRegistry, userId: string, sock
 }
 
 export function validateSocketSession(context: SocketContext, socket: GameSocket, next: (error?: Error) => void): void {
-  const error = socket.recovered && recoveryError(context.registry, socket.data.user.userId, socket.id, socket.rooms)
+  const error = socket.recovered && recoveryError(context.membershipRegistry, socket.data.user.userId, socket.id, socket.rooms)
   next(error ? new Error(error) : undefined)
 }
 
 export function recoverSocketSession(context: SocketContext, socket: GameSocket): void {
-  const gameSession = context.registry.getCurrentGame(socket.data.user.userId)
+  const gameSession = context.membershipRegistry.getCurrentGame(socket.data.user.userId)
   if (!gameSession) return
   try {
     gameSession.reconnectIfRecovered(socket)

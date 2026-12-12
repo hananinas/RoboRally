@@ -26,7 +26,7 @@ function createRecorder() {
   const players = [addTestPlayer(game), addTestPlayer(game)]
   const seats = players.map((player, index) => seatFor(player, ['red', 'blue'][index]))
   const repository = createFakeGameRepository()
-  const recorder = createGameRecorder({ repository, game, mapId: MAP_ID, seats: () => seats })
+  const recorder = createGameRecorder({ gameRepository: repository, game, mapId: MAP_ID, seats: () => seats })
   return { game, players, repository, recorder }
 }
 
@@ -43,7 +43,7 @@ function createRecorderForWonGame() {
   resolveRobotAction(game)
   const repository = createFakeGameRepository()
   const seats = [seatFor(player, 'red')]
-  return { game, player, repository, recorder: createGameRecorder({ repository, game, mapId: MAP_ID, seats: () => seats }) }
+  return { game, player, repository, recorder: createGameRecorder({ gameRepository: repository, game, mapId: MAP_ID, seats: () => seats }) }
 }
 
 describe('gameRecorder', () => {

@@ -3,7 +3,7 @@ import { handleGetMembership, handleSocketDisconnect } from '@/transport/socketi
 import { handleSubmitDecisions, handleLeaveGame, handleSubmitProgram, handleUpdateRegisters, handleUpgradeDone, handleVote } from '@/transport/socketio/handlers/gameHandlers'
 import { handleClockGet } from '@/transport/socketio/handlers/clockHandlers'
 import { authenticateSocket, rejectExpiredSession, validateSocketSession, recoverSocketSession } from '@/transport/socketio/connection/socketConnection'
-import { MembershipRegistry } from '@/membership/MembershipRegistry'
+import type { MembershipRegistry } from '@/membership/MembershipRegistry'
 import type { Server as HttpServer } from 'node:http'
 import type {
   ClientToServerEvents,
@@ -31,22 +31,26 @@ export type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, {}, 
 
 export type SocketContext = {
   io: GameSocketServer
-  registry: MembershipRegistry
-  repository: GameRepository
-  catalog: MapCatalog
-  colors: ColorRepository
-  robotDesigns: RobotDesignRepository
+  membershipRegistry: MembershipRegistry
+  gameRepository: GameRepository
+  mapCatalog: MapCatalog
+  colorRepository: ColorRepository
+  robotDesignRepository: RobotDesignRepository
 }
 
-export function createGameSocketServer(
-  httpServer: HttpServer,
-  sessionStore: SessionStore,
-  repository: GameRepository,
-  catalog: MapCatalog,
-  colors: ColorRepository,
-  robotDesigns: RobotDesignRepository,
-): GameSocketServer {
-  const registry = new MembershipRegistry()
+export type GameSocketServerDeps = Readonly<
+  Omit<SocketContext, 'io'> & { httpServer: HttpServer; sessionStore: SessionStore }
+>
+
+export function createGameSocketServer({
+  httpServer,
+  sessionStore,
+  membershipRegistry,
+  gameRepository,
+  mapCatalog,
+  colorRepository,
+  robotDesignRepository,
+}: GameSocketServerDeps): GameSocketServer {
   const io = new Server<
     ClientToServerEvents,
     ServerToClientEvents,
@@ -56,10 +60,14 @@ export function createGameSocketServer(
     connectionStateRecovery: { skipMiddlewares: false },
     pingInterval: 1000,
     pingTimeout: 1000,
-    adapter: createAuthGatedAdapter(sessionStore, registry),
+    adapter: createAuthGatedAdapter(sessionStore, membershipRegistry),
   })
-  const context: SocketContext = { io, registry, repository, catalog, colors, robotDesigns }
-  httpServer.once('close', () => { for (const ctx of context.registry.games) ctx.actionScheduler.stop() })
+  const context: SocketContext = {
+    io, membershipRegistry, gameRepository, mapCatalog, colorRepository, robotDesignRepository,
+  }
+  httpServer.once('close', () => {
+    for (const session of context.membershipRegistry.games) session.actionScheduler.stop()
+  })
 
   io.use((socket, next) => authenticateSocket(sessionStore, socket, next))
 

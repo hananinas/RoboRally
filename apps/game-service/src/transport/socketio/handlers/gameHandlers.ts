@@ -24,7 +24,7 @@ import { publishProgramFinalized } from '@/transport/socketio/gameSession/progra
 import { presentRegistersChanged } from '@/transport/socketio/presenters/gamePresenter'
 
 function resolveActiveMember(context: SocketContext, socket: GameSocket, user: User) {
-  const gameSession = context.registry.getCurrentGame(user.userId)
+  const gameSession = context.membershipRegistry.getCurrentGame(user.userId)
   if (!gameSession) return err({ outcome: 'NOT_A_MEMBER' as const })
   return gameSession.isMember(socket)
     .map((seat) => ({ gameSession, player: seat.player }))
@@ -82,7 +82,7 @@ export function handleVote(
       const result = gameSession.castVote(player, payload.proposalId)
       if (result.isErr()) return ack({ outcome: result.error })
       const change = result.value
-      for (const userId of change?.removedUserIds ?? []) context.registry.clearActiveMembership(userId)
+      for (const userId of change?.removedUserIds ?? []) context.membershipRegistry.clearActiveMembership(userId)
       ack({ outcome: 'ACCEPTED' })
       change?.announce()
     },
@@ -98,18 +98,18 @@ export function handleLeaveGame(
   withValidatedRequest({
     socket, command: 'game.leave', schema: emptyRequestSchema, payload, acknowledge,
     resolve: (user) => {
-      const gameSession = context.registry.getCurrentGame(user.userId)
+      const gameSession = context.membershipRegistry.getCurrentGame(user.userId)
       return gameSession ? ok(gameSession) : err({ outcome: 'GAME_NOT_FOUND' as const })
     },
     run: (gameSession, ack) => {
       const result = gameSession.leave(socket)
       if (result.isErr()) return ack({ outcome: 'GAME_NOT_FOUND' })
       const departures = result.value
-      for (const userId of departures.removedUserIds) context.registry.clearActiveMembership(userId)
+      for (const userId of departures.removedUserIds) context.membershipRegistry.clearActiveMembership(userId)
       ack({ outcome: 'LEFT' })
       if (gameSession.seatCount === 0) {
         gameSession.actionScheduler.stop()
-        context.registry.removeGame(gameSession.game.id)
+        context.membershipRegistry.removeGame(gameSession.game.id)
       }
       departures.announce()
     },
