@@ -449,7 +449,7 @@ components:
         players:
           type: array
           minItems: 1
-          description: The roster in the order the members were seated, including those who left.
+          description: The roster as it last stood, ordered by username, including those who left.
           items: { $ref: '#/components/schemas/PastGamePlayer' }
 
     MapReference:
