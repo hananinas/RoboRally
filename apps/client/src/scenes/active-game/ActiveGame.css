@@ -547,8 +547,7 @@
   transition: scale var(--hud-card-motion-duration) var(--hud-card-motion-ease);
 }
 
-.program-card:disabled,
-.program-card[role="img"] {
+.program-card:disabled {
   cursor: default;
 }
 

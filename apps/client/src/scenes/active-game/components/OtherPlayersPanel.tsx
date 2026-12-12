@@ -25,8 +25,9 @@ function OtherPlayerRow({ player, checkpointCount, phase, paused }: PlaybackProp
   const [dismissed, setDismissed] = useState(false)
   const [dismissedRegister, setDismissedRegister] = useState<string | null>(null)
   const { activeRegister, handVersion, registerTimings } = player
-  const registerKey = activeRegister && `${handVersion}:${activeRegister.index}`
-  const executing = activeRegister !== null && !paused && player.connected
+  const activeSlot = activeRegister === null ? null : player.registers[activeRegister]
+  const registerKey = activeRegister === null ? null : `${handVersion}:${activeRegister}`
+  const executing = activeSlot?.status === 'REVEALED' && !paused && player.connected
   const expanded = ((hovered || focused) && !dismissed) ||
     (executing && registerKey !== dismissedRegister)
   useEffect(() => {
@@ -40,14 +41,12 @@ function OtherPlayerRow({ player, checkpointCount, phase, paused }: PlaybackProp
     window.addEventListener('keydown', dismiss)
     return () => window.removeEventListener('keydown', dismiss)
   }, [expanded, registerKey])
-  const slots = player.registers.map((register, index) => {
-    const slot = activeRegister?.index === index
-      ? { status: 'REVEALED' as const, instruction: activeRegister.instruction } : register
-    return { slot, filled: slot.status !== 'EMPTY', label: slotLabel(slot), state: registerTimings[index] }
-  })
+  const slots = player.registers.map((slot, index) => ({
+    slot, filled: slot.status !== 'EMPTY', label: slotLabel(slot), state: registerTimings[index],
+  }))
   const filled = slots.filter((slot) => slot.filled).length
   const status = !player.connected ? 'Reconnecting'
-    : executing ? `${cardPresentation[activeRegister.instruction].label} · executing`
+    : executing ? `${slotLabel(activeSlot)} · executing`
       : phase === 'EXECUTING' ? 'Waiting'
         : player.programSubmitted ? 'Ready' : `${filled}/5 programmed`
   const registersLabel = slots.map(({ label, state }, index) =>

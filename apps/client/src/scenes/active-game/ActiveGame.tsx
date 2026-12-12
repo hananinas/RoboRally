@@ -143,8 +143,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             {!gameOver && (
               <RegisterPanel
                 registers={displayedRegisters}
-                activeRegister={ownRegisterPlayback?.activeRegister?.index ?? null}
-                activeInstruction={ownRegisterPlayback?.activeRegister?.instruction}
+                activeRegister={ownRegisterPlayback?.activeRegister ?? null}
                 executing={registerPlayback.phase === 'EXECUTING'}
                 registerTimings={ownRegisterPlayback?.registerTimings}
                 disabled={disabled}

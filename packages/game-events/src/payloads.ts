@@ -119,7 +119,6 @@ export type EnvironmentStepKind = EnvironmentStepResolved['kind']
 
 export type RegisterRef = Readonly<{ playerId: PlayerId; registerIndex: number }>
 export type RegisterAwaitingDecision = RegisterRef & Readonly<{
-  kind: 'card-choice' | 'card-reboot'
   instruction: Instruction
 }>
 

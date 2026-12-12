@@ -197,20 +197,12 @@ export class Game {
   }
 
   get awaitingRegister(): RegisterAwaitingDecision | undefined {
-    const step = this.pendingRebootAction?.step
-    if (step) {
-      if (step.type !== 'robot') return undefined
-      const { playerId, registerIndex, action } = step.result
-      if (!this.roster.players.some((player) => player.id === playerId)) return undefined
-      return { kind: 'card-reboot', playerId, registerIndex, instruction: action.card.instruction }
-    }
-
     const group = this.decisionState?.group
     if (!group) return undefined
     const { playerId } = group
     const { registerIndex } = group.decisions[0]
     const card = this.roster.requirePlayer(playerId).registers.cardAt(UnsignedInteger(registerIndex))
-    return { kind: 'card-choice', playerId, registerIndex, instruction: card.instruction }
+    return { playerId, registerIndex, instruction: card.instruction }
   }
 
   get players(): readonly Player[] {

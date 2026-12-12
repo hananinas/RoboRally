@@ -1,4 +1,3 @@
-import type { Instruction } from '@robo-rally/game-events'
 import {
   registersAreFilled,
   type ClientGameState,
@@ -8,14 +7,13 @@ import {
 } from '../gameState.ts'
 import Panel from './Panel.tsx'
 import { cardPresentation } from './cardInstructions.ts'
-import ProgramCard, { ProgramCardFace } from './ProgramCard.tsx'
+import ProgramCard from './ProgramCard.tsx'
 import ProgrammingCountdown from './ProgrammingCountdown.tsx'
 import type useCardDrag from './useCardDrag.ts'
 
 type RegisterPanelProps = {
   registers: Registers
   activeRegister: number | null
-  activeInstruction?: Instruction
   executing?: boolean
   registerTimings?: readonly RegisterTiming[]
   disabled: boolean
@@ -34,7 +32,6 @@ type RegisterSlotProps = {
   card: Card | null
   index: number
   active: boolean
-  activeInstruction?: Instruction
   dropTarget: boolean
   played: boolean
   disabled: boolean
@@ -48,7 +45,6 @@ function RegisterSlot({
   card,
   index,
   active,
-  activeInstruction,
   dropTarget,
   played,
   disabled,
@@ -67,14 +63,14 @@ function RegisterSlot({
       <div
         className="register__card register-card"
         data-register-index={registerIndex}
-        data-empty={(!card && !activeInstruction) || dragging || undefined}
+        data-empty={!card || dragging || undefined}
         data-drop-target={dropTarget || undefined}
         data-active={active || undefined}
         data-played={played || undefined}
         data-pending-delete={pendingDelete || undefined}
       >
         <span className="register-card__number">{index + 1}</span>
-        {card ? (
+        {card && (
           <ProgramCard
             card={card}
             size="register"
@@ -83,10 +79,6 @@ function RegisterSlot({
             dragging={dragging}
             {...dragHandlers(card)}
           />
-        ) : activeInstruction && (
-          <span className="program-card program-card--register" role="img" aria-label={cardPresentation[activeInstruction].label}>
-            <ProgramCardFace instruction={activeInstruction} />
-          </span>
         )}
       </div>
     </li>
@@ -97,7 +89,6 @@ function RegisterSlot({
 function RegisterPanel({
   registers,
   activeRegister,
-  activeInstruction,
   executing = false,
   registerTimings,
   disabled,
@@ -131,7 +122,6 @@ function RegisterPanel({
             card={card}
             index={index}
             active={index === activeRegister}
-            activeInstruction={index === activeRegister ? activeInstruction : undefined}
             dropTarget={index === drag?.registerTarget?.index}
             played={card !== null && registerTimings?.[index] === 'past'}
             disabled={disabled}

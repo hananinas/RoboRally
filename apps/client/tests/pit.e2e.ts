@@ -96,7 +96,7 @@ async function expectStill(tank: Locator) {
   expect(midway).toBe(start)
 }
 
-test('highlights the pushing card until the pushed robot finishes rebooting', async ({ page, game }) => {
+test('ends the pushing card highlight when the pushed robot starts to reboot', async ({ page, game }) => {
   await openPitBoard(page, game, { x: 5, y: 4 }, { x: 5, y: 6 })
   const pusher = page.locator(`[data-robot-id="${OTHER_ROBOT_ID}"]`).first()
   const faller = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
@@ -125,9 +125,11 @@ test('highlights the pushing card until the pushed robot finishes rebooting', as
   await expect(panel).toHaveCount(0)
   await page.clock.runFor(350)
   await expect(faller).toHaveAttribute('data-playback-phase', 'pit-fall')
+  await expect(card).not.toHaveAttribute('data-active', 'true')
+  await expect(card).toHaveAttribute('data-played', 'true')
   await page.clock.runFor(450)
   await expect(panel.getByRole('heading')).toHaveText('Reboot · Register 1')
-  await expect(card).toHaveAttribute('data-active', 'true')
+  await expect(card).not.toHaveAttribute('data-active', 'true')
   await expect(page.locator('.register[aria-current="step"]')).toHaveCount(0)
   await panel.getByRole('button', { name: 'Done' }).click()
 
@@ -143,7 +145,7 @@ test('highlights the pushing card until the pushed robot finishes rebooting', as
       pushedRobots: [{ robotId: ROBOT_ID, position: { coordinate: completed.landedAt, orientation: 'NORTH' } }],
     }],
   })
-  await expect(card).toHaveAttribute('data-active', 'true')
+  await expect(card).not.toHaveAttribute('data-active', 'true')
   await page.clock.runFor(900)
   await expect(faller).not.toHaveAttribute('data-playback-phase')
   await page.clock.runFor(150)
@@ -152,7 +154,7 @@ test('highlights the pushing card until the pushed robot finishes rebooting', as
 })
 
 for (const viewer of ['owner', 'observer'] as const) {
-  test(`restores the self-reboot card for the ${viewer} on reconnect`, async ({ page, game }) => {
+  test(`restores reboot playback for the ${viewer} on reconnect`, async ({ page, game }) => {
     const owner = viewer === 'owner'
     const playerId = owner ? PLAYER_ID : OTHER_PLAYER_ID
     const robotId = owner ? ROBOT_ID : OTHER_ROBOT_ID
@@ -164,7 +166,7 @@ for (const viewer of ['owner', 'observer'] as const) {
       orientation: 'NORTH', options: ['NORTH', 'EAST', 'SOUTH', 'WEST'], fellAt,
     } as const
     const action = {
-      ...ROUND[1], playerId, robotId, instruction: 'AGAIN',
+      ...ROUND[1], playerId, robotId,
       position: { coordinate: { x: 5, y: 4 }, orientation: 'NORTH' }, reboots: [],
     } as const
     const pending = await game.control({
@@ -180,14 +182,10 @@ for (const viewer of ['owner', 'observer'] as const) {
     })
     await reconnect(page)
 
-    const card = (owner ? page.locator('.register__card')
-      : page.getByRole('group', { name: /^Pusher,/ }).locator('.other-player__slot')).nth(1)
+    const activeCards = page.locator('.register__card[data-active], .other-player__slot[data-active]')
     const robot = page.locator(`[data-robot-id="${robotId}"]`).first()
     await expect(robot).toHaveAttribute('data-playback-phase', 'pit-enter')
-    await expect(card).toHaveAttribute('data-active', 'true')
-    await expect(card.locator('.program-card__icon')).toBeVisible()
-    if (owner) await expect(card.getByRole('img', { name: 'Again' })).toBeVisible()
-    else await expect(card).toContainText('Again')
+    await expect(activeCards).toHaveCount(0)
 
     await page.clock.runFor(350)
     await expect(robot).toHaveAttribute('data-playback-phase', 'pit-fall')
@@ -200,7 +198,7 @@ for (const viewer of ['owner', 'observer'] as const) {
     } else {
       await expect(panel).toHaveText('Waiting for Pusher to choose.')
     }
-    await expect(card).toHaveAttribute('data-active', 'true')
+    await expect(activeCards).toHaveCount(0)
 
     const completed = { robotId, fellAt, landedAt: { x: 1, y: 9 }, orientation: 'NORTH' } as const
     await game.control({ type: 'decision-group', completedReboot: completed })
@@ -213,14 +211,12 @@ for (const viewer of ['owner', 'observer'] as const) {
       }],
     })
     await page.clock.runFor(450)
-    await expect(card).toHaveAttribute('data-active', 'true')
     await expect(robot).toHaveAttribute('data-playback-phase', 'pit-respawn')
     await page.clock.runFor(450)
     await expect(robot).not.toHaveAttribute('data-playback-phase')
     await page.clock.runFor(150)
     await expect(robot).toHaveAttribute('data-board-tile', '1,9')
-    await expect(card).not.toHaveAttribute('data-active', 'true')
-    await expect(card).toHaveAttribute('data-empty', 'true')
+    await expect(activeCards).toHaveCount(0)
   })
 }
 
