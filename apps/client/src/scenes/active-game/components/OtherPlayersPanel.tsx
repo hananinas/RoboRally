@@ -1,4 +1,4 @@
-import type { GamePhase, PublicRegisterSlot, RegisterRef } from '@robo-rally/game-events'
+import type { GamePhase, Instruction, PublicRegisterSlot, RegisterRef } from '@robo-rally/game-events'
 import { useEffect, useState } from 'react'
 import type { OpponentPlayer } from '../gameState.ts'
 import { cardPresentation } from './cardInstructions.ts'
@@ -15,7 +15,7 @@ type RegisterPlayback = RegisterRef & { handVersion?: number }
 
 type PlaybackProps = {
   phase: GamePhase
-  currentRegister: RegisterPlayback | null
+  currentRegister: (RegisterPlayback & { instruction: Instruction }) | null
   pendingRegisters: readonly RegisterPlayback[]
   paused: boolean
 }
@@ -31,7 +31,8 @@ function OtherPlayerRow({ player, checkpointCount, phase, currentRegister, pendi
   const currentRoundRegister = currentRegister?.handVersion === player.registerHandVersion ? currentRegister : null
   const activeIndex = phase === 'EXECUTING' && currentRoundRegister?.playerId === player.playerId
     ? currentRoundRegister.registerIndex : null
-  const activeSlot = activeIndex === null ? null : player.registers[activeIndex]
+  const activeSlot = activeIndex === null || !currentRoundRegister ? null
+    : { status: 'REVEALED' as const, instruction: currentRoundRegister.instruction }
   const registerKey = activeIndex === null ? null : `${player.registerHandVersion}:${activeIndex}`
   const executing = activeSlot?.status === 'REVEALED' && !paused && player.connected
   const expanded = ((hovered || focused) && !dismissed) ||
@@ -56,12 +57,10 @@ function OtherPlayerRow({ player, checkpointCount, phase, currentRegister, pendi
           register.playerId === player.playerId && register.registerIndex === index)) return 'future'
     return 'past'
   }
-  const slots = player.registers.map((slot, index) => ({
-    slot,
-    filled: slot.status !== 'EMPTY',
-    label: slotLabel(slot),
-    state: timing(slot, index),
-  }))
+  const slots = player.registers.map((register, index) => {
+    const slot = index === activeIndex && activeSlot ? activeSlot : register
+    return { slot, filled: slot.status !== 'EMPTY', label: slotLabel(slot), state: timing(slot, index) }
+  })
   const filled = slots.filter((slot) => slot.filled).length
   const status = !player.connected ? 'Reconnecting'
     : executing ? `${cardPresentation[activeSlot.instruction].label} · executing`

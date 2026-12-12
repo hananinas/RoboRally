@@ -223,20 +223,6 @@ test('keeps an opponent’s Weasel Routine highlighted from reveal through playb
   const card = ada.locator('.other-player__slot').first()
   const panel = page.getByRole('region', { name: 'Player Interaction Console' })
   await game.control({
-    type: 'registers-changed',
-    payload: {
-      gameId: GAME_ID, playerId: ADA_ID, choosingRegisterIndex: 0,
-      registers: [
-        { status: 'REVEALED', instruction: 'WEASEL_ROUTINE' },
-        { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' },
-      ],
-    },
-  })
-  await expect(card).toContainText('Weasel Routine')
-  await expect(card).toHaveAttribute('data-active', 'true')
-  await expect(panel).toHaveCount(0)
-
-  await game.control({
     type: 'decision-group',
     group: {
       id: '11111111-1111-4111-8111-111111111114',
@@ -247,6 +233,8 @@ test('keeps an opponent’s Weasel Routine highlighted from reveal through playb
       }],
     },
   })
+  await expect(card).toContainText('Weasel Routine')
+  await expect(card).toHaveAttribute('data-active', 'true')
   await expect(panel).toHaveText('Waiting for Ada to choose.')
   await expect(panel.getByRole('button')).toHaveCount(0)
   await expect(card).toHaveCSS('opacity', '1')
@@ -294,13 +282,14 @@ test('keeps a played opponent register faded while the next round reveals the sa
 
   await game.control({ type: 'deal' })
   await game.control({
-    type: 'registers-changed',
-    payload: {
-      gameId: GAME_ID, playerId: ADA_ID, choosingRegisterIndex: 0,
-      registers: [
-        { status: 'REVEALED', instruction: 'WEASEL_ROUTINE' },
-        { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' },
-      ],
+    type: 'decision-group',
+    group: {
+      id: '11111111-1111-4111-8111-111111111114',
+      playerId: ADA_ID,
+      decisions: [{
+        id: '11111111-1111-4111-8111-111111111115',
+        kind: 'card', registerIndex: 0, instruction: 'WEASEL_ROUTINE', options: ['TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
+      }],
     },
   })
   await game.control({

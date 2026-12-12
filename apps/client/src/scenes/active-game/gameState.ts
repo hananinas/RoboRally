@@ -305,7 +305,8 @@ function updatePlayback(state: ClientGameState, playback: RobotPlaybackState): C
     ...state,
     playback,
     cardAwaitingPlayback: choicePlaying ? null : awaiting,
-    playbackRegisters: playback.active ? (active?.publicRegisters ?? state.playbackRegisters) : null,
+    playbackRegisters: playback.active || playback.rebootingRegister
+      ? (active?.publicRegisters ?? state.playbackRegisters) : null,
     playbackProgram: active?.program ?? (state.decisionPlayerId ? state.registers : state.playbackProgram),
   }
 }
@@ -347,13 +348,19 @@ export function gameStateReducer(
 
       const { decisionGroup, decisionPlayerId, awaitingRegister, rebootDecision, completedReboot, startedAction } = event.payload
       const ready = decisionPlayerId ? enterActivation(state) : state
+      const cardChoice = awaitingRegister?.kind === 'card-choice' ? awaitingRegister : undefined
       let next: ClientGameState = {
         ...ready,
         decisionGroup: decisionGroup ?? null,
         decisionPlayerId,
         // The decision can clear before its action comes through the playback queue.
-        cardAwaitingPlayback: awaitingRegister?.kind === 'card-choice'
-          ? { ...awaitingRegister, handVersion: ready.handVersion } : ready.cardAwaitingPlayback,
+        cardAwaitingPlayback: cardChoice ? { ...cardChoice, handVersion: ready.handVersion } : ready.cardAwaitingPlayback,
+        players: cardChoice ? ready.players.map((player) => {
+          if (player.playerId !== cardChoice.playerId) return player
+          const registers: [...PublicRegisters] = [...player.registers]
+          registers[cardChoice.registerIndex] = { status: 'REVEALED', instruction: cardChoice.instruction }
+          return { ...player, registers }
+        }) : ready.players,
         rebootDecision: rebootDecision ?? null,
         submittingDecisions: false,
         error: null,
@@ -385,18 +392,13 @@ export function gameStateReducer(
     case 'error':
       return { ...state, submittingDecisions: false, error: event.message }
     case 'registers-changed': {
-      const { gameId, playerId, registers, choosingRegisterIndex } = event.payload
+      const { gameId, playerId, registers } = event.payload
       if (gameId !== state.assignment?.gameId) return state
       if (!state.players.some((player) => player.playerId === playerId)) return state
 
-      const revealsChoice = choosingRegisterIndex !== undefined && registers[choosingRegisterIndex]?.status === 'REVEALED'
-      const ready = revealsChoice ? enterActivation(state) : state
-
       return {
-        ...ready,
-        cardAwaitingPlayback: revealsChoice
-          ? { playerId, registerIndex: choosingRegisterIndex, handVersion: ready.handVersion } : ready.cardAwaitingPlayback,
-        players: ready.players.map((player) => player.playerId === playerId ? { ...player, registers } : player),
+        ...state,
+        players: state.players.map((player) => player.playerId === playerId ? { ...player, registers } : player),
       }
     }
     case 'program-submitted': {
@@ -516,6 +518,10 @@ export function gameStateReducer(
           programSubmitted: player.programSubmitted,
           registers: player.registers,
         })),
+        playbackRegisters: awaitingRegister?.kind === 'card-reboot' ? {
+          handVersion,
+          players: new Map(snapshot.players.map((player) => [player.playerId, player.registers])),
+        } : null,
         playback: {
           ...createRobotPlaybackState(snapshot.robots, snapshot.players),
           rebootingRegister: awaitingRegister?.kind === 'card-reboot' ? { ...awaitingRegister, handVersion } : null,
@@ -550,7 +556,8 @@ export function gameStateReducer(
           event.action.registerIndex >= REGISTER_COUNT ||
           !state.playback.robots.some((robot) => robot.robotId === event.action.robotId ||
             event.action.pushedRobots.some((pushed) => pushed.robotId === robot.robotId))) return state
-      const registers: [...PublicRegisters] | null = player ? [...player.registers] : null
+      // Staged reboots already revealed the card. A reconnect can have an empty, cancelled program.
+      const registers: [...PublicRegisters] | null = player && !event.action.rebootsStaged ? [...player.registers] : null
       if (registers) registers[event.action.registerIndex] = { status: 'REVEALED', instruction: event.action.instruction }
       const next = adoptPendingHand(state)
       const players = player && registers ? next.players.map((candidate) => candidate.playerId === player.playerId

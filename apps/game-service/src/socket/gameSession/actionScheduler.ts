@@ -1,7 +1,7 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
 import type { ActivationProgress, Game, PlayerId } from '@/domain/game/index'
 import type { RebootResult, StartedAction } from '@/domain/game/Game'
-import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
+import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRebootEffect, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
 import type { GameSocketServer } from '@/socket/gameServer'
 import { logError } from '@/logger'
 
@@ -62,16 +62,9 @@ export function createActionScheduler(
       io.to(publicRoom).emit('game.decisionsChanged', update)
       return
     }
-    const chooser = game.players.find(({ id }) => id === decisionGroup.playerId)!
-    const room = playerRoom(chooser.id)
-    if (decision?.kind === 'card') {
-      io.to(publicRoom).emit('game.registersChanged', {
-        ...presentRegistersChanged(game, chooser), choosingRegisterIndex: decision.registerIndex,
-      })
-    }
-    // A broadcast can disconnect an expired session and trigger a vote that removes the chooser.
-    if (game.pendingDecisions !== decisionGroup) return
+    const room = playerRoom(decisionGroup.playerId)
     io.to(publicRoom).except(room).emit('game.decisionsChanged', update)
+    // A broadcast can disconnect an expired session and trigger a vote that removes the chooser.
     if (game.pendingDecisions === decisionGroup) {
       io.to(room).emit('game.decisionsChanged', { ...update, decisionGroup })
     }

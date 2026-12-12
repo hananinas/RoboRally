@@ -116,11 +116,24 @@ function setDecisionGroup(
   const decision = group?.decisions[0]
   const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
   const awaitingRegister = decision?.kind === 'card' && group
-    ? { kind: 'card-choice' as const, playerId: group.playerId, registerIndex: decision.registerIndex }
+    ? {
+      kind: 'card-choice' as const, playerId: group.playerId, registerIndex: decision.registerIndex,
+      instruction: group.playerId === PLAYER_ID
+        ? fixture.program[decision.registerIndex]?.instruction ?? decision.instruction : decision.instruction,
+    }
     : startedAction && !('kind' in startedAction)
-      ? { kind: 'card-reboot' as const, playerId: startedAction.playerId, registerIndex: startedAction.registerIndex }
+      ? {
+        kind: 'card-reboot' as const, playerId: startedAction.playerId, registerIndex: startedAction.registerIndex,
+        instruction: startedAction.instruction,
+      }
       : undefined
-  fixture.state = { ...fixture.state, decisionPlayerId, awaitingRegister, rebootDecision, phase: 'EXECUTING' }
+  const players = awaitingRegister?.kind === 'card-choice' ? fixture.state.players.map((player) => {
+    if (player.playerId !== awaitingRegister.playerId) return player
+    const registers: [...typeof player.registers] = [...player.registers]
+    registers[awaitingRegister.registerIndex] = { status: 'REVEALED', instruction: awaitingRegister.instruction }
+    return { ...player, registers }
+  }) : fixture.state.players
+  fixture.state = { ...fixture.state, decisionPlayerId, awaitingRegister, rebootDecision, phase: 'EXECUTING', players }
   const decisionGroup = group?.playerId === PLAYER_ID ? group : undefined
   for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup, awaitingRegister, rebootDecision, completedReboot, startedAction })
 }

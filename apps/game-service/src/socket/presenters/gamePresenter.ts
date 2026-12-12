@@ -201,7 +201,9 @@ export function presentInitialization(game: Game, player: Player, state: PublicG
 }
 
 export function presentRegistersChanged(game: Game, player: Player): RegistersChanged {
-  return { gameId: game.id, playerId: player.id, registers: presentRegisters(game, player) }
+  const registers: readonly RegistersChanged['registers'][number][] = player.registers.slots.map((card) =>
+    ({ status: card === null ? 'EMPTY' : 'HIDDEN' }))
+  return { gameId: game.id, playerId: player.id, registers: registers as RegistersChanged['registers'] }
 }
 
 export function presentPlayerConnectionChanged(game: Game, player: Player, connected: boolean): PlayerConnectionChanged {

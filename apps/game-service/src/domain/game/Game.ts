@@ -200,13 +200,17 @@ export class Game {
     const step = this.pendingRebootAction?.step
     if (step) {
       if (step.type !== 'robot') return undefined
-      const { playerId, registerIndex } = step.result
+      const { playerId, registerIndex, action } = step.result
       if (!this.roster.players.some((player) => player.id === playerId)) return undefined
-      return { kind: 'card-reboot', playerId, registerIndex }
+      return { kind: 'card-reboot', playerId, registerIndex, instruction: action.card.instruction }
     }
 
     const group = this.decisionState?.group
-    return group && { kind: 'card-choice', playerId: group.playerId, registerIndex: group.decisions[0].registerIndex }
+    if (!group) return undefined
+    const { playerId } = group
+    const { registerIndex } = group.decisions[0]
+    const card = this.roster.requirePlayer(playerId).registers.cardAt(UnsignedInteger(registerIndex))
+    return { kind: 'card-choice', playerId, registerIndex, instruction: card.instruction }
   }
 
   get players(): readonly Player[] {

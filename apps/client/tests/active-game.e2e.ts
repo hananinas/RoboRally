@@ -917,19 +917,6 @@ test('highlights an interactive register from the choice through action playback
   await expect(slot.getByRole('button', { name: /Sandbox Routine/ })).toBeVisible()
 
   await game.control({
-    type: 'registers-changed',
-    payload: {
-      gameId: GAME_ID,
-      playerId: PLAYER_ID,
-      choosingRegisterIndex: 0,
-      registers: [
-        { status: 'REVEALED', instruction: sandbox.instruction },
-        { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' },
-      ],
-    },
-  })
-  await expect(slot).toHaveAttribute('aria-current', 'step')
-  await game.control({
     type: 'decision-group',
     rejectFirstReply: true,
     group: { id: '11111111-1111-4111-8111-111111111114', playerId: PLAYER_ID, decisions: [sandbox] },

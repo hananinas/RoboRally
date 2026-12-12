@@ -1,6 +1,7 @@
 import type {
   Card,
   EnvironmentStepResolved,
+  Instruction,
   Orientation,
   PlayerId,
   PublicRegisters,
@@ -29,7 +30,7 @@ export type ResolvedRobotAction = RobotActionResolved & Readonly<{
   publicRegisters?: PlaybackRegisters
   startsStagedReboot?: true
 }>
-export type PlaybackRegister = RegisterRef & Readonly<{ handVersion: number }>
+export type PlaybackRegister = RegisterRef & Readonly<{ handVersion: number; instruction: Instruction }>
 export type PlaybackRegisters = Readonly<{
   handVersion: number
   players: ReadonlyMap<PlayerId, PublicRegisters>
@@ -408,7 +409,7 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
       phases: livePhases,
       lastRegister: register ?? state.lastRegister,
       rebootingRegister: register && !('kind' in action) && action.startsStagedReboot
-        ? { playerId: action.playerId, registerIndex: register.index, handVersion: register.handVersion }
+        ? { playerId: action.playerId, registerIndex: register.index, handVersion: register.handVersion, instruction: action.instruction }
         : continuingReboot,
       checkpoints,
     }, action)

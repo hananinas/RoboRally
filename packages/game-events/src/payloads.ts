@@ -118,7 +118,10 @@ export type EnvironmentStepResolved = Readonly<{
 export type EnvironmentStepKind = EnvironmentStepResolved['kind']
 
 export type RegisterRef = Readonly<{ playerId: PlayerId; registerIndex: number }>
-export type RegisterAwaitingDecision = RegisterRef & Readonly<{ kind: 'card-choice' | 'card-reboot' }>
+export type RegisterAwaitingDecision = RegisterRef & Readonly<{
+  kind: 'card-choice' | 'card-reboot'
+  instruction: Instruction
+}>
 
 export type PublicGameState = Readonly<{
   gameId: GameId
@@ -269,9 +272,12 @@ export type UpdateRegistersResult = Readonly<{
 export type RegistersChanged = Readonly<{
   gameId: GameId
   playerId: PlayerId
-  registers: PublicRegisters
-  choosingRegisterIndex?: number
+  registers: readonly [
+    RegisterOccupancy, RegisterOccupancy, RegisterOccupancy, RegisterOccupancy, RegisterOccupancy,
+  ]
 }>
+
+type RegisterOccupancy = Readonly<{ status: 'EMPTY' | 'HIDDEN' }>
 
 export type CardDecision = Readonly<{
   id: string

@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, openGame, playRegisterPreview, test } from './game-fixture.ts'
 import { GAME_ID, OTHER_PLAYER_ID, OTHER_ROBOT_ID, PLAYER_ID, ROBOT_ID, type FixtureControl, type FixtureSnapshot } from './game-fixture-data.ts'
+import { reconnect } from './browserClient.ts'
 
 const ROUND = [
   {
@@ -149,6 +150,79 @@ test('highlights the pushing card until the pushed robot finishes rebooting', as
   await expect(card).toHaveAttribute('data-played', 'true')
   await expect(card).not.toHaveAttribute('data-active', 'true')
 })
+
+for (const viewer of ['owner', 'observer'] as const) {
+  test(`restores the self-reboot card for the ${viewer} on reconnect`, async ({ page, game }) => {
+    const owner = viewer === 'owner'
+    const playerId = owner ? PLAYER_ID : OTHER_PLAYER_ID
+    const robotId = owner ? ROBOT_ID : OTHER_ROBOT_ID
+    await openPitBoard(page, game, { x: 5, y: 3 }, { x: 5, y: 4 })
+    const id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    const fellAt = { x: 5, y: 3 }
+    const choice = {
+      id, kind: 'reboot', robotId, registerIndex: 1,
+      orientation: 'NORTH', options: ['NORTH', 'EAST', 'SOUTH', 'WEST'], fellAt,
+    } as const
+    const action = {
+      ...ROUND[1], playerId, robotId, instruction: 'AGAIN',
+      position: { coordinate: { x: 5, y: 4 }, orientation: 'NORTH' }, reboots: [],
+    } as const
+    const pending = await game.control({
+      type: 'decision-group', group: { id, playerId, decisions: [choice] }, startedAction: action,
+    })
+    await game.control({
+      type: 'joined-state', hand: owner ? [] : pending.cards, programSubmitted: false,
+      state: {
+        ...pending.state,
+        robots: pending.state.robots.map((robot) => robot.robotId === robotId
+          ? { ...robot, position: action.position } : robot),
+      },
+    })
+    await reconnect(page)
+
+    const card = (owner ? page.locator('.register__card')
+      : page.getByRole('group', { name: /^Pusher,/ }).locator('.other-player__slot')).nth(1)
+    const robot = page.locator(`[data-robot-id="${robotId}"]`).first()
+    await expect(robot).toHaveAttribute('data-playback-phase', 'pit-enter')
+    await expect(card).toHaveAttribute('data-active', 'true')
+    await expect(card.locator('.program-card__icon')).toBeVisible()
+    if (owner) await expect(card.getByRole('img', { name: 'Again' })).toBeVisible()
+    else await expect(card).toContainText('Again')
+
+    await page.clock.runFor(350)
+    await expect(robot).toHaveAttribute('data-playback-phase', 'pit-fall')
+    await page.clock.runFor(450)
+    const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+    if (owner) {
+      const done = panel.getByRole('button', { name: 'Done' })
+      await expect(done).toBeVisible()
+      await done.click()
+    } else {
+      await expect(panel).toHaveText('Waiting for Pusher to choose.')
+    }
+    await expect(card).toHaveAttribute('data-active', 'true')
+
+    const completed = { robotId, fellAt, landedAt: { x: 1, y: 9 }, orientation: 'NORTH' } as const
+    await game.control({ type: 'decision-group', completedReboot: completed })
+    await expect(robot).toHaveAttribute('data-playback-phase', 'pit-respawn')
+    await game.control({
+      type: 'round',
+      actions: [{
+        ...action, rebootsStaged: true, reboots: [completed],
+        position: { coordinate: completed.landedAt, orientation: completed.orientation },
+      }],
+    })
+    await page.clock.runFor(450)
+    await expect(card).toHaveAttribute('data-active', 'true')
+    await expect(robot).toHaveAttribute('data-playback-phase', 'pit-respawn')
+    await page.clock.runFor(450)
+    await expect(robot).not.toHaveAttribute('data-playback-phase')
+    await page.clock.runFor(150)
+    await expect(robot).toHaveAttribute('data-board-tile', '1,9')
+    await expect(card).not.toHaveAttribute('data-active', 'true')
+    await expect(card).toHaveAttribute('data-empty', 'true')
+  })
+}
 
 test('opens the choice after the fall, then clears the pad and plays the respawn once', async ({ page, game }) => {
   const pad = { x: 1, y: 9 }

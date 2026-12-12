@@ -161,10 +161,8 @@ describe('started game membership over Socket.IO', () => {
     })
     const { members: [first, observer], initializations: [initial, other] } = await startGame(['First', 'Observer'])
     const outsider = await connect('Outside')
-    const reveals: RegistersChanged[] = []
-    observer.on('game.registersChanged', (event) => {
-      if (event.choosingRegisterIndex !== undefined) reveals.push(event)
-    })
+    const occupancy: RegistersChanged[] = []
+    observer.on('game.registersChanged', (event) => occupancy.push(event))
     const waiting = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) =>
       observer.once('game.decisionsChanged', resolve),
     )
@@ -176,13 +174,16 @@ describe('started game membership over Socket.IO', () => {
     expect(await observer.emitWithAck('program.submit', submitProgramSchema.parse({
       cardIds: observerCards.map(({ id }) => id),
     }))).toEqual({ outcome: 'ACCEPTED' })
-    const { decisionGroup } = await announced
-    const awaitingRegister = { kind: 'card-choice', playerId: initial.assignment.playerId, registerIndex: 0 }
+    const { decisionGroup, awaitingRegister: ownerRegister } = await announced
+    const awaitingRegister = { kind: 'card-choice', playerId: initial.assignment.playerId, registerIndex: 0, instruction: routine }
+    expect(ownerRegister).toEqual(awaitingRegister)
     expect(await waiting).toEqual({
       gameId: initial.assignment.gameId, decisionPlayerId: initial.assignment.playerId, awaitingRegister,
     })
-    expect(reveals).toMatchObject([{ playerId: initial.assignment.playerId, choosingRegisterIndex: 0 }])
-    expect(reveals[0].registers[0]).toEqual({ status: 'REVEALED', instruction: routine })
+    expect(occupancy).toEqual([initial, other].map(({ assignment }) => ({
+      gameId: assignment.gameId, playerId: assignment.playerId,
+      registers: Array.from({ length: 5 }, () => ({ status: 'HIDDEN' })),
+    })))
     const observerSnapshot = await getSnapshot(observer)
     expect(observerSnapshot.decisionGroup).toBeUndefined()
     expect(observerSnapshot.state.awaitingRegister).toEqual(awaitingRegister)
@@ -208,8 +209,10 @@ describe('started game membership over Socket.IO', () => {
     })
     expect(await returning.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'ACCEPTED' })
     expect(await acted).toMatchObject({ resolvedInstruction: 'TURN_RIGHT', registerIndex: 0 })
-    const { decisionGroup: next } = await repeat
+    const { decisionGroup: next, awaitingRegister: repeatedRegister } = await repeat
     expect(next?.decisions[0]).toMatchObject({ instruction: routine, registerIndex: 1 })
+    expect(repeatedRegister).toEqual({ ...awaitingRegister, registerIndex: 1, instruction: 'AGAIN' })
+    expect((await getSnapshot(observer)).state.awaitingRegister).toEqual(repeatedRegister)
     expect(await returning.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'INVALID_DECISIONS' })
 
     const nextHand = new Promise((resolve) => observer.once('cards.dealt', resolve))
@@ -592,7 +595,9 @@ describe('started game membership over Socket.IO', () => {
 
       const { rebootDecision: choice, decisionPlayerId, awaitingRegister } = await pending
       expect(decisionPlayerId).toBe(second.assignment.playerId)
-      expect(awaitingRegister).toEqual({ kind: 'card-reboot', playerId: second.assignment.playerId, registerIndex: 0 })
+      expect(awaitingRegister).toEqual({
+        kind: 'card-reboot', playerId: second.assignment.playerId, registerIndex: 0, instruction: 'MOVE_1',
+      })
       expect(choice).toMatchObject({
         robotId: second.assignment.robotId,
         orientation: 'SOUTH', registerIndex: 0, fellAt: { x: 13, y: 4 },
@@ -609,8 +614,13 @@ describe('started game membership over Socket.IO', () => {
       expect((await getSnapshot(blocker)).state.paused).toBe(true)
       const reconnected = await connect('Faller')
       const restored = await getSnapshot(reconnected)
+      const observed = await getSnapshot(blocker)
       expect(restored.state.rebootDecision).toEqual(choice)
       expect(restored.state.awaitingRegister).toEqual(awaitingRegister)
+      expect(observed.state.awaitingRegister).toEqual(awaitingRegister)
+      expect(restored.program).toEqual([null, null, null, null, null])
+      expect(observed.state.players.find(({ playerId }) => playerId === second.assignment.playerId)?.registers)
+        .toEqual(Array.from({ length: 5 }, () => ({ status: 'EMPTY' })))
       expect(restored.decisionGroup?.decisions).toEqual([choice])
       expect(restored.state.paused).toBe(false)
       const completed = new Promise<Parameters<ServerToClientEvents['game.decisionsChanged']>[0]>((resolve) =>
@@ -666,7 +676,7 @@ describe('started game membership over Socket.IO', () => {
         position: { coordinate: { x: 15, y: 8 }, orientation: 'SOUTH' },
       })
       expect(registersAwaitingReboot[0]).toEqual({
-        kind: 'card-reboot', playerId: initializations[0].assignment.playerId, registerIndex: 0,
+        kind: 'card-reboot', playerId: initializations[0].assignment.playerId, registerIndex: 0, instruction: 'MOVE_1',
       })
       expect(actions[0][0]).toEqual({
         gameId: game.id, registerIndex: 0, robotId: robotIds[0], instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1',

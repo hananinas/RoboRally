@@ -154,6 +154,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               <RegisterPanel
                 registers={displayedRegisters}
                 activeRegister={activeRegister}
+                activeInstruction={currentRegister?.instruction}
                 executing={Boolean(state.playback.active) || state.phase === 'EXECUTING'}
                 playedCardIds={playedCardIds}
                 disabled={disabled}
