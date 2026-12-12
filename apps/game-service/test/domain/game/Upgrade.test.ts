@@ -129,21 +129,34 @@ describe('Game upgrade phase', () => {
       game.submitProgram(player.id, player.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     }
     game.removePlayer(players[0].id)
-    const { roundConcluded } = game.removePlayer(players[1].id)
+    const { roundConcluded, programmingStarted } = game.removePlayer(players[1].id)
 
     expect(roundConcluded).toBe(true)
+    expect(programmingStarted).toBe(true)
     expect(game.lastActivePhase).toBe('programming')
     expect(game.completedRounds).toBe(1)
   })
 
-  it('counts a hand deal each time the upgrade phase ends', () => {
+  it('reports the programming start from the done mark that ends the upgrade phase', () => {
     const { game, players } = createTwoPlayerGame()
-    const before = game.handDeals
     playRound(game, players)
-    expect(game.handDeals).toBe(before)
 
-    for (const player of players) game.markUpgradeDone(player.id)._unsafeUnwrap()
-    expect(game.handDeals).toBe(before + 1)
+    expect(game.markUpgradeDone(players[0].id)._unsafeUnwrap()).toEqual({
+      roundConcluded: false, declaredWinner: null, programmingStarted: false,
+    })
+    expect(game.markUpgradeDone(players[1].id)._unsafeUnwrap()).toEqual({
+      roundConcluded: false, declaredWinner: null, programmingStarted: true,
+    })
+  })
+
+  it('reports the programming start from the round that ends with nobody left to upgrade', () => {
+    const { game, players } = createTwoPlayerGame()
+    playRound(game, players)
+    game.markUpgradeDone(players[0].id)._unsafeUnwrap()
+
+    expect(game.removePlayer(players[1].id).programmingStarted).toBe(true)
+    expect(game.removePlayer(players[0].id).programmingStarted).toBe(false)
+    expect(game.players).toEqual([])
   })
 
   it('snapshots empty hands during the upgrade phase and dealt hands after it', () => {

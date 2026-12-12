@@ -1,5 +1,5 @@
 import type { Orientation } from '@robo-rally/game-events'
-import type { ActivationProgress, Game, NextActionResult } from '@/domain/game/index'
+import { mergeProgress, NO_PROGRESS, type Game, type GameProgress, type NextActionResult } from '@/domain/game/index'
 
 export function playRobotAction(game: Game): NextActionResult {
   let step = game.executeNextStep()
@@ -15,26 +15,18 @@ export function playRobotAction(game: Game): NextActionResult {
 export function resolveRobotAction(game: Game): NextActionResult {
   const result = playRobotAction(game)
   const environment = resolveEnvironmentProgress(game)
-  return {
-    ...result,
-    roundConcluded: environment.roundConcluded || result.roundConcluded,
-    declaredWinner: environment.declaredWinner ?? result.declaredWinner,
-  }
+  return { ...result, ...mergeProgress(environment, result) }
 }
 
 export function resolveEnvironment(game: Game): boolean {
   return resolveEnvironmentProgress(game).roundConcluded
 }
 
-function resolveEnvironmentProgress(game: Game): ActivationProgress {
-  let progress: ActivationProgress = { roundConcluded: false, declaredWinner: null }
+function resolveEnvironmentProgress(game: Game): GameProgress {
+  let progress: GameProgress = NO_PROGRESS
   while (game.hasPendingEnvironment) {
     if (game.pendingDecisions?.decisions[0].kind === 'reboot') submitRebootFacing(game)._unsafeUnwrap()
-    const { roundConcluded, declaredWinner } = game.executeNextStep().result
-    progress = {
-      roundConcluded: roundConcluded || progress.roundConcluded,
-      declaredWinner: declaredWinner ?? progress.declaredWinner,
-    }
+    progress = mergeProgress(progress, game.executeNextStep().result)
   }
   return progress
 }
@@ -49,6 +41,9 @@ export function submitRebootFacing(game: Game, playerId?: string, option?: Orien
 }
 
 // Every player finishes the upgrade phase, which deals new hands and starts programming.
-export function completeUpgrade(game: Game): void {
-  for (const player of game.players) game.markUpgradeDone(player.id)._unsafeUnwrap()
+export function completeUpgrade(game: Game): GameProgress {
+  return game.players.reduce(
+    (progress, player) => mergeProgress(progress, game.markUpgradeDone(player.id)._unsafeUnwrap()),
+    NO_PROGRESS,
+  )
 }

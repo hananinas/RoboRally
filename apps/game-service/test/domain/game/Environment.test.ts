@@ -40,13 +40,15 @@ describe('environment execution', () => {
         if (roundNumber === 1 && registerIndex === 0) expect(players[0].lastCheckpoint).toBe(0)
         for (let pass = 0; pass < 3; pass++) {
           expect(game.executeNextStep()).toEqual({
-            type: 'environment', result: { kind: 'CONVEYORS', robots: [], reboots: [], roundConcluded: false, declaredWinner: null },
+            type: 'environment', result: {
+              kind: 'CONVEYORS', robots: [], reboots: [], roundConcluded: false, declaredWinner: null, programmingStarted: false,
+            },
           })
           expect(game.currentRegister).toBe(registerIndex)
         }
         expect(game.executeNextStep()).toEqual({
           type: 'environment', result: {
-            kind: 'GEARS', roundConcluded: false, declaredWinner: null,
+            kind: 'GEARS', roundConcluded: false, declaredWinner: null, programmingStarted: false,
             robots: [],
           },
         })
@@ -56,7 +58,7 @@ describe('environment execution', () => {
         expect(game.hasPendingEnvironment).toBe(true)
         expect(game.executeNextStep()).toEqual({
           type: 'environment', result: {
-            kind: 'CHECKPOINTS', roundConcluded: registerIndex === 4, declaredWinner: null,
+            kind: 'CHECKPOINTS', roundConcluded: registerIndex === 4, declaredWinner: null, programmingStarted: false,
             checkpointProgress: roundNumber === 1 && registerIndex === 0
               ? [{ playerId: players[0].id, lastCheckpoint: 1 }] : [],
           },

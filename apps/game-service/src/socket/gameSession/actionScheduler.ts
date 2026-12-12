@@ -1,5 +1,5 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
-import type { ActivationProgress, Game, PlayerId } from '@/domain/game/index'
+import type { Game, GameProgress, PlayerId } from '@/domain/game/index'
 import type { RebootResult, StartedAction } from '@/domain/game/Game'
 import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/socket/presenters/gamePresenter'
 import type { GameSocketServer } from '@/socket/gameServer'
@@ -19,7 +19,7 @@ export type ActionSchedulerDeps = {
 
 export type ActionScheduler = {
   scheduleNextAction: (completed?: RebootResult) => void
-  announceProgress: (progress: ActivationProgress) => void
+  announceProgress: (progress: GameProgress) => void
   stop: () => void
 }
 
@@ -32,7 +32,6 @@ export function createActionScheduler(
   let announcedGroupId: string | null = null
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
-  let announcedHandDeals = game.handDeals
 
   function announceHands(): void {
     for (const player of game.players) {
@@ -72,15 +71,14 @@ export function createActionScheduler(
     }
   }
 
-  function announceProgress(progress: ActivationProgress, startedAction?: StartedAction): void {
+  function announceProgress(progress: GameProgress, startedAction?: StartedAction): void {
     announceDecisions(game.pendingDecisions, undefined, startedAction)
     if (progress.declaredWinner !== null) onWinnerDeclared(progress.declaredWinner)
     if (progress.roundConcluded && game.lastActivePhase === 'upgrade') {
       io.to(publicRoom).emit('upgrade.started', { gameId: game.id })
     }
     // New hands are dealt once every player has finished the upgrade phase.
-    if (game.handDeals !== announcedHandDeals) {
-      announcedHandDeals = game.handDeals
+    if (progress.programmingStarted) {
       announceHands()
       // Record the round only now: a snapshot taken during the upgrade phase holds no hands.
       onRoundConcluded()

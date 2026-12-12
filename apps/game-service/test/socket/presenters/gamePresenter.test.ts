@@ -38,7 +38,7 @@ function createGameWithPlayer() {
 describe('game presenter', () => {
   it('presents environment results without a card or domain directions', () => {
     const resolved = presentEnvironmentStepResolved('game', {
-      roundConcluded: true, declaredWinner: null, kind: 'GEARS',
+      roundConcluded: true, declaredWinner: null, programmingStarted: false, kind: 'GEARS',
       robots: [
         { robotId: 'robot', position: { x: Integer(2), y: Integer(3) }, direction: Direction.WEST },
         { robotId: 'other', position: { x: Integer(4), y: Integer(5) }, direction: Direction.EAST },
@@ -77,6 +77,7 @@ describe('game presenter', () => {
       ],
       roundConcluded: false,
       declaredWinner: null,
+      programmingStarted: false,
     })
 
     expect(resolved.pushedRobots).toEqual([
@@ -277,6 +278,7 @@ describe('game presenter', () => {
 
     const resolved = presentRobotActionResolved(game.id, {
       playerId: player.id, registerIndex: 4, action, pushedRobots: [], reboots: [], roundConcluded: false, declaredWinner: null,
+      programmingStarted: false,
     })
 
     expectTypeOf(resolved).toEqualTypeOf<RobotActionResolved>()

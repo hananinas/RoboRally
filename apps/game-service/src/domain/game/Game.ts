@@ -54,16 +54,31 @@ type PendingRebootAction = {
   reboots: StagedReboot[]
 }
 
-// What an activation step changed about the game as a whole. declaredWinner is
-// set by the one step that wins the game, so callers act on it without polling.
-export type ActivationProgress = Readonly<{
+// What an operation changed about the game as a whole. declaredWinner is set by
+// the one step that wins the game and programmingStarted by the one operation
+// that deals the next hands, so callers act on them without polling.
+export type GameProgress = Readonly<{
   roundConcluded: boolean
   declaredWinner: PlayerId | null
+  programmingStarted: boolean
 }>
 
-const NO_PROGRESS: ActivationProgress = Object.freeze({ roundConcluded: false, declaredWinner: null })
+export const NO_PROGRESS: GameProgress = Object.freeze({
+  roundConcluded: false,
+  declaredWinner: null,
+  programmingStarted: false,
+})
 
-export type NextActionResult = ActivationProgress & Readonly<{
+// One operation can report changes from several steps; the first winner stands.
+export function mergeProgress(first: GameProgress, second: GameProgress): GameProgress {
+  return {
+    roundConcluded: first.roundConcluded || second.roundConcluded,
+    declaredWinner: first.declaredWinner ?? second.declaredWinner,
+    programmingStarted: first.programmingStarted || second.programmingStarted,
+  }
+}
+
+export type NextActionResult = GameProgress & Readonly<{
   playerId: PlayerId
   registerIndex: number
   rebootsStaged?: true
@@ -84,14 +99,14 @@ type AppliedEnvironmentChanges =
 
 type EnvironmentProgress = { stepIndex: number; rebooted?: Set<RobotId> }
 
-export type EnvironmentStepResult = AppliedEnvironmentChanges & ActivationProgress
+export type EnvironmentStepResult = AppliedEnvironmentChanges & GameProgress
 export type StartedAction = NextActionResult | Extract<EnvironmentStepResult, { kind: 'CONVEYORS' }>
 
 type ResolvedActivationStep =
   | Readonly<{ type: 'robot'; result: NextActionResult }>
   | Readonly<{ type: 'environment'; result: EnvironmentStepResult }>
 
-export type ActivationStep = ResolvedActivationStep | Readonly<{ type: 'reboot'; result: ActivationProgress; startedAction?: StartedAction }>
+export type ActivationStep = ResolvedActivationStep | Readonly<{ type: 'reboot'; result: GameProgress; startedAction?: StartedAction }>
 
 export type AddPlayerError = 'NO_SPAWN_AVAILABLE'
 
@@ -139,7 +154,6 @@ export class Game {
   private readonly lifecycle = new GameLifecycle('programming')
   private registerIndex = 0
   #completedRounds = 0
-  #handDeals = 0
   private decisionState: { group: ActivationDecisionGroup; answer?: ResolvedInstruction } | null = null
   private environment: EnvironmentProgress | null = null
   private pendingRebootAction: PendingRebootAction | null = null
@@ -178,11 +192,6 @@ export class Game {
 
   get completedRounds(): number {
     return this.#completedRounds
-  }
-
-  // Counts the deals that start a programming phase, so observers can tell when new hands exist.
-  get handDeals(): number {
-    return this.#handDeals
   }
 
   get snapshot(): GameSnapshot {
@@ -229,11 +238,11 @@ export class Game {
     return this.lifecycle.pause()
   }
 
-  resume(): Result<ActivationProgress, ResumeError> {
+  resume(): Result<GameProgress, ResumeError> {
     return this.lifecycle.resume().map(() => {
       this.recheckProgrammingPhase()
-      this.recheckUpgradePhase()
-      return this.recheckActivationPhase()
+      const upgrade = this.recheckUpgradePhase()
+      return mergeProgress(upgrade, this.recheckActivationPhase())
     })
   }
 
@@ -301,7 +310,7 @@ export class Game {
     })
   }
 
-  removePlayer(playerId: PlayerId): ActivationProgress {
+  removePlayer(playerId: PlayerId): GameProgress {
     const removed = this.roster.remove(playerId)
     if (removed.isErr()) return NO_PROGRESS
     const player = removed.value
@@ -319,8 +328,7 @@ export class Game {
     }
     const progress = this.recheckActivationPhase()
     this.recheckProgrammingPhase()
-    this.recheckUpgradePhase()
-    return progress
+    return mergeProgress(progress, this.recheckUpgradePhase())
   }
 
   private checkCanSubmitProgram(
@@ -411,37 +419,39 @@ export class Game {
     }
   }
 
-  markUpgradeDone(playerId: PlayerId): Result<void, UpgradeDoneError> {
+  markUpgradeDone(playerId: PlayerId): Result<GameProgress, UpgradeDoneError> {
     return this.requirePhase('upgrade')
       .andThen(() => this.roster.getPlayer(playerId))
       .andThen((player) => this.upgradeDonePlayerIds.has(player.id) ? err('ALREADY_DONE' as const) : ok(player))
       .map((player) => {
         this.upgradeDonePlayerIds.add(player.id)
-        this.recheckUpgradePhase()
+        return this.recheckUpgradePhase()
       })
   }
 
   // An empty roster leaves the phase too: nobody is left to press Done.
-  private recheckUpgradePhase(): void {
+  private recheckUpgradePhase(): GameProgress {
     if (
       this.requirePhase('upgrade').isOk() &&
       this.players.every((player) => this.upgradeDonePlayerIds.has(player.id))
     ) {
-      this.startProgrammingPhase()
+      return this.startProgrammingPhase()
     }
+    return NO_PROGRESS
   }
 
-  private startProgrammingPhase(): void {
+  private startProgrammingPhase(): GameProgress {
     this.dealNewHands()
     this.upgradeDonePlayerIds.clear()
     this.lifecycle.enterProgramming()
+    return { ...NO_PROGRESS, programmingStarted: true }
   }
 
   get hasPendingEnvironment(): boolean {
     return this.environment !== null
   }
 
-  private recheckActivationPhase(): ActivationProgress {
+  private recheckActivationPhase(): GameProgress {
     if (this.requirePhase('activation').isErr()) {
       return NO_PROGRESS
     }
@@ -611,21 +621,19 @@ export class Game {
     }
   }
 
-  private concludeRegister(): ActivationProgress {
+  private concludeRegister(): GameProgress {
     this.environment = null
     if (this.roster.players.length === 0) {
-      this.finishRound()
-      return { roundConcluded: true, declaredWinner: null }
+      return mergeProgress(this.finishRound(), { ...NO_PROGRESS, roundConcluded: true })
     }
     this.finishRegister()
     const declaredWinner = this.winner
     if (declaredWinner !== undefined) {
       this.discardPrograms()
-      return { roundConcluded: false, declaredWinner }
+      return { ...NO_PROGRESS, declaredWinner }
     }
     if (this.registerIndex === REGISTER_COUNT || !this.hasEligibleRobot()) {
-      this.finishRound()
-      return { roundConcluded: true, declaredWinner: null }
+      return mergeProgress(this.finishRound(), { ...NO_PROGRESS, roundConcluded: true })
     }
     return NO_PROGRESS
   }
@@ -748,7 +756,6 @@ export class Game {
   }
 
   private dealNewHands(): void {
-    this.#handDeals++
     for (const player of this.players) {
       player.drawHand()
       player.resetRegisters()
@@ -901,7 +908,7 @@ export class Game {
     this.submittedPlayerIds.clear()
   }
 
-  private finishRound(): void {
+  private finishRound(): GameProgress {
     this.discardPrograms()
     // Played cards are already discarded; the slots stay empty until the next programming phase.
     for (const player of this.players) player.resetRegisters()
@@ -909,6 +916,6 @@ export class Game {
     this.#completedRounds++
     this.upgradeDonePlayerIds.clear()
     this.lifecycle.enterUpgrade()
-    this.recheckUpgradePhase()
+    return this.recheckUpgradePhase()
   }
 }

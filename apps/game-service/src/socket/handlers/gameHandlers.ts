@@ -64,7 +64,7 @@ export function handleUpgradeDone(
       if (result.isErr()) return ack({ outcome: result.error })
       ack({ outcome: 'ACCEPTED' })
       gameSession.io.to(gameSession.publicRoom).emit('upgrade.playerDone', { gameId: gameSession.game.id, playerId: player.id })
-      gameSession.noteUpgradeDone()
+      gameSession.noteUpgradeDone(result.value)
     },
   })
 }

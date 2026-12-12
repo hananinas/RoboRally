@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { Card, ConveyorTile, Deck, Direction, EmptyTile, GearTile } from '@/domain/game/index'
+import { Card, ConveyorTile, Deck, Direction, EmptyTile, GearTile, NO_PROGRESS } from '@/domain/game/index'
 import { createActionScheduler, type ActionScheduler } from '@/socket/gameSession/actionScheduler'
 import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
 import { createSessionStore } from '@/auth/sessionStore'
@@ -86,12 +86,11 @@ describe('activation scheduler', () => {
       .toEqual(['CHECKPOINTS'])
     expect(events().at(-1)?.rooms).toEqual(['public'])
     expect(game.lastActivePhase).toBe('upgrade')
-    completeUpgrade(game)
-    scheduler.announceProgress({ roundConcluded: false, declaredWinner: null })
+    scheduler.announceProgress(completeUpgrade(game))
     expect(events().at(-1)?.name).toBe('cards.dealt')
     expect(events().at(-1)?.rooms).toEqual(['private:player'])
     scheduler.scheduleNextAction()
-    scheduler.announceProgress({ roundConcluded: false, declaredWinner: null })
+    scheduler.announceProgress(NO_PROGRESS)
     vi.runAllTimers()
     expect(events()).toHaveLength(8)
   })
@@ -109,8 +108,7 @@ describe('activation scheduler', () => {
     expect(player.robot.direction).toBe(Direction.NORTH)
     expect(game.lastActivePhase).toBe('upgrade')
     expect(onRoundConcluded).not.toHaveBeenCalled()
-    completeUpgrade(game)
-    scheduler.announceProgress({ roundConcluded: false, declaredWinner: null })
+    scheduler.announceProgress(completeUpgrade(game))
     expect(events().at(-1)?.name).toBe('cards.dealt')
     expect(game.lastActivePhase).toBe('programming')
     expect(onRoundConcluded).toHaveBeenCalledTimes(1)
@@ -125,24 +123,9 @@ describe('activation scheduler', () => {
     expect(events().at(-1)?.name).toBe('upgrade.started')
     expect(recordedHands).toEqual([])
 
-    completeUpgrade(game)
-    scheduler.announceProgress({ roundConcluded: false, declaredWinner: null })
+    scheduler.announceProgress(completeUpgrade(game))
     expect(recordedHands).toEqual([game.players[0].hand.length])
     expect(recordedHands[0]).toBeGreaterThan(0)
-  })
-
-  it('announces hands from a scheduler created while the game was already upgrading', () => {
-    const { game, events } = createGame('gear')
-    scheduler.scheduleNextAction()
-    vi.runAllTimers()
-    expect(game.lastActivePhase).toBe('upgrade')
-
-    const rebuilt = createActionScheduler({ io, game, publicRoom: 'public', playerRoom: (id) => `private:${id}`, onWinnerDeclared: vi.fn(),
-      onRoundConcluded: vi.fn(), onAborted: vi.fn(), onProgrammingStarted: vi.fn(), onStop: vi.fn() })
-    completeUpgrade(game)
-    rebuilt.announceProgress({ roundConcluded: false, declaredWinner: null })
-    rebuilt.stop()
-    expect(events().at(-1)).toMatchObject({ name: 'cards.dealt', rooms: ['private:player'] })
   })
 
   it('does not announce an upgrade phase when the last player leaves as the round ends', () => {

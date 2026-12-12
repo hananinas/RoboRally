@@ -91,7 +91,7 @@ describe('gear activation', () => {
 
     expect(resolveGearStep(game)).toEqual({
       type: 'environment', result: {
-        kind: 'GEARS', roundConcluded: false, declaredWinner: null,
+        kind: 'GEARS', roundConcluded: false, declaredWinner: null, programmingStarted: false,
         robots: [{ robotId: robot.id, position, direction: expected }],
       },
     })
