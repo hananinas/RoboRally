@@ -210,7 +210,7 @@ Source: [figures/lobby-start.mmd](figures/lobby-start.mmd)
 
 ## Playing a game
 ### Game lifecycle
-A game is always in one lifecycle state: `active`, `paused`, `aborted`, or `finished`. While the game is `active` it can be in one of these phases: `programming` or `activation`. A phase only exists while the game is active. Pausing does not clear the current phase, it is remembered and restored once the game resumes.
+A game is always in one lifecycle state: `active`, `paused`, `aborted`, or `finished`. While the game is `active` it can be in one of these phases: `programming`, `activation`, or `upgrade`. A phase only exists while the game is active. Pausing does not clear the current phase, it is remembered and restored once the game resumes.
 
 The diagram below shows every state and every transition between them:
 
@@ -219,7 +219,8 @@ The diagram below shows every state and every transition between them:
 Source: [figures/game-lifecycle-statemachine.puml](figures/game-lifecycle-statemachine.puml)
 
 - **`programming` → `activation`**, once every player has submitted their program. See [Programming](#programming).
-- **`activation` → `programming`**, once all five registers have resolved and no robot has won. See [Dealing the next hand](#dealing-the-next-hand).
+- **`activation` → `upgrade`**, once all five registers have resolved and no robot has won. See [Upgrade phase](#upgrade-phase).
+- **`upgrade` → `programming`**, once every player has finished the upgrade phase. See [Dealing the next hand](#dealing-the-next-hand).
 - **`active` → `finished`**, when a robot completes the final checkpoint. See [Winning](#winning).
 - **`active` → `paused`**, when a player disconnects. See [Pausing on disconnection](#pausing-on-disconnection).
 - **`paused` → `active`**, once all remaining players are connected. This can happen when the last disconnected player reconnects or when a vote removes them from the game. See [Reconnecting](#reconnecting).
@@ -360,9 +361,31 @@ A step with nothing to report emits no event, so clients see only what actually 
 
 Source: [figures/board-effects.mmd](figures/board-effects.mmd)
 
+### Upgrade phase
+
+The upgrade phase sits between a finished round and the next programming round. When a round's last register has resolved and no robot has won, the service broadcasts:
+
+`upgrade.started {gameId}`
+
+to the [public game room](#the-public-game-room). The round's programs are discarded and every player's registers are reset to five `EMPTY` slots, so no player holds a hand during this phase.
+
+Each player finishes the phase by sending:
+
+`upgrade.done {}`
+
+The player comes from the authenticated connection. A successful request is acknowledged with `ACCEPTED`, and the service broadcasts:
+
+`upgrade.playerDone {gameId, playerId}`
+
+to the [public game room](#the-public-game-room). `PlayerState.upgradeDone` carries the same flag in snapshots, so a reconnecting client sees who is already done. A repeated request is answered with `ALREADY_DONE`, and a request outside the upgrade phase with `WRONG_PHASE`.
+
+The client shows the upgrade screen with a Done button once the queued actions from the round have finished playing.
+
+A player who leaves or is removed during the upgrade phase counts as done, so the phase never waits for a player who is no longer in the game.
+
 ### Dealing the next hand
 
-After all five registers have been resolved, the service deals each player a private hand for the next programming round. This is the `activation` → `programming` transition.
+Once every player has finished the upgrade phase, the service deals each player a private hand for the next programming round. This is the `upgrade` → `programming` transition.
 
 Each player receives:
 

@@ -103,7 +103,7 @@ describe('conveyor activation', () => {
     })
     expect(pass(game).robots).toEqual([])
     expect(resolveEnvironment(game)).toBe(true)
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.lastActivePhase).toBe('upgrade')
   })
 
   it.each([false, true])('assigns simultaneous reboots by fall square with reversed roster = %s', (reverse) => {

@@ -2,7 +2,7 @@ asyncapi: 3.1.0
 
 info:
   title: Game Service
-  version: 1.3.0
+  version: 1.4.0
   description: |-
     This document describes RoboRally's client-server communication. No code change
     regarding communication should be made without updating this document.
@@ -36,6 +36,8 @@ channels:
         $ref: '#/components/messages/Vote'
       submitProgram:
         $ref: '#/components/messages/SubmitProgram'
+      finishUpgrade:
+        $ref: '#/components/messages/FinishUpgrade'
       submitDecisions:
         $ref: '#/components/messages/SubmitDecisions'
       updateRegisters:
@@ -126,6 +128,13 @@ channels:
       programResult:
         $ref: '#/components/messages/ProgramResult'
 
+  upgradeDoneReplies:
+    address: null
+    description: Delivered through the acknowledgement of upgrade.done.
+    messages:
+      result:
+        $ref: '#/components/messages/UpgradeDoneResult'
+
   updateRegistersReplies:
     address: null
     description: Delivered through the acknowledgement of game.updateRegisters.
@@ -165,6 +174,10 @@ channels:
     messages:
       programSubmitted:
         $ref: '#/components/messages/ProgramSubmitted'
+      upgradeStarted:
+        $ref: '#/components/messages/UpgradeStarted'
+      upgradePlayerDone:
+        $ref: '#/components/messages/UpgradePlayerDone'
       programTimerChanged:
         $ref: '#/components/messages/ProgramTimerChanged'
       decisionsChanged:
@@ -233,6 +246,20 @@ operations:
         $ref: '#/channels/programReplies'
       messages:
         - $ref: '#/channels/programReplies/messages/programResult'
+      x-socketio:
+        acknowledgement: true
+
+  handleUpgradeDone:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/finishUpgrade'
+    reply:
+      channel:
+        $ref: '#/channels/upgradeDoneReplies'
+      messages:
+        - $ref: '#/channels/upgradeDoneReplies/messages/result'
       x-socketio:
         acknowledgement: true
 
@@ -523,6 +550,7 @@ components:
                     username: Dane
                     lastCheckpoint: 0
                     programSubmitted: false
+                    upgradeDone: false
                     connected: true
                     registers:
                       - status: EMPTY
@@ -757,6 +785,84 @@ components:
             $ref: "#/components/schemas/GameId"
       examples:
         - name: ready
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+            playerId: 00000000-0000-4000-8000-000000000002
+
+    FinishUpgrade:
+      name: upgrade.done
+      description: >-
+        Marks the upgrade phase as done for the player identified by the
+        authenticated session. The next programming round starts once every
+        player is done.
+      payload:
+        $ref: '#/components/schemas/EmptyRequest'
+
+    UpgradeDoneResult:
+      name: upgrade.doneResult
+      payload:
+        type: object
+        required: [ outcome ]
+        properties:
+          outcome:
+            type: string
+            enum:
+              - ACCEPTED
+              - INVALID_REQUEST
+              - NOT_A_MEMBER
+              - GAME_PAUSED
+              - GAME_ABORTED
+              - GAME_FINISHED
+              - PLAYER_NOT_IN_GAME
+              - WRONG_PHASE
+              - ALREADY_DONE
+              - INTERNAL_ERROR
+      description: |
+        ACCEPTED: the player is marked as done.
+        INVALID_REQUEST: the request did not match the expected shape.
+        NOT_A_MEMBER: this connection does not own a membership for this game.
+        GAME_PAUSED: rejected because the game is paused.
+        GAME_ABORTED: rejected because the game has stopped irrecoverably after an unexpected service failure.
+        GAME_FINISHED: rejected because a player has won and the game has ended.
+        PLAYER_NOT_IN_GAME: the player is no longer part of the game (left or otherwise removed).
+        WRONG_PHASE: the game is not in the upgrade phase.
+        ALREADY_DONE: this player is already marked as done; nothing changed.
+        INTERNAL_ERROR: unexpected service failure.
+        No acknowledgement means the outcome is unknown.
+
+    UpgradeStarted:
+      name: upgrade.started
+      description: >-
+        Announces to all game members that the round has ended and the upgrade
+        phase has started. The next hands are dealt with cards.dealt once every
+        player has sent upgrade.done.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ gameId ]
+        properties:
+          gameId:
+            $ref: "#/components/schemas/GameId"
+      examples:
+        - name: started
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+
+    UpgradePlayerDone:
+      name: upgrade.playerDone
+      description: >-
+        Announces to all game members that a player has finished the upgrade phase.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ gameId, playerId ]
+        properties:
+          gameId:
+            $ref: "#/components/schemas/GameId"
+          playerId:
+            $ref: "#/components/schemas/PlayerId"
+      examples:
+        - name: done
           payload:
             gameId: 00000000-0000-4000-8000-000000000001
             playerId: 00000000-0000-4000-8000-000000000002
@@ -1699,6 +1805,7 @@ components:
         - playerId
         - username
         - programSubmitted
+        - upgradeDone
         - connected
         - lastCheckpoint
         - registers
@@ -1710,6 +1817,9 @@ components:
         programSubmitted:
           type: boolean
           description: True for a manually submitted or automatically completed program.
+        upgradeDone:
+          type: boolean
+          description: True once the player has sent upgrade.done in the current upgrade phase.
         connected:
           type: boolean
         lastCheckpoint:
@@ -1982,7 +2092,8 @@ components:
       enum:
         - PROGRAMMING
         - EXECUTING
-      description: EXECUTING means domain activation. No lobby/WAITING phase.
+        - UPGRADE
+      description: EXECUTING means domain activation. UPGRADE is the phase between a finished round and the next programming phase. No lobby/WAITING phase.
 
     # Shared types
     UserId:

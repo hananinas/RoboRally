@@ -1,4 +1,4 @@
-import { resolveRobotAction } from '../../activationTestHelper.js'
+import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card } from '@/domain/game/Card'
@@ -98,6 +98,9 @@ describe('Game card cycle', () => {
     expect(game.lastActivePhase).toBe('activation')
     for (let i = 0; i < 10; i++) resolveRobotAction(game)
 
+    expect(game.lastActivePhase).toBe('upgrade')
+    expect(first.hand).toEqual([])
+    completeUpgrade(game)
     expect(game.lastActivePhase).toBe('programming')
     expect(first.hand).toHaveLength(HAND_SIZE)
     // 19-card deck: 9 drawn, 10 left, so the next hand has no overlap with the previous one.

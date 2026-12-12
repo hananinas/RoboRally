@@ -118,6 +118,12 @@ describe('started game membership over Socket.IO', () => {
   function raw(client: Client, event: string, payload: unknown): Promise<unknown> {
     return (client.emitWithAck as (event: string, payload: unknown) => Promise<unknown>)(event, payload)
   }
+  function upgradeStarted(members: Client[]): Promise<unknown> {
+    return Promise.all(members.map((member) => new Promise((resolve) => member.once('upgrade.started', resolve))))
+  }
+  async function finishUpgrade(members: Client[]): Promise<void> {
+    for (const member of members) expect(await member.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+  }
 
   it('acknowledges fresh clock samples without game membership or broadcasts', async () => {
     const client = await connect('Dane')
@@ -201,8 +207,11 @@ describe('started game membership over Socket.IO', () => {
     expect(next?.decisions[0]).toMatchObject({ instruction: routine, registerIndex: 1 })
     expect(await returning.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'INVALID_DECISIONS' })
 
-    const nextHand = new Promise((resolve) => observer.once('cards.dealt', resolve))
+    const upgrade = upgradeStarted([observer])
     expect(await returning.emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
+    await upgrade
+    const nextHand = new Promise((resolve) => observer.once('cards.dealt', resolve))
+    await finishUpgrade([observer])
     await nextHand
     expect((await getSnapshot(observer)).state).toMatchObject({ decisionPlayerId: null, phase: 'PROGRAMMING' })
   })
@@ -223,12 +232,96 @@ describe('started game membership over Socket.IO', () => {
     const { members: [first, second], initializations: [initial] } = await startGame(['First', 'Second'])
     const game = currentGame()
     await first.emitWithAck('program.submit', submission(initial))
-    const hand = new Promise<CardsDealt>((resolve) => first.once('cards.dealt', resolve))
+    const upgrade = upgradeStarted([first])
     await second.emitWithAck('game.leave', {})
+    await upgrade
+    expect(game.lastActivePhase).toBe('upgrade')
+    const hand = new Promise<CardsDealt>((resolve) => first.once('cards.dealt', resolve))
+    await finishUpgrade([first])
     const dealt = await hand
     expect(dealt).toMatchObject({ gameId: game.id, playerId: initial.assignment.playerId })
     expect(dealt.cards).toHaveLength(HAND_SIZE)
     expect(game.lastActivePhase).toBe('programming')
+  })
+  describe('upgrade phase', () => {
+    async function concludeRound() {
+      const { members, initializations } = await startGame(['First', 'Second'])
+      const game = currentGame()
+      const upgrade = upgradeStarted(members)
+      for (const [index, member] of members.entries()) {
+        expect(await member.emitWithAck('program.submit', submission(initializations[index]))).toEqual({ outcome: 'ACCEPTED' })
+      }
+      await upgrade
+      return { members, initializations, game }
+    }
+
+    it('rejects upgrade.done outside the upgrade phase', async () => {
+      const { members: [first] } = await startGame(['First', 'Second'])
+      expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'WRONG_PHASE' })
+      expect(currentGame().lastActivePhase).toBe('programming')
+    })
+
+    it('rejects upgrade.done with a non-empty payload', async () => {
+      const { members: [first], game } = await concludeRound()
+      expect(await raw(first, 'upgrade.done', { playerId: 'x' })).toEqual({ outcome: 'INVALID_REQUEST' })
+      expect(game.lastActivePhase).toBe('upgrade')
+    })
+
+    it('broadcasts each done player and deals hands only once every member is done', async () => {
+      const { members, initializations, game } = await concludeRound()
+      expect(game.lastActivePhase).toBe('upgrade')
+      const [first, second] = members
+      const done = members.map(() => [] as unknown[])
+      const dealt = members.map(() => [] as CardsDealt[])
+      members.forEach((member, index) => {
+        member.on('upgrade.playerDone', (payload) => done[index].push(payload))
+        member.on('cards.dealt', (hand) => dealt[index].push(hand))
+      })
+      expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+      expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ALREADY_DONE' })
+      // Session acknowledgements fence each connection's earlier deliveries.
+      for (const member of members) await getSnapshot(member)
+      const firstDone = { gameId: game.id, playerId: initializations[0].assignment.playerId }
+      expect(done).toEqual([[firstDone], [firstDone]])
+      expect(dealt).toEqual([[], []])
+      expect(game.lastActivePhase).toBe('upgrade')
+
+      const hands = members.map((member) => new Promise<CardsDealt>((resolve) => member.once('cards.dealt', resolve)))
+      expect(await second.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+      const dealtHands = await Promise.all(hands)
+      for (const [index, hand] of dealtHands.entries()) {
+        expect(hand).toMatchObject({ gameId: game.id, playerId: initializations[index].assignment.playerId })
+        expect(hand.cards).toHaveLength(HAND_SIZE)
+        expect(done[index]).toEqual([firstDone, { gameId: game.id, playerId: initializations[1].assignment.playerId }])
+      }
+      expect(game.lastActivePhase).toBe('programming')
+    })
+
+    it('deals the remaining member a hand when the last member still upgrading leaves', async () => {
+      const { members: [first, second], initializations, game } = await concludeRound()
+      expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+      const hand = new Promise<CardsDealt>((resolve) => first.once('cards.dealt', resolve))
+      expect(await second.emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
+      const dealt = await hand
+      expect(dealt).toMatchObject({ gameId: game.id, playerId: initializations[0].assignment.playerId })
+      expect(dealt.cards).toHaveLength(HAND_SIZE)
+      expect(game.lastActivePhase).toBe('programming')
+    })
+
+    it('pauses the upgrade phase while a member is disconnected and resumes it when they return', async () => {
+      const { members: [first, second], initializations, game } = await concludeRound()
+      await disconnect(second)
+      expect(game.paused).toBe(true)
+      expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'GAME_PAUSED' })
+
+      const returning = await connect('Second')
+      expect((await getSnapshot(returning)).state).toMatchObject({ phase: 'UPGRADE', paused: false })
+      const hands = [first, returning].map((member) => new Promise<CardsDealt>((resolve) => member.once('cards.dealt', resolve)))
+      await finishUpgrade([first, returning])
+      const dealt = await Promise.all(hands)
+      expect(dealt.map(({ playerId }) => playerId)).toEqual(initializations.map(({ assignment }) => assignment.playerId))
+      expect(game.lastActivePhase).toBe('programming')
+    })
   })
   describe('disconnect voting', () => {
     async function openKickVote(target: Client, observer: Client) {
@@ -346,8 +439,13 @@ describe('started game membership over Socket.IO', () => {
     expect(execute).not.toHaveBeenCalled()
     expect(game.aborted).toBe(false)
 
+    const upgrade = upgradeStarted([second])
+    const returned = await connect('First')
+    await getSnapshot(returned)
+    await upgrade
+    expect(game.lastActivePhase).toBe('upgrade')
     const hand = new Promise((resolve) => second.once('cards.dealt', resolve))
-    await getSnapshot(await connect('First'))
+    await finishUpgrade([returned, second])
     await hand
     expect(execute.mock.results.filter(({ value }) => value?.type === 'robot')).toHaveLength(1)
     expect(actions).toHaveLength(1)
@@ -638,10 +736,13 @@ describe('started game membership over Socket.IO', () => {
         keepRebootFacing(client, joined)
         client.on('robot.actionResolved', (action) => actions[index].push(action))
       })
-      const hands = members.map(({ client }) => new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve)))
+      const upgrade = upgradeStarted(sockets)
       for (const { client, joined } of members) {
         expect(await client.timeout(1000).emitWithAck('program.submit', submission(joined))).toEqual({ outcome: 'ACCEPTED' })
       }
+      await upgrade
+      const hands = members.map(({ client }) => new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve)))
+      await finishUpgrade(sockets)
       await Promise.all(hands)
 
       expect(starts[0]).toMatchObject({
@@ -692,13 +793,17 @@ describe('started game membership over Socket.IO', () => {
       client.onAny((name) => { if (name !== 'program.timerChanged' && name !== 'player.checkpointProgress') events.push(name) })
       client.on('robot.actionResolved', (action) => actions.push(action))
       client.on('environment.stepResolved', (payload) => progress.push(payload))
-      const hand = new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve))
+      const upgrade = upgradeStarted([client])
 
       const robotId = initial.assignment.robotId
       game.players[0].robot.turn(2) // NORTH -> SOUTH, facing the pit
 
       expect(await client.timeout(1000).emitWithAck('program.submit', submission(initial)))
         .toEqual({ outcome: 'ACCEPTED' })
+      await upgrade
+      expect(game.lastActivePhase).toBe('upgrade')
+      const hand = new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve))
+      await finishUpgrade([client])
       const dealtHand = await hand
       expect(dealtHand).toMatchObject({ gameId: game.id, playerId: initial.assignment.playerId })
       expect(dealtHand.cards).toHaveLength(HAND_SIZE)
@@ -716,7 +821,7 @@ describe('started game membership over Socket.IO', () => {
       expect(events).toEqual([
         'program.finalized', 'game.registersChanged', 'program.submitted',
         'game.decisionsChanged', 'game.decisionsChanged',
-        'robot.actionResolved', 'cards.dealt',
+        'robot.actionResolved', 'upgrade.started', 'upgrade.playerDone', 'cards.dealt',
       ])
       const snapshot = await getSnapshot(client)
       expect(snapshot.outcome).toBe('JOINED')
@@ -758,10 +863,13 @@ describe('started game membership over Socket.IO', () => {
         client.on('robot.actionResolved', (action) => actions[index].push(action))
         client.on('cards.dealt', (hand) => dealt[index].push(hand))
       }
-      const hands = members.map(({ client }) => new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve)))
+      const upgrade = upgradeStarted(sockets)
       for (const { client, joined } of members) {
         expect(await client.timeout(1000).emitWithAck('program.submit', submission(joined))).toEqual({ outcome: 'ACCEPTED' })
       }
+      await upgrade
+      const hands = members.map(({ client }) => new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve)))
+      await finishUpgrade(sockets)
 
       const dealtHands = await Promise.all(hands)
       for (const [index, { joined }] of members.entries()) {

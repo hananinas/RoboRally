@@ -6,6 +6,7 @@ import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServ
 import { createSessionStore } from '@/auth/sessionStore'
 import { Integer } from '@/numbers'
 import { createTestBoard, createTestGame, createTestPlayer, createTestRobot, instructionsOf } from './fixtures.ts'
+import { completeUpgrade } from './activationTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
 import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
 
@@ -79,14 +80,20 @@ describe('activation scheduler', () => {
     vi.runAllTimers()
     expect(events().map((event) => event.name)).toEqual([
       'robot.actionResolved', 'environment.stepResolved',
-      ...Array.from({ length: 4 }, () => 'robot.actionResolved'), 'cards.dealt',
+      ...Array.from({ length: 4 }, () => 'robot.actionResolved'), 'upgrade.started',
     ])
     expect(events().filter((event) => event.name === 'environment.stepResolved').map((event) => event.payload.kind))
       .toEqual(['CHECKPOINTS'])
+    expect(events().at(-1)?.rooms).toEqual(['public'])
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
+    scheduler.announceProgress({ roundConcluded: false, declaredWinner: null })
+    expect(events().at(-1)?.name).toBe('cards.dealt')
     expect(events().at(-1)?.rooms).toEqual(['private:player'])
     scheduler.scheduleNextAction()
+    scheduler.announceProgress({ roundConcluded: false, declaredWinner: null })
     vi.runAllTimers()
-    expect(events()).toHaveLength(7)
+    expect(events()).toHaveLength(8)
   })
 
   it('broadcasts gear changes before the next action and deals after the last register', () => {
@@ -95,13 +102,56 @@ describe('activation scheduler', () => {
     vi.runAllTimers()
     expect(events().map(({ name }) => name)).toEqual([
       ...Array.from({ length: 5 }, () => ['robot.actionResolved', 'environment.stepResolved']).flat(),
-      'cards.dealt',
+      'upgrade.started',
     ])
     expect(events().filter(({ name }) => name === 'environment.stepResolved').map(({ payload }) => payload.kind))
       .toEqual(Array.from({ length: 5 }, () => 'GEARS'))
     expect(player.robot.direction).toBe(Direction.NORTH)
+    expect(game.lastActivePhase).toBe('upgrade')
+    expect(onRoundConcluded).not.toHaveBeenCalled()
+    completeUpgrade(game)
+    scheduler.announceProgress({ roundConcluded: false, declaredWinner: null })
+    expect(events().at(-1)?.name).toBe('cards.dealt')
     expect(game.lastActivePhase).toBe('programming')
     expect(onRoundConcluded).toHaveBeenCalledTimes(1)
+  })
+
+  it('records the round with dealt hands once the upgrade phase ends', () => {
+    const { game, events } = createGame('gear')
+    const recordedHands: number[] = []
+    onRoundConcluded.mockImplementation(() => recordedHands.push(game.snapshot.players[0].hand.length))
+    scheduler.scheduleNextAction()
+    vi.runAllTimers()
+    expect(events().at(-1)?.name).toBe('upgrade.started')
+    expect(recordedHands).toEqual([])
+
+    completeUpgrade(game)
+    scheduler.announceProgress({ roundConcluded: false, declaredWinner: null })
+    expect(recordedHands).toEqual([game.players[0].hand.length])
+    expect(recordedHands[0]).toBeGreaterThan(0)
+  })
+
+  it('announces hands from a scheduler created while the game was already upgrading', () => {
+    const { game, events } = createGame('gear')
+    scheduler.scheduleNextAction()
+    vi.runAllTimers()
+    expect(game.lastActivePhase).toBe('upgrade')
+
+    const rebuilt = createActionScheduler({ io, game, publicRoom: 'public', playerRoom: (id) => `private:${id}`, onWinnerDeclared: vi.fn(),
+      onRoundConcluded: vi.fn(), onAborted: vi.fn(), onProgrammingStarted: vi.fn(), onStop: vi.fn() })
+    completeUpgrade(game)
+    rebuilt.announceProgress({ roundConcluded: false, declaredWinner: null })
+    rebuilt.stop()
+    expect(events().at(-1)).toMatchObject({ name: 'cards.dealt', rooms: ['private:player'] })
+  })
+
+  it('does not announce an upgrade phase when the last player leaves as the round ends', () => {
+    const { game, player, events } = createGame('gear')
+    const progress = game.removePlayer(player.id)
+    expect(progress.roundConcluded).toBe(true)
+    scheduler.announceProgress(progress)
+    expect(events().map(({ name }) => name)).not.toContain('upgrade.started')
+    expect(game.lastActivePhase).toBe('programming')
   })
 
   it('broadcasts each blue move before the next action and omits empty conveyor passes', () => {

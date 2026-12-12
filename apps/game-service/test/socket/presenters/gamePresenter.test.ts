@@ -203,6 +203,29 @@ describe('game presenter', () => {
     expect(state.robots[0].position.orientation).toBe('EAST')
   })
 
+  it('presents the upgrade phase and each player done flag', () => {
+    const board = createTestBoard([
+      [new EmptyTile(), new EmptyTile()],
+      [new EmptyTile(), new EmptyTile()],
+    ], { x: Integer(1), y: Integer(0), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(1) })
+    const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'TURN_LEFT'))
+    const placements = [{ x: Integer(0), y: Integer(0) }, { x: Integer(1), y: Integer(1) }].map((position) =>
+      createTestPlacement(position, { direction: Direction.EAST, deck: new Deck(cards) }))
+    const game = createTestGame({ board, players: placements, deck: instructionsOf(cards) })
+    const seats = placements.map(({ player }, index) => ({
+      user: { userId: `user-${index}`, username: `Player ${index}` }, player, connectionId: `connection-${index}`,
+    }))
+    for (const { player } of placements) game.submitProgram(player.id, cards.map((card) => card.id))
+    while (!resolveRobotAction(game).roundConcluded) { /* resolve every register */ }
+    game.markUpgradeDone(placements[0].player.id)._unsafeUnwrap()
+
+    const state = presentPublicGameState(game, { status: 'CLOSED' }, seats, null)
+
+    expect(state.phase).toBe('UPGRADE')
+    expect(state.players.map(({ upgradeDone }) => upgradeDone)).toEqual([true, false])
+    expect(state.players.every(({ registers }) => registers.every((slot) => slot.status === 'EMPTY'))).toBe(true)
+  })
+
   it('presents the winner once a player completes the final checkpoint', () => {
     const board = createTestBoard([
       [new EmptyTile(), new EmptyTile([], 1), new EmptyTile()],

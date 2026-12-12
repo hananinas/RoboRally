@@ -4,7 +4,8 @@
 state active {
   [*] --> programming
   programming --> activation : all submitted
-  activation --> programming : 5 registers done\n(no winner)
+  activation --> upgrade : registers done\n(no winner)
+  upgrade --> programming : all done
   state "History" as H <<history>>
 }
 

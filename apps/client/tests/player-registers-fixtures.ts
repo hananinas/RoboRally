@@ -23,15 +23,15 @@ export const MIKKEL_OCCUPANCY: RegistersOccupancy = [
 
 export const programmingPlayers: readonly PlayerState[] = [
   {
-    playerId: ADA_ID, username: 'Ada', lastCheckpoint: 1, connected: true, programSubmitted: false,
+    playerId: ADA_ID, username: 'Ada', lastCheckpoint: 1, connected: true, programSubmitted: false, upgradeDone: false,
     registers: [{ status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'EMPTY' }, { status: 'EMPTY' }],
   },
   {
-    playerId: MIKKEL_ID, username: 'Mikkel', lastCheckpoint: 0, connected: true, programSubmitted: true,
+    playerId: MIKKEL_ID, username: 'Mikkel', lastCheckpoint: 0, connected: true, programSubmitted: true, upgradeDone: false,
     registers: [{ status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' }],
   },
   {
-    playerId: NOOR_ID, username: 'Noor', lastCheckpoint: 0, connected: false, programSubmitted: false,
+    playerId: NOOR_ID, username: 'Noor', lastCheckpoint: 0, connected: false, programSubmitted: false, upgradeDone: false,
     registers: [{ status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }],
   },
 ]

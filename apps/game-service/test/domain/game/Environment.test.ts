@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Card, Deck, Direction, EmptyTile } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import { resolveEnvironment } from '../../activationTestHelper.ts'
+import { completeUpgrade, resolveEnvironment } from '../../activationTestHelper.ts'
 import { createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
 
 function createGame(count = 2) {
@@ -63,6 +63,8 @@ describe('environment execution', () => {
         })
         expect(game.currentRegister).toBe((registerIndex + 1) % 5)
       }
+      expect(game.lastActivePhase).toBe('upgrade')
+      completeUpgrade(game)
       expect(game.lastActivePhase).toBe('programming')
       expect(players.map((player) => player.registers.slots)).toEqual([
         [null, null, null, null, null], [null, null, null, null, null],

@@ -77,7 +77,7 @@ export type Board = Readonly<{
   tiles: readonly Tile[]
 }>
 
-export type GamePhase = 'PROGRAMMING' | 'EXECUTING'
+export type GamePhase = 'PROGRAMMING' | 'EXECUTING' | 'UPGRADE'
 
 export type Antenna = Readonly<Coordinate & { angle: number }>
 
@@ -140,6 +140,7 @@ export type PlayerState = Readonly<{
   lastCheckpoint: number
   username: string
   programSubmitted: boolean
+  upgradeDone: boolean
   connected: boolean
   registers: PublicRegisters
 }>
@@ -188,6 +189,29 @@ export type ProgramResult = Readonly<{
 export type ProgramSubmitted = Readonly<{
   gameId: GameId
   playerId: PlayerId
+}>
+
+export type UpgradeStarted = Readonly<{
+  gameId: GameId
+}>
+
+export type UpgradePlayerDone = Readonly<{
+  gameId: GameId
+  playerId: PlayerId
+}>
+
+export type UpgradeDoneResult = Readonly<{
+  outcome:
+    | 'ACCEPTED'
+    | 'INVALID_REQUEST'
+    | 'NOT_A_MEMBER'
+    | 'GAME_PAUSED'
+    | 'GAME_ABORTED'
+    | 'GAME_FINISHED'
+    | 'PLAYER_NOT_IN_GAME'
+    | 'WRONG_PHASE'
+    | 'ALREADY_DONE'
+    | 'INTERNAL_ERROR'
 }>
 
 export type ProgramFinalized = Readonly<{

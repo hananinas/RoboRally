@@ -1,4 +1,4 @@
-import { resolveRobotAction } from '../../activationTestHelper.ts'
+import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.ts'
 import type { Instruction } from '@robo-rally/game-events'
 import { describe, expect, it } from 'vitest'
 import { Direction, EmptyTile, Card } from '@/domain/game/index'
@@ -49,10 +49,11 @@ describe('Game activation loop', () => {
         declaredWinner: null,
       })
       expect(game.currentRegister).toBe(registerIndex === 4 ? 0 : registerIndex + 1)
-      expect(game.lastActivePhase).toBe(registerIndex === 4 ? 'programming' : 'activation')
+      expect(game.lastActivePhase).toBe(registerIndex === 4 ? 'upgrade' : 'activation')
     }
 
     expect(player.registers.slots).toEqual([null, null, null, null, null])
+    completeUpgrade(game)
     expect(player.hand).toEqual(deck)
     expect(() => resolveRobotAction(game)).toThrow()
 
@@ -74,6 +75,7 @@ describe('Game activation loop', () => {
       }
       resolveRobotAction(game)
       expect(game.completedRounds).toBe(round)
+      completeUpgrade(game)
     }
   })
 

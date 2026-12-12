@@ -103,6 +103,8 @@ export type SubmitProgramError =
 
 export type UpdateRegistersError = SubmitProgramError
 
+export type UpgradeDoneError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'ALREADY_DONE'
+
 export type CompletedProgram = Readonly<{
   playerId: PlayerId
   cards: readonly Card[]
@@ -137,10 +139,12 @@ export class Game {
   private readonly lifecycle = new GameLifecycle('programming')
   private registerIndex = 0
   #completedRounds = 0
+  #handDeals = 0
   private decisionState: { group: ActivationDecisionGroup; answer?: ResolvedInstruction } | null = null
   private environment: EnvironmentProgress | null = null
   private pendingRebootAction: PendingRebootAction | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
+  private readonly upgradeDonePlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
   private readonly cancelledRobotIds = new Set<RobotId>()
 
@@ -174,6 +178,11 @@ export class Game {
 
   get completedRounds(): number {
     return this.#completedRounds
+  }
+
+  // Counts the deals that start a programming phase, so observers can tell when new hands exist.
+  get handDeals(): number {
+    return this.#handDeals
   }
 
   get snapshot(): GameSnapshot {
@@ -223,6 +232,7 @@ export class Game {
   resume(): Result<ActivationProgress, ResumeError> {
     return this.lifecycle.resume().map(() => {
       this.recheckProgrammingPhase()
+      this.recheckUpgradePhase()
       return this.recheckActivationPhase()
     })
   }
@@ -231,11 +241,16 @@ export class Game {
     return this.lifecycle.abort().map(() => {
       this.decisionState = null
       this.pendingRebootAction = null
+      this.upgradeDonePlayerIds.clear()
     })
   }
 
   hasSubmittedProgram(playerId: PlayerId): boolean {
     return this.submittedPlayerIds.has(playerId)
+  }
+
+  hasMarkedUpgradeDone(playerId: PlayerId): boolean {
+    return this.upgradeDonePlayerIds.has(playerId)
   }
 
   getRobotPosition(robotId: RobotId): Position {
@@ -292,6 +307,7 @@ export class Game {
     const player = removed.value
     this.robotPlacements.remove(player.robot.id)
     this.submittedPlayerIds.delete(playerId)
+    this.upgradeDonePlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
     if (this.decisionState?.group.playerId === playerId) this.decisionState = null
@@ -303,6 +319,7 @@ export class Game {
     }
     const progress = this.recheckActivationPhase()
     this.recheckProgrammingPhase()
+    this.recheckUpgradePhase()
     return progress
   }
 
@@ -392,6 +409,32 @@ export class Game {
     ) {
       this.startActivationPhase()
     }
+  }
+
+  markUpgradeDone(playerId: PlayerId): Result<void, UpgradeDoneError> {
+    return this.requirePhase('upgrade')
+      .andThen(() => this.roster.getPlayer(playerId))
+      .andThen((player) => this.upgradeDonePlayerIds.has(player.id) ? err('ALREADY_DONE' as const) : ok(player))
+      .map((player) => {
+        this.upgradeDonePlayerIds.add(player.id)
+        this.recheckUpgradePhase()
+      })
+  }
+
+  // An empty roster leaves the phase too: nobody is left to press Done.
+  private recheckUpgradePhase(): void {
+    if (
+      this.requirePhase('upgrade').isOk() &&
+      this.players.every((player) => this.upgradeDonePlayerIds.has(player.id))
+    ) {
+      this.startProgrammingPhase()
+    }
+  }
+
+  private startProgrammingPhase(): void {
+    this.dealNewHands()
+    this.upgradeDonePlayerIds.clear()
+    this.lifecycle.enterProgramming()
   }
 
   get hasPendingEnvironment(): boolean {
@@ -705,6 +748,7 @@ export class Game {
   }
 
   private dealNewHands(): void {
+    this.#handDeals++
     for (const player of this.players) {
       player.drawHand()
       player.resetRegisters()
@@ -859,9 +903,12 @@ export class Game {
 
   private finishRound(): void {
     this.discardPrograms()
+    // Played cards are already discarded; the slots stay empty until the next programming phase.
+    for (const player of this.players) player.resetRegisters()
     this.registerIndex = 0
-    this.dealNewHands()
     this.#completedRounds++
-    this.lifecycle.enterProgramming()
+    this.upgradeDonePlayerIds.clear()
+    this.lifecycle.enterUpgrade()
+    this.recheckUpgradePhase()
   }
 }

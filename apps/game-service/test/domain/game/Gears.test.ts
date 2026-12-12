@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card, Deck, Direction, EmptyTile, GearTile, RobotPlacements, type Game, type Position, type Tile } from '@/domain/game/index'
 import { Integer } from '@/numbers'
+import { completeUpgrade } from '../../activationTestHelper.ts'
 import { createTestBoard, createTestGame, createTestPlacement, createTestPlayer, createTestRobot, instructionsOf } from '../../fixtures.ts'
 
 describe('gear tiles', () => {
@@ -127,7 +128,10 @@ describe('gear activation', () => {
     const { game, players, cards } = createGearGame([new GearTile(rotation)], [N])
     const player = players[0]
     for (let round = 0; round < 2; round++) {
-      if (round > 0) game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
+      if (round > 0) {
+        completeUpgrade(game)
+        game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
+      }
       for (let register = 0; register < 5; register++) {
         game.executeNextStep()
         resolveGearStep(game)

@@ -11,6 +11,7 @@ import {
   type SubmitProgram,
   type UpdateRegisters,
   type UpdateRegistersResult,
+  type UpgradeDoneResult,
   type User,
   type Vote,
   type VoteResult,
@@ -45,6 +46,25 @@ export function handleSubmitProgram(
       ack({ outcome: 'ACCEPTED' })
       publishProgramFinalized(gameSession, result.value, 'SUBMITTED')
       gameSession.noteProgramSubmitted()
+    },
+  })
+}
+
+export function handleUpgradeDone(
+  context: SocketContext,
+  socket: GameSocket,
+  payload: EmptyRequest,
+  acknowledge: (result: UpgradeDoneResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'upgrade.done', schema: emptyRequestSchema, payload, acknowledge,
+    resolve: (user) => resolveActiveMember(context, socket, user),
+    run: ({ gameSession, player }, ack) => {
+      const result = gameSession.game.markUpgradeDone(player.id)
+      if (result.isErr()) return ack({ outcome: result.error })
+      ack({ outcome: 'ACCEPTED' })
+      gameSession.io.to(gameSession.publicRoom).emit('upgrade.playerDone', { gameId: gameSession.game.id, playerId: player.id })
+      gameSession.noteUpgradeDone()
     },
   })
 }

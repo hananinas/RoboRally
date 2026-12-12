@@ -364,9 +364,20 @@ describe('public registers over Socket.IO', () => {
           ? { status: 'REVEALED', instruction: joined.hand[slot].instruction }
           : { status: 'HIDDEN' }))
       if (index === 9) {
-        const nextHand = new Promise<void>((resolve) => first.once('cards.dealt', () => resolve()))
+        const upgrade = Promise.all([first, second].map((client) =>
+          new Promise<void>((resolve) => client.once('upgrade.started', () => resolve()))))
         game.resume()
         scheduler!.scheduleNextAction()
+        await upgrade
+        expect(game.lastActivePhase).toBe('upgrade')
+        expect(privateHands).toEqual([[], []])
+        const upgrading = await snapshot(first)
+        expect(upgrading.state.players.map((player) => player.registers)).toEqual([empty, empty])
+        expect(upgrading.hand).toEqual([])
+        const nextHand = new Promise<void>((resolve) => first.once('cards.dealt', () => resolve()))
+        for (const client of [first, second]) {
+          expect(await client.timeout(1000).emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+        }
         await nextHand
       }
       const current = await snapshot(first)
@@ -406,7 +417,7 @@ describe('public registers over Socket.IO', () => {
       expect(events.filter((event) => event.name !== 'environment.stepResolved').map((event) => event.name)).toEqual([
         ...finalizationEvents[index],
         ...Array.from({ length: 10 }, () => 'robot.actionResolved'),
-        'cards.dealt',
+        'upgrade.started', 'upgrade.playerDone', 'upgrade.playerDone', 'cards.dealt',
       ])
     }
     const publicPayloads = JSON.stringify([activation.state, actions, executionStates, next.state, otherNext.state])
@@ -523,9 +534,12 @@ describe('public registers over Socket.IO', () => {
     const remaining = [first, second][remainingIndex]
     const departing = [first, second][1 - remainingIndex]
     expect(await departing.timeout(1000).emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
-    const nextHand = new Promise<void>((resolve) => remaining.once('cards.dealt', () => resolve()))
+    const upgrade = new Promise<void>((resolve) => remaining.once('upgrade.started', () => resolve()))
     game.resume()
     scheduler!.scheduleNextAction()
+    await upgrade
+    const nextHand = new Promise<void>((resolve) => remaining.once('cards.dealt', () => resolve()))
+    expect(await remaining.timeout(1000).emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
     await nextHand
     const restored = await snapshot(remaining)
     expect(restored.state.players.map((player) => player.registers)).toEqual([empty])

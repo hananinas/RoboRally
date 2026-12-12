@@ -234,7 +234,7 @@ describe('robot pushing', () => {
       [1, 2, 3, 4].map((registerIndex) => [registerIndex, robots[0].id]),
     )
     expect(remaining.map(({ roundConcluded }) => roundConcluded)).toEqual([false, false, false, true])
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.lastActivePhase).toBe('upgrade')
     expect(() => game.executeNextStep()).toThrow()
   })
 
