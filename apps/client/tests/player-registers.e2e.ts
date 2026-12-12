@@ -1,7 +1,7 @@
 import type { RobotActionResolved } from '@robo-rally/game-events'
 import { GAME_ID, ROUND_ACTIONS } from './game-fixture-data.ts'
 import { ADA_ID, ADA_OCCUPANCY, NOOR_ID, REGISTER_ROBOT_IDS, createRegisterState, executionPlayers } from './player-registers-fixtures.ts'
-import { expect, openGame, test } from './game-fixture.ts'
+import { expect, openGame, pauseClock, test } from './game-fixture.ts'
 import { reconnect } from './browserClient.ts'
 
 test('opponents expose only public registers on hover and keyboard focus', async ({ page, game }) => {
@@ -198,6 +198,128 @@ test('filled activation registers match opponent cards just above the mobile bre
     expect(icon.y).toBeGreaterThanOrEqual(bounds.y)
     expect(icon.y + icon.height).toBeLessThanOrEqual(bounds.y + bounds.height)
   }
+})
+
+test('keeps an opponent’s Weasel Routine highlighted from reveal through playback', async ({ page, game }) => {
+  const state = createRegisterState()
+  await game.control({
+    type: 'joined-state',
+    state: {
+      ...state,
+      paused: false,
+      players: state.players.slice(0, 2).map((player) => player.playerId === ADA_ID
+        ? { ...player, registers: ADA_OCCUPANCY } : player),
+      robots: state.robots.slice(0, 2),
+    },
+    hand: game.initial.cards,
+    programSubmitted: false,
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
+  await openGame(page)
+  await pauseClock(page)
+
+  const ada = page.getByRole('group', { name: /^Ada,/ })
+  const card = ada.locator('.other-player__slot').first()
+  const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+  await game.control({
+    type: 'registers-changed',
+    payload: {
+      gameId: GAME_ID, playerId: ADA_ID, choosingRegisterIndex: 0,
+      registers: [
+        { status: 'REVEALED', instruction: 'WEASEL_ROUTINE' },
+        { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' },
+      ],
+    },
+  })
+  await expect(card).toContainText('Weasel Routine')
+  await expect(card).toHaveAttribute('data-active', 'true')
+  await expect(panel).toHaveCount(0)
+
+  await game.control({
+    type: 'decision-group',
+    group: {
+      id: '11111111-1111-4111-8111-111111111114',
+      playerId: ADA_ID,
+      decisions: [{
+        id: '11111111-1111-4111-8111-111111111115',
+        kind: 'card', registerIndex: 0, instruction: 'WEASEL_ROUTINE', options: ['TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
+      }],
+    },
+  })
+  await expect(panel).toHaveText('Waiting for Ada to choose.')
+  await expect(panel.getByRole('button')).toHaveCount(0)
+  await expect(card).toHaveCSS('opacity', '1')
+  await reconnect(page)
+  await expect(panel).toHaveText('Waiting for Ada to choose.')
+  await expect(card).toHaveAttribute('data-active', 'true')
+
+  await game.control({ type: 'decision-group' })
+  await expect(panel).toHaveCount(0)
+  await expect(card).toHaveAttribute('data-active', 'true')
+  await game.control({
+    type: 'round',
+    deferHand: true,
+    actions: [{
+      ...ROUND_ACTIONS[0], playerId: ADA_ID, robotId: REGISTER_ROBOT_IDS[0], instruction: 'WEASEL_ROUTINE',
+      resolvedInstruction: 'TURN_RIGHT', position: { coordinate: { x: 3, y: 3 }, orientation: 'EAST' },
+    }],
+  })
+  const robot = page.locator(`[data-robot-id="${REGISTER_ROBOT_IDS[0]}"]`).first()
+  await expect(robot).toHaveAttribute('style', /--board-piece-angle:\s*90deg/)
+  await expect(card).toHaveAttribute('data-active', 'true')
+  await page.clock.runFor(250)
+  await expect(card).toHaveAttribute('data-played', 'true')
+  await expect(card).not.toHaveAttribute('data-active', 'true')
+})
+
+test('keeps a played opponent register faded while the next round reveals the same slot', async ({ page, game }) => {
+  await game.control({ type: 'joined-state', state: createRegisterState(true), hand: game.initial.cards, programSubmitted: false })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
+  await openGame(page)
+  await pauseClock(page)
+
+  const ada = page.getByRole('group', { name: /^Ada,/ })
+  const firstSlot = ada.locator('.other-player__slot').first()
+  await game.control({
+    type: 'round', deferHand: true,
+    actions: [{
+      ...ROUND_ACTIONS[4], playerId: ADA_ID, robotId: REGISTER_ROBOT_IDS[0],
+      position: { coordinate: { x: 3, y: 3 }, orientation: 'WEST' },
+    }],
+  })
+  await expect(ada.locator('.other-player__slot').last()).toHaveAttribute('data-active', 'true')
+  await expect(firstSlot).toHaveAttribute('data-played', 'true')
+
+  await game.control({ type: 'deal' })
+  await game.control({
+    type: 'registers-changed',
+    payload: {
+      gameId: GAME_ID, playerId: ADA_ID, choosingRegisterIndex: 0,
+      registers: [
+        { status: 'REVEALED', instruction: 'WEASEL_ROUTINE' },
+        { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' },
+      ],
+    },
+  })
+  await game.control({
+    type: 'connection-changed',
+    payload: { gameId: GAME_ID, playerId: ADA_ID, connected: false, paused: true },
+  })
+  const status = page.getByRole('complementary', { name: 'Game controls' }).getByRole('status')
+  await expect(status).toHaveText('Game paused · Waiting for Ada')
+  await expect(firstSlot).toContainText('Move 1')
+  await expect(firstSlot).toHaveAttribute('data-played', 'true')
+
+  await game.control({
+    type: 'connection-changed',
+    payload: { gameId: GAME_ID, playerId: ADA_ID, connected: true, paused: false },
+  })
+  await expect(status).toHaveText('Executing')
+  await page.clock.runFor(250)
+  await expect(firstSlot).toContainText('Weasel Routine')
+  await expect(firstSlot).toHaveAttribute('data-active', 'true')
 })
 
 test('expanded registers fit a narrow active scene and reconnect replaces the public snapshot', async ({ page, game }) => {

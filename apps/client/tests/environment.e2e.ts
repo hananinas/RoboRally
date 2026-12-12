@@ -284,6 +284,7 @@ test('moves the conveyor blocker onto the pad before clearing it along the arrow
   await expect(faller).toHaveAttribute('data-playback-phase', 'pit-fall')
   await page.clock.runFor(450)
   await expect(heading).toBeVisible()
+  await expect(page.locator('.register-card[data-active]')).toHaveCount(0)
 
   await game.control({ type: 'decision-group', completedReboot: {
     robotId: ROBOT_ID, fellAt: inPit.coordinate, landedAt: pad.coordinate, orientation: 'WEST',

@@ -95,21 +95,25 @@ async function expectStill(tank: Locator) {
   expect(midway).toBe(start)
 }
 
-test('plays the pushing card and movement before the pushed robot falls', async ({ page, game }) => {
+test('highlights the pushing card until the pushed robot finishes rebooting', async ({ page, game }) => {
   await openPitBoard(page, game, { x: 5, y: 4 }, { x: 5, y: 6 })
   const pusher = page.locator(`[data-robot-id="${OTHER_ROBOT_ID}"]`).first()
   const faller = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
   const panel = page.getByRole('region', { name: 'Player Interaction Console' })
+  const card = page.getByRole('group', { name: /^Pusher,/ }).locator('.other-player__slot').first()
   const id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  const startedAction = {
+    ...ROUND[0], robotId: OTHER_ROBOT_ID, playerId: OTHER_PLAYER_ID,
+    position: { coordinate: { x: 5, y: 5 }, orientation: 'NORTH' },
+    pushedRobots: [{ robotId: ROBOT_ID, position: { coordinate: { x: 5, y: 4 }, orientation: 'NORTH' } }],
+  } as const
   await game.control({
     type: 'decision-group',
     group: { id, playerId: PLAYER_ID, decisions: [{
       id, kind: 'reboot', robotId: ROBOT_ID, registerIndex: 0,
       orientation: 'NORTH', options: ['NORTH', 'EAST', 'SOUTH', 'WEST'], fellAt: { x: 5, y: 4 },
     }] },
-    startedAction: { ...ROUND[0], robotId: OTHER_ROBOT_ID, playerId: OTHER_PLAYER_ID,
-      position: { coordinate: { x: 5, y: 5 }, orientation: 'NORTH' },
-      pushedRobots: [{ robotId: ROBOT_ID, position: { coordinate: { x: 5, y: 4 }, orientation: 'NORTH' } }] },
+    startedAction,
   })
   await expect(page.getByRole('group', { name: /Pusher.*Register 1: Move 1.*executing/i })).toBeVisible()
   await page.clock.runFor(150)
@@ -122,6 +126,28 @@ test('plays the pushing card and movement before the pushed robot falls', async 
   await expect(faller).toHaveAttribute('data-playback-phase', 'pit-fall')
   await page.clock.runFor(450)
   await expect(panel.getByRole('heading')).toHaveText('Reboot · Register 1')
+  await expect(card).toHaveAttribute('data-active', 'true')
+  await expect(page.locator('.register[aria-current="step"]')).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Done' }).click()
+
+  const completed = {
+    robotId: ROBOT_ID, fellAt: { x: 5, y: 4 }, landedAt: { x: 1, y: 9 }, orientation: 'NORTH',
+  } as const
+  await game.control({ type: 'decision-group', completedReboot: completed })
+  await expect(faller).toHaveAttribute('data-playback-phase', 'pit-respawn')
+  await game.control({
+    type: 'round', deferHand: true,
+    actions: [{
+      ...startedAction, rebootsStaged: true, reboots: [completed],
+      pushedRobots: [{ robotId: ROBOT_ID, position: { coordinate: completed.landedAt, orientation: 'NORTH' } }],
+    }],
+  })
+  await expect(card).toHaveAttribute('data-active', 'true')
+  await page.clock.runFor(900)
+  await expect(faller).not.toHaveAttribute('data-playback-phase')
+  await page.clock.runFor(150)
+  await expect(card).toHaveAttribute('data-played', 'true')
+  await expect(card).not.toHaveAttribute('data-active', 'true')
 })
 
 test('opens the choice after the fall, then clears the pad and plays the respawn once', async ({ page, game }) => {
