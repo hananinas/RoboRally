@@ -4,6 +4,7 @@ import { parseAppConfig } from '@/config'
 import { createGameSocketServer } from '@/transport/socketio/gameServer'
 import { createAuthRoutes } from '@/transport/http/authRoutes'
 import { createColorRoutes } from '@/transport/http/colorRoutes'
+import { createGameRoutes } from '@/transport/http/gameRoutes'
 import { createMapRoutes } from '@/transport/http/mapRoutes'
 import { createColorRepository } from '@/infra/ColorRepository'
 import { createRobotDesignRepository } from '@/infra/RobotDesignRepository'
@@ -43,6 +44,7 @@ httpApp.use(createAuthRoutes({
 httpApp.use(createMapRoutes(mapCatalog))
 httpApp.use(createColorRoutes(colorRepository))
 httpApp.use(createRobotDesignRoutes(robotDesignRepository))
+httpApp.use(createGameRoutes({ gameLibrary: gameRepository, sessionStore, membershipRegistry }))
 httpServer.on('request', httpApp)
 
 const io = createGameSocketServer({
