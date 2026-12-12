@@ -1,0 +1,21 @@
+%%{init: {'sequence': {'noteMargin': 20}}}%%
+sequenceDiagram
+    participant A as Player A
+    participant B as Player B
+    participant S as Game Service
+    participant PrivateA as game:{gameId}:player:{A}
+    participant PrivateB as game:{gameId}:player:{B}
+    participant Public as game:{gameId}:public
+
+    Note over S: All five registers resolved
+
+    S->>PrivateA: cards.dealt {cards}
+    PrivateA-->>A: cards.dealt
+    S->>PrivateB: cards.dealt {cards}
+    PrivateB-->>B: cards.dealt
+    Note over PrivateA,PrivateB: Each hand is private<br/>to its own player
+
+    S->>Public: program.timerChanged {status: IDLE}
+    Public-->>A: program.timerChanged
+    Public-->>B: program.timerChanged
+    Note over A,B: The next round is open

@@ -1,0 +1,15 @@
+%%{init: {'sequence': {'noteMargin': 20}}}%%
+sequenceDiagram
+    participant A as Selecting member
+    participant S as Game Service
+    participant Room as lobby:{lobbyId}
+    participant Others as Other members
+
+    A->>S: lobby.selectRobot {robotSpriteId, colorHex}
+    alt Accepted
+        S-->>A: Acknowledgement: ROBOT_SELECTED {lobby}
+        S->>Room: lobby.updated {lobby}
+        Room-->>Others: lobby.updated {lobby}
+    else Colour already taken
+        S-->>A: Acknowledgement: COLOUR_TAKEN {lobby}
+    end
