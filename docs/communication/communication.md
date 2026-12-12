@@ -16,10 +16,11 @@ Five applications talk to each other.
 
 **Kratos** owns identities and credentials. Hydra delegates the actual login to it, then takes the authenticated identity back.
 
+The browser does visit Hydra and the login app during login, by being redirected to them. What it never receives is a token — those stay on the server. See [Authentication](#authentication).
 
 ## Definitions
 
-A **user** is an authenticated identity, owned by Kratos and identified by `userId`. 
+A **user** is an authenticated identity, owned by Kratos and identified by `userId`.
 
 A **session** is the Game Service's server-side record that a user is logged in. It is backed by the session cookie and has a bounded lifetime.
 
@@ -30,7 +31,6 @@ A **lobby** is a group of users waiting to start a game on a chosen map, with on
 A **player** is a seat in one specific game, identified by `playerId`. It belongs to one user, who holds at most one at a time.
 
 A **robot** is a player's piece on the board, identified by `robotId`.
-
 
 ## Two channels
 
