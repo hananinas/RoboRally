@@ -5,6 +5,7 @@ import type {
   PlayerId,
   PublicRegisters,
   Position,
+  RegisterRef,
   RobotSpriteId,
   RobotActionResolved,
   RebootEffect,
@@ -25,7 +26,13 @@ export type ResolvedRobotAction = RobotActionResolved & Readonly<{
   // Program snapshot captured locally when this action is queued.
   handVersion?: number
   program?: readonly (Card | null)[]
-  publicRegisters?: ReadonlyMap<PlayerId, PublicRegisters>
+  publicRegisters?: PlaybackRegisters
+  startsStagedReboot?: true
+}>
+export type PlaybackRegister = RegisterRef & Readonly<{ handVersion: number }>
+export type PlaybackRegisters = Readonly<{
+  handVersion: number
+  players: ReadonlyMap<PlayerId, PublicRegisters>
 }>
 type RebootAnimation = Readonly<{
   kind: 'REBOOT'
@@ -85,6 +92,7 @@ export type RobotPlaybackState = Readonly<{
   phases: readonly PlaybackPhase[]
   revealingRegister: boolean
   lastRegister: Readonly<{ handVersion: number; index: number }> | null
+  rebootingRegister: PlaybackRegister | null
   durationMs: number
   checkpoints: ReadonlyMap<PlayerId, number>
 }>
@@ -263,6 +271,7 @@ export function createRobotPlaybackState(
     phases: [],
     revealingRegister: false,
     lastRegister: null,
+    rebootingRegister: null,
     durationMs: 0,
     checkpoints: new Map(progress.map(({ playerId, lastCheckpoint }) => [playerId, lastCheckpoint])),
   }
@@ -374,6 +383,12 @@ function startAction(state: RobotPlaybackState, action: PlaybackResult): RobotPl
 
 function startNext(state: RobotPlaybackState): RobotPlaybackState {
   const checkpoints = new Map(state.checkpoints)
+  const { active, rebootingRegister } = state
+  const rebootFinished = active && !('kind' in active) && active.rebootsStaged &&
+    rebootingRegister?.playerId === active.playerId &&
+    rebootingRegister.registerIndex === active.registerIndex &&
+    rebootingRegister.handVersion === active.handVersion
+  const continuingReboot = rebootFinished ? null : rebootingRegister
   for (const [index, { action, phases, showRegister }] of state.pending.entries()) {
     if ('kind' in action && action.kind === 'CHECKPOINTS') {
       for (const { playerId, lastCheckpoint } of action.checkpointProgress) {
@@ -392,6 +407,9 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
       active: action,
       phases: livePhases,
       lastRegister: register ?? state.lastRegister,
+      rebootingRegister: register && !('kind' in action) && action.startsStagedReboot
+        ? { playerId: action.playerId, registerIndex: register.index, handVersion: register.handVersion }
+        : continuingReboot,
       checkpoints,
     }, action)
     // A card with no motion already gets a short hold of its own.
@@ -409,6 +427,7 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
     active: null,
     phases: [],
     revealingRegister: false,
+    rebootingRegister: continuingReboot,
     durationMs: 0,
     checkpoints,
   }

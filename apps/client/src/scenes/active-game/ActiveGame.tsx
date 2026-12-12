@@ -77,23 +77,26 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
     state.programmingTimer.status === 'CLOSED' || state.submission === 'accepted'
   const status = getGameStatus(state, showInteractionConsole ? decisionStatus : null)
   const disconnectedNames = state.players.filter((player) => !player.connected).map((player) => player.username)
-  const { active } = state.playback
+  const { active, pending, rebootingRegister } = state.playback
   const activeCard = active && !('kind' in active) && !active.rebootsStaged ? active : null
+  const awaitingCard = state.cardAwaitingPlayback
+  const waitingForCard = active === null && state.phase === 'EXECUTING' && !state.aborted && state.winner === null
+  const currentRegister = rebootingRegister ?? activeCard ?? (waitingForCard ? awaitingCard : null)
+  const queuedActions = pending.flatMap(({ action }) => 'kind' in action ? [] : [action])
   const lastCheckpoint = state.assignment ? state.playback.checkpoints.get(state.assignment.playerId) ?? 0 : 0
   const player = state.players.find((candidate) => candidate.playerId === state.assignment?.playerId)
   const displayedRegisters = state.playbackProgram ?? state.registers
-  const publicRegisters = player && (state.playbackRegisters?.get(player.playerId) ?? player.registers)
-  const choiceIndex = state.choosingRegisterIndex
-  const choiceCard = choiceIndex === null ? null : state.registers[choiceIndex]
-  const choosingRegister = choiceIndex !== null && choiceCard &&
-    displayedRegisters[choiceIndex]?.id === choiceCard.id ? choiceIndex : null
-  const waitingForCard = active === null && state.phase === 'EXECUTING' && !state.aborted && state.winner === null
-  const activeRegister = activeCard && activeCard.playerId === state.assignment?.playerId
-    ? activeCard.registerIndex : waitingForCard ? choosingRegister : null
-  const playedCardIds = new Set(displayedRegisters.flatMap((card, index) =>
-    card && publicRegisters?.[index]?.status === 'REVEALED' &&
-      index !== activeRegister && index !== choosingRegister ? [card.id] : [],
-  ))
+  const publicRegisters = player && (state.playbackRegisters?.players.get(player.playerId) ?? player.registers)
+  const activeRegister = currentRegister && currentRegister.playerId === player?.playerId
+    ? currentRegister.registerIndex : null
+  const playedCardIds = new Set(displayedRegisters.flatMap((card, index) => {
+    if (!card || index === activeRegister || publicRegisters?.[index]?.status !== 'REVEALED') return []
+    const awaitingChoice = awaitingCard?.playerId === player?.playerId && awaitingCard?.registerIndex === index &&
+      state.registers[index]?.id === card.id
+    const queuedForPlayback = queuedActions.some((action) => action.playerId === player?.playerId &&
+      action.registerIndex === index && action.program?.[index]?.id === card.id)
+    return awaitingChoice || queuedForPlayback ? [] : [card.id]
+  }))
   const gameOver = isGameOver(state) && state.connected
   const ownRobot = state.playback.robots.find((robot) => robot.robotId === state.assignment?.robotId)
   const robotColour = ownRobot?.colour
@@ -176,8 +179,8 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             players={getOtherPlayers(state)}
             checkpointCount={state.checkpointCount}
             phase={state.playback.active ? 'EXECUTING' : state.phase}
-            activeAction={activeCard}
-            queuedActions={state.playback.pending.flatMap(({ action }) => 'kind' in action || action.rebootsStaged ? [] : [action])}
+            currentRegister={currentRegister}
+            pendingRegisters={awaitingCard ? [...queuedActions, awaitingCard] : queuedActions}
             paused={state.paused || !state.connected}
           />
         )}

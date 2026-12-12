@@ -31,6 +31,8 @@ import { createBoardFromSnapshot } from './board/boardFromSnapshot.ts'
 import {
   createRobotPlaybackState,
   robotPlaybackReducer,
+  type PlaybackRegister,
+  type PlaybackRegisters,
   type RobotPlaybackState,
 } from './board/robotPlayback.ts'
 
@@ -51,6 +53,7 @@ export type Player = {
 export type OpponentPlayer = PlayerState & Readonly<{
   robotId: string
   colour: string
+  registerHandVersion: number
 }>
 
 export type ClientGameState = {
@@ -60,7 +63,7 @@ export type ClientGameState = {
   phase: GamePhase | null
   decisionGroup: DecisionGroup | null
   decisionPlayerId: PlayerId | null
-  choosingRegisterIndex: number | null
+  cardAwaitingPlayback: PlaybackRegister | null
   submittingDecisions: boolean
   programmingTimer: ProgrammingTimer
   rebootDecision: RebootDecision | null
@@ -70,7 +73,7 @@ export type ClientGameState = {
   checkpointCount: number
   board: BoardRenderModel | null
   playback: RobotPlaybackState
-  playbackRegisters: ReadonlyMap<PlayerId, PublicRegisters> | null
+  playbackRegisters: PlaybackRegisters | null
   hand: readonly ProgramCard[]
   registers: Registers
   registersPast: readonly Registers[]
@@ -104,7 +107,7 @@ export type GameStateEvent =
   | { type: 'dealt'; hand: CardsDealt }
   | { type: 'reset' }
   | { type: 'error'; message: string }
-  | { type: 'action'; action: RobotActionResolved; reducedMotion?: boolean }
+  | { type: 'action'; action: RobotActionResolved; reducedMotion?: boolean; startsStagedReboot?: true }
   | { type: 'advance' }
   | { type: 'complete' }
   | { type: 'place'; cardId: string; registerIndex: number }
@@ -153,7 +156,7 @@ export function createClientGameState(): ClientGameState {
     registersFuture: [],
     decisionGroup: null,
     decisionPlayerId: null,
-    choosingRegisterIndex: null,
+    cardAwaitingPlayback: null,
     submittingDecisions: false,
     playbackProgram: null,
     handVersion: 0,
@@ -182,13 +185,16 @@ export function canProgram(state: ClientGameState): boolean {
 
 
 export function getOtherPlayers(state: ClientGameState): readonly OpponentPlayer[] {
+  const { playbackRegisters } = state
+  const liveHandVersion = state.pendingHand ? state.handVersion + 1 : state.handVersion
   return state.players.flatMap((player) => {
-    const registers = state.playbackRegisters?.get(player.playerId) ?? player.registers
     if (player.playerId === state.assignment?.playerId) return []
     const robot = state.playback.robots.find((candidate) => candidate.robotId === player.robotId)
+    const displayedRegisters = playbackRegisters?.players.get(player.playerId)
     return robot ? [{
       ...player,
-      registers,
+      registers: displayedRegisters ?? player.registers,
+      registerHandVersion: playbackRegisters && displayedRegisters ? playbackRegisters.handVersion : liveHandVersion,
       robotId: robot.robotId,
       colour: robot.colour,
       lastCheckpoint: state.playback.checkpoints.get(player.playerId) ?? 0,
@@ -256,7 +262,7 @@ function adoptPendingHand(state: ClientGameState): ClientGameState {
     hand: hand.cards,
     handVersion: state.handVersion + 1,
     pendingHand: null,
-    choosingRegisterIndex: null,
+    cardAwaitingPlayback: null,
     registers: hand.program ?? emptyRegisters(),
     registersPast: [],
     registersFuture: [],
@@ -280,14 +286,25 @@ function activateHand(state: ClientGameState): ClientGameState {
   }
 }
 
+function enterActivation(state: ClientGameState): ClientGameState {
+  const ready = adoptPendingHand(state)
+  return {
+    ...ready,
+    phase: 'EXECUTING',
+    handReady: false,
+    playbackProgram: ready.playback.active ? ready.playbackProgram : ready.registers,
+  }
+}
+
 function updatePlayback(state: ClientGameState, playback: RobotPlaybackState): ClientGameState {
   const active = playback.active && !('kind' in playback.active) ? playback.active : null
-  const choicePlaying = active && active.playerId === state.assignment?.playerId &&
-    active.handVersion === state.handVersion && active.registerIndex === state.choosingRegisterIndex
+  const awaiting = state.cardAwaitingPlayback
+  const choicePlaying = awaiting && active && active.playerId === awaiting.playerId &&
+    active.handVersion === awaiting.handVersion && active.registerIndex === awaiting.registerIndex
   return {
     ...state,
     playback,
-    choosingRegisterIndex: choicePlaying ? null : state.choosingRegisterIndex,
+    cardAwaitingPlayback: choicePlaying ? null : awaiting,
     playbackRegisters: playback.active ? (active?.publicRegisters ?? state.playbackRegisters) : null,
     playbackProgram: active?.program ?? (state.decisionPlayerId ? state.registers : state.playbackProgram),
   }
@@ -328,28 +345,22 @@ export function gameStateReducer(
         return state
       }
 
-      const { decisionGroup, decisionPlayerId, rebootDecision, completedReboot, startedAction } = event.payload
-      const ready = decisionPlayerId ? adoptPendingHand(state) : state
-      const cardDecision = decisionGroup?.playerId === state.assignment.playerId
-        ? decisionGroup.decisions.find((decision) => decision.kind === 'card')
-        : undefined
+      const { decisionGroup, decisionPlayerId, awaitingRegister, rebootDecision, completedReboot, startedAction } = event.payload
+      const ready = decisionPlayerId ? enterActivation(state) : state
       let next: ClientGameState = {
         ...ready,
         decisionGroup: decisionGroup ?? null,
         decisionPlayerId,
-        choosingRegisterIndex: cardDecision?.registerIndex ?? ready.choosingRegisterIndex,
+        // The decision can clear before its action comes through the playback queue.
+        cardAwaitingPlayback: awaitingRegister?.kind === 'card-choice'
+          ? { ...awaitingRegister, handVersion: ready.handVersion } : ready.cardAwaitingPlayback,
         rebootDecision: rebootDecision ?? null,
         submittingDecisions: false,
         error: null,
-        ...(decisionPlayerId && {
-          phase: 'EXECUTING' as const,
-          handReady: false,
-          playbackProgram: ready.playback.active ? ready.playbackProgram : ready.registers,
-        }),
       }
       if (startedAction) next = gameStateReducer(next, 'kind' in startedAction
         ? { type: 'environment', result: startedAction, reducedMotion: event.reducedMotion }
-        : { type: 'action', action: startedAction, reducedMotion: event.reducedMotion })
+        : { type: 'action', action: startedAction, reducedMotion: event.reducedMotion, startsStagedReboot: true })
       if (completedReboot) {
         const robot = state.playback.robots.find(({ robotId }) => robotId === completedReboot.robotId)
         const orientation = completedReboot.orientation ?? robot?.position.orientation
@@ -374,20 +385,18 @@ export function gameStateReducer(
     case 'error':
       return { ...state, submittingDecisions: false, error: event.message }
     case 'registers-changed': {
-      const { gameId, playerId, registers } = event.payload
+      const { gameId, playerId, registers, choosingRegisterIndex } = event.payload
       if (gameId !== state.assignment?.gameId) return state
-      const player = state.players.find((player) => player.playerId === playerId)
-      if (!player) return state
+      if (!state.players.some((player) => player.playerId === playerId)) return state
 
-      // Activation reveals the chooser's slot before delivering the private prompt.
-      const revealedIndex = playerId === state.assignment.playerId
-        ? registers.findLastIndex((slot, index) =>
-          slot.status === 'REVEALED' && player.registers[index].status !== 'REVEALED')
-        : -1
+      const revealsChoice = choosingRegisterIndex !== undefined && registers[choosingRegisterIndex]?.status === 'REVEALED'
+      const ready = revealsChoice ? enterActivation(state) : state
+
       return {
-        ...state,
-        choosingRegisterIndex: revealedIndex >= 0 ? revealedIndex : state.choosingRegisterIndex,
-        players: state.players.map((player) => player.playerId === playerId ? { ...player, registers } : player),
+        ...ready,
+        cardAwaitingPlayback: revealsChoice
+          ? { playerId, registerIndex: choosingRegisterIndex, handVersion: ready.handVersion } : ready.cardAwaitingPlayback,
+        players: ready.players.map((player) => player.playerId === playerId ? { ...player, registers } : player),
       }
     }
     case 'program-submitted': {
@@ -406,11 +415,14 @@ export function gameStateReducer(
       const { gameId, playerId, robotId } = event.payload
       if (gameId !== state.assignment?.gameId ||
         !state.players.some((player) => player.playerId === playerId)) return state
+      const playback = state.playback.rebootingRegister?.playerId === playerId
+        ? { ...state.playback, rebootingRegister: null } : state.playback
       return finishPlayback(updatePlayback({
         ...state,
         paused: event.payload.paused ?? state.paused,
+        cardAwaitingPlayback: state.cardAwaitingPlayback?.playerId === playerId ? null : state.cardAwaitingPlayback,
         players: state.players.filter((player) => player.playerId !== playerId),
-      }, robotPlaybackReducer(state.playback, { type: 'remove', robotId })))
+      }, robotPlaybackReducer(playback, { type: 'remove', robotId })))
     }
     case 'environment': {
       const { result } = event
@@ -453,7 +465,8 @@ export function gameStateReducer(
       return {
         ...state,
         aborted: true,
-        choosingRegisterIndex: null,
+        cardAwaitingPlayback: null,
+        playback: { ...state.playback, rebootingRegister: null },
         rebootDecision: null,
         programmingTimer: { status: 'CLOSED' },
         error: 'This game has encountered an error and cannot continue.',
@@ -471,9 +484,8 @@ export function gameStateReducer(
     case 'joined': {
       const { result } = event
       const snapshot = result.state
-      const cardDecision = result.decisionGroup?.playerId === result.assignment.playerId
-        ? result.decisionGroup.decisions.find((decision) => decision.kind === 'card')
-        : undefined
+      const awaitingRegister = snapshot.awaitingRegister
+      const handVersion = result.hand.length > 0 ? 1 : 0
       const joined: ClientGameState = {
         ...createClientGameState(),
         connected: true,
@@ -482,14 +494,14 @@ export function gameStateReducer(
         hand: result.hand,
         registers: result.program,
         playbackProgram: snapshot.phase === 'EXECUTING' ? result.program : null,
-        handVersion: result.hand.length > 0 ? 1 : 0,
+        handVersion,
         // After submitting, the hand is empty until the next round is dealt.
         handReady: snapshot.phase === 'PROGRAMMING' && (result.hand.length > 0 || result.programSubmitted),
         submission: result.programSubmitted ? 'accepted' : 'idle',
         phase: snapshot.phase,
         decisionGroup: result.decisionGroup ?? null,
         decisionPlayerId: snapshot.decisionPlayerId ?? null,
-        choosingRegisterIndex: cardDecision?.registerIndex ?? null,
+        cardAwaitingPlayback: awaitingRegister?.kind === 'card-choice' ? { ...awaitingRegister, handVersion } : null,
         programmingTimer: snapshot.programmingTimer,
         rebootDecision: snapshot.rebootDecision ?? null,
         paused: snapshot.paused,
@@ -504,7 +516,10 @@ export function gameStateReducer(
           programSubmitted: player.programSubmitted,
           registers: player.registers,
         })),
-        playback: createRobotPlaybackState(snapshot.robots, snapshot.players),
+        playback: {
+          ...createRobotPlaybackState(snapshot.robots, snapshot.players),
+          rebootingRegister: awaitingRegister?.kind === 'card-reboot' ? { ...awaitingRegister, handVersion } : null,
+        },
         board: createBoardFromSnapshot(snapshot.board, snapshot.antenna),
       }
       return joined.rebootDecision ? playRebootFall(joined, joined.rebootDecision, event.reducedMotion) : joined
@@ -542,9 +557,13 @@ export function gameStateReducer(
         ? { ...candidate, registers } : candidate) : next.players
       const action = {
         ...event.action,
+        startsStagedReboot: event.startsStagedReboot,
         handVersion: player ? next.handVersion : undefined,
         program: next.registers,
-        publicRegisters: new Map(players.map((candidate) => [candidate.playerId, candidate.registers])),
+        publicRegisters: {
+          handVersion: next.handVersion,
+          players: new Map(players.map((candidate) => [candidate.playerId, candidate.registers])),
+        },
       }
       return updatePlayback({
         ...next,

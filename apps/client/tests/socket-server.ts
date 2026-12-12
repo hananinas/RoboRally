@@ -115,9 +115,14 @@ function setDecisionGroup(
   const decisionPlayerId = group?.playerId ?? null
   const decision = group?.decisions[0]
   const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
-  fixture.state = { ...fixture.state, decisionPlayerId, rebootDecision, phase: 'EXECUTING' }
+  const awaitingRegister = decision?.kind === 'card' && group
+    ? { kind: 'card-choice' as const, playerId: group.playerId, registerIndex: decision.registerIndex }
+    : startedAction && !('kind' in startedAction)
+      ? { kind: 'card-reboot' as const, playerId: startedAction.playerId, registerIndex: startedAction.registerIndex }
+      : undefined
+  fixture.state = { ...fixture.state, decisionPlayerId, awaitingRegister, rebootDecision, phase: 'EXECUTING' }
   const decisionGroup = group?.playerId === PLAYER_ID ? group : undefined
-  for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup, rebootDecision, completedReboot, startedAction })
+  for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup, awaitingRegister, rebootDecision, completedReboot, startedAction })
 }
 
 function timerChanged(fixture: Fixture, timer: ProgrammingTimer, serverTime = Date.now()) {
@@ -172,6 +177,13 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
       for (const socket of fixture.sockets) socket.emit('game.playerConnectionChanged', control.payload)
       break
     case 'registers-changed':
+      if (control.payload.gameId === fixture.state.gameId) {
+        fixture.state = {
+          ...fixture.state,
+          players: fixture.state.players.map((player) => player.playerId === control.payload.playerId
+            ? { ...player, registers: control.payload.registers } : player),
+        }
+      }
       for (const socket of fixture.sockets) socket.emit('game.registersChanged', control.payload)
       break
     case 'hand':

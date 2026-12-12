@@ -921,12 +921,14 @@ test('highlights an interactive register from the choice through action playback
     payload: {
       gameId: GAME_ID,
       playerId: PLAYER_ID,
+      choosingRegisterIndex: 0,
       registers: [
         { status: 'REVEALED', instruction: sandbox.instruction },
         { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' }, { status: 'HIDDEN' },
       ],
     },
   })
+  await expect(slot).toHaveAttribute('aria-current', 'step')
   await game.control({
     type: 'decision-group',
     rejectFirstReply: true,
