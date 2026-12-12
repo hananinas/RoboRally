@@ -630,6 +630,51 @@ test('d then a digit removes one register, and dd clears all of them', async ({ 
   ])
 })
 
+for (const origin of ['register', 'hand'] as const) {
+  test(`dd cancels a drag from the ${origin} before pointer release`, async ({ page }) => {
+    await openGame(page)
+    await fillProgram(page, [0, 1])
+
+    const handCards = dealtCards(page)
+    const registerCards = page.getByRole('button', { name: /remove from register/ })
+    const handCard = handCards.nth(origin === 'register' ? 0 : 2)
+    const source = origin === 'register'
+      ? page.getByRole('button', { name: /remove from register 1$/ })
+      : handCard
+    const target = page.locator('[data-register-index="2"]')
+    const preview = page.locator('.dragged-card')
+
+    await expect(page.locator('.card-transfer')).toHaveCount(0)
+    await expect(handCards.last().locator('..')).toHaveCSS('translate', 'none')
+    const from = await source.boundingBox()
+    const to = await target.boundingBox()
+    if (!from || !to) throw new Error('Card positions are unavailable')
+
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 })
+    await expect(preview).toHaveAttribute('data-moving', 'true')
+    await expect(target).toHaveAttribute('data-drop-target', 'true')
+
+    await page.keyboard.press('d')
+    await page.keyboard.press('d')
+    await expect(preview).toHaveCount(0)
+    await expect(target).not.toHaveAttribute('data-drop-target', 'true')
+    await expect(registerCards).toHaveCount(0)
+
+    await page.mouse.up()
+    await expect(registerCards).toHaveCount(0)
+    await expect(page.locator('.card-transfer')).toHaveCount(0)
+    await expect(handCard).toBeVisible()
+    await expect(handCard).toBeEnabled()
+    await expect(handCard).toHaveCSS('opacity', '1')
+
+    await page.keyboard.press('u')
+    await expect(registerCards).toHaveCount(2)
+    await expect(target).toHaveAttribute('data-empty', 'true')
+  })
+}
+
 test('clears a dangling "d" instead of letting it bleed into the next round', async ({ page, game }) => {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await openGame(page)

@@ -13,6 +13,7 @@ export type CardDrag = {
 }
 
 type DragGesture = CardDrag & {
+  source: HTMLButtonElement
   pointerId: number
   startX: number
   startY: number
@@ -121,6 +122,7 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
     event.currentTarget.setPointerCapture(event.pointerId)
     setGesture({
       card: cards.find((candidate) => candidate.id === card.id) ?? card,
+      source: event.currentTarget,
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -170,7 +172,12 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
   }
 
   function finishDrag(event: PointerEvent<HTMLButtonElement>) {
-    if (!gesture || gesture.pointerId !== event.pointerId) return
+    if (
+      !gesture ||
+      gesture.pointerId !== event.pointerId ||
+      gesture.source !== event.currentTarget ||
+      !gesture.source.hasPointerCapture(event.pointerId)
+    ) return
 
     const { clientX: x, clientY: y } = event
     const moved = hasMoved(gesture, x, y)
@@ -186,13 +193,29 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
     }, moved)
   }
 
-  function cancelDrag(event: PointerEvent<HTMLButtonElement>) {
-    if (gesture?.pointerId !== event.pointerId) return
+  function cancelActiveDrag(update?: () => void) {
+    if (!gesture) {
+      update?.()
+      return
+    }
 
-    if (gesture.moved) {
-      animateCardTransfer(event.currentTarget, () => setGesture(null), true)
-    } else {
+    const { source, pointerId, moved } = gesture
+    const cancel = () => {
       setGesture(null)
+      update?.()
+    }
+
+    if (moved) animateCardTransfer(source, cancel, true)
+    else cancel()
+
+    if (source.isConnected && source.hasPointerCapture(pointerId)) {
+      source.releasePointerCapture(pointerId)
+    }
+  }
+
+  function cancelDrag(event: PointerEvent<HTMLButtonElement>) {
+    if (gesture?.pointerId === event.pointerId && gesture.source === event.currentTarget) {
+      cancelActiveDrag()
     }
   }
 
@@ -216,7 +239,7 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
     return drag?.card.id === card.id && drag.moved
   }
 
-  return { drag, dragHandlers, isDragging, fan }
+  return { drag, dragHandlers, isDragging, fan, cancelActiveDrag }
 }
 
 export default useCardDrag

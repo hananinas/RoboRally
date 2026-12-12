@@ -1,6 +1,6 @@
 import DraggedCard from './components/DraggedCard.tsx'
 import useCardDrag from './components/useCardDrag.ts'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import './ActiveGame.css'
 import BoardViewport from './components/BoardViewport.tsx'
 import PlayerPanel from './components/PlayerPanel.tsx'
@@ -61,12 +61,16 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   }>()
   const hand = handOrder?.deal === state.hand ? handOrder.cards : state.hand
   const disabled = leaving || state.paused || !canProgram(state)
+  const cancelCardDrag = useRef((update: () => void) => update())
   const handleRemove = (registerIndex: number) => dispatch({ type: 'remove', registerIndex })
   const handleMove = (fromIndex: number, toIndex: number) =>
     dispatch({ type: 'move', fromIndex, toIndex })
   const handlePlaceCard = (card: ProgramCard, registerIndex: number) =>
     dispatch({ type: 'place', cardId: card.id, registerIndex })
-  const handleClearRegisters = () => dispatch({ type: 'clear' })
+  function handleClearRegisters() {
+    if (state.registers.every((card) => card === null)) return
+    cancelCardDrag.current(() => dispatch({ type: 'clear' }))
+  }
   const handleUndo = () => dispatch({ type: 'undo' })
   const handleRedo = () => dispatch({ type: 'redo' })
   const hasHand = state.handVersion > 0
@@ -118,6 +122,11 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
       if (highlightedIndex !== null) highlightCard(cards.indexOf(hand[highlightedIndex]))
     },
   })
+  const { cancelActiveDrag } = cardDrag
+  // Reordering uses the keybind highlight, so wire drag cancellation after both hooks.
+  useLayoutEffect(() => {
+    cancelCardDrag.current = cancelActiveDrag
+  }, [cancelActiveDrag])
   return (
     <div className="game">
       {state.board && (
