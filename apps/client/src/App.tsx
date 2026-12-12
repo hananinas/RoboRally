@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import ActiveGame from './scenes/active-game/ActiveGame.tsx'
 import { RobotSpriteProvider } from './robotSprites.tsx'
 import EntryScreen from './scenes/entry/EntryScreen.tsx'
+import EntryTabs, { type EntryTab } from './scenes/entry/EntryTabs.tsx'
 import LobbyMapPanel from './scenes/entry/LobbyMapPanel.tsx'
 import LobbyScreen from './scenes/entry/LobbyScreen.tsx'
+import PastGamesScreen from './scenes/entry/PastGamesScreen.tsx'
+import ResumableGamesScreen from './scenes/entry/ResumableGamesScreen.tsx'
 import WaitingLobby from './scenes/entry/WaitingLobby.tsx'
 import RobotPicker from './scenes/entry/RobotPicker.tsx'
 import { USER_ALREADY_IN_GAME_MESSAGE } from './scenes/active-game/gameState.ts'
@@ -27,6 +30,7 @@ function App() {
     connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError,
     createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, retrySync, selectRobot,
   } = useMembershipConnection()
+  const [tab, setTab] = useState<EntryTab>('lobbies')
 
   useEffect(() => {
     if (connection.status === 'unauthenticated') window.location.href = '/auth/login'
@@ -54,11 +58,16 @@ function App() {
   const error = errorCode ? errorMessage(errorCode) : connection.error
   let content: ReactNode
   if (membership.status === 'browsing' || membership.status === 'joining') {
-    content = <LobbyScreen
-      username={membership.user.username} error={error} lobbies={lobbies} maps={maps} mapsLoaded={mapsLoaded}
-      pending={busy || membership.status === 'joining'} connected={connection.status === 'connected'}
-      onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies}
-    />
+    content = <>
+      <EntryTabs active={tab} onSelect={setTab} />
+      {tab === 'lobbies' && <LobbyScreen
+        username={membership.user.username} error={error} lobbies={lobbies} maps={maps} mapsLoaded={mapsLoaded}
+        pending={busy || membership.status === 'joining'} connected={connection.status === 'connected'}
+        onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies}
+      />}
+      {tab === 'resumable' && <ResumableGamesScreen />}
+      {tab === 'past' && <PastGamesScreen />}
+    </>
   } else if (membership.status === 'waiting') {
     content = <WaitingLobby
       lobby={membership.lobby} robots={robots} userId={membership.user.userId}

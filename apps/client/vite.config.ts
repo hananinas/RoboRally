@@ -32,6 +32,9 @@ export default defineConfig({
         '/robot-designs': {
           target: process.env.GAME_SERVICE_URL,
         },
+        '/games': {
+          target: process.env.GAME_SERVICE_URL,
+        },
       },
     }),
   },
