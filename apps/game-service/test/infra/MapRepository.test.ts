@@ -25,6 +25,14 @@ describe('MapRepository', () => {
       .run(id, 'Extra', 'icon', layout)
   }
 
+  type StoredRectangle = Readonly<{ x: number, y: number, width: number, height: number }>
+
+  function insertMapWithArea(id: string, area: readonly StoredRectangle[]): void {
+    const { layout } = database.prepare('SELECT layout FROM maps WHERE id = ?')
+      .get(EMPTY_MAP_ID) as { layout: string }
+    insertMap(id, JSON.stringify({ ...JSON.parse(layout), area }))
+  }
+
   it('indexes every seeded map in name order', () => {
     const index = repository.loadIndex()
 
@@ -106,6 +114,24 @@ describe('MapRepository', () => {
     insertMap('typo', JSON.stringify({ ...layout, pit: [[1, 1]] }))
 
     expect(repository.load('typo')._unsafeUnwrapErr()).toMatch(/has an unreadable layout/)
+  })
+
+  it('loads a layout whose area is restated', () => {
+    insertMapWithArea('restated', [{ x: 0, y: 0, width: 21, height: 15 }])
+
+    expect(repository.load('restated').isOk()).toBe(true)
+  })
+
+  it('reports a layout whose rectangle has no area rather than throwing', () => {
+    insertMapWithArea('zero-width', [{ x: 0, y: 0, width: 0, height: 15 }])
+
+    expect(repository.load('zero-width')._unsafeUnwrapErr()).toMatch(/has an unreadable layout/)
+  })
+
+  it('reports a layout whose rectangle starts off the grid rather than throwing', () => {
+    insertMapWithArea('negative-origin', [{ x: -1, y: 0, width: 21, height: 15 }])
+
+    expect(repository.load('negative-origin')._unsafeUnwrapErr()).toMatch(/has an unreadable layout/)
   })
 
   describe('the schema', () => {

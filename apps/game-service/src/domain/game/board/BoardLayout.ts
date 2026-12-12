@@ -10,10 +10,10 @@ const coordinateSchema = z.tuple([z.number().int(), z.number().int()])
 const directionSchema = z.enum(ORIENTATIONS).transform(directionOf)
 
 const rectangleSchema = z.strictObject({
-  x: z.number().int(),
-  y: z.number().int(),
-  width: z.number().int(),
-  height: z.number().int(),
+  x: z.number().int().nonnegative(),
+  y: z.number().int().nonnegative(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
 }).transform(({ x, y, width, height }) => ({
   x: UnsignedInteger(x), y: UnsignedInteger(y),
   width: PositiveInteger(width), height: PositiveInteger(height),
