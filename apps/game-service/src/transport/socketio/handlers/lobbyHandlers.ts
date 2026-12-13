@@ -184,16 +184,20 @@ export function handleLeaveLobby(
 function startGame(context: SocketContext, lobbySession: LobbySession, connectedMembers: ConnectedLobbyMember[]) {
   const { lobby, map } = lobbySession
   const game = createGame(map.board, lobby.name)
-  const gameSession = new GameSession(context.io, game, context.gameRepository, map.id)
-  const seated = gameSession.addSeats(
-    connectedMembers.map((member) => ({ ...member, connectionId: member.socket.id })),
-  )
-  if (seated.isErr()) throw new Error(seated.error)
-  const state = gameSession.publicState()
-  const seatedMembers = connectedMembers.map(({ user, socket }, index) => {
-    const player = seated.value[index]
-    return { user, player, socket, initialization: presentInitialization(gameSession.game, player, state) }
+  const seats = connectedMembers.map(({ user, robotDesignId, colorHex, socket }) => {
+    const player = game.addPlayer()
+    if (player.isErr()) throw new Error(player.error)
+    return { socket, assignment: { user, player: player.value, robotDesignId, colorHex, connectionId: socket.id } }
   })
+  const gameSession = new GameSession(context.io, game, context.gameRepository, map.id)
+  gameSession.addSeats(seats.map(({ assignment }) => assignment))
+  const state = gameSession.publicState()
+  const seatedMembers = seats.map(({ socket, assignment }) => ({
+    user: assignment.user,
+    player: assignment.player,
+    socket,
+    initialization: presentInitialization(game, assignment.player, state),
+  }))
   for (const seatedMember of seatedMembers) {
     for (const room of [gameSession.publicRoom, gameSession.playerRoom(seatedMember.player.id)]) {
       void seatedMember.socket.join(room)

@@ -24,12 +24,15 @@ describe('GameSession at the programming deadline', () => {
   function startProgramming() {
     io = createTestSocketServer()
     session = new GameSession(io, createGame(createBoard(EMPTY_MAP_LAYOUT), 'Deadline game'), createFakeGameRepository(), TEST_MAP_ID)
-    const [submitter, waiter] = session.addSeats([0, 1].map((index) => ({
+    const seated = [0, 1].map((index) => ({ index, player: session.game.addPlayer()._unsafeUnwrap() }))
+    session.addSeats(seated.map(({ index, player }) => ({
       user: { userId: `user-${index}`, username: `Player ${index}` },
+      player,
       connectionId: `connection-${index}`,
       robotDesignId: 'tank',
       colorHex: '#e55f5f',
-    })))._unsafeUnwrap()
+    })))
+    const [submitter, waiter] = seated.map(({ player }) => player)
     session.game.submitProgram(submitter.id, submitter.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     session.noteProgramSubmitted()
     return { submitter, waiter }

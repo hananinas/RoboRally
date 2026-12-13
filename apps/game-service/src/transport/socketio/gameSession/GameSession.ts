@@ -1,8 +1,7 @@
 import type { GameInitialization, PublicGameState, RobotDesignId, User, VoteAction, Winner } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
-import { mergeProgress, NO_PROGRESS, type AddPlayerError, type Game, type GameProgress, type Player, type PlayerId } from '@/domain/game/index'
-import type { LobbyMember } from '@/domain/lobby/Lobby'
+import { mergeProgress, NO_PROGRESS, type Game, type GameProgress, type Player, type PlayerId } from '@/domain/game/index'
 import type { GameRepository } from '@/infra/GameRepository'
 import {
   presentInitialization, presentPlayerConnectionChanged, presentProgrammingTimer, presentPublicGameState, presentWinner,
@@ -19,7 +18,7 @@ type GameOccupant = { user: User; player: Player; colorHex: string; robotDesignI
 
 export type Seat = Seated<GameOccupant>
 
-export type SeatAssignment = LobbyMember & { connectionId: string }
+export type SeatAssignment = GameOccupant & { connectionId: string }
 
 type SessionChange = { removedUserIds: string[]; announce: () => void }
 
@@ -243,16 +242,9 @@ export class GameSession {
     }
   }
 
-  addSeats(members: readonly SeatAssignment[]): Result<readonly Player[], AddPlayerError> {
-    const players: Player[] = []
-    for (const { user, connectionId, robotDesignId, colorHex } of members) {
-      const seated = this.game.addPlayer()
-      if (seated.isErr()) return err(seated.error)
-      this.seats.add({ user, player: seated.value, colorHex, robotDesignId, connectionId })
-      players.push(seated.value)
-    }
+  addSeats(assignments: readonly SeatAssignment[]): void {
+    for (const assignment of assignments) this.seats.add(assignment)
     this.recorder.saveState()
-    return ok(players)
   }
 
   leave(socket: GameSocket): Result<SessionChange, 'NOT_A_MEMBER'> {
