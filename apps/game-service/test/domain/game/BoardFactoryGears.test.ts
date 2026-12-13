@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { GearSpec } from '@/domain/game/board/BoardLayout'
 import { TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
-import { Direction, GearTile, createBoard } from '@/domain/game/index'
+import { Direction, GearTile, createBoard, type BoardLayout } from '@/domain/game/index'
 import { Integer } from '@/numbers'
+
+type GearSpec = NonNullable<BoardLayout['gears']>[number]
 
 function boardWithGears(gears: readonly GearSpec[]) {
   return createBoard({ ...TEST_MAP_LAYOUT, gears })

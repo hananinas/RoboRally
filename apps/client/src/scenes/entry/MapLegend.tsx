@@ -52,7 +52,13 @@ const ENTRIES: readonly { label: string; mark: ReactNode }[] = [
       >1</text>
     </>,
   },
-  { label: 'Reboot token', mark: <circle cx="8" cy="8" r="7.04" fill="var(--map-reboot)" /> },
+  {
+    label: 'Reboot token, facing the way it points',
+    mark: <>
+      <circle cx="8" cy="8" r="7.04" fill="var(--map-reboot)" />
+      <polygon points="13.44,8 7.36,11.52 7.36,4.48" fill="var(--map-floor)" />
+    </>,
+  },
   { label: 'Priority antenna', mark: <circle cx="8" cy="8" r="7.04" fill="var(--map-antenna)" /> },
   {
     label: 'Gear, turns right',
@@ -71,7 +77,25 @@ const ENTRIES: readonly { label: string; mark: ReactNode }[] = [
     </>,
   },
   { label: 'Pit', mark: <rect width="16" height="16" fill="var(--map-pit)" /> },
-  { label: 'Wall', mark: <rect x="12.64" width="3.36" height="16" fill="var(--map-wall)" /> },
+  { label: 'Energy space', mark: <rect x="4.8" y="4.8" width="6.4" height="6.4" fill="var(--map-energy)" /> },
+  { label: 'Wall', mark: <rect x="13.92" width="2.08" height="16" fill="var(--map-wall)" /> },
+  {
+    label: 'Push panel, shoves the way it points',
+    mark: <>
+      <rect width="2.08" height="16" fill="var(--map-wall)" />
+      <polygon points="9.6,8 5.12,11.84 5.12,4.16" fill="var(--map-wall)" />
+    </>,
+  },
+  {
+    // One line per beam, so a laser that fires two or three is counted rather
+    // than measured; the nozzle marks the end it fires from.
+    label: 'Board laser, a line for each beam',
+    mark: <>
+      <rect width="2.08" height="16" fill="var(--map-wall)" />
+      <line x1="2.08" y1="8" x2="16" y2="8" stroke="var(--map-laser)" strokeWidth="1.44" />
+      <polygon points="6.56,8 2.08,10.88 2.08,5.12" fill="var(--map-laser)" />
+    </>,
+  },
 ]
 
 export default function MapLegend() {

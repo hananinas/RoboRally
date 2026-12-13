@@ -1384,26 +1384,25 @@ components:
         icon:
           type: string
           format: uri
-    MapSummary:
+    MapReference:
       type: object
+      description: |-
+        Identifies the map a lobby is on. The icon is fetched from
+        GET /maps/{mapId}/icon, and the map picker's listing from GET /maps.
+        See openapi.yaml.
       additionalProperties: false
       required:
         - id
         - name
-        - icon
       examples:
         - id: d04a8035-abc8-4a5e-bffb-18f968043095
           name: Test Map
-          icon: data:image/svg+xml;base64,PHN2Zy8+
       properties:
         id:
           type: string
           format: uuid
         name:
           type: string
-        icon:
-          type: string
-          format: uri
     LobbySummary:
       type: object
       additionalProperties: false
@@ -1420,7 +1419,7 @@ components:
         name:
           type: string
         map:
-          $ref: '#/components/schemas/MapSummary'
+          $ref: '#/components/schemas/MapReference'
         playerCount:
           type: integer
           minimum: 0
@@ -1436,7 +1435,6 @@ components:
           map:
             id: d04a8035-abc8-4a5e-bffb-18f968043095
             name: Test Map
-            icon: data:image/svg+xml;base64,PHN2Zy8+
           playerCount: 1
           maxPlayers: 6
           ownerUserId: 00000000-0000-4000-8000-000000000004
@@ -1464,7 +1462,7 @@ components:
         name:
           type: string
         map:
-          $ref: '#/components/schemas/MapSummary'
+          $ref: '#/components/schemas/MapReference'
         playerCount:
           type: integer
           minimum: 0
@@ -1507,7 +1505,6 @@ components:
           required:
             - outcome
             - lobbies
-            - maps
             - robots
           properties:
             outcome:
@@ -1516,11 +1513,6 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/LobbySummary'
-            maps:
-              type: array
-              minItems: 1
-              items:
-                $ref: '#/components/schemas/MapSummary'
             robots:
               type: array
               minItems: 1
