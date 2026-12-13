@@ -11,7 +11,6 @@ import { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { LobbySession, type ConnectedLobbyMember } from '@/transport/socketio/LobbySession'
 import { presentLobby, presentLobbySummary } from '@/transport/socketio/presenters/lobbyPresenter'
-import { logError } from '@/logger'
 
 function palette(context: SocketContext): Palette {
   const [first, ...rest] = context.colorRepository.loadOffered().map((color) => color.hex)
@@ -30,26 +29,7 @@ export function leaveLobby(context: SocketContext, socket: GameSocket): Result<v
   if (!context.membershipRegistry.getActiveMembership(userId)) return err('NO_MEMBERSHIP')
   const lobbySession = context.membershipRegistry.getCurrentLobby(userId)
   if (!lobbySession) return err('NOT_A_MEMBER')
-  return lobbySession.isMember(socket).map(() => {
-    lobbySession.leave(socket)
-    dropMembership(context, lobbySession, userId)
-  })
-}
-
-/** Runs on the reconnect-grace timer: an escaping throw there would take the process down. */
-export function releaseExpiredSeat(context: SocketContext, lobbySession: LobbySession, userId: string): void {
-  try {
-    if (context.membershipRegistry.getCurrentLobby(userId) !== lobbySession) return
-    lobbySession.releaseSeat(userId)
-    dropMembership(context, lobbySession, userId)
-  } catch (error) {
-    logError('Failed to release expired lobby seat', error, { userId })
-  }
-}
-
-function dropMembership(context: SocketContext, lobbySession: LobbySession, userId: string): void {
-  context.membershipRegistry.clearActiveMembership(userId)
-  if (lobbySession.lobby.size === 0) context.membershipRegistry.removeLobby(lobbySession.lobby.lobbyId)
+  return lobbySession.isMember(socket).map(() => lobbySession.leave(socket))
 }
 
 export function handleListLobbies(

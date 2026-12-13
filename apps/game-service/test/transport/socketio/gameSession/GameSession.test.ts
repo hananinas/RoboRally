@@ -17,7 +17,7 @@ describe('GameSession with nobody connected', () => {
     io = createTestSocketServer()
     session = new GameSession(io, createGame(createBoard(EMPTY_MAP_LAYOUT), 'Idle game'), createFakeGameRepository(), TEST_MAP_ID)
     close = vi.fn()
-    session.closeWhenUnattended(close)
+    session.setHandlers({ onUnattended: close })
   })
 
   afterEach(() => {

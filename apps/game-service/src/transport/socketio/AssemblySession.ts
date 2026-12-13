@@ -5,7 +5,7 @@ import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
-import { Seats } from '@/transport/socketio/seats'
+import { Seats, type SessionHandlers } from '@/transport/socketio/seats'
 
 export const RECONNECT_GRACE_MS = 10_000
 
@@ -18,7 +18,7 @@ export class AssemblySession {
   readonly #room: string
   readonly #seats: Seats<{ user: User }>
   #ownerUserId: string
-  #onUnattended: (() => void) | undefined
+  #handlers: SessionHandlers = {}
 
   constructor(io: GameSocketServer, storedGame: StoredGame, map: CatalogMap, ownerUserId: string) {
     this.#io = io
@@ -29,7 +29,7 @@ export class AssemblySession {
     this.#seats = new Seats<{ user: User }>({
       graceMs: RECONNECT_GRACE_MS,
       onPresenceChanged: (userId, presence) => this.#notePresence(userId, presence),
-      onUnattended: () => this.#onUnattended?.(),
+      onUnattended: () => this.#handlers.onUnattended?.(),
     })
     for (const seat of storedGame.seats) {
       this.#seats.add({ user: { userId: seat.userId, username: seat.username }, connectionId: null })
@@ -44,8 +44,8 @@ export class AssemblySession {
     return this.#ownerUserId
   }
 
-  closeWhenUnattended(onUnattended: () => void): void {
-    this.#onUnattended = onUnattended
+  setHandlers(handlers: SessionHandlers): void {
+    this.#handlers = handlers
   }
 
   isMember(socket: GameSocket): Result<void, 'NOT_A_MEMBER'> {

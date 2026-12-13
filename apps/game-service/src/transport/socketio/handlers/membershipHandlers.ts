@@ -1,7 +1,6 @@
 import { ok } from 'neverthrow'
 import { emptyRequestSchema, type EmptyRequest, type MembershipResult, type User } from '@robo-rally/game-events'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
-import { releaseExpiredSeat } from '@/transport/socketio/handlers/lobbyHandlers'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
@@ -63,7 +62,7 @@ export function handleSocketDisconnect(context: SocketContext, socket: GameSocke
   try {
     const lobbySession = context.membershipRegistry.getCurrentLobby(userId)
     if (lobbySession) {
-      lobbySession.markDisconnected(socket, () => releaseExpiredSeat(context, lobbySession, userId))
+      lobbySession.markDisconnected(socket)
       return
     }
     const assemblySession = context.membershipRegistry.getCurrentAssembly(userId)

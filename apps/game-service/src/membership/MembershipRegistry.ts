@@ -54,10 +54,15 @@ export class MembershipRegistry {
 
   addLobby(lobbySession: LobbySession): void {
     this.lobbiesById.set(lobbySession.lobby.lobbyId, lobbySession)
+    lobbySession.setHandlers({
+      onSeatReleased: (userId) => this.clearActiveMembership(userId),
+      onUnattended: () => this.removeLobby(lobbySession.lobby.lobbyId),
+    })
   }
 
   removeLobby(lobbyId: string): void {
     this.lobbiesById.delete(lobbyId)
+    this.releaseMembershipsMatching((membership) => membership.kind === 'lobby' && membership.lobbyId === lobbyId)
   }
 
   getGame(gameId: string): GameSession | undefined {
@@ -66,7 +71,7 @@ export class MembershipRegistry {
 
   removeGame(gameId: string): void {
     this.gamesById.delete(gameId)
-    this.releaseMembershipsOf('game', gameId)
+    this.releaseMembershipsMatching((membership) => membership.kind === 'game' && membership.gameId === gameId)
   }
 
   getAssembly(gameId: string): AssemblySession | undefined {
@@ -75,22 +80,22 @@ export class MembershipRegistry {
 
   addAssembly(assemblySession: AssemblySession): void {
     this.assembliesById.set(assemblySession.gameId, assemblySession)
-    assemblySession.closeWhenUnattended(() => {
-      if (this.getAssembly(assemblySession.gameId) !== assemblySession) return
-      this.removeAssembly(assemblySession.gameId)
+    assemblySession.setHandlers({
+      onUnattended: () => {
+        if (this.getAssembly(assemblySession.gameId) !== assemblySession) return
+        this.removeAssembly(assemblySession.gameId)
+      },
     })
   }
 
   removeAssembly(gameId: string): void {
     this.assembliesById.delete(gameId)
-    this.releaseMembershipsOf('assembly', gameId)
+    this.releaseMembershipsMatching((membership) => membership.kind === 'assembly' && membership.gameId === gameId)
   }
 
-  private releaseMembershipsOf(kind: 'game' | 'assembly', gameId: string): void {
+  private releaseMembershipsMatching(matches: (membership: ActiveMembership) => boolean): void {
     for (const [userId, membership] of this.activeMembershipsByUser) {
-      if (membership.kind === kind && membership.gameId === gameId) {
-        this.activeMembershipsByUser.delete(userId)
-      }
+      if (matches(membership)) this.activeMembershipsByUser.delete(userId)
     }
   }
 
@@ -109,10 +114,12 @@ export class MembershipRegistry {
     for (const userId of gameSession.memberUserIds) {
       this.activeMembershipsByUser.set(userId, { kind: 'game', gameId: gameSession.game.id })
     }
-    gameSession.closeWhenUnattended(() => {
-      if (this.getGame(gameSession.game.id) !== gameSession) return
-      this.removeGame(gameSession.game.id)
-      gameSession.dispose()
+    gameSession.setHandlers({
+      onUnattended: () => {
+        if (this.getGame(gameSession.game.id) !== gameSession) return
+        this.removeGame(gameSession.game.id)
+        gameSession.dispose()
+      },
     })
   }
 }

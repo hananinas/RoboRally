@@ -56,7 +56,7 @@ describe('AssemblySession', () => {
     map = createFakeMapCatalog().requireMap(EMPTY_MAP_ID)._unsafeUnwrap()
     session = new AssemblySession(io, STORED_GAME, map, 'user-red')
     closed = vi.fn()
-    session.closeWhenUnattended(closed)
+    session.setHandlers({ onUnattended: closed })
   })
 
   afterEach(() => {

@@ -12,12 +12,18 @@ export type Bound<T> = {
   reconnected: boolean
 }
 
+export type SessionHandlers = Readonly<{
+  onSeatReleased?: (userId: string) => void
+  /** No seat is held or waited for. */
+  onUnattended?: () => void
+}>
+
 export type SeatsOptions = Readonly<{
   /** How long a seat is kept for its occupant after a lost connection. */
   graceMs: number
   onPresenceChanged: (userId: string, presence: SeatPresence) => void
-  /** No seat is held or waited for. */
-  onUnattended: () => void
+  /** Omitted where seats are released rather than kept, so emptying them is not the same event. */
+  onUnattended?: () => void
 }>
 
 export class Seats<T extends { user: User }> {
@@ -75,7 +81,7 @@ export class Seats<T extends { user: User }> {
   }
 
   isUnattended(): boolean {
-    return this.values().every((seat) => this.presenceOf(seat.user.userId) === 'ABSENT')
+    return this.size > 0 && this.values().every((seat) => this.presenceOf(seat.user.userId) === 'ABSENT')
   }
 
   anyUnbound(): boolean {
@@ -142,7 +148,7 @@ export class Seats<T extends { user: User }> {
     try {
       this.waits.delete(userId)
       options.onPresenceChanged(userId, 'ABSENT')
-      if (this.isUnattended()) options.onUnattended()
+      if (this.isUnattended()) options.onUnattended?.()
     } catch (error) {
       logError('Failed to give a seat up', error, { userId })
     }

@@ -1,10 +1,10 @@
 import { err, ok, type Result } from 'neverthrow'
-import type { User } from '@robo-rally/game-events'
+import type { SeatPresence, User } from '@robo-rally/game-events'
 import { Lobby, type LobbyMember } from '@/domain/lobby/Lobby'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
-import { Seats } from '@/transport/socketio/seats'
+import { Seats, type SessionHandlers } from '@/transport/socketio/seats'
 
 /** A roster entry resolved to a live socket, for seating the lobby into a game. */
 export type ConnectedLobbyMember = LobbyMember & { socket: GameSocket }
@@ -16,9 +16,8 @@ export class LobbySession {
   readonly lobby: Lobby
   readonly map: CatalogMap
   readonly room: string
-  private readonly seats = new Seats<{ user: User }>()
-  /** When to give each unbound seat up. A seat is unbound for exactly as long as a leave is pending. */
-  private readonly pendingLeaves = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly seats: Seats<{ user: User }>
+  private handlers: SessionHandlers = {}
 
   static roomFor(lobbyId: string): string {
     return `lobby:${lobbyId}`
@@ -29,6 +28,14 @@ export class LobbySession {
     this.lobby = lobby
     this.map = map
     this.room = LobbySession.roomFor(lobby.lobbyId)
+    this.seats = new Seats<{ user: User }>({
+      graceMs: LOBBY_RECONNECT_GRACE_MS,
+      onPresenceChanged: (userId, presence) => this.notePresence(userId, presence),
+    })
+  }
+
+  setHandlers(handlers: SessionHandlers): void {
+    this.handlers = handlers
   }
 
   isMember(socket: GameSocket): Result<void, 'NOT_A_MEMBER'> {
@@ -37,8 +44,7 @@ export class LobbySession {
 
   /** Whether this member has a connection bound to their seat, rather than one being held for them. */
   isConnected(userId: string): boolean {
-    const seat = this.seats.get(userId)
-    return seat !== undefined && seat.connectionId !== null
+    return this.seats.presenceOf(userId) === 'CONNECTED'
   }
 
   /** Joins the room and seats the member against this connection. */
@@ -56,36 +62,25 @@ export class LobbySession {
     })
   }
 
-  /**
-   * Notes that this user's connection is gone. Unlike a game, which waits indefinitely for a
-   * player to come back, a lobby gives the seat up once the grace period elapses.
-   */
-  markDisconnected(socket: GameSocket, onExpiry: () => void): void {
-    const { userId } = socket.data.user
+  markDisconnected(socket: GameSocket): void {
     if (this.isMember(socket).isErr()) return
-    this.seats.connectionLost(userId)
-    this.pendingLeaves.set(userId, setTimeout(onExpiry, LOBBY_RECONNECT_GRACE_MS).unref())
-    this.announceLobby()
+    this.seats.connectionLost(socket.data.user.userId)
   }
 
   reattach(socket: GameSocket): Result<void, 'ALREADY_HAS_MEMBERSHIP' | 'INTERNAL_ERROR'> {
-    const { userId } = socket.data.user
-    const bound = this.seats.bind(userId, socket.id)
+    const bound = this.seats.bind(socket.data.user.userId, socket.id)
     if (bound.isErr()) return err(bound.error)
-    if (bound.value.reconnected) {
-      void socket.join(this.room)
-      this.cancelPendingLeave(userId)
-      this.announceLobby()
-    }
+    if (bound.value.reconnected) void socket.join(this.room)
     return ok(undefined)
   }
 
-  /** Gives a seat up by user id, so an expired leave needs no socket of its own. */
+  /** Gives a seat up by user id, so a member can be dropped without a socket of their own. */
   releaseSeat(userId: string): void {
-    this.cancelPendingLeave(userId)
     this.seats.remove(userId)
     this.lobby.removeMember(userId)
-    if (this.lobby.size > 0) this.announceLobby()
+    this.handlers.onSeatReleased?.(userId)
+    if (this.lobby.size === 0) this.handlers.onUnattended?.()
+    else this.announceLobby()
   }
 
   leave(socket: GameSocket): void {
@@ -110,12 +105,15 @@ export class LobbySession {
     void socket.leave(this.room)
   }
 
-  private announceLobby(): void {
-    this.io.to(this.room).emit('lobby.updated', { lobby: presentLobby(this) })
+  private notePresence(userId: string, presence: SeatPresence): void {
+    if (presence === 'ABSENT') {
+      this.releaseSeat(userId)
+      return
+    }
+    this.announceLobby()
   }
 
-  private cancelPendingLeave(userId: string): void {
-    clearTimeout(this.pendingLeaves.get(userId))
-    this.pendingLeaves.delete(userId)
+  private announceLobby(): void {
+    this.io.to(this.room).emit('lobby.updated', { lobby: presentLobby(this) })
   }
 }

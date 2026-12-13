@@ -33,15 +33,15 @@ function fakeGameSession(gameId: string, memberUserIds: readonly string[] = []):
     memberUserIds,
     dispose: vi.fn(),
     goIdle: () => {},
-    closeWhenUnattended(onUnattended: () => void) {
-      fake.goIdle = onUnattended
+    setHandlers(handlers: { onUnattended?: () => void }) {
+      fake.goIdle = handlers.onUnattended ?? (() => {})
     },
   }
   return fake as unknown as FakeGameSession
 }
 
 function fakeAssemblySession(gameId: string): AssemblySession {
-  return { gameId, closeWhenUnattended: () => {} } as unknown as AssemblySession
+  return { gameId, setHandlers: () => {} } as unknown as AssemblySession
 }
 
 // The registry only stores sessions, so it never reaches the server these are built with.

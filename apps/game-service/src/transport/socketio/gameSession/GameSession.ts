@@ -12,7 +12,7 @@ import { createProgrammingTimer, type ProgrammingTimer, type ProgrammingTimerSta
 import { publishProgramFinalized } from '@/transport/socketio/gameSession/programFinalization'
 import { castVote, reconcileProposals, voteSummaries, type Proposal, type Voting, type VoteUpdate } from '@/transport/socketio/gameSession/voting'
 import { logError } from '@/logger'
-import { Seats, type Seated } from '@/transport/socketio/seats'
+import { Seats, type Seated, type SessionHandlers } from '@/transport/socketio/seats'
 
 export const UNATTENDED_GRACE_MS = 5 * 60_000
 
@@ -102,8 +102,8 @@ export class GameSession {
     this.stopWaitingForAttendance()
   }
 
-  closeWhenUnattended(onUnattended: () => void): void {
-    this.onUnattended = onUnattended
+  setHandlers(handlers: SessionHandlers): void {
+    this.onUnattended = handlers.onUnattended
   }
 
   private reviewAttendance(): void {
