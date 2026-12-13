@@ -491,7 +491,9 @@ Source: [figures/reconnect-recovery-failure.mmd](figures/reconnect-recovery-fail
 
 ## Resuming a game
 
-If every member loses their connection and no one returns within five minutes, the service drops the game from memory. The stored game stays unfinished. 
+If every member loses their connection and no one returns within five minutes, the service drops the game from memory.
+
+The service saves a game whenever a round's programming phase opens, once that round's hands have been dealt. Nothing in between is saved.
 
 ### Finding a game
 
@@ -506,7 +508,7 @@ A game the user left, or was removed from, is in neither list while the others k
 
 `game.reopen {gameId}` loads a game back into memory and makes the sender a member of it, or a member of an assembly another member has already opened. It answers `ASSEMBLING {assembly}`, and every other member of the [public room](#the-public-game-room) receives `game.assemblyUpdated`. A client that reconnects into one is answered `IN_ASSEMBLY` by `membership.get`.
 
-An assembly is lobby-shaped: the roster, each seat-holder's robot design, colour and checkpoint progress, and who is connected right now.
+An assembly is lobby-shaped: the roster, each seat-holder's robot design, colour and checkpoint progress, who is connected right now, and how many rounds the game has completed.
 
 `game.reopen` can also answer:
 

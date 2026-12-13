@@ -1764,7 +1764,7 @@ components:
         roundCount:
           type: integer
           minimum: 0
-          description: Rounds completed before the game was put down.
+          description: Rounds completed at the last save.
         checkpointCount:
           $ref: '#/components/schemas/CheckpointCount'
         ownerUserId:
