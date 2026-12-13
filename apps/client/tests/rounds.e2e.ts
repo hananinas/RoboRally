@@ -1,7 +1,14 @@
+import { fileURLToPath } from 'node:url'
 import { expect, test } from './real-game-fixture.ts'
 import { browse, createLobby } from './browserClient.ts'
 
-test.use({ reducedMotion: 'reduce' })
+test.use({
+  reducedMotion: 'reduce',
+  gameServiceArgs: [
+    '--experimental-test-module-mocks',
+    fileURLToPath(new URL('./laser-server.mjs', import.meta.url)),
+  ],
+})
 
 test('plays every register of two consecutive programs through the real Game Service', async ({ page }) => {
   await page.clock.install()
