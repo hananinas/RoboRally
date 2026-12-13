@@ -212,9 +212,7 @@ export function handleStartLobby(
     run: ({ lobbySession, connectedMembers }, ack) => {
       const { gameSession, assignments } = startGame(context, lobbySession, connectedMembers)
       for (const { socket: seated } of assignments) lobbySession.leaveRoom(seated)
-      context.membershipRegistry.promoteLobbyToGame(
-        lobbySession, gameSession, assignments.map(({ user }) => user.userId),
-      )
+      context.membershipRegistry.promoteLobbyToGame(lobbySession, gameSession)
       ack({ outcome: 'STARTED', gameId: gameSession.game.id })
     },
   })

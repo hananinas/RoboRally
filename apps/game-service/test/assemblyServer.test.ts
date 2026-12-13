@@ -1,5 +1,7 @@
 import { err, ok } from 'neverthrow'
-import type { AssemblyView, ClientToServerEvents, ServerToClientEvents } from '@robo-rally/game-events'
+import type {
+  AssemblyView, ClientToServerEvents, GameInitialization, ServerToClientEvents,
+} from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionStore } from '@/auth/sessionStore'
@@ -14,7 +16,7 @@ type Client = Socket<ServerToClientEvents, ClientToServerEvents>
 
 const GAME_ID = '3f1b4c2e-5d6a-4b8c-9e0f-1a2b3c4d5e6f'
 
-function storedSeat(userId: string, lastCheckpoint: number): StoredSeat {
+function storedSeat(userId: string, lastCheckpoint: number, x: number): StoredSeat {
   return {
     userId,
     username: userId,
@@ -22,7 +24,7 @@ function storedSeat(userId: string, lastCheckpoint: number): StoredSeat {
     robotDesignId: 'tank',
     player: {
       playerId: `player-${userId}`,
-      position: { x: 1, y: 2 },
+      position: { x, y: 2 },
       orientation: 'NORTH',
       lastCheckpoint,
       hand: [],
@@ -37,7 +39,7 @@ function storedGame(overrides: Partial<StoredGame> = {}): StoredGame {
     name: 'Friday night',
     mapId: TEST_MAP_ID,
     completedRounds: 4,
-    seats: [storedSeat('red', 2), storedSeat('blue', 1)],
+    seats: [storedSeat('red', 2, 1), storedSeat('blue', 1, 3)],
     ...overrides,
   }
 }
@@ -135,6 +137,52 @@ describe('reopening a game over Socket.IO', () => {
     gameRepository.loadGame.mockReturnValue(ok(storedGame({ mapId: 'no-such-map' })))
 
     expect(await outcomeOf(await connect('red'))).toBe('BOARD_UNAVAILABLE')
+  })
+
+  it('starts the game for every connected member', async () => {
+    const red = await connect('red')
+    const blue = await connect('blue')
+    await reopen(red)
+    await reopen(blue)
+    const startedForBlue = new Promise<GameInitialization>((resolve) =>
+      blue.once('game.started', ({ initialization }) => resolve(initialization)))
+
+    expect((await red.emitWithAck('game.start', {})).outcome).toBe('STARTED')
+
+    const initialization = await startedForBlue
+    if (initialization.outcome !== 'JOINED') throw new Error(initialization.outcome)
+    expect(initialization.assignment.gameId).toBe(GAME_ID)
+    expect(initialization.assignment.playerId).toBe('player-blue')
+    expect(initialization.state.robots.map((robot) => robot.playerId)).toEqual(['player-red', 'player-blue'])
+    expect(gameRepository.markPlayerLeft).not.toHaveBeenCalled()
+  })
+
+  it('leaves behind a member who is not connected when the owner starts', async () => {
+    const red = await connect('red')
+    await reopen(red)
+    const startedForRed = new Promise<GameInitialization>((resolve) =>
+      red.once('game.started', ({ initialization }) => resolve(initialization)))
+
+    expect((await red.emitWithAck('game.start', {})).outcome).toBe('STARTED')
+
+    const initialization = await startedForRed
+    if (initialization.outcome !== 'JOINED') throw new Error(initialization.outcome)
+    expect(initialization.state.robots.map((robot) => robot.playerId)).toEqual(['player-red'])
+    expect(gameRepository.markPlayerLeft).toHaveBeenCalledWith(GAME_ID, 'player-blue')
+  })
+
+  it('refuses a start from a member who does not own the assembly', async () => {
+    await reopen(await connect('red'))
+    const blue = await connect('blue')
+    await reopen(blue)
+
+    expect((await blue.emitWithAck('game.start', {})).outcome).toBe('NOT_OWNER')
+  })
+
+  it('refuses a start from someone in no assembly', async () => {
+    const green = await connect('green')
+
+    expect((await green.emitWithAck('game.start', {})).outcome).toBe('NOT_A_MEMBER')
   })
 
   it('refuses a user who is already in a lobby', async () => {

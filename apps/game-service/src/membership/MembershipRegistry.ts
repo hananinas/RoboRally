@@ -76,11 +76,20 @@ export class MembershipRegistry {
     this.assembliesById.delete(gameId)
   }
 
-  promoteLobbyToGame(lobbySession: LobbySession, gameSession: GameSession, memberUserIds: Iterable<string>): void {
+  promoteAssemblyToGame(assemblySession: AssemblySession, gameSession: GameSession): void {
+    this.registerGame(gameSession)
+    this.removeAssembly(assemblySession.gameId)
+  }
+
+  promoteLobbyToGame(lobbySession: LobbySession, gameSession: GameSession): void {
+    this.registerGame(gameSession)
+    this.removeLobby(lobbySession.lobby.lobbyId)
+  }
+
+  private registerGame(gameSession: GameSession): void {
     this.gamesById.set(gameSession.game.id, gameSession)
-    for (const userId of memberUserIds) {
+    for (const userId of gameSession.memberUserIds) {
       this.activeMembershipsByUser.set(userId, { kind: 'game', gameId: gameSession.game.id })
     }
-    this.removeLobby(lobbySession.lobby.lobbyId)
   }
 }

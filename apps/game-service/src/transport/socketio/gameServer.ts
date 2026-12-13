@@ -1,6 +1,6 @@
 import { handleListLobbies, handleCreateLobby, handleJoinLobby, handleSelectRobot, handleLeaveLobby, handleStartLobby } from '@/transport/socketio/handlers/lobbyHandlers'
 import { handleGetMembership, handleSocketDisconnect } from '@/transport/socketio/handlers/membershipHandlers'
-import { handleReopenGame } from '@/transport/socketio/handlers/assemblyHandlers'
+import { handleReopenGame, handleStartGame } from '@/transport/socketio/handlers/assemblyHandlers'
 import { handleSubmitDecisions, handleLeaveGame, handleSubmitProgram, handleUpdateRegisters, handleUpgradeDone, handleVote } from '@/transport/socketio/handlers/gameHandlers'
 import { handleClockGet } from '@/transport/socketio/handlers/clockHandlers'
 import { authenticateSocket, rejectExpiredSession, validateSocketSession, recoverSocketSession } from '@/transport/socketio/connection/socketConnection'
@@ -89,6 +89,7 @@ export function createGameSocketServer({
     socket.on('lobby.start', (payload, ack) => handleStartLobby(context, socket, payload, ack))
     socket.on('membership.get', (payload, ack) => handleGetMembership(context, socket, payload, ack))
     socket.on('game.reopen', (payload, ack) => handleReopenGame(context, socket, payload, ack))
+    socket.on('game.start', (payload, ack) => handleStartGame(context, socket, payload, ack))
 
     socket.on('game.vote', (payload, ack) => handleVote(context, socket, payload, ack))
     socket.on('game.leave', (payload, ack) => handleLeaveGame(context, socket, payload, ack))

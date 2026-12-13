@@ -206,6 +206,10 @@ export class GameSession {
     return seat ? [this.publicRoom, this.playerRoom(seat.player.id)] : []
   }
 
+  get memberUserIds(): readonly string[] {
+    return this.seats.values().map(({ user }) => user.userId)
+  }
+
   get seatCount(): number {
     return this.seats.size
   }

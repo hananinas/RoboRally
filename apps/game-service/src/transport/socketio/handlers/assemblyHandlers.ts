@@ -1,8 +1,12 @@
-import { ok } from 'neverthrow'
-import { gameRequestSchema, type GameRequest, type ReopenResult, type User } from '@robo-rally/game-events'
-import type { GameId } from '@/domain/game/index'
+import { err, ok } from 'neverthrow'
+import {
+  emptyRequestSchema, gameRequestSchema,
+  type EmptyRequest, type GameRequest, type ReopenResult, type StartResult, type User,
+} from '@robo-rally/game-events'
+import { Game, type GameId, type PlayerId } from '@/domain/game/index'
 import { AssemblySession } from '@/transport/socketio/AssemblySession'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
+import { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 
@@ -18,6 +22,60 @@ function resolveReopening(context: SocketContext, user: User, gameId: GameId) {
         .map((map) => ({ user, gameId, assembly, storedGame, map }))
     })
     .mapErr((outcome) => ({ outcome }))
+}
+
+function restoredPlayer(game: Game, playerId: PlayerId) {
+  const player = game.players.find((candidate) => candidate.id === playerId)
+  if (player === undefined) throw new Error(`Restored no player for seat ${playerId}`)
+  return player
+}
+
+function continueGame(context: SocketContext, assembly: AssemblySession): GameSession {
+  const { storedGame, map } = assembly
+  const connected = assembly.connectedSeats()
+  const game = Game.restore({
+    id: storedGame.id,
+    name: storedGame.name,
+    board: map.board,
+    completedRounds: storedGame.completedRounds,
+    players: connected.map(({ seat }) => seat.player),
+  })
+  const gameSession = new GameSession(context.io, game, context.gameRepository, map.id)
+  gameSession.attach(connected.map(({ seat, socket }) => ({
+    user: { userId: seat.userId, username: seat.username },
+    player: restoredPlayer(game, seat.player.playerId),
+    robotDesignId: seat.robotDesignId,
+    colorHex: seat.colorHex,
+    socket,
+  })))
+  for (const { socket } of connected) assembly.leaveRoom(socket)
+  return gameSession
+}
+
+export function handleStartGame(
+  context: SocketContext,
+  socket: GameSocket,
+  payload: EmptyRequest,
+  acknowledge: (result: StartResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'game.start', schema: emptyRequestSchema, payload, acknowledge,
+    resolve: (user) => {
+      const assembly = context.membershipRegistry.getCurrentAssembly(user.userId)
+      if (!assembly || assembly.isMember(socket).isErr()) return err({ outcome: 'NOT_A_MEMBER' as const })
+      if (assembly.ownerUserId !== user.userId) return err({ outcome: 'NOT_OWNER' as const })
+      return ok({ assembly })
+    },
+    run: ({ assembly }, ack) => {
+      for (const seat of assembly.absentSeats()) {
+        context.gameRepository.markPlayerLeft(assembly.gameId, seat.player.playerId)
+        context.membershipRegistry.clearActiveMembership(seat.userId)
+      }
+      const gameSession = continueGame(context, assembly)
+      context.membershipRegistry.promoteAssemblyToGame(assembly, gameSession)
+      ack({ outcome: 'STARTED' })
+    },
+  })
 }
 
 export function handleReopenGame(
