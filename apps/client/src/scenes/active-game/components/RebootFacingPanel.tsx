@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from 'react'
 import type { Orientation, RebootDecision } from '@robo-rally/game-events'
 import RobotPreview from '../../entry/RobotPreview.tsx'
-import { robotOptionFor } from '../../entry/robotPreviews.ts'
+import { useRobotSprite } from '../../../robotSprites.tsx'
 import { orientationAngle, type Robot } from '../board/robotPlayback.ts'
 import './RebootFacingPanel.css'
 
@@ -25,6 +25,7 @@ function TurnArrow({ right }: { right: boolean }) {
 }
 
 export default function RebootFacingPanel({ choice, robot, disabled, onChoose }: Props) {
+  const sprite = useRobotSprite(robot.robotSpriteId)
   const [angle, setAngle] = useState(() => orientationAngle[choice.orientation])
   const facingAt = (rotation: number) => facings[((rotation / 90) % 4 + 4) % 4]
   const facing = facingAt(angle)
@@ -50,7 +51,7 @@ export default function RebootFacingPanel({ choice, robot, disabled, onChoose }:
       </button>
       <div className="reboot-facing__plate" aria-hidden="true">
         <div className="reboot-facing__rotor" style={{ rotate: angle + 'deg' }}>
-          <RobotPreview sprite={robotOptionFor(robot.robotSpriteId).sprite} color={robot.colour} />
+          <RobotPreview sprite={sprite} color={robot.colour} />
         </div>
       </div>
       <button type="button" className="reboot-facing__turn" aria-label="Turn right 90 degrees"

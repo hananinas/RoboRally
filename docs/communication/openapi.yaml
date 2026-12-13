@@ -6,11 +6,21 @@ info:
   description: |-
     This document describes the Game Service's HTTP surface
 
+servers:
+  - url: /
+    description: Reached through the same origin as the client.
+
+security: []
+
 tags:
   - name: Authentication
     description: The redirect-based OpenID Connect flow. 
   - name: Maps
-    description: Reference data. 
+    description: Reference data.
+  - name: Colors
+    description: Reference data.
+  - name: Robots
+    description: Reference data.
 
 paths:
   /auth/login:
@@ -166,8 +176,88 @@ paths:
         '500':
           description: The stored icon could not be decoded. The map itself is still usable.
 
+  /colors:
+    get:
+      tags: [Colors]
+      summary: List the colours a member may choose from
+      responses:
+        '200':
+          description: The offered colours, ordered by name.
+          headers:
+            Cache-Control:
+              description: Always `no-cache`.
+              schema: { type: string }
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ColorOption' }
+              example:
+                - { hex: '#4d8deb', name: Blue }
+                - { hex: '#4caf70', name: Green }
+        '304':
+          $ref: '#/components/responses/NotModified'
+
+  /robots:
+    get:
+      tags: [Robots]
+      summary: List the robot designs
+      responses:
+        '200':
+          description: >
+            Every robot, ordered by name. A retired design is still listed, so a
+            robot already in play can be drawn, but is marked so it is not offered.
+          headers:
+            Cache-Control:
+              description: Always `no-cache`.
+              schema: { type: string }
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RobotDefinition' }
+              example:
+                - { id: fork-clamp, name: Fork Clamp, sprite: '<svg …><symbol …>…</symbol></svg>', previewSize: 150, retired: false }
+                - { id: tank, name: Tank, sprite: '<svg …><symbol …>…</symbol></svg>', previewSize: 175, retired: false }
+        '304':
+          $ref: '#/components/responses/NotModified'
+
 components:
   schemas:
+    RobotDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, name, sprite, previewSize, retired]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        sprite:
+          description: An SVG sheet holding one symbol per layer of the robot.
+          type: string
+        previewSize:
+          description: The width in pixels the design is drawn at in the picker.
+          type: integer
+        retired:
+          description: Whether the design may no longer be chosen.
+          type: boolean
+
+    ColorOption:
+      type: object
+      additionalProperties: false
+      required: [hex, name]
+      properties:
+        hex:
+          type: string
+          pattern: '^#[0-9a-f]{6}$'
+        name:
+          type: string
+
     MapId:
       type: string
       format: uuid

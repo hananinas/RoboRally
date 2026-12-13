@@ -1,11 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { LobbySummary, MapId, MapSummary, RobotSpriteId, ServerToClientEvents } from '@robo-rally/game-events'
+import type { ColorOption, LobbySummary, MapId, MapSummary, RobotDefinition, RobotSpriteId, ServerToClientEvents } from '@robo-rally/game-events'
 import useGameConnection from './scenes/active-game/useGameConnection.ts'
 import { createMembershipState, membershipReducer, type MembershipEvent } from './membershipState.ts'
 import useGameSocket, { ACKNOWLEDGEMENT_TIMEOUT_MS } from './useGameSocket.ts'
 
 const MEMBERSHIP_CONFLICT_RETRY_MS = 500
 const MAX_MEMBERSHIP_CONFLICT_RETRIES = 10
+
+function useReferenceList<T>(path: string, neededBy: 'lobby' | 'board' | null): readonly T[] {
+  const [listed, setListed] = useState<readonly T[]>([])
+
+  useEffect(() => {
+    if (listed.length > 0) return
+    const pending = new AbortController()
+    void fetch(path, { signal: pending.signal })
+      .then((response) => response.ok ? response.json() as Promise<readonly T[]> : undefined)
+      .then((fetched) => { if (fetched) setListed(fetched) })
+      .catch(() => {})
+    return () => pending.abort()
+  }, [path, neededBy, listed.length])
+
+  return listed
+}
 
 export default function useMembershipConnection() {
   const connection = useGameSocket()
@@ -20,6 +36,11 @@ export default function useMembershipConnection() {
   const [lobbies, setLobbies] = useState<readonly LobbySummary[]>([])
   const [maps, setMaps] = useState<readonly MapSummary[]>([])
   const [mapsLoaded, setMapsLoaded] = useState(false)
+  const colors = useReferenceList<ColorOption>('/colors', membership.status === 'waiting' ? 'lobby' : null)
+  const robots = useReferenceList<RobotDefinition>(
+    '/robots',
+    membership.status === 'waiting' ? 'lobby' : membership.status === 'joined' ? 'board' : null,
+  )
   const [listError, setListError] = useState<string | null>(null)
   const listAttempt = useRef(0)
 
@@ -199,7 +220,7 @@ export default function useMembershipConnection() {
   }
 
   return {
-    connection, game, membership, busy, lobbies, maps, mapsLoaded, listError,
+    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError,
     joinLobby, startLobby, leaveMembership, refreshLobbies,
     createLobby,
     selectRobot,
