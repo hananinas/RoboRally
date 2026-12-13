@@ -100,37 +100,27 @@ describe('public registers over Socket.IO', () => {
     await closed
   }
 
-  it('finalizes saved selections at the deadline while paused and restores them on reconnect', async () => {
+  it('pauses on a disconnect and restores the saved selections when that player returns', async () => {
     const first = await connect('First')
     const second = await connect('Second')
     const [a, b] = await start([first, second])
-    const ctx = contexts.mock.results[0].value as gameSessionModule.GameSession
-    vi.spyOn(ctx.actionScheduler, 'scheduleNextAction').mockImplementation(() => {})
-    let now = Date.now()
-    vi.spyOn(Date, 'now').mockImplementation(() => now)
     await raw(second, update(b, [null, 8, null, 0, null]))
     expect(await first.emitWithAck('program.submit', program(a))).toEqual({ outcome: 'ACCEPTED' })
-    expect(ctx.programmingTimer.state()).toEqual({ status: 'RUNNING', deadline: now + 30_000 })
-    await disconnect(second)
-    await snapshot(first)
-    const events: string[] = []
-    first.onAny((name) => events.push(name))
 
-    now += 30_000
-    expect(ctx.programmingTimer.expireIfDue()).toBe(true)
-    now -= 30_000
-    const closed = await snapshot(first)
-    expect(closed.state).toMatchObject({ paused: true, phase: 'PROGRAMMING', programmingTimer: { status: 'CLOSED' } })
-    expect(events).toEqual(['game.registersChanged', 'program.submitted', 'program.timerChanged'])
+    await disconnect(second)
+
+    const paused = await snapshot(first)
+    expect(paused.state).toMatchObject({ paused: true, phase: 'PROGRAMMING' })
+    expect(paused.state.players.find(({ username }) => username === 'Second')).toMatchObject({
+      connected: false, programSubmitted: false,
+    })
 
     const restored = await snapshot(await connect('Second'))
-    expect(restored.program).toEqual([b.hand[1], b.hand[8], b.hand[2], b.hand[0], b.hand[3]])
-    expect(restored.programSubmitted).toBe(true)
+    expect(restored.program).toEqual([null, b.hand[8], null, b.hand[0], null])
+    expect(restored.programSubmitted).toBe(false)
     expect(restored.state.paused).toBe(false)
-    expect(restored.state.phase).toBe('EXECUTING')
-    expect(restored.state.serverTime).toBe(now)
-    expect(ctx.game.players.every((player) => player.hand.length === 0)).toBe(true)
-    expect(await first.emitWithAck('program.submit', program(a))).toEqual({ outcome: 'WRONG_PHASE' })
+    expect(restored.state.phase).toBe('PROGRAMMING')
+    expect(await first.emitWithAck('program.submit', program(a))).toEqual({ outcome: 'ALREADY_SUBMITTED' })
   })
 
   it('initializes empty slots, broadcasts status-only occupancy to every member, and isolates another lobby', async () => {

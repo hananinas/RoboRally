@@ -35,7 +35,7 @@ export class GameSession {
   private readonly seats = new Seats<GameOccupant>()
   private ballots: Voting<VoteAction> = []
   readonly actionScheduler: ActionScheduler
-  readonly programmingTimer: ProgrammingTimer
+  private readonly programmingTimer: ProgrammingTimer
   private readonly recorder: GameRecorder
   private declaredWinner: Winner | null = null
 

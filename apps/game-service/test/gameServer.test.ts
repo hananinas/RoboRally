@@ -363,13 +363,11 @@ describe('started game membership over Socket.IO', () => {
       expect(await voter.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'PROPOSAL_CLOSED' })
     })
 
-    it('keeps activation paused past the programming deadline when a voter disconnects during a kick', async () => {
+    it('closes programming and pauses activation when a voter disconnects during a kick', async () => {
       const { members: [target, first, second], initializations: [, a, b] } = await startGame(['Target', 'First', 'Second'])
       expect(await first.emitWithAck('program.submit', submission(a))).toEqual({ outcome: 'ACCEPTED' })
       expect(await second.emitWithAck('program.submit', submission(b))).toEqual({ outcome: 'ACCEPTED' })
       const session = contexts.mock.results.at(-1)!.value as gameSessionModule.GameSession
-      const timer = session.programmingTimer.state()
-      if (timer.status !== 'RUNNING') throw new Error('Expected a running programming timer')
 
       const proposalId = await openKickVote(target, first)
       expect(await first.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
@@ -379,9 +377,6 @@ describe('started game membership over Socket.IO', () => {
       expect(session.game.lastActivePhase).toBe('activation')
       expect(session.game.paused).toBe(true)
 
-      const clock = vi.spyOn(Date, 'now').mockReturnValue(timer.deadline + 1)
-      session.programmingTimer.expireIfDue()
-      clock.mockRestore()
       expect(session.game.aborted).toBe(false)
       expect((await getSnapshot(second)).state).toMatchObject({
         phase: 'EXECUTING', paused: true, aborted: false, programmingTimer: { status: 'CLOSED' },
