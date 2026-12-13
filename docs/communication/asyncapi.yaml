@@ -449,13 +449,14 @@ components:
         $ref: '#/components/schemas/LobbyJoinResult'
     LobbySelectRobot:
       name: lobby.selectRobot
-      description: Selects a robot sprite for the authenticated lobby member.
+      description: Selects a robot sprite, and optionally a colour, for the authenticated lobby member.
       payload:
         $ref: '#/components/schemas/RobotSelectionRequest'
       examples:
         - name: selectScout
           payload:
             robotSpriteId: scout
+            colorHex: '#4d8deb'
     LobbySelectRobotReply:
       name: lobby.selectRobotResult
       description: Delivered only through the request acknowledgement.
@@ -1355,7 +1356,11 @@ components:
       properties:
         robotSpriteId:
           $ref: '#/components/schemas/RobotSpriteId'
-          description: ID of a robot returned in the lobby's robot catalog.
+          description: ID of a robot offered by `GET /robots`.
+        colorHex:
+          description: One of the offered colours. Omitted to keep the colour already held.
+          type: string
+          pattern: '^#[0-9a-f]{6}$'
     CreateLobbyRequest:
       type: object
       additionalProperties: false
@@ -1369,21 +1374,6 @@ components:
           type: string
           minLength: 1
           maxLength: 50
-    RobotDefinition:
-      type: object
-      additionalProperties: false
-      required:
-        - id
-        - name
-        - icon
-      properties:
-        id:
-          $ref: '#/components/schemas/RobotSpriteId'
-        name:
-          type: string
-        icon:
-          type: string
-          format: uri
     MapReference:
       type: object
       description: |-
@@ -1442,10 +1432,8 @@ components:
             - userId: 00000000-0000-4000-8000-000000000004
               username: Dane
               robotSpriteId: tank
-          robots:
-            - id: tank
-              name: Tank
-              icon: data:image/svg+xml;base64,PHN2Zy8+
+              colorHex: '#4d8deb'
+              connected: true
       required:
         - lobbyId
         - name
@@ -1454,7 +1442,6 @@ components:
         - maxPlayers
         - ownerUserId
         - players
-        - robots
       properties:
         lobbyId:
           type: string
@@ -1478,11 +1465,6 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/LobbyPlayer'
-        robots:
-          type: array
-          description: Backend-owned robot catalog used to display and select robot types.
-          items:
-            $ref: '#/components/schemas/RobotDefinition'
     LobbyFailure:
       type: object
       additionalProperties: false
@@ -1505,7 +1487,6 @@ components:
           required:
             - outcome
             - lobbies
-            - robots
           properties:
             outcome:
               const: LOBBIES_FOUND
@@ -1513,11 +1494,6 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/LobbySummary'
-            robots:
-              type: array
-              minItems: 1
-              items:
-                $ref: '#/components/schemas/RobotDefinition'
         - $ref: '#/components/schemas/LobbyFailure'
     LobbyJoinResult:
       oneOf:
@@ -1541,7 +1517,11 @@ components:
             - lobby
           properties:
             outcome:
-              const: ROBOT_SELECTED
+              enum:
+                - ROBOT_SELECTED
+                - COLOUR_TAKEN
+              description: >-
+                COLOUR_TAKEN leaves the robot selected and the colour as it was.
             lobby:
               $ref: '#/components/schemas/LobbyState'
         - $ref: '#/components/schemas/LobbyFailure'
@@ -1659,7 +1639,7 @@ components:
     LobbyPlayer:
       type: object
       additionalProperties: false
-      required: [ userId, username, robotSpriteId ]
+      required: [ userId, username, robotSpriteId, colorHex, connected ]
       properties:
         userId:
           $ref: '#/components/schemas/UserId'
@@ -1667,6 +1647,13 @@ components:
           $ref: '#/components/schemas/Username'
         robotSpriteId:
           $ref: '#/components/schemas/RobotSpriteId'
+        colorHex:
+          description: One of the offered colours, held by no other member.
+          type: string
+          pattern: '^#[0-9a-f]{6}$'
+        connected:
+          description: False while the member's seat is held for them after a lost connection.
+          type: boolean
 
     # Membership
     PlayerAssignment:
