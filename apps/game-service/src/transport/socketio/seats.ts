@@ -1,5 +1,6 @@
 import { err, ok, type Result } from 'neverthrow'
-import type { User } from '@robo-rally/game-events'
+import type { SeatPresence, User } from '@robo-rally/game-events'
+import { logError } from '@/logger'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 
 /** An occupant and the connection currently bound to its seat. `null` means none is bound. */
@@ -11,19 +12,23 @@ export type Bound<T> = {
   reconnected: boolean
 }
 
-/**
- * The seats of a lobby or a game, keyed by user.
- *
- * A seat belongs to one user for as long as it exists; what changes is which of that user's
- * connections is bound to it. Binding is refused while another of their connections holds the seat,
- * so a second tab cannot take over a live session, while a reload — whose previous connection is
- * already gone — can.
- *
- * Everything a session does around that, pausing a game, arming a reconnect timer, broadcasting a
- * roster, belongs to the session rather than here.
- */
+export type SeatsOptions = Readonly<{
+  /** How long a seat is kept for its occupant after a lost connection. */
+  graceMs: number
+  onPresenceChanged: (userId: string, presence: SeatPresence) => void
+  /** No seat is held or waited for. */
+  onUnattended: () => void
+}>
+
 export class Seats<T extends { user: User }> {
   private readonly byUserId = new Map<string, Seated<T>>()
+  private readonly waits = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly options: SeatsOptions | undefined
+
+  /** Without options there is no grace and no reporting: a seat is only held or absent. */
+  constructor(options?: SeatsOptions) {
+    this.options = options
+  }
 
   get size(): number {
     return this.byUserId.size
@@ -34,10 +39,7 @@ export class Seats<T extends { user: User }> {
     return [...this.byUserId.values()]
   }
 
-  /**
-   * The seat, whether or not a connection is bound to it. Needed where the seat is wanted without
-   * a connection to match against; prefer `activeSeat` or `boundElsewhere` elsewhere.
-   */
+  /** The seat, whether or not a connection is bound to it. */
   get(userId: string): Seated<T> | undefined {
     return this.byUserId.get(userId)
   }
@@ -62,12 +64,18 @@ export class Seats<T extends { user: User }> {
     return bound !== undefined && bound !== null && bound !== connectionId
   }
 
-  add(seat: Seated<T>): void {
-    this.byUserId.set(seat.user.userId, seat)
+  presenceOf(userId: string): SeatPresence {
+    const seat = this.byUserId.get(userId)
+    if (seat !== undefined && seat.connectionId !== null) return 'CONNECTED'
+    return this.waits.has(userId) ? 'RECONNECTING' : 'ABSENT'
   }
 
-  remove(userId: string): void {
-    this.byUserId.delete(userId)
+  anyReconnecting(): boolean {
+    return this.waits.size > 0
+  }
+
+  isUnattended(): boolean {
+    return this.values().every((seat) => this.presenceOf(seat.user.userId) === 'ABSENT')
   }
 
   anyUnbound(): boolean {
@@ -78,12 +86,13 @@ export class Seats<T extends { user: User }> {
     return this.values().every((seat) => seat.connectionId === null)
   }
 
-  /** Detaches the current connection, keeping the seat. Reports whether one was bound. */
-  unbind(userId: string): boolean {
-    const seat = this.byUserId.get(userId)
-    if (!seat || seat.connectionId === null) return false
-    seat.connectionId = null
-    return true
+  add(seat: Seated<T>): void {
+    this.byUserId.set(seat.user.userId, seat)
+  }
+
+  remove(userId: string): void {
+    this.cancelWait(userId)
+    this.byUserId.delete(userId)
   }
 
   /** Binds a connection, refusing while another of the user's connections holds the seat. */
@@ -93,6 +102,49 @@ export class Seats<T extends { user: User }> {
     if (seat.connectionId !== null && seat.connectionId !== connectionId) return err('ALREADY_HAS_MEMBERSHIP')
     const reconnected = seat.connectionId === null
     seat.connectionId = connectionId
+    this.cancelWait(userId)
+    if (reconnected) this.options?.onPresenceChanged(userId, 'CONNECTED')
     return ok({ seat, reconnected })
+  }
+
+  /** The connection is gone while the seat stays theirs. Reports whether one was bound. */
+  connectionLost(userId: string): boolean {
+    if (!this.clearConnection(userId)) return false
+    if (this.options === undefined) return true
+    const { graceMs, onPresenceChanged } = this.options
+    this.waits.set(userId, setTimeout(() => this.waitExpired(userId), graceMs).unref())
+    onPresenceChanged(userId, 'RECONNECTING')
+    return true
+  }
+
+  /** The occupant has said they are going, so the seat stays theirs but nobody waits. */
+  steppedAway(userId: string): void {
+    this.clearConnection(userId)
+    this.cancelWait(userId)
+    this.options?.onPresenceChanged(userId, 'ABSENT')
+  }
+
+  private clearConnection(userId: string): boolean {
+    const seat = this.byUserId.get(userId)
+    if (!seat || seat.connectionId === null) return false
+    seat.connectionId = null
+    return true
+  }
+
+  private cancelWait(userId: string): void {
+    clearTimeout(this.waits.get(userId))
+    this.waits.delete(userId)
+  }
+
+  private waitExpired(userId: string): void {
+    const options = this.options
+    if (options === undefined) return
+    try {
+      this.waits.delete(userId)
+      options.onPresenceChanged(userId, 'ABSENT')
+      if (this.isUnattended()) options.onUnattended()
+    } catch (error) {
+      logError('Failed to give a seat up', error, { userId })
+    }
   }
 }

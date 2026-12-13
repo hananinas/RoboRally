@@ -263,7 +263,7 @@ export class GameSession {
     if (result.isErr()) return
     const seat = result.value
 
-    this.seats.unbind(seat.user.userId)
+    this.seats.connectionLost(seat.user.userId)
     this.reviewAttendance()
     this.game.pause()
     const change = this.setVoteProposals('KICK_DISCONNECTED_PLAYER', this.disconnectProposals())
@@ -363,7 +363,7 @@ export class GameSession {
       }
       logError('Failed to reattach game membership', error, { command: 'membership.get', gameId: this.game.id })
       this.ballots = previousBallots
-      if (reconnected) this.seats.unbind(userId)
+      if (reconnected) this.seats.connectionLost(userId)
       this.reviewAttendance()
       if (wasPaused) this.game.pause()
       return err('INTERNAL_ERROR')

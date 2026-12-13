@@ -63,7 +63,7 @@ export class LobbySession {
   markDisconnected(socket: GameSocket, onExpiry: () => void): void {
     const { userId } = socket.data.user
     if (this.isMember(socket).isErr()) return
-    this.seats.unbind(userId)
+    this.seats.connectionLost(userId)
     this.pendingLeaves.set(userId, setTimeout(onExpiry, LOBBY_RECONNECT_GRACE_MS).unref())
     this.announceLobby()
   }

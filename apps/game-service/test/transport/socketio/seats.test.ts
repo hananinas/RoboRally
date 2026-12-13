@@ -66,8 +66,8 @@ describe('Seats', () => {
 
   it('keeps the seat and its occupant when unbinding, and unbinds only once', () => {
     const seats = seatsFor('bence', 'connection-1')
-    expect(seats.unbind('bence')).toBe(true)
-    expect(seats.unbind('bence')).toBe(false)
+    expect(seats.connectionLost('bence')).toBe(true)
+    expect(seats.connectionLost('bence')).toBe(false)
     expect(seats.get('bence')).toEqual({ user: user('bence'), label: 'bence-label', connectionId: null })
     expect(seats.anyUnbound()).toBe(true)
   })

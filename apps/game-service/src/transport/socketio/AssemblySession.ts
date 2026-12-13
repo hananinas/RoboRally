@@ -2,7 +2,6 @@ import { type Result } from 'neverthrow'
 import type { SeatPresence, User } from '@robo-rally/game-events'
 import type { GameId } from '@/domain/game/index'
 import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
-import { logError } from '@/logger'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
@@ -17,8 +16,7 @@ export class AssemblySession {
   readonly map: CatalogMap
   readonly #io: GameSocketServer
   readonly #room: string
-  readonly #seats = new Seats<{ user: User }>()
-  readonly #pendingReturns = new Map<string, ReturnType<typeof setTimeout>>()
+  readonly #seats: Seats<{ user: User }>
   #ownerUserId: string
   #onUnattended: (() => void) | undefined
 
@@ -28,6 +26,11 @@ export class AssemblySession {
     this.map = map
     this.#room = `assembly:${storedGame.id}`
     this.#ownerUserId = ownerUserId
+    this.#seats = new Seats<{ user: User }>({
+      graceMs: RECONNECT_GRACE_MS,
+      onPresenceChanged: (userId, presence) => this.#notePresence(userId, presence),
+      onUnattended: () => this.#onUnattended?.(),
+    })
     for (const seat of storedGame.seats) {
       this.#seats.add({ user: { userId: seat.userId, username: seat.username }, connectionId: null })
     }
@@ -50,27 +53,22 @@ export class AssemblySession {
   }
 
   presenceOf(userId: string): SeatPresence {
-    const seat = this.#seats.get(userId)
-    if (seat !== undefined && seat.connectionId !== null) return 'CONNECTED'
-    return this.#pendingReturns.has(userId) ? 'RECONNECTING' : 'ABSENT'
+    return this.#seats.presenceOf(userId)
   }
 
   anyReconnecting(): boolean {
-    return this.#pendingReturns.size > 0
+    return this.#seats.anyReconnecting()
   }
 
   isUnattended(): boolean {
-    return this.storedGame.seats.every((seat) => this.presenceOf(seat.userId) === 'ABSENT')
+    return this.#seats.isUnattended()
   }
 
   attach(socket: GameSocket): Result<void, 'ALREADY_HAS_MEMBERSHIP' | 'INTERNAL_ERROR'> {
     const { userId } = socket.data.user
     return this.#seats.bind(userId, socket.id).map(({ reconnected }) => {
-      this.#stopWaitingFor(userId)
       if (this.presenceOf(this.#ownerUserId) === 'ABSENT') this.#ownerUserId = userId
-      if (!reconnected) return
-      void socket.join(this.#room)
-      this.#announceAssembly()
+      if (reconnected) void socket.join(this.#room)
     })
   }
 
@@ -92,38 +90,20 @@ export class AssemblySession {
   }
 
   markDisconnected(socket: GameSocket): void {
-    const { userId } = socket.data.user
     if (this.isMember(socket).isErr()) return
-    this.#seats.unbind(userId)
-    this.#pendingReturns.set(userId, setTimeout(() => this.#giveUpWaitingFor(userId), RECONNECT_GRACE_MS).unref())
-    this.#announceAssembly()
+    this.#seats.connectionLost(socket.data.user.userId)
   }
 
   detach(socket: GameSocket): Result<void, 'NOT_A_MEMBER'> {
-    const { userId } = socket.data.user
     return this.isMember(socket).map(() => {
       this.leaveRoom(socket)
-      this.#seats.unbind(userId)
-      this.#handOverIfOwnerLeft(userId)
-      this.#announceAssembly()
+      this.#seats.steppedAway(socket.data.user.userId)
     })
   }
 
-  /** Runs on the reconnect-grace timer: an escaping throw there would take the process down. */
-  #giveUpWaitingFor(userId: string): void {
-    try {
-      this.#pendingReturns.delete(userId)
-      this.#handOverIfOwnerLeft(userId)
-      this.#announceAssembly()
-      if (this.isUnattended()) this.#onUnattended?.()
-    } catch (error) {
-      logError('Failed to give an assembly seat up', error, { gameId: this.gameId, userId })
-    }
-  }
-
-  #stopWaitingFor(userId: string): void {
-    clearTimeout(this.#pendingReturns.get(userId))
-    this.#pendingReturns.delete(userId)
+  #notePresence(userId: string, presence: SeatPresence): void {
+    if (presence === 'ABSENT') this.#handOverIfOwnerLeft(userId)
+    this.#announceAssembly()
   }
 
   #handOverIfOwnerLeft(userId: string): void {
