@@ -40,11 +40,15 @@ export type GameLibrary = Readonly<{
 
 type Pile = 'hand' | 'draw' | 'discard'
 
+type GameStatus = 'in_progress' | 'finished' | 'abandoned' | 'aborted'
+
+const IN_PROGRESS: GameStatus = 'in_progress'
+
 type StoredGameRow = Readonly<{
   id: string
   name: string
   map_id: string
-  status: string
+  status: GameStatus
   round_count: number
 }>
 
@@ -70,7 +74,7 @@ type StoredCardRow = Readonly<{
 function createStorage(database: DatabaseSync): GameRepository {
   const saveGameQuery = database.prepare(`
     INSERT INTO game (id, name, map_id, status, created_at, updated_at, round_count)
-    VALUES ($gameId, $name, $mapId, 'in_progress', $now, $now, $roundCount)
+    VALUES ($gameId, $name, $mapId, $status, $now, $now, $roundCount)
     ON CONFLICT (id) DO UPDATE SET
       updated_at = excluded.updated_at,
       round_count = excluded.round_count
@@ -127,9 +131,13 @@ function createStorage(database: DatabaseSync): GameRepository {
     }
   }
 
+  function saveOutcome(gameId: GameId, status: GameStatus, winnerPlayerId: PlayerId | null): void {
+    saveOutcomeQuery.run({ gameId, status, winnerPlayerId, now: Date.now() })
+  }
+
   function saveState({ id, name, mapId, completedRounds, seats }: StoredGame): void {
     const now = Date.now()
-    saveGameQuery.run({ gameId: id, name, mapId, now, roundCount: completedRounds })
+    saveGameQuery.run({ gameId: id, name, mapId, now, roundCount: completedRounds, status: IN_PROGRESS })
 
     for (const seat of seats) {
       const { player } = seat
@@ -163,7 +171,7 @@ function createStorage(database: DatabaseSync): GameRepository {
     loadGame(gameId) {
       const game = storedGameQuery.get({ gameId }) as StoredGameRow | undefined
       if (game === undefined) return err('GAME_NOT_FOUND')
-      if (game.status !== 'in_progress') return err('GAME_ENDED')
+      if (game.status !== IN_PROGRESS) return err('GAME_ENDED')
       const cards = storedCardsQuery.all({ gameId }) as StoredCardRow[]
       const cardsInPile = (playerId: string, pile: Pile) => cards
         .filter((card) => card.player_id === playerId && card.pile === pile)
@@ -201,16 +209,16 @@ function createStorage(database: DatabaseSync): GameRepository {
     saveFinished(game, winnerPlayerId) {
       inTransaction(() => {
         saveState(game)
-        saveOutcomeQuery.run({ gameId: game.id, winnerPlayerId, status: 'finished', now: Date.now() })
+        saveOutcome(game.id, 'finished', winnerPlayerId)
       })
     },
 
     saveAbandoned(gameId) {
-      saveOutcomeQuery.run({ gameId, winnerPlayerId: null, status: 'abandoned', now: Date.now() })
+      saveOutcome(gameId, 'abandoned', null)
     },
 
     saveAborted(gameId) {
-      saveOutcomeQuery.run({ gameId, winnerPlayerId: null, status: 'aborted', now: Date.now() })
+      saveOutcome(gameId, 'aborted', null)
     },
 
     markPlayerLeft(gameId, playerId) {
@@ -222,15 +230,16 @@ function createStorage(database: DatabaseSync): GameRepository {
   }
 }
 
-const ENDINGS: Readonly<Record<string, GameEnding>> = {
+const ENDINGS: Readonly<Record<GameStatus, GameEnding | null>> = {
+  in_progress: null,
   finished: 'FINISHED',
   abandoned: 'ABANDONED',
   aborted: 'ABORTED',
 }
 
-function endingOf(status: string): GameEnding {
+function endingOf(status: GameStatus): GameEnding {
   const ending = ENDINGS[status]
-  if (ending === undefined) throw new Error(`Cannot report ${status} as an ending`)
+  if (ending === null) throw new Error(`Cannot report ${status} as an ending`)
   return ending
 }
 
@@ -251,7 +260,7 @@ type PastRow = Readonly<{
   map_name: string
   round_count: number
   finished_at: number
-  status: string
+  status: GameStatus
   winner_player_id: string | null
   my_player_id: string
   winner_username: string | null
@@ -273,7 +282,7 @@ function createLibrary(database: DatabaseSync): GameLibrary {
     FROM seat s
     JOIN game g ON g.id = s.game_id
     JOIN map m ON m.id = g.map_id
-    WHERE s.user_id = $userId AND s.left_at IS NULL AND g.status = 'in_progress'
+    WHERE s.user_id = $userId AND s.left_at IS NULL AND g.status = $status
     ORDER BY g.updated_at DESC
   `)
   const pastQuery = database.prepare(`
@@ -284,7 +293,7 @@ function createLibrary(database: DatabaseSync): GameLibrary {
     JOIN game g ON g.id = s.game_id
     JOIN map m ON m.id = g.map_id
     LEFT JOIN seat w ON w.player_id = g.winner_player_id
-    WHERE s.user_id = $userId AND g.status <> 'in_progress'
+    WHERE s.user_id = $userId AND g.status <> $status
       AND ($gameId IS NULL OR g.id = $gameId)
     ORDER BY g.finished_at DESC
   `)
@@ -298,7 +307,7 @@ function createLibrary(database: DatabaseSync): GameLibrary {
   `)
 
   function selectPastGames(userId: string, gameId: GameId | null): PastGame[] {
-    return (pastQuery.all({ userId, gameId }) as PastRow[]).map((row) => ({
+    return (pastQuery.all({ userId, gameId, status: IN_PROGRESS }) as PastRow[]).map((row) => ({
       gameId: row.id,
       name: row.name,
       map: { id: row.map_id, name: row.map_name },
@@ -323,7 +332,7 @@ function createLibrary(database: DatabaseSync): GameLibrary {
 
   return {
     loadResumableGames(userId) {
-      return (resumableQuery.all({ userId }) as ResumableRow[]).map((row) => ({
+      return (resumableQuery.all({ userId, status: IN_PROGRESS }) as ResumableRow[]).map((row) => ({
         gameId: row.id,
         name: row.name,
         map: { id: row.map_id, name: row.map_name },
