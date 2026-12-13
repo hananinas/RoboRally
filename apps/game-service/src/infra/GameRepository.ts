@@ -1,15 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { err, ok, type Result } from 'neverthrow'
 import type {
-  GameEnding, PastGame, PastGameDetail, PastGamePlayer, ResumableGame, RobotDesignId,
+  GameEnding, Instruction, Orientation, PastGame, PastGameDetail, PastGamePlayer, ResumableGame, RobotDesignId,
 } from '@robo-rally/game-events'
-import type { CardSnapshot, GameId, PlayerId, PlayerSnapshot } from '@/domain/game/index'
+import type { GameId, PlayerId, PlayerSnapshot } from '@/domain/game/index'
 
 export type StoredSeat = Readonly<{
   userId: string
   username: string
   colorHex: string
   robotDesignId: RobotDesignId
-  player: PlayerSnapshot
+  player: Omit<PlayerSnapshot, 'robotId'>
 }>
 
 export type StoredGame = Readonly<{
@@ -20,7 +21,10 @@ export type StoredGame = Readonly<{
   seats: readonly StoredSeat[]
 }>
 
+export type LoadGameError = 'GAME_NOT_FOUND' | 'GAME_ENDED'
+
 export type GameRepository = Readonly<{
+  loadGame: (gameId: GameId) => Result<StoredGame, LoadGameError>
   saveRound: (game: StoredGame) => void
   saveFinished: (game: StoredGame, winnerPlayerId: PlayerId) => void
   saveAbandoned: (gameId: GameId) => void
@@ -35,6 +39,188 @@ export type GameLibrary = Readonly<{
 }>
 
 type Pile = 'hand' | 'draw' | 'discard'
+
+type StoredGameRow = Readonly<{
+  id: string
+  name: string
+  map_id: string
+  status: string
+  round_count: number
+}>
+
+type StoredSeatRow = Readonly<{
+  player_id: string
+  user_id: string
+  username: string
+  color_hex: string
+  robot_design_id: string
+  position_x: number
+  position_y: number
+  orientation: Orientation
+  last_checkpoint: number
+}>
+
+type StoredCardRow = Readonly<{
+  card_id: string
+  player_id: string
+  instruction: Instruction
+  pile: Pile
+}>
+
+function createStorage(database: DatabaseSync): GameRepository {
+  const saveGameQuery = database.prepare(`
+    INSERT INTO game (id, name, map_id, status, created_at, updated_at, round_count)
+    VALUES ($gameId, $name, $mapId, 'in_progress', $now, $now, $roundCount)
+    ON CONFLICT (id) DO UPDATE SET
+      updated_at = excluded.updated_at,
+      round_count = excluded.round_count
+  `)
+  const saveOutcomeQuery = database.prepare(`
+    UPDATE game
+    SET status = $status, winner_player_id = $winnerPlayerId, finished_at = $now, updated_at = $now
+    WHERE id = $gameId
+  `)
+  const saveSeatQuery = database.prepare(`
+    INSERT INTO seat (
+      player_id, game_id, user_id, username, color_hex, robot_design_id,
+      position_x, position_y, orientation, last_checkpoint
+    ) VALUES (
+      $playerId, $gameId, $userId, $username, $colorHex, $robotDesignId,
+      $positionX, $positionY, $orientation, $lastCheckpoint
+    )
+    ON CONFLICT (player_id) DO UPDATE SET
+      position_x = excluded.position_x,
+      position_y = excluded.position_y,
+      orientation = excluded.orientation,
+      last_checkpoint = excluded.last_checkpoint
+  `)
+  const markPlayerLeftQuery = database.prepare(`
+    UPDATE seat SET left_at = $now WHERE game_id = $gameId AND player_id = $playerId
+  `)
+  const storedGameQuery = database.prepare(`
+    SELECT id, name, map_id, status, round_count FROM game WHERE id = $gameId
+  `)
+  const storedSeatsQuery = database.prepare(`
+    SELECT player_id, user_id, username, color_hex, robot_design_id,
+      position_x, position_y, orientation, last_checkpoint
+    FROM seat WHERE game_id = $gameId AND left_at IS NULL ORDER BY username
+  `)
+  const storedCardsQuery = database.prepare(`
+    SELECT c.card_id, c.player_id, c.instruction, c.pile
+    FROM card c JOIN seat s ON s.player_id = c.player_id
+    WHERE s.game_id = $gameId AND s.left_at IS NULL
+  `)
+  const deleteCardsQuery = database.prepare('DELETE FROM card WHERE player_id = $playerId')
+  const saveCardQuery = database.prepare(`
+    INSERT INTO card (card_id, player_id, instruction, pile)
+    VALUES ($cardId, $playerId, $instruction, $pile)
+  `)
+
+  function inTransaction(write: () => void): void {
+    database.exec('BEGIN')
+    try {
+      write()
+      database.exec('COMMIT')
+    } catch (error) {
+      database.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  function saveState({ id, name, mapId, completedRounds, seats }: StoredGame): void {
+    const now = Date.now()
+    saveGameQuery.run({ gameId: id, name, mapId, now, roundCount: completedRounds })
+
+    for (const seat of seats) {
+      const { player } = seat
+      saveSeatQuery.run({
+        playerId: player.playerId,
+        gameId: id,
+        userId: seat.userId,
+        username: seat.username,
+        colorHex: seat.colorHex,
+        robotDesignId: seat.robotDesignId,
+        positionX: player.position.x,
+        positionY: player.position.y,
+        orientation: player.orientation,
+        lastCheckpoint: player.lastCheckpoint,
+      })
+      deleteCardsQuery.run({ playerId: player.playerId })
+      const piles = [
+        ['hand', player.hand],
+        ['draw', player.deck.drawPile],
+        ['discard', player.deck.discardPile],
+      ] as const
+      for (const [pile, cards] of piles) {
+        for (const card of cards) {
+          saveCardQuery.run({ cardId: card.id, playerId: player.playerId, instruction: card.instruction, pile })
+        }
+      }
+    }
+  }
+
+  return {
+    loadGame(gameId) {
+      const game = storedGameQuery.get({ gameId }) as StoredGameRow | undefined
+      if (game === undefined) return err('GAME_NOT_FOUND')
+      if (game.status !== 'in_progress') return err('GAME_ENDED')
+      const cards = storedCardsQuery.all({ gameId }) as StoredCardRow[]
+      const cardsInPile = (playerId: string, pile: Pile) => cards
+        .filter((card) => card.player_id === playerId && card.pile === pile)
+        .map((card) => ({ id: card.card_id, instruction: card.instruction }))
+
+      return ok({
+        id: game.id,
+        name: game.name,
+        mapId: game.map_id,
+        completedRounds: game.round_count,
+        seats: (storedSeatsQuery.all({ gameId }) as StoredSeatRow[]).map((seat) => ({
+          userId: seat.user_id,
+          username: seat.username,
+          colorHex: seat.color_hex,
+          robotDesignId: seat.robot_design_id,
+          player: {
+            playerId: seat.player_id,
+            position: { x: seat.position_x, y: seat.position_y },
+            orientation: seat.orientation,
+            lastCheckpoint: seat.last_checkpoint,
+            hand: cardsInPile(seat.player_id, 'hand'),
+            deck: {
+              drawPile: cardsInPile(seat.player_id, 'draw'),
+              discardPile: cardsInPile(seat.player_id, 'discard'),
+            },
+          },
+        })),
+      })
+    },
+
+    saveRound(game) {
+      inTransaction(() => saveState(game))
+    },
+
+    saveFinished(game, winnerPlayerId) {
+      inTransaction(() => {
+        saveState(game)
+        saveOutcomeQuery.run({ gameId: game.id, winnerPlayerId, status: 'finished', now: Date.now() })
+      })
+    },
+
+    saveAbandoned(gameId) {
+      saveOutcomeQuery.run({ gameId, winnerPlayerId: null, status: 'abandoned', now: Date.now() })
+    },
+
+    saveAborted(gameId) {
+      saveOutcomeQuery.run({ gameId, winnerPlayerId: null, status: 'aborted', now: Date.now() })
+    },
+
+    markPlayerLeft(gameId, playerId) {
+      inTransaction(() => {
+        markPlayerLeftQuery.run({ gameId, playerId, now: Date.now() })
+        deleteCardsQuery.run({ playerId })
+      })
+    },
+  }
+}
 
 const ENDINGS: Readonly<Record<string, GameEnding>> = {
   finished: 'FINISHED',
@@ -80,44 +266,7 @@ type RosterRow = Readonly<{
   is_winner: number | null
 }>
 
-function piledCards({ hand, deck }: PlayerSnapshot): readonly (readonly [CardSnapshot, Pile])[] {
-  return [
-    ...hand.map((card) => [card, 'hand'] as const),
-    ...deck.drawPile.map((card) => [card, 'draw'] as const),
-    ...deck.discardPile.map((card) => [card, 'discard'] as const),
-  ]
-}
-
-export function createGameRepository(database: DatabaseSync): GameRepository & GameLibrary {
-  const saveGameQuery = database.prepare(`
-    INSERT INTO game (id, name, map_id, status, created_at, updated_at, round_count)
-    VALUES ($gameId, $name, $mapId, 'in_progress', $now, $now, $roundCount)
-    ON CONFLICT (id) DO UPDATE SET
-      updated_at = excluded.updated_at,
-      round_count = excluded.round_count
-  `)
-  const saveOutcomeQuery = database.prepare(`
-    UPDATE game
-    SET status = $status, winner_player_id = $winnerPlayerId, finished_at = $now, updated_at = $now
-    WHERE id = $gameId
-  `)
-  const saveSeatQuery = database.prepare(`
-    INSERT INTO seat (
-      player_id, game_id, user_id, username, color_hex, robot_design_id,
-      position_x, position_y, orientation, last_checkpoint
-    ) VALUES (
-      $playerId, $gameId, $userId, $username, $colorHex, $robotDesignId,
-      $positionX, $positionY, $orientation, $lastCheckpoint
-    )
-    ON CONFLICT (player_id) DO UPDATE SET
-      position_x = excluded.position_x,
-      position_y = excluded.position_y,
-      orientation = excluded.orientation,
-      last_checkpoint = excluded.last_checkpoint
-  `)
-  const markPlayerLeftQuery = database.prepare(`
-    UPDATE seat SET left_at = $now WHERE game_id = $gameId AND player_id = $playerId
-  `)
+function createLibrary(database: DatabaseSync): GameLibrary {
   const resumableQuery = database.prepare(`
     SELECT g.id, g.name, g.map_id, m.name AS map_name, g.round_count, g.updated_at,
       (SELECT COUNT(*) FROM seat held WHERE held.game_id = g.id AND held.left_at IS NULL) AS player_count
@@ -147,11 +296,6 @@ export function createGameRepository(database: DatabaseSync): GameRepository & G
     WHERE s.game_id = $gameId
     ORDER BY s.username
   `)
-  const deleteCardsQuery = database.prepare('DELETE FROM card WHERE player_id = $playerId')
-  const saveCardQuery = database.prepare(`
-    INSERT INTO card (card_id, player_id, instruction, pile)
-    VALUES ($cardId, $playerId, $instruction, $pile)
-  `)
 
   function selectPastGames(userId: string, gameId: GameId | null): PastGame[] {
     return (pastQuery.all({ userId, gameId }) as PastRow[]).map((row) => ({
@@ -177,69 +321,7 @@ export function createGameRepository(database: DatabaseSync): GameRepository & G
     }))
   }
 
-  function inTransaction(write: () => void): void {
-    database.exec('BEGIN')
-    try {
-      write()
-      database.exec('COMMIT')
-    } catch (error) {
-      database.exec('ROLLBACK')
-      throw error
-    }
-  }
-
-  function saveState({ id, name, mapId, completedRounds, seats }: StoredGame): void {
-    const now = Date.now()
-    saveGameQuery.run({ gameId: id, name, mapId, now, roundCount: completedRounds })
-
-    for (const seat of seats) {
-      const { player } = seat
-      saveSeatQuery.run({
-        playerId: player.playerId,
-        gameId: id,
-        userId: seat.userId,
-        username: seat.username,
-        colorHex: seat.colorHex,
-        robotDesignId: seat.robotDesignId,
-        positionX: player.position.x,
-        positionY: player.position.y,
-        orientation: player.orientation,
-        lastCheckpoint: player.lastCheckpoint,
-      })
-      deleteCardsQuery.run({ playerId: player.playerId })
-      for (const [card, pile] of piledCards(player)) {
-        saveCardQuery.run({ cardId: card.id, playerId: player.playerId, instruction: card.instruction, pile })
-      }
-    }
-  }
-
   return {
-    saveRound(game) {
-      inTransaction(() => saveState(game))
-    },
-
-    saveFinished(game, winnerPlayerId) {
-      inTransaction(() => {
-        saveState(game)
-        saveOutcomeQuery.run({ gameId: game.id, winnerPlayerId, status: 'finished', now: Date.now() })
-      })
-    },
-
-    saveAbandoned(gameId) {
-      saveOutcomeQuery.run({ gameId, winnerPlayerId: null, status: 'abandoned', now: Date.now() })
-    },
-
-    saveAborted(gameId) {
-      saveOutcomeQuery.run({ gameId, winnerPlayerId: null, status: 'aborted', now: Date.now() })
-    },
-
-    markPlayerLeft(gameId, playerId) {
-      inTransaction(() => {
-        markPlayerLeftQuery.run({ gameId, playerId, now: Date.now() })
-        deleteCardsQuery.run({ playerId })
-      })
-    },
-
     loadResumableGames(userId) {
       return (resumableQuery.all({ userId }) as ResumableRow[]).map((row) => ({
         gameId: row.id,
@@ -261,4 +343,8 @@ export function createGameRepository(database: DatabaseSync): GameRepository & G
       return { game, players: selectRoster(gameId) }
     },
   }
+}
+
+export function createGameRepository(database: DatabaseSync): GameRepository & GameLibrary {
+  return { ...createStorage(database), ...createLibrary(database) }
 }

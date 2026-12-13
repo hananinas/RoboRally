@@ -1,3 +1,4 @@
+import { PROGRAMMING_DURATION_MS } from '@robo-rally/game-events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBoard, createGame } from '@/domain/game/index'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
@@ -39,7 +40,7 @@ describe('GameSession at the programming deadline', () => {
     expect(session.publicState().programmingTimer).toMatchObject({ status: 'RUNNING' })
     expect(session.game.hasSubmittedProgram(waiter.id)).toBe(false)
 
-    vi.advanceTimersByTime(30_000)
+    vi.advanceTimersByTime(PROGRAMMING_DURATION_MS)
 
     expect(session.publicState().programmingTimer).toEqual({ status: 'CLOSED' })
     expect(session.game.hasSubmittedProgram(waiter.id)).toBe(true)
@@ -52,7 +53,7 @@ describe('GameSession at the programming deadline', () => {
     session.game.updateRegisters(waiter.id, [null, dealt[8].id, null, dealt[0].id, null])._unsafeUnwrap()
     session.game.pause()._unsafeUnwrap()
 
-    vi.advanceTimersByTime(30_000)
+    vi.advanceTimersByTime(PROGRAMMING_DURATION_MS)
 
     expect(session.game.aborted).toBe(false)
     expect(session.game.hasSubmittedProgram(waiter.id)).toBe(true)
@@ -65,7 +66,7 @@ describe('GameSession at the programming deadline', () => {
     const { waiter } = startProgramming()
 
     session.dispose()
-    vi.advanceTimersByTime(30_000)
+    vi.advanceTimersByTime(PROGRAMMING_DURATION_MS)
 
     expect(session.game.hasSubmittedProgram(waiter.id)).toBe(false)
     expect(session.game.aborted).toBe(false)

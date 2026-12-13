@@ -5,6 +5,7 @@ import type { GameRepository } from '@/infra/GameRepository'
 // GameRepository.test.ts covers the SQL against a migrated database.
 export function createFakeGameRepository() {
   return {
+    loadGame: vi.fn(),
     saveRound: vi.fn(),
     saveFinished: vi.fn(),
     saveAbandoned: vi.fn(),

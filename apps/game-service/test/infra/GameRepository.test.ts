@@ -22,7 +22,6 @@ function seatFor(playerId: string, overrides: SeatOverrides = {}): StoredSeat {
     robotDesignId: overrides.robotDesignId ?? 'tank',
     player: {
       playerId,
-      robotId: `robot-${playerId}`,
       position: overrides.position ?? { x: 1, y: 2 },
       orientation: overrides.orientation ?? 'NORTH',
       lastCheckpoint: overrides.lastCheckpoint ?? 0,
@@ -178,6 +177,39 @@ describe('GameRepository', () => {
     expect(rows[1]).toMatchObject({ player_id: 'red', position_x: 5, position_y: 6, left_at: null })
     expect(cardRows('blue')).toEqual([])
     expect(cardRows('red')).toHaveLength(3)
+  })
+
+  describe('loadGame', () => {
+    const bySeat = (game: StoredGame) => ({
+      ...game,
+      seats: [...game.seats].sort((a, b) => a.player.playerId.localeCompare(b.player.playerId)),
+    })
+
+    it('returns every seat and pile exactly as it was stored', () => {
+      const stored = gameOf(3, [red, blue])
+      repository.saveRound(stored)
+
+      const loaded = repository.loadGame('game-1')._unsafeUnwrap()
+
+      expect(bySeat(loaded)).toEqual(bySeat(stored))
+    })
+
+    it('leaves a departed seat out of the rebuilt game', () => {
+      repository.saveRound(gameOf(1, [red, blue]))
+
+      repository.markPlayerLeft('game-1', 'blue')
+
+      const loaded = repository.loadGame('game-1')._unsafeUnwrap()
+      expect(loaded.seats.map((seat) => seat.player.playerId)).toEqual(['red'])
+    })
+
+    it('tells an unknown game apart from one that has ended', () => {
+      repository.saveRound(gameOf(1, [red, blue]))
+      repository.saveAbandoned('game-1')
+
+      expect(repository.loadGame('no-such-game')._unsafeUnwrapErr()).toBe('GAME_NOT_FOUND')
+      expect(repository.loadGame('game-1')._unsafeUnwrapErr()).toBe('GAME_ENDED')
+    })
   })
 
   it('stores every card exactly once, by identity, across the piles', () => {
