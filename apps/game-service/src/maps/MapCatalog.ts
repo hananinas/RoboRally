@@ -1,3 +1,4 @@
+import { err, ok, type Result } from 'neverthrow'
 import { createBoard, type Board } from '@/domain/game/index'
 import type { MapIndexEntry, MapRepository } from '@/infra/MapRepository'
 import { logError } from '@/logger'
@@ -34,12 +35,14 @@ export class MapCatalog {
     return this.#offered
   }
 
-  get(mapId: string): CatalogMap | undefined {
-    return this.#mapsById.get(mapId)
+  requireMap(mapId: string): Result<CatalogMap, 'NOT_IN_CATALOG'> {
+    const map = this.#mapsById.get(mapId)
+    return map === undefined ? err('NOT_IN_CATALOG') : ok(map)
   }
 
-  offeredMap(mapId: string): CatalogMap | undefined {
-    return this.#offered.find((map) => map.id === mapId)
+  requireOfferedMap(mapId: string): Result<CatalogMap, 'NOT_OFFERED'> {
+    const map = this.#offered.find((candidate) => candidate.id === mapId)
+    return map === undefined ? err('NOT_OFFERED') : ok(map)
   }
 
   refresh(): void {

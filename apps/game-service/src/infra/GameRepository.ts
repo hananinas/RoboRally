@@ -23,14 +23,10 @@ export type StoredGame = Readonly<{
 
 export type LoadGameError = 'GAME_NOT_FOUND' | 'GAME_ENDED'
 
-export enum SeatStatus {
-  HELD = 'held',
-  LEFT = 'left',
-  NEVER_SEATED = 'never_seated',
-}
+export type SeatError = 'NOT_A_MEMBER' | 'NO_LONGER_A_MEMBER'
 
 export type GameRepository = Readonly<{
-  seatStatus: (gameId: GameId, userId: string) => SeatStatus
+  requireSeat: (gameId: GameId, userId: string) => Result<void, SeatError>
   loadGame: (gameId: GameId) => Result<StoredGame, LoadGameError>
   saveRound: (game: StoredGame) => void
   saveFinished: (game: StoredGame, winnerPlayerId: PlayerId) => void
@@ -78,7 +74,7 @@ type StoredCardRow = Readonly<{
   pile: Pile
 }>
 
-type SeatStatusRow = Readonly<{
+type SeatRow = Readonly<{
   left_at: number | null
 }>
 
@@ -125,7 +121,7 @@ function createStorage(database: DatabaseSync): GameRepository {
     FROM card c JOIN seat s ON s.player_id = c.player_id
     WHERE s.game_id = $gameId AND s.left_at IS NULL
   `)
-  const seatStatusQuery = database.prepare(`
+  const seatQuery = database.prepare(`
     SELECT left_at FROM seat WHERE game_id = $gameId AND user_id = $userId
   `)
   const deleteCardsQuery = database.prepare('DELETE FROM card WHERE player_id = $playerId')
@@ -182,10 +178,10 @@ function createStorage(database: DatabaseSync): GameRepository {
   }
 
   return {
-    seatStatus(gameId, userId) {
-      const seat = seatStatusQuery.get({ gameId, userId }) as SeatStatusRow | undefined
-      if (seat === undefined) return SeatStatus.NEVER_SEATED
-      return seat.left_at === null ? SeatStatus.HELD : SeatStatus.LEFT
+    requireSeat(gameId, userId) {
+      const seat = seatQuery.get({ gameId, userId }) as SeatRow | undefined
+      if (seat === undefined) return err('NOT_A_MEMBER')
+      return seat.left_at === null ? ok(undefined) : err('NO_LONGER_A_MEMBER')
     },
 
     loadGame(gameId) {

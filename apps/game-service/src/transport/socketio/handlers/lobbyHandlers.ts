@@ -79,12 +79,9 @@ export function handleCreateLobby(
 ): void {
   withValidatedRequest({
     socket, command: 'lobby.create', schema: createLobbyRequestSchema, payload, acknowledge,
-    resolve: (user, data) => {
-      const map = context.mapCatalog.offeredMap(data.mapId)
-      return map
-        ? ok({ user, map, name: data.name })
-        : err({ outcome: 'INVALID_REQUEST' as const })
-    },
+    resolve: (user, data) => context.mapCatalog.requireOfferedMap(data.mapId)
+      .map((map) => ({ user, map, name: data.name }))
+      .mapErr(() => ({ outcome: 'INVALID_REQUEST' as const })),
     run: ({ user, map, name }, ack) => {
       const membership = context.membershipRegistry.getActiveMembership(user.userId)
       if (membership) {

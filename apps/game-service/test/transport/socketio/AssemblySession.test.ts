@@ -51,7 +51,7 @@ describe('AssemblySession', () => {
 
   beforeEach(() => {
     io = createTestSocketServer()
-    map = createFakeMapCatalog().get(EMPTY_MAP_ID)!
+    map = createFakeMapCatalog().requireMap(EMPTY_MAP_ID)._unsafeUnwrap()
     session = new AssemblySession(io, STORED_GAME, map, 'user-red')
   })
 

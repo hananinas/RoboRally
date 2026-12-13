@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Orientation } from '@robo-rally/game-events'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createGameRepository, SeatStatus, type GameRepository, type StoredGame, type StoredSeat } from '@/infra/GameRepository'
+import { createGameRepository, type GameRepository, type StoredGame, type StoredSeat } from '@/infra/GameRepository'
 import { EMPTY_MAP_ID, TEST_MAP_ID } from '../fixtures/boardLayouts.ts'
 import { createMigratedDatabase } from '../migratedDatabaseHelper.ts'
 
@@ -212,29 +212,29 @@ describe('GameRepository', () => {
     })
   })
 
-  describe('seatStatus', () => {
+  describe('requireSeat', () => {
     it('tells a held seat from a departed one', () => {
       saveFirstRound()
 
       repository.markPlayerLeft('game-1', 'blue')
 
-      expect(repository.seatStatus('game-1', 'user-red')).toBe(SeatStatus.HELD)
-      expect(repository.seatStatus('game-1', 'user-blue')).toBe(SeatStatus.LEFT)
+      expect(repository.requireSeat('game-1', 'user-red').isOk()).toBe(true)
+      expect(repository.requireSeat('game-1', 'user-blue')._unsafeUnwrapErr()).toBe('NO_LONGER_A_MEMBER')
     })
 
-    it('reports no seat for a stranger and for an unknown game', () => {
+    it('refuses a stranger and an unknown game alike', () => {
       saveFirstRound()
 
-      expect(repository.seatStatus('game-1', 'user-green')).toBe(SeatStatus.NEVER_SEATED)
-      expect(repository.seatStatus('no-such-game', 'user-red')).toBe(SeatStatus.NEVER_SEATED)
+      expect(repository.requireSeat('game-1', 'user-green')._unsafeUnwrapErr()).toBe('NOT_A_MEMBER')
+      expect(repository.requireSeat('no-such-game', 'user-red')._unsafeUnwrapErr()).toBe('NOT_A_MEMBER')
     })
 
-    it('still reports the seat once the game has ended', () => {
+    it('still holds the seat once the game has ended', () => {
       saveFirstRound()
 
       repository.saveAbandoned('game-1')
 
-      expect(repository.seatStatus('game-1', 'user-red')).toBe(SeatStatus.HELD)
+      expect(repository.requireSeat('game-1', 'user-red').isOk()).toBe(true)
     })
   })
 

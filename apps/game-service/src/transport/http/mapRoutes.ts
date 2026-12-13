@@ -22,11 +22,12 @@ export function createMapRoutes(catalog: MapCatalog): Router {
   })
 
   routes.get('/maps/:mapId/icon', (req, res) => {
-    const map = catalog.get(req.params.mapId)
-    if (map === undefined) {
+    const found = catalog.requireMap(req.params.mapId)
+    if (found.isErr()) {
       res.sendStatus(404)
       return
     }
+    const map = found.value
     const parsed = DATA_URI.exec(map.icon)
     if (parsed === null) {
       logError('Stored a map icon that is not a base64 data URI', new Error('Unreadable icon'), {
