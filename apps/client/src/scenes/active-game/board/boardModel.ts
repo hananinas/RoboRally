@@ -127,7 +127,7 @@ export type BoardRenderConfig = Readonly<{
 }>
 
 type BoardWallAssignment = BoardPoint & Partial<BoardTileWalls>
-type BoardAssignments = Readonly<{
+export type BoardAssignments = Readonly<{
   antenna?: Antenna
   gearClockwise?: readonly (readonly [number, number])[]
   gearCounterclockwise?: readonly (readonly [number, number])[]
@@ -140,6 +140,7 @@ type BoardAssignments = Readonly<{
   walls?: readonly BoardWallAssignment[]
   checkpoints?: readonly (BoardPoint & { checkpointNumber: number })[]
   rebootTiles?: readonly (BoardPoint & { clearanceDirection?: Orientation })[]
+  area: readonly BoardPoint[]
 }>
 
 export const BOARD_WALL_SIDES: readonly BoardWallSide[] = [
@@ -167,7 +168,7 @@ export function hasAllWalls(walls: BoardTileWalls): boolean {
 export function createBoardRenderModel(
   columns: number,
   rows: number,
-  assignments: BoardAssignments = {},
+  assignments: BoardAssignments,
 ): BoardRenderModel {
   if (!Number.isInteger(columns) || columns <= 0) {
     throw new RangeError('Board columns must be a positive integer')
@@ -256,9 +257,14 @@ export function createBoardRenderModel(
     rebootTiles.set(key, clearanceDirection)
   }
 
+  const area = new Set(assignments.area.map(({ x, y }) => positionKey(x, y)))
+
   const cells: readonly BoardCell[] = Object.freeze(
     Array.from({ length: rows }, (_, y) =>
-      Array.from({ length: columns }, (_, x) =>
+      Array.from({ length: columns }, (_, x) => ({ x, y })),
+    ).flat()
+      .filter(({ x, y }) => area.has(`${x},${y}`))
+      .map(({ x, y }) =>
         Object.freeze({
           x,
           y,
@@ -268,7 +274,6 @@ export function createBoardRenderModel(
           ...(rebootTiles.has(`${x},${y}`) ? { reboot: true as const, clearanceDirection: rebootTiles.get(`${x},${y}`) } : {}),
         }),
       ),
-    ).flat(),
   )
 
   return Object.freeze({

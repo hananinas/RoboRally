@@ -1,0 +1,19 @@
+%%{init: {'sequence': {'noteMargin': 20}}}%%
+sequenceDiagram
+    participant A as Player A
+    participant B as Player B
+    participant S as Game Service
+    participant Public as game:{gameId}:public
+
+    Note over S: Every robot in the register has acted
+
+    loop Blue conveyors, blue again, green conveyors, gears, checkpoints
+        Note over S: Resolve the step from the state<br/>the previous one left
+        alt The step changed something
+            S->>Public: environment.stepResolved {kind}
+            Public-->>A: environment.stepResolved
+            Public-->>B: environment.stepResolved
+        else Nothing changed
+            Note over S: No event
+        end
+    end

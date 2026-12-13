@@ -16,6 +16,16 @@ test('two players wait for owner Start, play a round, and leave for the lobby br
     }
     for (const client of [page, other]) {
       await expect(client.getByRole('button', { name: /remove from register/ })).toHaveCount(0, { timeout: 15000 })
+      await expect(gameStatus(client)).toHaveText('Press Done to continue')
+    }
+    // The next programming round starts only once every player has finished the upgrade phase.
+    await page.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(gameStatus(page)).toHaveText('Waiting for players…')
+    await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeDisabled()
+    await expect(other.getByRole('group', { name: /^bence,/ })).toHaveAttribute('aria-label', /\. Done\./)
+    await expect(gameStatus(other)).toHaveText('Press Done to continue')
+    await other.getByRole('button', { name: 'Done', exact: true }).click()
+    for (const client of [page, other]) {
       await expect(gameStatus(client)).toHaveText('Programming')
     }
     await other.getByRole('button', { name: 'Game options', exact: true }).click()
@@ -43,7 +53,8 @@ test('the owner keeps their seat and robot on reload and every client sees that 
     await other.getByRole('button', { name: 'Join game', exact: true }).click()
     const ownerRobot = page.getByRole('group', { name: 'Choose a robot' }).getByRole('button', { name: 'Robot option 2' })
     await ownerRobot.click()
-    await expect(other.getByRole('list', { name: 'Lobby seats' }).getByRole('img', { name: 'Fork Clamp robot' })).toBeVisible()
+    const chosen = (await page.getByRole('heading', { level: 3 }).textContent())!.trim()
+    await expect(other.getByRole('list', { name: 'Lobby seats' }).getByRole('img', { name: `${chosen} robot` })).toBeVisible()
     await page.reload()
     await expectRoster(page.getByRole('list', { name: 'Lobby seats' }), ['bence', 'dane'], 'bence', 'bence')
     await expect(ownerRobot).toHaveAttribute('aria-pressed', 'true')
@@ -87,8 +98,8 @@ for (const departure of ['leaves', 'disconnects'] as const) {
       for (const client of [page, other]) await expect(client.getByText('2/6 seats filled', { exact: true })).toBeVisible()
       await expect(other.getByRole('button', { name: 'Start', exact: true })).toHaveCount(0)
       await other.getByRole('group', { name: 'Choose a robot' }).getByRole('button', { name: 'Robot option 2' }).click()
-      await expect(other.getByRole('heading', { name: 'Fork Clamp', exact: true })).toBeVisible()
-      await expect(ownerRoster.getByRole('img', { name: 'Fork Clamp robot' })).toBeVisible()
+      const otherChoice = (await other.getByRole('heading', { level: 3 }).textContent())!.trim()
+      await expect(ownerRoster.getByRole('img', { name: `${otherChoice} robot` })).toBeVisible()
       if (departure === 'leaves') await page.getByRole('button', { name: 'Leave lobby', exact: true }).click()
       else await page.close()
       await expect(other.getByText('1/6 seats filled', { exact: true })).toBeVisible({ timeout: departure === 'disconnects' ? 15_000 : undefined })

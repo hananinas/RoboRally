@@ -703,6 +703,11 @@
   outline-offset: 2px;
 }
 
+/* Upgrade panel */
+.upgrade-panel .game-status {
+  margin-top: var(--ui-space-sm);
+}
+
 .card-choice__actions {
   display: flex;
   flex-wrap: wrap;

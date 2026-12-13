@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
-import type { Board } from '@/domain/game/Board'
-import { effects, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
+import type { Board } from '@/domain/game/board/Board'
+import { effects, ORIENTATIONS, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentStepsFor, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
@@ -9,11 +9,11 @@ import type { GameSnapshot } from '@/domain/game/GameSnapshot'
 import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
 import { Player } from '@/domain/game/Player'
 import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
-import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
+import { Robot } from '@/domain/game/Robot'
 import { RobotPlacements } from '@/domain/game/RobotPlacements'
 import { Roster } from '@/domain/game/Roster'
 import { Direction, neighbour, opposite, orientationOf, samePosition, type Position } from '@/domain/game/spatial'
-import { RebootTile } from '@/domain/game/Tile'
+import { RebootTile } from '@/domain/game/board/Tile'
 import { PositiveInteger, UnsignedInteger } from '@/numbers'
 import {
   GameLifecycle,
@@ -54,16 +54,31 @@ type PendingRebootAction = {
   reboots: StagedReboot[]
 }
 
-// What an activation step changed about the game as a whole. declaredWinner is
-// set by the one step that wins the game, so callers act on it without polling.
-export type ActivationProgress = Readonly<{
+// What an operation changed about the game as a whole. declaredWinner is set by
+// the one step that wins the game and programmingStarted by the one operation
+// that deals the next hands, so callers act on them without polling.
+export type GameProgress = Readonly<{
   roundConcluded: boolean
   declaredWinner: PlayerId | null
+  programmingStarted: boolean
 }>
 
-const NO_PROGRESS: ActivationProgress = Object.freeze({ roundConcluded: false, declaredWinner: null })
+export const NO_PROGRESS: GameProgress = Object.freeze({
+  roundConcluded: false,
+  declaredWinner: null,
+  programmingStarted: false,
+})
 
-export type NextActionResult = ActivationProgress & Readonly<{
+// One operation can report changes from several steps; the first winner stands.
+export function mergeProgress(first: GameProgress, second: GameProgress): GameProgress {
+  return {
+    roundConcluded: first.roundConcluded || second.roundConcluded,
+    declaredWinner: first.declaredWinner ?? second.declaredWinner,
+    programmingStarted: first.programmingStarted || second.programmingStarted,
+  }
+}
+
+export type NextActionResult = GameProgress & Readonly<{
   playerId: PlayerId
   registerIndex: number
   rebootsStaged?: true
@@ -84,14 +99,14 @@ type AppliedEnvironmentChanges =
 
 type EnvironmentProgress = { stepIndex: number; rebooted?: Set<RobotId> }
 
-export type EnvironmentStepResult = AppliedEnvironmentChanges & ActivationProgress
+export type EnvironmentStepResult = AppliedEnvironmentChanges & GameProgress
 export type StartedAction = NextActionResult | Extract<EnvironmentStepResult, { kind: 'CONVEYORS' }>
 
 type ResolvedActivationStep =
   | Readonly<{ type: 'robot'; result: NextActionResult }>
   | Readonly<{ type: 'environment'; result: EnvironmentStepResult }>
 
-export type ActivationStep = ResolvedActivationStep | Readonly<{ type: 'reboot'; result: ActivationProgress; startedAction?: StartedAction }>
+export type ActivationStep = ResolvedActivationStep | Readonly<{ type: 'reboot'; result: GameProgress; startedAction?: StartedAction }>
 
 export type AddPlayerError = 'NO_SPAWN_AVAILABLE'
 
@@ -102,6 +117,8 @@ export type SubmitProgramError =
   | 'INVALID_PROGRAM'
 
 export type UpdateRegistersError = SubmitProgramError
+
+export type UpgradeDoneError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'ALREADY_DONE'
 
 export type CompletedProgram = Readonly<{
   playerId: PlayerId
@@ -142,6 +159,7 @@ export class Game {
   private environment: EnvironmentProgress | null = null
   private pendingRebootAction: PendingRebootAction | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
+  private readonly upgradeDonePlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
   private readonly cancelledRobotIds = new Set<RobotId>()
 
@@ -222,10 +240,11 @@ export class Game {
     return this.lifecycle.pause()
   }
 
-  resume(): Result<ActivationProgress, ResumeError> {
+  resume(): Result<GameProgress, ResumeError> {
     return this.lifecycle.resume().map(() => {
       this.recheckProgrammingPhase()
-      return this.recheckActivationPhase()
+      const upgrade = this.recheckUpgradePhase()
+      return mergeProgress(upgrade, this.recheckActivationPhase())
     })
   }
 
@@ -233,11 +252,16 @@ export class Game {
     return this.lifecycle.abort().map(() => {
       this.decisionState = null
       this.pendingRebootAction = null
+      this.upgradeDonePlayerIds.clear()
     })
   }
 
   hasSubmittedProgram(playerId: PlayerId): boolean {
     return this.submittedPlayerIds.has(playerId)
+  }
+
+  hasMarkedUpgradeDone(playerId: PlayerId): boolean {
+    return this.upgradeDonePlayerIds.has(playerId)
   }
 
   getRobotPosition(robotId: RobotId): Position {
@@ -271,15 +295,9 @@ export class Game {
     return ok({ ...free[0] })
   }
 
-  private nextAvailableColour(): string {
-    return ROBOT_COLOURS.find((colour) => !this.roster.players.some((player) => player.robot.colour === colour))
-      ?? ROBOT_COLOURS[this.roster.players.length % ROBOT_COLOURS.length]
-  }
-
-  addPlayer(robotSpriteId: RobotSpriteId, colour?: string): Result<Player, AddPlayerError> {
-    const assignedColour = colour ?? this.nextAvailableColour()
+  addPlayer(robotSpriteId: RobotSpriteId, colour: string): Result<Player, AddPlayerError> {
     return this.findSpawn().map((position) => {
-      const robot = new Robot(randomUUID(), Direction.NORTH, assignedColour, robotSpriteId)
+      const robot = new Robot(randomUUID(), Direction.NORTH, colour, robotSpriteId)
       const player = new Player(randomUUID(), robot, Deck.fromTemplate(this.deck))
       player.drawHand()
       this.robotPlacements.place(robot.id, position)
@@ -288,12 +306,13 @@ export class Game {
     })
   }
 
-  removePlayer(playerId: PlayerId): ActivationProgress {
+  removePlayer(playerId: PlayerId): GameProgress {
     const removed = this.roster.remove(playerId)
     if (removed.isErr()) return NO_PROGRESS
     const player = removed.value
     this.robotPlacements.remove(player.robot.id)
     this.submittedPlayerIds.delete(playerId)
+    this.upgradeDonePlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
     if (this.decisionState?.group.playerId === playerId) this.decisionState = null
@@ -305,7 +324,7 @@ export class Game {
     }
     const progress = this.recheckActivationPhase()
     this.recheckProgrammingPhase()
-    return progress
+    return mergeProgress(progress, this.recheckUpgradePhase())
   }
 
   private checkCanSubmitProgram(
@@ -396,11 +415,39 @@ export class Game {
     }
   }
 
+  markUpgradeDone(playerId: PlayerId): Result<GameProgress, UpgradeDoneError> {
+    return this.requirePhase('upgrade')
+      .andThen(() => this.roster.getPlayer(playerId))
+      .andThen((player) => this.upgradeDonePlayerIds.has(player.id) ? err('ALREADY_DONE' as const) : ok(player))
+      .map((player) => {
+        this.upgradeDonePlayerIds.add(player.id)
+        return this.recheckUpgradePhase()
+      })
+  }
+
+  // An empty roster leaves the phase too: nobody is left to press Done.
+  private recheckUpgradePhase(): GameProgress {
+    if (
+      this.requirePhase('upgrade').isOk() &&
+      this.players.every((player) => this.upgradeDonePlayerIds.has(player.id))
+    ) {
+      return this.startProgrammingPhase()
+    }
+    return NO_PROGRESS
+  }
+
+  private startProgrammingPhase(): GameProgress {
+    this.dealNewHands()
+    this.upgradeDonePlayerIds.clear()
+    this.lifecycle.enterProgramming()
+    return { ...NO_PROGRESS, programmingStarted: true }
+  }
+
   get hasPendingEnvironment(): boolean {
     return this.environment !== null
   }
 
-  private recheckActivationPhase(): ActivationProgress {
+  private recheckActivationPhase(): GameProgress {
     if (this.requirePhase('activation').isErr()) {
       return NO_PROGRESS
     }
@@ -500,7 +547,7 @@ export class Game {
         const { id: playerId, robot } = this.roster.requireOwner(robotId)
         const decision: RebootDecision = {
           id: randomUUID(), kind: 'reboot', registerIndex: this.registerIndex, robotId, fellAt,
-          orientation: orientationOf(robot.direction), options: ['NORTH', 'EAST', 'SOUTH', 'WEST'],
+          orientation: orientationOf(robot.direction), options: [...ORIENTATIONS],
         }
         return { result, group: { id: decision.id, playerId, decisions: [decision] } }
       }),
@@ -574,21 +621,19 @@ export class Game {
     }
   }
 
-  private concludeRegister(): ActivationProgress {
+  private concludeRegister(): GameProgress {
     this.environment = null
     if (this.roster.players.length === 0) {
-      this.finishRound()
-      return { roundConcluded: true, declaredWinner: null }
+      return mergeProgress(this.finishRound(), { ...NO_PROGRESS, roundConcluded: true })
     }
     this.finishRegister()
     const declaredWinner = this.winner
     if (declaredWinner !== undefined) {
       this.discardPrograms()
-      return { roundConcluded: false, declaredWinner }
+      return { ...NO_PROGRESS, declaredWinner }
     }
     if (this.registerIndex === REGISTER_COUNT || !this.hasEligibleRobot()) {
-      this.finishRound()
-      return { roundConcluded: true, declaredWinner: null }
+      return mergeProgress(this.finishRound(), { ...NO_PROGRESS, roundConcluded: true })
     }
     return NO_PROGRESS
   }
@@ -863,11 +908,14 @@ export class Game {
     this.submittedPlayerIds.clear()
   }
 
-  private finishRound(): void {
+  private finishRound(): GameProgress {
     this.discardPrograms()
+    // Played cards are already discarded; the slots stay empty until the next programming phase.
+    for (const player of this.players) player.resetRegisters()
     this.registerIndex = 0
-    this.dealNewHands()
     this.#completedRounds++
-    this.lifecycle.enterProgramming()
+    this.upgradeDonePlayerIds.clear()
+    this.lifecycle.enterUpgrade()
+    return this.recheckUpgradePhase()
   }
 }

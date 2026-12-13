@@ -1,0 +1,16 @@
+%%{init: {'sequence': {'noteMargin': 20}}}%%
+sequenceDiagram
+    participant A as Player A (owner)
+    participant B as Player B
+    participant S as Game Service
+    participant PrivateA as game:{gameId}:player:{A}
+    participant PrivateB as game:{gameId}:player:{B}
+
+    A->>S: lobby.start {}
+    Note over S: Create the game, seat the members,<br/>move connections into the game rooms,<br/>delete the lobby
+    S->>PrivateA: game.started {lobbyId, initialization}
+    PrivateA-->>A: game.started {lobbyId, initialization}
+    S->>PrivateB: game.started {lobbyId, initialization}
+    PrivateB-->>B: game.started {lobbyId, initialization}
+    Note over PrivateA,PrivateB: Each initialization carries<br/>that player's own hand
+    S-->>A: Acknowledgement: STARTED {gameId}

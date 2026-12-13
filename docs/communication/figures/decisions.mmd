@@ -1,0 +1,22 @@
+%%{init: {'sequence': {'noteMargin': 20}}}%%
+sequenceDiagram
+    participant A as Player A, the chooser
+    participant S as Game Service
+    participant PrivateA as game:{gameId}:player:{A}
+    participant Public as game:{gameId}:public
+    participant B as Player B
+
+    Note over S: A step needs an answer<br/>from A, so the stream stops
+
+    S->>PrivateA: game.decisionsChanged — with the options
+    PrivateA-->>A: game.decisionsChanged
+    S->>Public: game.decisionsChanged — without the options
+    Public-->>B: game.decisionsChanged {decisionPlayerId: A}
+    Note over B: Shows that A is being waited on
+
+    A->>S: game.submitDecisions {groupId, answers}
+    S-->>A: Acknowledgement: ACCEPTED
+
+    Note over S: The stream resumes
+    S->>Public: robot.actionResolved
+    Public-->>B: robot.actionResolved

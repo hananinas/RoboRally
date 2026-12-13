@@ -1,0 +1,24 @@
+%%{init: {'sequence': {'noteMargin': 20}}}%%
+sequenceDiagram
+    participant A as Player A
+    participant S as Game Service
+    participant Public as game:{gameId}:public
+    participant PrivateB as game:{gameId}:player:{B}
+    participant B as Player B
+
+    Note over S: Timer is IDLE
+
+    A->>S: program.submit {cardIds}
+    S->>Public: program.timerChanged {status: RUNNING, deadline}
+    Public-->>B: program.timerChanged
+
+    B->>S: clock.get {}
+    S-->>B: Acknowledgement: CLOCK {serverTime}
+    Note over B: Anchors the deadline<br/>to its own clock
+
+    Note over S: Deadline passes with B<br/>still not submitted
+    S->>PrivateB: program.finalized {reason: TIMEOUT, cards}
+    PrivateB-->>B: program.finalized
+
+    S->>Public: program.timerChanged {status: CLOSED}
+    Public-->>B: program.timerChanged

@@ -7,11 +7,15 @@ import type {
 } from '@robo-rally/game-events'
 import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import * as actionScheduler from '@/socket/gameSession/actionScheduler'
+import * as actionScheduler from '@/transport/socketio/gameSession/actionScheduler'
 import type { Game } from '@/domain/game/Game'
-import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
+import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import * as gameSessionModule from '@/socket/gameSession/GameSession'
+import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
+import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
+import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import { EMPTY_MAP_ID, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
+import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
@@ -34,7 +38,7 @@ describe('public registers over Socket.IO', () => {
     contexts = vi.spyOn(gameSessionModule, 'GameSession')
     const http = createServer()
     sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository())
+    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository(), fakeRobotRepository())
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
   })
@@ -65,8 +69,8 @@ describe('public registers over Socket.IO', () => {
     return client
   }
 
-  async function start(members: Client[], mapName: 'test-map' | 'empty-map' = 'test-map'): Promise<GameInitialization[]> {
-    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapName })
+  async function start(members: Client[], mapId: string = TEST_MAP_ID): Promise<GameInitialization[]> {
+    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapId })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     const { lobbyId } = created.lobby
     for (const member of members.slice(1)) {
@@ -291,7 +295,7 @@ describe('public registers over Socket.IO', () => {
       scheduler = createScheduler(deps)
       return scheduler
     })
-    const [a, b] = await start([first, second], 'empty-map')
+    const [a, b] = await start([first, second], EMPTY_MAP_ID)
     for (const [index, client] of [first, second].entries()) {
       expect(await raw(client, update([a, b][index], full))).toEqual({ outcome: 'ACCEPTED' })
     }
@@ -362,9 +366,20 @@ describe('public registers over Socket.IO', () => {
           ? { status: 'REVEALED', instruction: joined.hand[slot].instruction }
           : { status: 'HIDDEN' }))
       if (index === 9) {
-        const nextHand = new Promise<void>((resolve) => first.once('cards.dealt', () => resolve()))
+        const upgrade = Promise.all([first, second].map((client) =>
+          new Promise<void>((resolve) => client.once('upgrade.started', () => resolve()))))
         game.resume()
         scheduler!.scheduleNextAction()
+        await upgrade
+        expect(game.lastActivePhase).toBe('upgrade')
+        expect(privateHands).toEqual([[], []])
+        const upgrading = await snapshot(first)
+        expect(upgrading.state.players.map((player) => player.registers)).toEqual([empty, empty])
+        expect(upgrading.hand).toEqual([])
+        const nextHand = new Promise<void>((resolve) => first.once('cards.dealt', () => resolve()))
+        for (const client of [first, second]) {
+          expect(await client.timeout(1000).emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+        }
         await nextHand
       }
       const current = await snapshot(first)
@@ -404,7 +419,7 @@ describe('public registers over Socket.IO', () => {
       expect(events.filter((event) => event.name !== 'environment.stepResolved').map((event) => event.name)).toEqual([
         ...finalizationEvents[index],
         ...Array.from({ length: 10 }, () => 'robot.actionResolved'),
-        'cards.dealt',
+        'upgrade.started', 'upgrade.playerDone', 'upgrade.playerDone', 'cards.dealt',
       ])
     }
     const publicPayloads = JSON.stringify([activation.state, actions, executionStates, next.state, otherNext.state])
@@ -521,9 +536,12 @@ describe('public registers over Socket.IO', () => {
     const remaining = [first, second][remainingIndex]
     const departing = [first, second][1 - remainingIndex]
     expect(await departing.timeout(1000).emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
-    const nextHand = new Promise<void>((resolve) => remaining.once('cards.dealt', () => resolve()))
+    const upgrade = new Promise<void>((resolve) => remaining.once('upgrade.started', () => resolve()))
     game.resume()
     scheduler!.scheduleNextAction()
+    await upgrade
+    const nextHand = new Promise<void>((resolve) => remaining.once('cards.dealt', () => resolve()))
+    expect(await remaining.timeout(1000).emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
     await nextHand
     const restored = await snapshot(remaining)
     expect(restored.state.players.map((player) => player.registers)).toEqual([empty])

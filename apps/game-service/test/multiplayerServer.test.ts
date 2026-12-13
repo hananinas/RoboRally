@@ -3,11 +3,15 @@ import type { AddressInfo } from 'node:net'
 import type { CardsDealt, ClientToServerEvents, RobotActionResolved, ServerToClientEvents, SubmitProgram } from '@robo-rally/game-events'
 import { io as connectSocket, type Socket } from 'socket.io-client'
 import { expect, it, vi, type MockInstance } from 'vitest'
-import { createGameSocketServer } from '@/socket/gameServer.ts'
-import * as gameSessionModule from '@/socket/gameSession/GameSession.ts'
+import { createGameSocketServer } from '@/transport/socketio/gameServer.ts'
+import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession.ts'
 import { createSessionStore } from '@/auth/sessionStore.ts'
 import { authCookieHeader } from './authTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
+import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
+import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
+import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import { TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 
 it('waits for the roster, broadcasts register-major actions, and deals two private next rounds', async () => {
   const httpServer = createServer()
@@ -16,7 +20,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
     refreshBufferSeconds: 0,
   })
   const contexts: MockInstance<typeof gameSessionModule.GameSession> = vi.spyOn(gameSessionModule, 'GameSession')
-  const server = createGameSocketServer(httpServer, sessionStore, createFakeGameRepository())
+  const server = createGameSocketServer(httpServer, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository(), fakeRobotRepository())
   const clients: Socket<ServerToClientEvents, ClientToServerEvents>[] = []
   const events: { name: string; payload: unknown }[][] = [[], []]
   try {
@@ -39,7 +43,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
       socket.connect()
       await connected
     }
-    const created = await clients[0].emitWithAck('lobby.create', { mapName: 'test-map' })
+    const created = await clients[0].emitWithAck('lobby.create', { mapId: TEST_MAP_ID })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     await clients[1].emitWithAck('lobby.join', { lobbyId: created.lobby.lobbyId })
     await clients[0].emitWithAck('lobby.start', {})
@@ -74,19 +78,26 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
       expect(await clients[0].timeout(1000).emitWithAck('program.submit', submissions[0]))
         .toEqual({ outcome: 'ALREADY_SUBMITTED' })
 
-      const nextHands = clients.map((socket) => new Promise<CardsDealt>((resolve) =>
-        socket.once('cards.dealt', resolve)))
+      const upgrades = clients.map((socket) => new Promise<void>((resolve) =>
+        socket.once('upgrade.started', () => resolve())))
       expect(await clients[1].timeout(1000).emitWithAck('program.submit', submissions[1]))
         .toEqual({ outcome: 'ACCEPTED' })
+      await Promise.all(upgrades)
+      expect(game.lastActivePhase).toBe('upgrade')
+      const nextHands = clients.map((socket) => new Promise<CardsDealt>((resolve) =>
+        socket.once('cards.dealt', resolve)))
+      for (const socket of clients) {
+        expect(await socket.timeout(1000).emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+      }
       const hands = await Promise.all(nextHands)
       for (let index = 0; index < clients.length; index++) {
         expect(hands[index]).toMatchObject({ gameId: game.id, playerId: players[index].id })
         expect(events[index].map((event) => event.name)).toEqual([
           'program.submitted', 'program.submitted',
           ...Array.from({ length: 5 }, () => [
-            'robot.actionResolved', 'robot.actionResolved', 'environment.stepResolved',
+            'robot.actionResolved', 'robot.actionResolved',
           ]).flat(),
-          'cards.dealt',
+          'upgrade.started', 'upgrade.playerDone', 'upgrade.playerDone', 'cards.dealt',
         ])
         expect(events[index].filter((event) => event.name === 'program.submitted').map((event) => event.payload))
           .toEqual(players.map((player) => ({ gameId: game.id, playerId: player.id })))

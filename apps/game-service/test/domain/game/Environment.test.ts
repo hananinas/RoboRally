@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Card, Deck, Direction, EmptyTile, LaserTile, type Tile } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import { resolveEnvironment } from '../../activationTestHelper.ts'
+import { completeUpgrade, resolveEnvironment } from '../../activationTestHelper.ts'
 import { createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
 
 function createGame(count = 2, lasers = false) {
@@ -44,7 +44,7 @@ describe('environment execution', () => {
     expect(game.executeNextStep()).toEqual({
       type: 'environment',
       result: {
-        kind: 'LASERS', roundConcluded: false, declaredWinner: null,
+        kind: 'LASERS', roundConcluded: false, declaredWinner: null, programmingStarted: false,
         beams: [{
           origin: { x: 4, y: 2 }, direction: Direction.WEST, strength: 3,
           cells: 4, end: 'EDGE',
@@ -74,13 +74,15 @@ describe('environment execution', () => {
         if (roundNumber === 1 && registerIndex === 0) expect(players[0].lastCheckpoint).toBe(0)
         for (let pass = 0; pass < 3; pass++) {
           expect(game.executeNextStep()).toEqual({
-            type: 'environment', result: { kind: 'CONVEYORS', robots: [], reboots: [], roundConcluded: false, declaredWinner: null },
+            type: 'environment', result: {
+              kind: 'CONVEYORS', robots: [], reboots: [], roundConcluded: false, declaredWinner: null, programmingStarted: false,
+            },
           })
           expect(game.currentRegister).toBe(registerIndex)
         }
         expect(game.executeNextStep()).toEqual({
           type: 'environment', result: {
-            kind: 'GEARS', roundConcluded: false, declaredWinner: null,
+            kind: 'GEARS', roundConcluded: false, declaredWinner: null, programmingStarted: false,
             robots: [],
           },
         })
@@ -90,13 +92,15 @@ describe('environment execution', () => {
         expect(game.hasPendingEnvironment).toBe(true)
         expect(game.executeNextStep()).toEqual({
           type: 'environment', result: {
-            kind: 'CHECKPOINTS', roundConcluded: registerIndex === 4, declaredWinner: null,
+            kind: 'CHECKPOINTS', roundConcluded: registerIndex === 4, declaredWinner: null, programmingStarted: false,
             checkpointProgress: roundNumber === 1 && registerIndex === 0
               ? [{ playerId: players[0].id, lastCheckpoint: 1 }] : [],
           },
         })
         expect(game.currentRegister).toBe((registerIndex + 1) % 5)
       }
+      expect(game.lastActivePhase).toBe('upgrade')
+      completeUpgrade(game)
       expect(game.lastActivePhase).toBe('programming')
       expect(players.map((player) => player.registers.slots)).toEqual([
         [null, null, null, null, null], [null, null, null, null, null],

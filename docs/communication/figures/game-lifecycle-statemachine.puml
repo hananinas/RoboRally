@@ -1,0 +1,24 @@
+@startuml
+[*] --> active
+
+state active {
+  [*] --> programming
+  programming --> activation : all submitted
+  activation --> upgrade : registers done\n(no winner)
+  upgrade --> programming : all done
+  state "History" as H <<history>>
+}
+
+active --> paused : PAUSE
+paused --> H : RESUME
+
+active --> aborted : ABORT
+paused --> aborted : ABORT
+
+activation --> finished : WIN
+
+aborted --> [*]
+finished --> [*]
+
+note right of finished : carries winnerId
+@enduml

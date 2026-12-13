@@ -51,7 +51,7 @@ describe('Game programming', () => {
       { registerIndex: 4, position: { x: 9, y: 5 }, direction: Direction.NORTH },
     ])
     expect(game.registerViewsFor(player)).toEqual(emptyViews)
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.lastActivePhase).toBe('upgrade')
   })
 
   it('starts in programming and deals its card supply to the player', () => {

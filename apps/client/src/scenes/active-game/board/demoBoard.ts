@@ -1,7 +1,7 @@
-import { createBoardRenderModel } from './boardModel.ts'
 import type { Robot } from './robotPlayback.ts'
+import { rectangularBoard } from './testBoards.ts'
 
-export const DEMO_BOARD = createBoardRenderModel(21, 15, {
+export const DEMO_BOARD = rectangularBoard(21, 15, {
   antenna: { x: 10, y: 0, angle: Math.PI / 2 },
   hole: [
     [3, 3],

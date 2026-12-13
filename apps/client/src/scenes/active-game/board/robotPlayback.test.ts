@@ -1,6 +1,6 @@
 import type { EnvironmentStepResolved } from '@robo-rally/game-events'
 import { describe, expect, it } from 'vitest'
-import { createBoardRenderModel } from './boardModel.ts'
+import { rectangularBoard } from './testBoards.ts'
 import { DEMO_ROBOTS } from './demoBoard.ts'
 import {
   createRobotPlaybackState,
@@ -59,7 +59,7 @@ describe('robot playback', () => {
   })
 
   it('previews the next visible card after a queued push by a departed robot', () => {
-    const board = createBoardRenderModel(12, 9)
+    const board = rectangularBoard(12, 9)
     const first: ResolvedRobotAction = {
       ...steps[0], robotId: 'green', handVersion: 1,
       position: { coordinate: { x: 11, y: 8 }, orientation: 'SOUTH' },
@@ -185,7 +185,7 @@ describe('robot action timing', () => {
 })
 
 describe('reboot playback', () => {
-  const board = createBoardRenderModel(5, 5, { hole: [[2, 1], [2, 4]] })
+  const board = rectangularBoard(5, 5, { hole: [[2, 1], [2, 4]] })
   const start = { coordinate: { x: 2, y: 3 }, orientation: 'NORTH' as const }
   const reboot = { coordinate: { x: 0, y: 0 }, orientation: 'NORTH' as const }
   const move = (

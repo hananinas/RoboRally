@@ -1,13 +1,15 @@
 %%{init: {'sequence': {'noteMargin': 20}}}%%
 sequenceDiagram
-    participant Client
+    participant Browser
     participant Server as Game Service
+    participant Login as Login app
     participant Hydra
-    participant Kratos
 
-    Client->>Server: GET /auth/logout
+    Browser->>Server: GET /auth/logout
     Note over Server: Destroy server-side session
-    Server-->>Client: Clear session cookie and redirect to Hydra end-session endpoint
-    Client->>Hydra: End-session request
-    Hydra->>Kratos: Clear identity provider session
-    Hydra-->>Client: Redirect to login screen
+    Server-->>Browser: Clear session cookie, redirect to Hydra's end-session endpoint
+    Browser->>Hydra: End-session request
+    Hydra-->>Browser: Redirect to the login app
+    Browser->>Login: GET /logout
+    Login->>Hydra: Accept the logout request
+    Login-->>Browser: Redirect to the login screen

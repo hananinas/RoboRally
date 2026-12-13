@@ -1,11 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BoardMapName, BoardMapSummary, LobbySummary, RobotSpriteId, ServerToClientEvents } from '@robo-rally/game-events'
+import type { ColorOption, LobbySummary, MapId, MapSummary, RobotDefinition, RobotSpriteId, ServerToClientEvents } from '@robo-rally/game-events'
 import useGameConnection from './scenes/active-game/useGameConnection.ts'
 import { createMembershipState, membershipReducer, type MembershipEvent } from './membershipState.ts'
 import useGameSocket, { ACKNOWLEDGEMENT_TIMEOUT_MS } from './useGameSocket.ts'
 
 const MEMBERSHIP_CONFLICT_RETRY_MS = 500
 const MAX_MEMBERSHIP_CONFLICT_RETRIES = 10
+
+function useReferenceList<T>(path: string, neededBy: 'lobby' | 'board' | null): readonly T[] {
+  const [listed, setListed] = useState<readonly T[]>([])
+
+  useEffect(() => {
+    if (listed.length > 0) return
+    const pending = new AbortController()
+    void fetch(path, { signal: pending.signal })
+      .then((response) => response.ok ? response.json() as Promise<readonly T[]> : undefined)
+      .then((fetched) => { if (fetched) setListed(fetched) })
+      .catch(() => {})
+    return () => pending.abort()
+  }, [path, neededBy, listed.length])
+
+  return listed
+}
 
 export default function useMembershipConnection() {
   const connection = useGameSocket()
@@ -18,8 +34,13 @@ export default function useMembershipConnection() {
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)
   const [lobbies, setLobbies] = useState<readonly LobbySummary[]>([])
-  const [maps, setMaps] = useState<readonly BoardMapSummary[]>([])
+  const [maps, setMaps] = useState<readonly MapSummary[]>([])
   const [mapsLoaded, setMapsLoaded] = useState(false)
+  const colors = useReferenceList<ColorOption>('/colors', membership.status === 'waiting' ? 'lobby' : null)
+  const robots = useReferenceList<RobotDefinition>(
+    '/robots',
+    membership.status === 'waiting' ? 'lobby' : membership.status === 'joined' ? 'board' : null,
+  )
   const [listError, setListError] = useState<string | null>(null)
   const listAttempt = useRef(0)
 
@@ -108,14 +129,27 @@ export default function useMembershipConnection() {
       else if (result.outcome === 'LOBBIES_FOUND') {
         setListError(null)
         setLobbies(result.lobbies)
-        setMaps(result.maps)
-        setMapsLoaded(true)
       }
       else setListError(result.outcome)
     })
   }, [socket])
+
   useEffect(() => {
-    if (membership.status === 'browsing') refreshLobbies()
+    if (membership.status !== 'browsing') return
+    refreshLobbies()
+    const pendingMaps = new AbortController()
+    void fetch('/maps', { signal: pendingMaps.signal })
+      .then((response) => response.ok ? response.json() as Promise<readonly MapSummary[]> : [])
+      .then((offered) => {
+        setMaps(offered)
+        setMapsLoaded(true)
+      })
+      .catch(() => {
+        if (pendingMaps.signal.aborted) return
+        setMaps([])
+        setMapsLoaded(true)
+      })
+    return () => pendingMaps.abort()
   }, [membership.status, refreshLobbies])
 
   function joinLobby(lobbyId: string) {
@@ -123,12 +157,12 @@ export default function useMembershipConnection() {
     dispatch({ type: 'lobby-requested', lobbyId })
     void run(async () => ({ type: 'lobby-result', result: await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('lobby.join', { lobbyId }) }))
   }
-  function createLobby(mapName: BoardMapName, name: string) {
+  function createLobby(mapId: MapId, name: string) {
     if (pending.current || !socket.connected) return
     dispatch({ type: 'lobby-requested', lobbyId: null })
     void run(async () => ({
       type: 'lobby-result',
-      result: await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('lobby.create', { mapName, name }),
+      result: await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('lobby.create', { mapId, name }),
     }))
   }
   async function selectRobot(robotSpriteId: RobotSpriteId, colorHex?: string): Promise<boolean> {
@@ -186,7 +220,7 @@ export default function useMembershipConnection() {
   }
 
   return {
-    connection, game, membership, busy, lobbies, maps, mapsLoaded, listError,
+    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError,
     joinLobby, startLobby, leaveMembership, refreshLobbies,
     createLobby,
     selectRobot,

@@ -32,7 +32,9 @@ export type Card = Readonly<{
 
 export type PrivateProgram = readonly [Card | null, Card | null, Card | null, Card | null, Card | null]
 
-export type Orientation = 'NORTH' | 'EAST' | 'SOUTH' | 'WEST'
+export const ORIENTATIONS = ['NORTH', 'EAST', 'SOUTH', 'WEST'] as const
+
+export type Orientation = typeof ORIENTATIONS[number]
 
 export type Coordinate = Readonly<{
   x: number
@@ -52,7 +54,9 @@ export type Robot = Readonly<{
   position: Position
 }>
 
-export type GearRotation = 'CLOCKWISE' | 'COUNTERCLOCKWISE'
+export const GEAR_ROTATIONS = ['CLOCKWISE', 'COUNTERCLOCKWISE'] as const
+
+export type GearRotation = typeof GEAR_ROTATIONS[number]
 
 // The number of beams a board laser fires.
 export type LaserStrength = 1 | 2 | 3
@@ -81,7 +85,7 @@ export type Board = Readonly<{
   tiles: readonly Tile[]
 }>
 
-export type GamePhase = 'PROGRAMMING' | 'EXECUTING'
+export type GamePhase = 'PROGRAMMING' | 'EXECUTING' | 'UPGRADE'
 
 export type Antenna = Readonly<Coordinate & { angle: number }>
 
@@ -159,6 +163,7 @@ export type PlayerState = Readonly<{
   lastCheckpoint: number
   username: string
   programSubmitted: boolean
+  upgradeDone: boolean
   connected: boolean
   registers: PublicRegisters
 }>
@@ -207,6 +212,29 @@ export type ProgramResult = Readonly<{
 export type ProgramSubmitted = Readonly<{
   gameId: GameId
   playerId: PlayerId
+}>
+
+export type UpgradeStarted = Readonly<{
+  gameId: GameId
+}>
+
+export type UpgradePlayerDone = Readonly<{
+  gameId: GameId
+  playerId: PlayerId
+}>
+
+export type UpgradeDoneResult = Readonly<{
+  outcome:
+    | 'ACCEPTED'
+    | 'INVALID_REQUEST'
+    | 'NOT_A_MEMBER'
+    | 'GAME_PAUSED'
+    | 'GAME_ABORTED'
+    | 'GAME_FINISHED'
+    | 'PLAYER_NOT_IN_GAME'
+    | 'WRONG_PHASE'
+    | 'ALREADY_DONE'
+    | 'INTERNAL_ERROR'
 }>
 
 export type ProgramFinalized = Readonly<{

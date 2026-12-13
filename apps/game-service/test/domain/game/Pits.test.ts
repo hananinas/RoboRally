@@ -1,11 +1,11 @@
-import { resolveEnvironment, resolveRobotAction, submitRebootFacing } from '../../activationTestHelper.js'
+import { completeUpgrade, resolveEnvironment, resolveRobotAction, submitRebootFacing } from '../../activationTestHelper.js'
 import { Integer } from '@/numbers'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card, Direction, EmptyTile, PitTile, type Player, type Position, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
-import { createBoard } from '@/domain/game/BoardFactory'
-import { boardMaps } from '@/domain/game/boardMaps'
+import { createBoard } from '@/domain/game/board/BoardFactory'
+import { TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { addTestPlayer, createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf, programLeadingWith } from '../../fixtures.ts'
 
 function createGame(
@@ -58,6 +58,8 @@ describe('pit entry and rebooting', () => {
     })
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(0), y: Integer(2) })
     expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(player.hand).toHaveLength(Object.values(cards).length)
     expect(game.lastActivePhase).toBe('programming')
     expect(game.currentRegister).toBe(0)
@@ -111,6 +113,8 @@ describe('pit entry and rebooting', () => {
     })
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(0), y: Integer(2) })
     expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(player.hand).toHaveLength(Object.values(c).length)
     expect(player.hand).toEqual(expect.arrayContaining(Object.values(c)))
     expect(game.lastActivePhase).toBe('programming')
@@ -127,7 +131,7 @@ describe('pit entry and rebooting', () => {
     expect(result.roundConcluded).toBe(true)
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(0), y: Integer(1) })
     expect(player.registers.slots).toEqual([null, null, null, null, null])
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.lastActivePhase).toBe('upgrade')
   })
 
   it('reboots on the reboot tile closest to the pit', () => {
@@ -269,6 +273,8 @@ describe('reboot cancels the rest of the round', () => {
     expect(resolveEnvironment(game)).toBe(true)
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(1), y: Integer(0) })
     expect(player.registers.slots).toEqual([null, null, null, null, null])
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(player.hand).toEqual(expect.arrayContaining(deck))
     expect(game.lastActivePhase).toBe('programming')
     expect(game.currentRegister).toBe(0)
@@ -307,7 +313,7 @@ describe('reboot cancels the rest of the round', () => {
     expect(game.getRobotPosition(other.id)).toEqual({ x: Integer(4), y: Integer(3) })
     expect(fallerPlayer.registers.slots).toEqual([null, null, null, null, null])
     expect(otherPlayer.registers.slots).toEqual([null, null, null, null, null])
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.lastActivePhase).toBe('upgrade')
   })
 
   it('lets the rebooted robot act normally once the next round starts', () => {
@@ -315,6 +321,8 @@ describe('reboot cancels the rest of the round', () => {
     game.submitProgram(player.id, deck.map((card) => card.id))._unsafeUnwrap()
     resolveRobotAction(game)
     expect(resolveRobotAction(game).roundConcluded).toBe(true)
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(game.lastActivePhase).toBe('programming')
     const nextProgram = player.hand.map((card) => card.id)
     game.submitProgram(player.id, nextProgram)._unsafeUnwrap()
@@ -332,7 +340,7 @@ describe('reboots reported in action results', () => {
 
   // Regression: the reboot tile (13,2) is on the path, so the final position alone hides the fall.
   it('reports the fall when MOVE_3 crosses a reboot tile into a pit on Test Map', () => {
-    const board = createBoard(boardMaps['test-map'])
+    const board = createBoard(TEST_MAP_LAYOUT)
     const cards = moveCards()
     const placement = createTestPlacement({ x: Integer(13), y: Integer(1) }, {
       id: 'robot', direction: Direction.SOUTH, deck: new Deck(cards),

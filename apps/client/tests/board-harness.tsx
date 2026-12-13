@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import '../src/index.css'
 import '../src/scenes/active-game/ActiveGame.css'
 import BoardViewport from '../src/scenes/active-game/components/BoardViewport.tsx'
+import { RobotSpriteProvider } from '../src/robotSprites.tsx'
 import PlayerPanel from '../src/scenes/active-game/components/PlayerPanel.tsx'
 import ProgrammingHand from '../src/scenes/active-game/components/ProgrammingHand.tsx'
 import RegisterPanel from '../src/scenes/active-game/components/RegisterPanel.tsx'
@@ -32,6 +33,18 @@ declare global {
     boardFixture: BoardHarnessApi
   }
 }
+
+const fixtureDesigns = [{
+  id: 'tank',
+  name: 'Fixture tank',
+  previewSize: 175,
+  retired: false,
+  sprite: `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">${
+    Array.from({ length: 8 }, (_, index) => `<symbol id="fixtureTank${index}" viewBox="0 0 57 87">`
+      + `<rect x="${8 + index}" y="30" width="22" height="42" rx="3" fill="var(--robot-colour)" />`
+      + '</symbol>').join('')
+  }</svg>`,
+}]
 
 const initialHand: readonly ProgramCard[] = Array.from({ length: 9 }, (_, index) => ({
   id: `board-fixture-card-${index}`,
@@ -108,7 +121,9 @@ export default function BoardHarness() {
   })
   return (
     <div className="game">
-      <BoardViewport board={DEMO_BOARD} robots={robots} />
+      <RobotSpriteProvider robots={fixtureDesigns}>
+        <BoardViewport board={DEMO_BOARD} robots={robots} />
+      </RobotSpriteProvider>
       <div className="game-overlay">
         <aside className="game-hud" aria-label="Game controls">
           <div className="game-hud__content">

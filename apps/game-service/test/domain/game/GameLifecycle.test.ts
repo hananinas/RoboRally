@@ -144,7 +144,34 @@ describe('GameLifecycle', () => {
     })
   })
 
+  describe('enterUpgrade', () => {
+    it('moves from activation to upgrade while active', () => {
+      const lifecycle = new GameLifecycle('activation')
+      lifecycle.enterUpgrade()
+      expect(lifecycle.isPaused).toBe(false)
+      expect(lifecycle.lastPhase).toBe('upgrade')
+      lifecycle.requirePhase('upgrade')._unsafeUnwrap()
+    })
+
+    it('throws outside activation', () => {
+      expect(() => new GameLifecycle('programming').enterUpgrade()).toThrow()
+      expect(() => new GameLifecycle('upgrade').enterUpgrade()).toThrow()
+    })
+
+    it('throws when not active', () => {
+      const lifecycle = new GameLifecycle('activation')
+      lifecycle.pause()
+      expect(() => lifecycle.enterUpgrade()).toThrow()
+    })
+  })
+
   describe('enterProgramming', () => {
+    it('moves from upgrade to programming while active', () => {
+      const lifecycle = new GameLifecycle('upgrade')
+      lifecycle.enterProgramming()
+      expect(lifecycle.lastPhase).toBe('programming')
+    })
+
     it('moves from activation to programming while active', () => {
       const lifecycle = new GameLifecycle('activation')
       lifecycle.enterProgramming()

@@ -1,4 +1,5 @@
 @import "@robo-rally/theme/tokens.css";
+@import "@robo-rally/theme/map-palette.css";
 @import "./ui-tokens.css";
 
 :root {

@@ -1,0 +1,16 @@
+%%{init: {'sequence': {'noteMargin': 20}}}%%
+sequenceDiagram
+    participant Cr as Creator
+    participant J as Joining member
+    participant S as Game Service
+    participant Lobby as lobby:{lobbyId}
+
+    Cr->>S: lobby.create {name, mapId}
+    S-->>Cr: Acknowledgement: LOBBY_JOINED {lobby}
+    Note over Cr: The creator is the owner
+
+    J->>S: lobby.join {lobbyId}
+    Note over S: Seat the member,<br/>then announce to the whole room
+    S->>Lobby: lobby.updated {lobby}
+    Lobby-->>Cr: lobby.updated {lobby}
+    S-->>J: Acknowledgement: LOBBY_JOINED {lobby}

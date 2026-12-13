@@ -5,13 +5,16 @@ import { submitProgramSchema, type Instruction, type VotesChanged } from '@robo-
 import type { ClientToServerEvents, CardsDealt, GameWon, RobotActionResolved, GameInitialization, PlayerConnectionChanged, EnvironmentStepResolved, ServerToClientEvents } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import { DECK_INSTRUCTIONS, Game, createBoard, type BoardMapName } from '@/domain/game/index'
-import { boardMaps } from '@/domain/game/boardMaps'
+import { DECK_INSTRUCTIONS, Game, createBoard, type BoardLayout } from '@/domain/game/index'
+import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID, TEST_MAP_LAYOUT } from './fixtures/boardLayouts.ts'
 import * as GameFactory from '@/domain/game/GameFactory'
 import { HAND_SIZE } from '@/domain/game/Deck'
-import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
+import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import * as gameSessionModule from '@/socket/gameSession/GameSession'
+import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
+import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
+import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
@@ -30,7 +33,7 @@ describe('started game membership over Socket.IO', () => {
   async function start() {
     const http = createServer()
     sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository())
+    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository(), fakeRobotRepository())
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
   }
@@ -65,17 +68,18 @@ describe('started game membership over Socket.IO', () => {
   function stageNextGame(options: {
     startTiles: readonly (readonly [x: number, y: number])[]
     deck?: readonly Instruction[]
+    layout?: BoardLayout
   }): void {
-    vi.spyOn(GameFactory, 'createGame').mockImplementationOnce((mapName, name) => new Game({
-      board: createBoard({ ...boardMaps[mapName], startTiles: options.startTiles }),
+    vi.spyOn(GameFactory, 'createGame').mockImplementationOnce((_board, name) => new Game({
+      board: createBoard({ ...(options.layout ?? EMPTY_MAP_LAYOUT), startTiles: options.startTiles }),
       players: [],
       deck: options.deck ?? DECK_INSTRUCTIONS,
       name,
     }))
   }
-  async function startGame(names: string[], mapName: BoardMapName = 'empty-map') {
+  async function startGame(names: string[], mapId: string = EMPTY_MAP_ID) {
     const members = await Promise.all(names.map(connect))
-    const created = await members[0].emitWithAck('lobby.create', { mapName })
+    const created = await members[0].emitWithAck('lobby.create', { mapId })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     const { lobbyId } = created.lobby
     for (const member of members.slice(1)) await member.emitWithAck('lobby.join', { lobbyId })
@@ -115,6 +119,12 @@ describe('started game membership over Socket.IO', () => {
   // the first card of every freshly dealt hand is deterministically a MOVE_1.
   function raw(client: Client, event: string, payload: unknown): Promise<unknown> {
     return (client.emitWithAck as (event: string, payload: unknown) => Promise<unknown>)(event, payload)
+  }
+  function upgradeStarted(members: Client[]): Promise<unknown> {
+    return Promise.all(members.map((member) => new Promise((resolve) => member.once('upgrade.started', resolve))))
+  }
+  async function finishUpgrade(members: Client[]): Promise<void> {
+    for (const member of members) expect(await member.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
   }
 
   it('acknowledges fresh clock samples without game membership or broadcasts', async () => {
@@ -199,8 +209,11 @@ describe('started game membership over Socket.IO', () => {
     expect(next?.decisions[0]).toMatchObject({ instruction: routine, registerIndex: 1 })
     expect(await returning.emitWithAck('game.submitDecisions', answer)).toEqual({ outcome: 'INVALID_DECISIONS' })
 
-    const nextHand = new Promise((resolve) => observer.once('cards.dealt', resolve))
+    const upgrade = upgradeStarted([observer])
     expect(await returning.emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
+    await upgrade
+    const nextHand = new Promise((resolve) => observer.once('cards.dealt', resolve))
+    await finishUpgrade([observer])
     await nextHand
     expect((await getSnapshot(observer)).state).toMatchObject({ decisionPlayerId: null, phase: 'PROGRAMMING' })
   })
@@ -221,12 +234,96 @@ describe('started game membership over Socket.IO', () => {
     const { members: [first, second], initializations: [initial] } = await startGame(['First', 'Second'])
     const game = currentGame()
     await first.emitWithAck('program.submit', submission(initial))
-    const hand = new Promise<CardsDealt>((resolve) => first.once('cards.dealt', resolve))
+    const upgrade = upgradeStarted([first])
     await second.emitWithAck('game.leave', {})
+    await upgrade
+    expect(game.lastActivePhase).toBe('upgrade')
+    const hand = new Promise<CardsDealt>((resolve) => first.once('cards.dealt', resolve))
+    await finishUpgrade([first])
     const dealt = await hand
     expect(dealt).toMatchObject({ gameId: game.id, playerId: initial.assignment.playerId })
     expect(dealt.cards).toHaveLength(HAND_SIZE)
     expect(game.lastActivePhase).toBe('programming')
+  })
+  describe('upgrade phase', () => {
+    async function concludeRound() {
+      const { members, initializations } = await startGame(['First', 'Second'])
+      const game = currentGame()
+      const upgrade = upgradeStarted(members)
+      for (const [index, member] of members.entries()) {
+        expect(await member.emitWithAck('program.submit', submission(initializations[index]))).toEqual({ outcome: 'ACCEPTED' })
+      }
+      await upgrade
+      return { members, initializations, game }
+    }
+
+    it('rejects upgrade.done outside the upgrade phase', async () => {
+      const { members: [first] } = await startGame(['First', 'Second'])
+      expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'WRONG_PHASE' })
+      expect(currentGame().lastActivePhase).toBe('programming')
+    })
+
+    it('rejects upgrade.done with a non-empty payload', async () => {
+      const { members: [first], game } = await concludeRound()
+      expect(await raw(first, 'upgrade.done', { playerId: 'x' })).toEqual({ outcome: 'INVALID_REQUEST' })
+      expect(game.lastActivePhase).toBe('upgrade')
+    })
+
+    it('broadcasts each done player and deals hands only once every member is done', async () => {
+      const { members, initializations, game } = await concludeRound()
+      expect(game.lastActivePhase).toBe('upgrade')
+      const [first, second] = members
+      const done = members.map(() => [] as unknown[])
+      const dealt = members.map(() => [] as CardsDealt[])
+      members.forEach((member, index) => {
+        member.on('upgrade.playerDone', (payload) => done[index].push(payload))
+        member.on('cards.dealt', (hand) => dealt[index].push(hand))
+      })
+      expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+      expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ALREADY_DONE' })
+      // Session acknowledgements fence each connection's earlier deliveries.
+      for (const member of members) await getSnapshot(member)
+      const firstDone = { gameId: game.id, playerId: initializations[0].assignment.playerId }
+      expect(done).toEqual([[firstDone], [firstDone]])
+      expect(dealt).toEqual([[], []])
+      expect(game.lastActivePhase).toBe('upgrade')
+
+      const hands = members.map((member) => new Promise<CardsDealt>((resolve) => member.once('cards.dealt', resolve)))
+      expect(await second.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+      const dealtHands = await Promise.all(hands)
+      for (const [index, hand] of dealtHands.entries()) {
+        expect(hand).toMatchObject({ gameId: game.id, playerId: initializations[index].assignment.playerId })
+        expect(hand.cards).toHaveLength(HAND_SIZE)
+        expect(done[index]).toEqual([firstDone, { gameId: game.id, playerId: initializations[1].assignment.playerId }])
+      }
+      expect(game.lastActivePhase).toBe('programming')
+    })
+
+    it('deals the remaining member a hand when the last member still upgrading leaves', async () => {
+      const { members: [first, second], initializations, game } = await concludeRound()
+      expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+      const hand = new Promise<CardsDealt>((resolve) => first.once('cards.dealt', resolve))
+      expect(await second.emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
+      const dealt = await hand
+      expect(dealt).toMatchObject({ gameId: game.id, playerId: initializations[0].assignment.playerId })
+      expect(dealt.cards).toHaveLength(HAND_SIZE)
+      expect(game.lastActivePhase).toBe('programming')
+    })
+
+    it('pauses the upgrade phase while a member is disconnected and resumes it when they return', async () => {
+      const { members: [first, second], initializations, game } = await concludeRound()
+      await disconnect(second)
+      expect(game.paused).toBe(true)
+      expect(await first.emitWithAck('upgrade.done', {})).toEqual({ outcome: 'GAME_PAUSED' })
+
+      const returning = await connect('Second')
+      expect((await getSnapshot(returning)).state).toMatchObject({ phase: 'UPGRADE', paused: false })
+      const hands = [first, returning].map((member) => new Promise<CardsDealt>((resolve) => member.once('cards.dealt', resolve)))
+      await finishUpgrade([first, returning])
+      const dealt = await Promise.all(hands)
+      expect(dealt.map(({ playerId }) => playerId)).toEqual(initializations.map(({ assignment }) => assignment.playerId))
+      expect(game.lastActivePhase).toBe('programming')
+    })
   })
   describe('disconnect voting', () => {
     async function openKickVote(target: Client, observer: Client) {
@@ -344,8 +441,13 @@ describe('started game membership over Socket.IO', () => {
     expect(execute).not.toHaveBeenCalled()
     expect(game.aborted).toBe(false)
 
+    const upgrade = upgradeStarted([second])
+    const returned = await connect('First')
+    await getSnapshot(returned)
+    await upgrade
+    expect(game.lastActivePhase).toBe('upgrade')
     const hand = new Promise((resolve) => second.once('cards.dealt', resolve))
-    await getSnapshot(await connect('First'))
+    await finishUpgrade([returned, second])
     await hand
     expect(execute.mock.results.filter(({ value }) => value?.type === 'robot')).toHaveLength(1)
     expect(actions).toHaveLength(1)
@@ -388,7 +490,7 @@ describe('started game membership over Socket.IO', () => {
   it('rejects a recovery attempt and withholds buffered updates once the backing session was destroyed while disconnected', async () => {
     const { client: first, sessionId } = await connectWithSessionId('First')
     const second = await connect('Second')
-    const created = await first.emitWithAck('lobby.create', { mapName: 'test-map' })
+    const created = await first.emitWithAck('lobby.create', { mapId: TEST_MAP_ID })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     await second.emitWithAck('lobby.join', { lobbyId: created.lobby.lobbyId })
     await disconnect(first, true)
@@ -405,7 +507,7 @@ describe('started game membership over Socket.IO', () => {
   it('drops a still-connected member and withholds further broadcasts once their session is destroyed', async () => {
     const { client: first, sessionId } = await connectWithSessionId('First')
     const second = await connect('Second')
-    const created = await second.emitWithAck('lobby.create', { mapName: 'test-map' })
+    const created = await second.emitWithAck('lobby.create', { mapId: TEST_MAP_ID })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     await first.emitWithAck('lobby.join', { lobbyId: created.lobby.lobbyId })
     sessionStore.destroy(sessionId)
@@ -422,7 +524,7 @@ describe('started game membership over Socket.IO', () => {
     const { client: first, sessionId } = await connectWithSessionId('First')
     sessionStore.destroy(sessionId)
     const disconnected = new Promise<void>((resolve) => first.once('disconnect', () => resolve()))
-    await expect(first.timeout(500).emitWithAck('lobby.create', { mapName: 'test-map' })).rejects.toThrow()
+    await expect(first.timeout(500).emitWithAck('lobby.create', { mapId: TEST_MAP_ID })).rejects.toThrow()
     await disconnected
   })
   it('rejects a command from a still-connected socket once its session naturally expires and disconnects it', async () => {
@@ -430,13 +532,13 @@ describe('started game membership over Socket.IO', () => {
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(sessionStore.get(sessionId)).toBeUndefined()
     const disconnected = new Promise<void>((resolve) => first.once('disconnect', () => resolve()))
-    await expect(first.timeout(500).emitWithAck('lobby.create', { mapName: 'test-map' })).rejects.toThrow()
+    await expect(first.timeout(500).emitWithAck('lobby.create', { mapId: TEST_MAP_ID })).rejects.toThrow()
     await disconnected
   })
   it('drops a still-connected member and withholds further broadcasts once their session naturally expires', async () => {
     const { client: first, sessionId } = await connectWithSessionId('First', 0.05)
     const second = await connect('Second')
-    const created = await second.emitWithAck('lobby.create', { mapName: 'test-map' })
+    const created = await second.emitWithAck('lobby.create', { mapId: TEST_MAP_ID })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     await first.emitWithAck('lobby.join', { lobbyId: created.lobby.lobbyId })
     await new Promise((resolve) => setTimeout(resolve, 100))
@@ -566,8 +668,8 @@ describe('started game membership over Socket.IO', () => {
 
   describe('pit results over Socket.IO', () => {
     it('holds activation for the reboot owner, restores the decision on reconnect, and uses the chosen facing', async () => {
-      stageNextGame({ startTiles: [[13, 1], [13, 3]] })
-      const { members: [blocker, faller], initializations: [first, second] } = await startGame(['Blocker', 'Faller'], 'test-map')
+      stageNextGame({ startTiles: [[13, 1], [13, 3]], layout: TEST_MAP_LAYOUT })
+      const { members: [blocker, faller], initializations: [first, second] } = await startGame(['Blocker', 'Faller'], TEST_MAP_ID)
       const game = currentGame()
       for (const { robot } of game.players) robot.turn(2)
       const actions: RobotActionResolved[] = []
@@ -620,8 +722,8 @@ describe('started game membership over Socket.IO', () => {
       const pitY = 9
       // Distance from the antenna (10,0) is monotonic in y for a fixed x, so the
       // topmost robot always has priority. The dealt MOVE_1 card moves it 1 step.
-      stageNextGame({ startTiles: [[column, pitY - 2], [column, pitY - 1]] })
-      const { members: sockets, initializations } = await startGame(['Pusher', 'Falling'], 'test-map')
+      stageNextGame({ startTiles: [[column, pitY - 2], [column, pitY - 1]], layout: TEST_MAP_LAYOUT })
+      const { members: sockets, initializations } = await startGame(['Pusher', 'Falling'], TEST_MAP_ID)
       const members = sockets.map((client, index) => ({ client, joined: initializations[index] }))
       const game = currentGame()
       const robotIds = members.map(({ joined }) => joined.assignment.robotId)
@@ -636,10 +738,13 @@ describe('started game membership over Socket.IO', () => {
         keepRebootFacing(client, joined)
         client.on('robot.actionResolved', (action) => actions[index].push(action))
       })
-      const hands = members.map(({ client }) => new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve)))
+      const upgrade = upgradeStarted(sockets)
       for (const { client, joined } of members) {
         expect(await client.timeout(1000).emitWithAck('program.submit', submission(joined))).toEqual({ outcome: 'ACCEPTED' })
       }
+      await upgrade
+      const hands = members.map(({ client }) => new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve)))
+      await finishUpgrade(sockets)
       await Promise.all(hands)
 
       expect(starts[0]).toMatchObject({
@@ -674,8 +779,8 @@ describe('started game membership over Socket.IO', () => {
 
     it('broadcasts rebooted positions before progress and hands and restores them on rejoining', async () => {
       // (3,2) is one tile north of the pit at (3,3).
-      stageNextGame({ startTiles: [[3, 2]] })
-      const { members: [client], initializations: [initial] } = await startGame(['First'], 'test-map')
+      stageNextGame({ startTiles: [[3, 2]], layout: TEST_MAP_LAYOUT })
+      const { members: [client], initializations: [initial] } = await startGame(['First'], TEST_MAP_ID)
       keepRebootFacing(client, initial)
       expect(initial.state.board.tiles.find((tile) => tile.type === 'PIT'))
         .toEqual({ position: { x: 3, y: 3 }, type: 'PIT' })
@@ -686,17 +791,21 @@ describe('started game membership over Socket.IO', () => {
       const actions: RobotActionResolved[] = []
       const progress: EnvironmentStepResolved[] = []
       const events: string[] = []
-      // Only changed environment steps are broadcast; test-map's lasers always are.
+      // Only changed environment steps are broadcast.
       client.onAny((name) => { if (name !== 'program.timerChanged' && name !== 'player.checkpointProgress') events.push(name) })
       client.on('robot.actionResolved', (action) => actions.push(action))
       client.on('environment.stepResolved', (payload) => progress.push(payload))
-      const hand = new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve))
+      const upgrade = upgradeStarted([client])
 
       const robotId = initial.assignment.robotId
       game.players[0].robot.turn(2) // NORTH -> SOUTH, facing the pit
 
       expect(await client.timeout(1000).emitWithAck('program.submit', submission(initial)))
         .toEqual({ outcome: 'ACCEPTED' })
+      await upgrade
+      expect(game.lastActivePhase).toBe('upgrade')
+      const hand = new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve))
+      await finishUpgrade([client])
       const dealtHand = await hand
       expect(dealtHand).toMatchObject({ gameId: game.id, playerId: initial.assignment.playerId })
       expect(dealtHand.cards).toHaveLength(HAND_SIZE)
@@ -714,7 +823,7 @@ describe('started game membership over Socket.IO', () => {
       expect(events).toEqual([
         'program.finalized', 'game.registersChanged', 'program.submitted',
         'game.decisionsChanged', 'game.decisionsChanged',
-        'robot.actionResolved', 'environment.stepResolved', 'cards.dealt',
+        'robot.actionResolved', 'upgrade.started', 'upgrade.playerDone', 'cards.dealt',
       ])
       const snapshot = await getSnapshot(client)
       expect(snapshot.outcome).toBe('JOINED')
@@ -741,8 +850,8 @@ describe('started game membership over Socket.IO', () => {
       // each one step. (3,2) is 9 from the antenna at (10,0) and (2,3) is 11, so the
       // first faller claims (2,6), then the second faller moves it east to clear the pad.
       // (10,13) is 13 away, so the third robot acts last.
-      stageNextGame({ startTiles: [[3, 2], [2, 3], [10, 13]] })
-      const { members: sockets, initializations } = await startGame(['First', 'Second', 'Third'], 'test-map')
+      stageNextGame({ startTiles: [[3, 2], [2, 3], [10, 13]], layout: TEST_MAP_LAYOUT })
+      const { members: sockets, initializations } = await startGame(['First', 'Second', 'Third'], TEST_MAP_ID)
       const members = sockets.map((client, index) => ({ client, joined: initializations[index] }))
       const game = currentGame()
       const robotIds = members.map(({ joined }) => joined.assignment.robotId)
@@ -756,10 +865,13 @@ describe('started game membership over Socket.IO', () => {
         client.on('robot.actionResolved', (action) => actions[index].push(action))
         client.on('cards.dealt', (hand) => dealt[index].push(hand))
       }
-      const hands = members.map(({ client }) => new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve)))
+      const upgrade = upgradeStarted(sockets)
       for (const { client, joined } of members) {
         expect(await client.timeout(1000).emitWithAck('program.submit', submission(joined))).toEqual({ outcome: 'ACCEPTED' })
       }
+      await upgrade
+      const hands = members.map(({ client }) => new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve)))
+      await finishUpgrade(sockets)
 
       const dealtHands = await Promise.all(hands)
       for (const [index, { joined }] of members.entries()) {

@@ -60,7 +60,8 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, queuedAc
   const status = !player.connected ? 'Reconnecting'
     : executing ? `${cardPresentation[activeAction.instruction].label} · executing`
       : phase === 'EXECUTING' ? 'Waiting'
-        : player.programSubmitted ? 'Ready' : `${filled}/5 programmed`
+        : phase === 'UPGRADE' ? (player.upgradeDone ? 'Done' : 'Upgrading')
+          : player.programSubmitted ? 'Ready' : `${filled}/5 programmed`
   const registersLabel = slots.map(({ label, state }, index) =>
     `Register ${index + 1}: ${label}${state ? ` (${state === 'current' ? 'executing' : state})` : ''}`,
   ).join('. ')

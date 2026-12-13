@@ -1,8 +1,8 @@
 import type {
   Card,
-  BoardMapName,
   DecisionGroup,
   DecisionsChanged,
+  MapId,
   CardsDealt,
   SubmitDecisions,
   EnvironmentStepResolved,
@@ -35,7 +35,7 @@ export function createPublicState(): PublicGameState {
     gameId: GAME_ID,
     serverTime: 0,
     programmingTimer: { status: 'IDLE' },
-    players: [{ playerId: PLAYER_ID, lastCheckpoint: 0, username: 'Player 1', programSubmitted: false, connected: true, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] }],
+    players: [{ playerId: PLAYER_ID, lastCheckpoint: 0, username: 'Player 1', programSubmitted: false, upgradeDone: false, connected: true, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] }],
     phase: 'PROGRAMMING',
     paused: false,
     aborted: false,
@@ -112,7 +112,7 @@ export type FixtureSnapshot = {
   registerUpdates: readonly UpdateRegisters[]
   entryRequests: readonly (
     | { event: 'membership.get' | 'lobby.start'; socketId: string; payload: Record<string, never> }
-    | { event: 'lobby.create'; socketId: string; payload: { mapName?: BoardMapName } }
+    | { event: 'lobby.create'; socketId: string; payload: { mapId?: MapId } }
     | { event: 'lobby.join'; socketId: string; payload: { lobbyId: string } }
   )[]
   pendingStarts: number

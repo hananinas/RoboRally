@@ -12,8 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
 import { DATABASE_FILE_NAME, openDatabase } from '@/infra/database'
 import { createGameRepository } from '@/infra/GameRepository'
-import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
+import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
 import { authCookieHeader } from './authTestHelper.ts'
+import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
+import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
+import { TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
 
@@ -39,7 +43,7 @@ describe('a game played over Socket.IO', () => {
     database = openDatabase(dataDir)
     const http = createServer()
     sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createGameRepository(database))
+    server = createGameSocketServer(http, sessionStore, createGameRepository(database), createFakeMapCatalog(), fakeColorRepository(), fakeRobotRepository())
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
   })
@@ -67,7 +71,7 @@ describe('a game played over Socket.IO', () => {
   async function startGame(): Promise<{ owner: Client; guest: Client; gameId: string }> {
     const owner = await connect('Bence')
     const guest = await connect('Dane')
-    const created = await owner.emitWithAck('lobby.create', { mapName: 'test-map', name: 'Friday night' })
+    const created = await owner.emitWithAck('lobby.create', { mapId: TEST_MAP_ID, name: 'Friday night' })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     const joined = await guest.emitWithAck('lobby.join', { lobbyId: created.lobby.lobbyId })
     if (joined.outcome !== 'LOBBY_JOINED') throw new Error(joined.outcome)
@@ -77,11 +81,11 @@ describe('a game played over Socket.IO', () => {
   }
 
   function gameRow() {
-    return database.prepare('SELECT * FROM games').get()!
+    return database.prepare('SELECT * FROM game').get()!
   }
 
   function playerRows() {
-    return database.prepare('SELECT * FROM game_players ORDER BY user_id').all()
+    return database.prepare('SELECT * FROM game_player ORDER BY user_id').all()
   }
 
   async function leave(client: Client) {
@@ -95,7 +99,7 @@ describe('a game played over Socket.IO', () => {
     expect(gameRow()).toMatchObject({
       id: gameId,
       name: 'Friday night',
-      map_name: 'test-map',
+      map_id: TEST_MAP_ID,
       status: 'in_progress',
       round_count: 0,
       finished_at: null,

@@ -1,0 +1,21 @@
+%%{init: {'sequence': {'noteMargin': 20}}}%%
+sequenceDiagram
+    participant A as Player A
+    participant S as Game Service
+    participant Public as game:{gameId}:public
+    participant PrivateA as game:{gameId}:player:{A}
+    participant B as Player B
+
+    A->>S: game.updateRegisters {cardIds}
+    S-->>A: Acknowledgement: ACCEPTED
+    S->>Public: game.registersChanged {playerId: A, registers}
+    Public-->>B: game.registersChanged — A's slots as EMPTY or HIDDEN
+
+    A->>S: program.submit {cardIds}
+    S-->>A: Acknowledgement: ACCEPTED
+    S->>PrivateA: program.finalized {reason: SUBMITTED, cards}
+    PrivateA-->>A: program.finalized
+    S->>Public: game.registersChanged {playerId: A, registers}
+    Public-->>B: game.registersChanged — five HIDDEN slots
+    S->>Public: program.submitted {playerId: A}
+    Public-->>B: program.submitted

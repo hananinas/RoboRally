@@ -1,4 +1,4 @@
-import type { Board } from '@/domain/game/Board'
+import type { Board } from '@/domain/game/board/Board'
 import type { RobotId } from '@/domain/game/ids'
 import { neighbour, samePosition, type Direction, type Position } from '@/domain/game/spatial'
 import { Integer } from '@/numbers'
