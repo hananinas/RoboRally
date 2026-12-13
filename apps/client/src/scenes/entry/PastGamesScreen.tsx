@@ -2,8 +2,14 @@ import type { PastGame, PastGameDetail } from '@robo-rally/game-events'
 import { useEffect, useState } from 'react'
 
 function outcome(game: PastGame): string {
-  if (game.ending === 'ABORTED') return 'abandoned'
-  return game.won ? 'you won' : `${game.winnerUsername ?? 'nobody'} won`
+  switch (game.ending) {
+    case 'FINISHED':
+      return game.won ? 'you won' : `${game.winnerUsername ?? 'nobody'} won`
+    case 'ABANDONED':
+      return 'abandoned'
+    case 'ABORTED':
+      return 'stopped by a server error'
+  }
 }
 
 export default function PastGamesScreen() {

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type {
-  PastGame, PastGameDetail, PastGamePlayer, ResumableGame, RobotDesignId,
+  GameEnding, PastGame, PastGameDetail, PastGamePlayer, ResumableGame, RobotDesignId,
 } from '@robo-rally/game-events'
 import type { CardSnapshot, GameId, PlayerId, PlayerSnapshot } from '@/domain/game/index'
 
@@ -23,6 +23,7 @@ export type StoredGame = Readonly<{
 export type GameRepository = Readonly<{
   saveRound: (game: StoredGame) => void
   saveFinished: (game: StoredGame, winnerPlayerId: PlayerId) => void
+  saveAbandoned: (gameId: GameId) => void
   saveAborted: (gameId: GameId) => void
   markPlayerLeft: (gameId: GameId, playerId: PlayerId) => void
 }>
@@ -34,6 +35,18 @@ export type GameLibrary = Readonly<{
 }>
 
 type Pile = 'hand' | 'draw' | 'discard'
+
+const ENDINGS: Readonly<Record<string, GameEnding>> = {
+  finished: 'FINISHED',
+  abandoned: 'ABANDONED',
+  aborted: 'ABORTED',
+}
+
+function endingOf(status: string): GameEnding {
+  const ending = ENDINGS[status]
+  if (ending === undefined) throw new Error(`Cannot report ${status} as an ending`)
+  return ending
+}
 
 type ResumableRow = Readonly<{
   id: string
@@ -147,7 +160,7 @@ export function createGameRepository(database: DatabaseSync): GameRepository & G
       map: { id: row.map_id, name: row.map_name },
       roundCount: row.round_count,
       endedAt: row.finished_at,
-      ending: row.status === 'finished' ? 'FINISHED' : 'ABORTED',
+      ending: endingOf(row.status),
       won: row.winner_player_id === row.my_player_id,
       winnerUsername: row.winner_username,
     }))
@@ -210,6 +223,10 @@ export function createGameRepository(database: DatabaseSync): GameRepository & G
         saveState(game)
         saveOutcomeQuery.run({ gameId: game.id, winnerPlayerId, status: 'finished', now: Date.now() })
       })
+    },
+
+    saveAbandoned(gameId) {
+      saveOutcomeQuery.run({ gameId, winnerPlayerId: null, status: 'abandoned', now: Date.now() })
     },
 
     saveAborted(gameId) {

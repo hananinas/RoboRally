@@ -10,7 +10,7 @@ export type ResumableGame = Readonly<{
   playerCount: number
 }>
 
-export type GameEnding = 'FINISHED' | 'ABORTED'
+export type GameEnding = 'FINISHED' | 'ABANDONED' | 'ABORTED'
 
 export type PastGame = Readonly<{
   gameId: GameId

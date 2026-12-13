@@ -142,6 +142,16 @@ describe('GameRepository', () => {
     expect(row.finished_at).toEqual(expect.any(Number))
   })
 
+  it('marks an abandoned game ended with nobody winning', () => {
+    saveFirstRound()
+
+    repository.saveAbandoned('game-1')
+
+    const row = gameRow()
+    expect(row).toMatchObject({ status: 'abandoned', winner_player_id: null })
+    expect(row.finished_at).toEqual(expect.any(Number))
+  })
+
   it('keeps every stored row when a game is aborted', () => {
     saveFirstRound()
     const seats = seatRows()

@@ -406,15 +406,19 @@ components:
           description: Rounds completed before the game ended.
         endedAt:
           allOf: [{ $ref: '#/components/schemas/Timestamp' }]
-          description: When the game was won or aborted.
+          description: When the game ended.
         ending:
           type: string
-          enum: [FINISHED, ABORTED]
+          description: |-
+            FINISHED: a player reached the last checkpoint.
+            ABANDONED: every seat was given up before a win.
+            ABORTED: the server could not continue the game.
+          enum: [FINISHED, ABANDONED, ABORTED]
         won:
           type: boolean
           description: Whether the requesting user won.
         winnerUsername:
-          description: The winner's username, null for an aborted game.
+          description: The winner's username, null unless the game was finished.
           oneOf:
             - $ref: '#/components/schemas/Username'
             - type: 'null'

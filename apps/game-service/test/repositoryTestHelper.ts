@@ -7,6 +7,7 @@ export function createFakeGameRepository() {
   return {
     saveRound: vi.fn(),
     saveFinished: vi.fn(),
+    saveAbandoned: vi.fn(),
     saveAborted: vi.fn(),
     markPlayerLeft: vi.fn(),
   } satisfies GameRepository

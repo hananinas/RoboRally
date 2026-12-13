@@ -123,6 +123,18 @@ describe('GameLibrary', () => {
       ])
     })
 
+    it('tells an abandoned game apart from a failed one', () => {
+      repository.saveRound(myGame('left'))
+      repository.saveRound(myGame('broke'))
+
+      repository.saveAbandoned('left')
+      repository.saveAborted('broke')
+
+      expect(repository.loadPastGames(ME).map((game) => [game.gameId, game.ending])).toEqual(
+        expect.arrayContaining([['left', 'ABANDONED'], ['broke', 'ABORTED']]),
+      )
+    })
+
     it('reports an abort as ended with nobody winning', () => {
       repository.saveRound(myGame('gone'))
       repository.saveAborted('gone')

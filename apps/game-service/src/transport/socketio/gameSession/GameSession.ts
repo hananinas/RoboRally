@@ -269,7 +269,7 @@ export class GameSession {
       this.recorder.markPlayerLeft(player.id)
       if (connectionId === null) announceResumed = this.resumeUnlessStillDisconnected()
     }
-    if (this.seats.size === 0) this.recorder.saveAborted()
+    if (this.seats.size === 0) this.recorder.saveAbandoned()
 
     // The handler clears all removed memberships before publishing the departures.
     const announce = () => {

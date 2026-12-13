@@ -103,11 +103,43 @@ describe('gameRecorder', () => {
 
   it('records an abort without touching the stored state', () => {
     const { game, repository, recorder } = createRecorder()
+    game.abort()._unsafeUnwrap()
 
     recorder.saveAborted()
 
     expect(repository.saveAborted).toHaveBeenCalledWith(game.id)
     expect(repository.saveRound).not.toHaveBeenCalled()
+  })
+
+  it('records nothing for a game that has not actually ended', () => {
+    const { repository, recorder } = createRecorder()
+
+    recorder.saveAborted()
+    recorder.saveAbandoned()
+
+    expect(repository.saveAborted).not.toHaveBeenCalled()
+    expect(repository.saveAbandoned).not.toHaveBeenCalled()
+  })
+
+  it('records an abandonment once the last player leaves', () => {
+    const { game, players, repository, recorder } = createRecorder()
+
+    for (const player of players) game.removePlayer(player.id)
+    recorder.saveAbandoned()
+
+    expect(game.abandoned).toBe(true)
+    expect(repository.saveAbandoned).toHaveBeenCalledWith(game.id)
+    expect(repository.saveAborted).not.toHaveBeenCalled()
+  })
+
+  it('never abandons a game that was already won', () => {
+    const { game, player, repository, recorder } = createRecorderForWonGame()
+
+    game.removePlayer(player.id)
+    recorder.saveAbandoned()
+
+    expect(game.winner).toBe(player.id)
+    expect(repository.saveAbandoned).not.toHaveBeenCalled()
   })
 
   it('stores a won game while the winning program still sits in the registers', () => {

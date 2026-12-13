@@ -121,14 +121,14 @@ describe('a game played over Socket.IO', () => {
     }
   })
 
-  it('stops counting as in progress once everyone has left', async () => {
+  it('is stored as abandoned once everyone has left', async () => {
     const { owner, guest } = await startGame()
     const beforeLeaving = standing(seatRows())
 
     await leave(owner)
     await leave(guest)
 
-    expect(gameRow()).toMatchObject({ status: 'aborted' })
+    expect(gameRow()).toMatchObject({ status: 'abandoned', winner_player_id: null })
     expect(gameRow().finished_at).toEqual(expect.any(Number))
     const seats = seatRows()
     expect(seats.every((row) => row.left_at !== null)).toBe(true)

@@ -6,6 +6,7 @@ import { logError } from '@/logger'
 export type GameRecorder = Readonly<{
   saveState: () => void
   saveFinished: (winnerPlayerId: PlayerId) => void
+  saveAbandoned: () => void
   saveAborted: () => void
   markPlayerLeft: (playerId: PlayerId) => void
 }>
@@ -55,11 +56,13 @@ export function createGameRecorder({ gameRepository, game, mapId, seats }: GameR
       write('saveFinished', () => gameRepository.saveFinished(storedGame(), winnerPlayerId))
     },
 
+    saveAbandoned() {
+      if (!game.abandoned) return
+      write('saveAbandoned', () => gameRepository.saveAbandoned(game.id))
+    },
+
     saveAborted() {
-      // A declared win is the game's outcome, and the winner leaving afterwards
-      // is how a finished game normally empties. Recording an abort here would
-      // replace the stored winner with nothing.
-      if (game.winner !== undefined) return
+      if (!game.aborted) return
       write('saveAborted', () => gameRepository.saveAborted(game.id))
     },
 
