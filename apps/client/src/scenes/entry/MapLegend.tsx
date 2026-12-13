@@ -77,7 +77,7 @@ const ENTRIES: readonly { label: string; mark: ReactNode }[] = [
     </>,
   },
   { label: 'Pit', mark: <rect width="16" height="16" fill="var(--map-pit)" /> },
-  { label: 'Energy space', mark: <rect x="4.8" y="4.8" width="6.4" height="6.4" fill="var(--map-energy)" /> },
+  { label: 'Energy tile', mark: <rect x="4.8" y="4.8" width="6.4" height="6.4" fill="var(--map-energy)" /> },
   { label: 'Wall', mark: <rect x="13.92" width="2.08" height="16" fill="var(--map-wall)" /> },
   {
     label: 'Push panel, shoves the way it points',

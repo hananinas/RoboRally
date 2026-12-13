@@ -127,13 +127,13 @@ describe('upgrade.use over Socket.IO', () => {
       gameId: game.id,
       playerId: a.assignment.playerId,
       card: { cardId: card.id, upgrade: 'RECHARGE', kind: 'TEMPORARY', cost: 0 },
-      energy: 3,
+      energy: 8,
     }
     expect(await Promise.all(seen)).toEqual([expected, expected])
     const snapshot = await second.timeout(1000).emitWithAck('membership.get', {})
     if (snapshot.outcome !== 'IN_GAME') throw new Error(snapshot.outcome)
     expect(snapshot.initialization.state.players.find((player: PlayerState) => player.playerId === a.assignment.playerId))
-      .toMatchObject({ energy: 3, upgrades: [] })
+      .toMatchObject({ energy: 8, upgrades: [] })
   })
 
   it("shows each player's upgrades in the game state", async () => {
@@ -192,7 +192,7 @@ describe('upgrade.use over Socket.IO', () => {
 
     const expectedCard = card
     for (const event of await Promise.all(bought)) {
-      expect(event).toEqual({ gameId: game.id, playerId: shop.buyerId, card: expectedCard, energy: 2 - card.cost })
+      expect(event).toEqual({ gameId: game.id, playerId: shop.buyerId, card: expectedCard, energy: 7 - card.cost })
     }
     const otherPlayerId = joined[1 - buyerIndex].assignment.playerId
     for (const event of await Promise.all(changed)) {

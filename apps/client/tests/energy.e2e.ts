@@ -18,12 +18,12 @@ test('shows energy from the snapshot and takes the cube off the board when a rob
 
   const energy = page.getByRole('heading', { name: 'Energy', exact: true }).locator('..')
   await expect(energy.getByRole('img')).toHaveAccessibleName('2 energy')
-  await expect(page.getByRole('img', { name: 'Energy space', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('img', { name: 'Energy tile', exact: true })).toHaveCount(1)
   await expect(page.getByRole('img', { name: 'Energy cube', exact: true })).toHaveCount(1)
 
   await game.control({ type: 'inject-environment', result: {
     gameId: GAME_ID, kind: 'ENERGY',
-    energyCollected: [{ playerId: PLAYER_ID, position: { x: 4, y: 4 }, source: 'SPACE', energy: 3 }],
+    energyCollected: [{ playerId: PLAYER_ID, position: { x: 4, y: 4 }, source: 'TILE', energy: 3 }],
   } })
 
   await expect(energy.getByRole('img')).toHaveAccessibleName('3 energy')

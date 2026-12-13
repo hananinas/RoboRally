@@ -13,7 +13,7 @@ import {
   Deck,
   Direction,
   EmptyTile,
-  EnergySpaceTile,
+  EnergyTile,
   GearTile,
   PitTile,
   createBoard,
@@ -77,7 +77,7 @@ describe('game presenter', () => {
     const resolved = presentEnvironmentStepResolved('game', {
       roundConcluded: false, declaredWinner: null, programmingStarted: false, kind: 'ENERGY',
       energyCollected: [
-        { playerId: 'red', position: { x: Integer(2), y: Integer(3) }, source: 'SPACE', energy: 1 },
+        { playerId: 'red', position: { x: Integer(2), y: Integer(3) }, source: 'TILE', energy: 1 },
         { playerId: 'blue', position: { x: Integer(4), y: Integer(5) }, source: 'BANK', energy: 3 },
       ],
     })
@@ -85,7 +85,7 @@ describe('game presenter', () => {
     expect(resolved).toEqual({
       gameId: 'game', kind: 'ENERGY',
       energyCollected: [
-        { playerId: 'red', position: { x: 2, y: 3 }, source: 'SPACE', energy: 1 },
+        { playerId: 'red', position: { x: 2, y: 3 }, source: 'TILE', energy: 1 },
         { playerId: 'blue', position: { x: 4, y: 5 }, source: 'BANK', energy: 3 },
       ],
     })
@@ -93,12 +93,12 @@ describe('game presenter', () => {
 
   it('presents each player energy in the public player state', () => {
     const { game, player } = createGameWithPlayer()
-    expect(presentPlayerState(game, player, 'Red', true).energy).toBe(0)
+    expect(presentPlayerState(game, player, 'Red', true).energy).toBe(5)
 
     player.gainEnergy()
     player.gainEnergy()
 
-    expect(presentPlayerState(game, player, 'Red', true)).toMatchObject({ playerId: player.id, energy: 2 })
+    expect(presentPlayerState(game, player, 'Red', true)).toMatchObject({ playerId: player.id, energy: 7 })
   })
 
   it('serializes pushed robots and reboots, in order, alongside the acting robot', () => {
@@ -179,11 +179,11 @@ describe('game presenter', () => {
     ])
   })
 
-  it('serializes energy spaces with their cube and walls', () => {
+  it('serializes energy tiles with their cube and walls', () => {
     const board = createTestBoard([[
       new EmptyTile(),
-      new EnergySpaceTile(),
-      new EnergySpaceTile([Direction.EAST]),
+      new EnergyTile(),
+      new EnergyTile([Direction.EAST]),
       new EmptyTile(),
     ]], { x: Integer(3), y: Integer(0), angle: 0 }, { x: Integer(0), y: Integer(0) })
     const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'MOVE_1'))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { UpgradeCard } from '@/domain/game/index'
+import { STARTING_ENERGY, UpgradeCard } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { createTestPlayer } from '../../fixtures.ts'
 
@@ -13,16 +13,16 @@ describe('Player energy', () => {
     player.gainEnergy()
     player.gainEnergy(3)
 
-    expect(player.energy).toBe(4)
+    expect(player.energy).toBe(9)
   })
 
   it('spends energy only when the reserve covers the amount', () => {
     const player = createTestPlayer()
     player.gainEnergy(2)
 
-    expect(player.spendEnergy(3)._unsafeUnwrapErr()).toBe('NOT_ENOUGH_ENERGY')
-    expect(player.energy).toBe(2)
-    expect(player.spendEnergy(2).isOk()).toBe(true)
+    expect(player.spendEnergy(8)._unsafeUnwrapErr()).toBe('NOT_ENOUGH_ENERGY')
+    expect(player.energy).toBe(7)
+    expect(player.spendEnergy(7).isOk()).toBe(true)
     expect(player.energy).toBe(0)
     expect(player.spendEnergy(0).isOk()).toBe(true)
   })
@@ -32,7 +32,7 @@ describe('Player energy', () => {
 
     expect(() => player.gainEnergy(amount)).toThrow(RangeError)
     expect(() => player.spendEnergy(amount)).toThrow(RangeError)
-    expect(player.energy).toBe(0)
+    expect(player.energy).toBe(STARTING_ENERGY)
   })
 })
 

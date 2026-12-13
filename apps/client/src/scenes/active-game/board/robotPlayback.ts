@@ -91,7 +91,7 @@ export type RobotPlaybackState = Readonly<{
   durationMs: number
   checkpoints: ReadonlyMap<PlayerId, number>
   energy: ReadonlyMap<PlayerId, number>
-  // Energy spaces, as "x,y", whose cube a robot has taken since the board was built.
+  // Energy tiles, as "x,y", whose cube a robot has taken since the board was built.
   takenEnergyCubes: ReadonlySet<string>
 }>
 
@@ -398,7 +398,7 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
     if ('kind' in action && action.kind === 'ENERGY') {
       for (const { playerId, position, source, energy: total } of action.energyCollected) {
         energy.set(playerId, total)
-        if (source === 'SPACE') takenEnergyCubes.add(`${position.x},${position.y}`)
+        if (source === 'TILE') takenEnergyCubes.add(`${position.x},${position.y}`)
       }
       continue
     }

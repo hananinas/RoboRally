@@ -1,6 +1,6 @@
 import { resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
-import { Card, Direction, PitTile, RECHARGE_ENERGY, UpgradeCard, type Tile } from '@/domain/game/index'
+import { Card, Direction, PitTile, RECHARGE_ENERGY, STARTING_ENERGY, UpgradeCard, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
 import { Integer } from '@/numbers'
 import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf, programLeadingWith } from '../../fixtures.ts'
@@ -36,8 +36,8 @@ describe('Recharge', () => {
     const used = game.useUpgrade(player.id, recharge.id)._unsafeUnwrap()
 
     expect(RECHARGE_ENERGY).toBe(3)
-    expect(used).toEqual({ playerId: player.id, card: recharge, energy: 5 })
-    expect(player.energy).toBe(5)
+    expect(used).toEqual({ playerId: player.id, card: recharge, energy: 10 })
+    expect(player.energy).toBe(10)
     expect(player.upgrades).toEqual([])
     expect(game.snapshot.upgradeShop.discardPile).toEqual([{ id: recharge.id, upgrade: 'RECHARGE' }])
   })
@@ -47,7 +47,7 @@ describe('Recharge', () => {
     game.useUpgrade(player.id, recharge.id)._unsafeUnwrap()
 
     expect(game.useUpgrade(player.id, recharge.id)._unsafeUnwrapErr()).toBe('UPGRADE_NOT_OWNED')
-    expect(player.energy).toBe(RECHARGE_ENERGY)
+    expect(player.energy).toBe(STARTING_ENERGY + RECHARGE_ENERGY)
   })
 
   it('can be used during the activation phase', () => {
@@ -84,6 +84,6 @@ describe('Recharge', () => {
     game.pause()._unsafeUnwrap()
 
     expect(game.useUpgrade(player.id, recharge.id)._unsafeUnwrapErr()).toBe('GAME_PAUSED')
-    expect(player.energy).toBe(0)
+    expect(player.energy).toBe(STARTING_ENERGY)
   })
 })

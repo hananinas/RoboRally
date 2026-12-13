@@ -14,7 +14,7 @@ export class Board {
   readonly antenna: Antenna
   readonly rebootTiles: readonly Position[]
   readonly startTiles: readonly Position[]
-  readonly energySpaces: readonly Position[]
+  readonly energyTiles: readonly Position[]
 
   constructor(
     tiles: readonly (readonly (Tile | undefined)[])[],
@@ -57,9 +57,13 @@ export class Board {
       .sort((first, second) => first.number - second.number)
       .map(({ position }) => Object.freeze(position)))
 
-    // Energy spaces in reading order: top-to-bottom, then left-to-right.
-    this.energySpaces = Object.freeze(this.tiles.flatMap((row, y) => row.flatMap((tile, x) =>
-      tile?.kind === 'ENERGY' ? [Object.freeze({ x: Integer(x), y: Integer(y) })] : [])))
+    // Energy tiles in reading order: top-to-bottom, then left-to-right.
+    const energyTiles = this.tiles.flatMap((row, y) => row.flatMap((tile, x) =>
+      tile?.kind === 'ENERGY' ? [{ x: Integer(x), y: Integer(y) }] : []))
+    if (!energyTiles.every((position) => this.allowsPlacement(position))) {
+      throw new RangeError('Energy tiles must be non-pit tiles on the board outside the priority antenna')
+    }
+    this.energyTiles = Object.freeze(energyTiles.map((position) => Object.freeze(position)))
   }
 
   get checkpointCount(): number {

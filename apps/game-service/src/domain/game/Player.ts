@@ -10,11 +10,14 @@ import { MAX_UPGRADES_PER_KIND, type UpgradeCard } from '@/domain/game/UpgradeCa
 
 export type AddUpgradeError = 'UPGRADE_SLOTS_FULL' | 'ALREADY_OWNED'
 
+// 2016 Game Guide: every player starts the game with five energy cubes.
+export const STARTING_ENERGY = 5
+
 export class Player {
   #hand: readonly Card[] = []
   #registers = Registers.empty()
   private completedCheckpoint = 0
-  #energy = 0
+  #energy = STARTING_ENERGY
   #upgrades: readonly UpgradeCard[] = []
 
   constructor(

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { GameSnapshot, PlayerSnapshot } from '@/domain/game/index'
+import { STARTING_ENERGY, type GameSnapshot, type PlayerSnapshot } from '@/domain/game/index'
 import { createGameRepository, SCHEMA_VERSION, type GameRepository, type PlayerIdentity } from '@/infra/GameRepository'
 import { EMPTY_MAP_ID, TEST_MAP_ID } from '../fixtures/boardLayouts.ts'
 import { createMigratedDatabase } from '../migratedDatabaseHelper.ts'
@@ -18,7 +18,7 @@ function playerSnapshot(playerId: string): PlayerSnapshot {
     position: { x: 1, y: 2 },
     orientation: 'NORTH',
     lastCheckpoint: 0,
-    energy: 0,
+    energy: STARTING_ENERGY,
     upgrades: [{ id: `upgrade-${playerId}`, upgrade: 'HOVER_UNIT' }],
     hand: [{ id: `card-${playerId}`, instruction: 'MOVE_1' }],
     deck: { drawPile: [], discardPile: [] },

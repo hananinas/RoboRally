@@ -86,7 +86,7 @@ export const BOARD_COMPONENTS: Readonly<
   energy3: sprite('energy3', '0 0 84 84', 7 / 6),
   energy4: sprite('energy4', '0 0 84 84', 7 / 6),
   energy5: sprite('energy5', '0 0 84 84', 7 / 6),
-  energy6: { ...sprite('energy6', '0 0 84 84', 7 / 6), label: 'Energy space' },
+  energy6: { ...sprite('energy6', '0 0 84 84', 7 / 6), label: 'Energy tile' },
   energy7: sprite('energy7', '0 0 84 84', 7 / 6),
   energyCube1: sprite('energyCube1', '0 0 84 84', 7 / 6),
   energyCube2: sprite('energyCube2', '0 0 84 84', 7 / 6),
@@ -183,7 +183,7 @@ export const BOARD_RECIPES: Readonly<
       { layer: 3, component: 'rebootClearance', order: 1 },
     ],
   },
-  // Built like a gear tile: the space is flush with the floor and its cube
+  // Built like a gear tile: the tile is flush with the floor and its cube
   // stands on it, below the robots.
   energy: {
     stackBaseLayer: 3,

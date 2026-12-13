@@ -1,6 +1,6 @@
 import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
-import { Card, Deck, Direction, UpgradeCard, UpgradeShop, type Game, type Player } from '@/domain/game/index'
+import { Card, Deck, Direction, STARTING_ENERGY, UpgradeCard, UpgradeShop, type Game, type Player } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
 
@@ -89,7 +89,7 @@ describe('Buying upgrades', () => {
 
     const bought = game.buyUpgrade(closest.id, card.id)._unsafeUnwrap()
 
-    expect(bought).toEqual({ playerId: closest.id, card, energy: 3 - card.cost })
+    expect(bought).toEqual({ playerId: closest.id, card, energy: 8 - card.cost })
     expect(closest.upgrades).toEqual([card])
     expect(game.upgradeShopState?.cards).not.toContainEqual(card)
     expect(game.upgradeShopState?.buyerId).toBe(middle.id)
@@ -98,6 +98,7 @@ describe('Buying upgrades', () => {
   it('refuses a card the player cannot afford and keeps the turn', () => {
     const { game, players } = createGame({ cards: [new UpgradeCard('hover', 'HOVER_UNIT')], robotsAt: [4, 1] })
     const closest = players[1]
+    closest.spendEnergy(STARTING_ENERGY)._unsafeUnwrap()
     openShop(game, players)
 
     expect(game.buyUpgrade(closest.id, 'hover')._unsafeUnwrapErr()).toBe('NOT_ENOUGH_ENERGY')
@@ -124,7 +125,7 @@ describe('Buying upgrades', () => {
 
     expect(game.buyUpgrade(closest.id, 'hover-2')._unsafeUnwrapErr()).toBe('ALREADY_OWNED')
     expect(game.buyUpgrade(closest.id, 'recharge-4')._unsafeUnwrapErr()).toBe('UPGRADE_SLOTS_FULL')
-    expect(closest.energy).toBe(5)
+    expect(closest.energy).toBe(10)
     expect(game.upgradeShopState?.buyerId).toBe(closest.id)
   })
 

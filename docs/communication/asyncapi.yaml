@@ -602,7 +602,7 @@ components:
                   - playerId: 00000000-0000-4000-8000-000000000002
                     username: Dane
                     lastCheckpoint: 0
-                    energy: 0
+                    energy: 5
                     programSubmitted: false
                     upgradeDone: false
                     connected: true
@@ -1439,7 +1439,7 @@ components:
                 position:
                   x: 5
                   y: 2
-                source: SPACE
+                source: TILE
                 energy: 1
         - name: firstCheckpointStep
           payload:
@@ -2301,10 +2301,10 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        Robots that ended the register on an energy space (RoboRally 2016 Game Guide,
-        pages 8 and 13). A robot takes the space's cube if it is still there, and the
-        space stays empty for the rest of the game. A robot that ends the fifth register
-        on an empty energy space takes a cube from the energy bank instead. A robot takes
+        Robots that ended the register on an energy tile (RoboRally 2016 Game Guide,
+        pages 8 and 13). A robot takes the tile's cube if it is still there, and the
+        tile stays empty for the rest of the game. A robot that ends the fifth register
+        on an empty energy tile takes a cube from the energy bank instead. A robot takes
         at most one cube per register.
       required: [gameId, kind, energyCollected]
       properties:
@@ -2324,11 +2324,11 @@ components:
                 $ref: '#/components/schemas/PlayerId'
               position:
                 $ref: '#/components/schemas/Coordinate'
-                description: The energy space.
+                description: The energy tile.
               source:
                 type: string
-                enum: [ SPACE, BANK ]
-                description: SPACE empties the energy space; BANK leaves the board unchanged.
+                enum: [ TILE, BANK ]
+                description: TILE empties the energy tile; BANK leaves the board unchanged.
               energy:
                 $ref: '#/components/schemas/Energy'
 
@@ -2336,9 +2336,9 @@ components:
       type: integer
       minimum: 0
       description: >-
-        Energy cubes in a player's reserve. Every player starts with 0 (a house rule:
-        the rulebook starts with 5). Gained from energy spaces, Power Up cards and
-        Recharge; spent on upgrades in the upgrade shop.
+        Energy cubes in a player's reserve. Every player starts with 5, as the rulebook
+        gives them. Gained from energy tiles, Power Up cards and Recharge; spent on
+        upgrades in the upgrade shop.
 
     UpgradeCardId:
       type: string
@@ -2461,6 +2461,11 @@ components:
       type: string
       enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, POWER_UP]
 
+    RoutineOption:
+      type: string
+      description: A movement or rotation a routine offers for its register.
+      enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN]
+
     DecisionGroup:
       type: object
       required: [id, playerId, decisions]
@@ -2497,9 +2502,8 @@ components:
           enum: [SANDBOX_ROUTINE, WEASEL_ROUTINE]
         options:
           type: array
-          description: Movements and rotations only; a routine never offers POWER_UP.
           items:
-            $ref: '#/components/schemas/ResolvedInstruction'
+            $ref: '#/components/schemas/RoutineOption'
 
     Instruction:
       type: string
@@ -2650,7 +2654,7 @@ components:
             START marks a position where a robot spawns when the game begins; it
             behaves like an EMPTY tile for the rest of the game, and the number of
             START tiles is the map's player capacity.
-            ENERGY is an energy space. Robots stand on and move across it like an
+            ENERGY is an energy tile. Robots stand on and move across it like an
             EMPTY tile; see EnergyResolved for when a robot takes energy there.
         walls:
           type: array
@@ -2675,8 +2679,8 @@ components:
         energyCube:
           type: boolean
           description: >-
-            Whether the ENERGY tile still holds its cube. Every energy space starts
-            with one; once taken, the space stays empty for the rest of the game.
+            Whether the ENERGY tile still holds its cube. Every energy tile starts
+            with one; once taken, the tile stays empty for the rest of the game.
       allOf:
         - if:
             properties:

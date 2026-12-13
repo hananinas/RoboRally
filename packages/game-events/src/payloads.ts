@@ -69,7 +69,7 @@ export type Tile = Readonly<{
     }>
   | Readonly<{ type: 'REBOOT'; clearanceDirection?: Orientation }>
   | Readonly<{ type: 'GEAR'; rotation: GearRotation }>
-  // energyCube is false once a robot has taken the space's cube.
+  // energyCube is false once a robot has taken the tile's cube.
   | Readonly<{ type: 'ENERGY'; energyCube: boolean }>
   | Readonly<{
     type: 'CONVEYOR'
@@ -100,13 +100,13 @@ export type ProgramTimerChanged = Readonly<{
   timer: ProgrammingTimer
 }>
 
-// One robot taking an energy cube at the end of a register. A SPACE cube leaves
-// the energy space empty for the rest of the game; a BANK cube is the bonus for
-// ending the fifth register on an empty energy space.
+// One robot taking an energy cube at the end of a register. A TILE cube leaves
+// the energy tile empty for the rest of the game; a BANK cube is the bonus for
+// ending the fifth register on an empty energy tile.
 export type EnergyCollected = Readonly<{
   playerId: PlayerId
   position: Coordinate
-  source: 'SPACE' | 'BANK'
+  source: 'TILE' | 'BANK'
   // The player's energy after taking the cube.
   energy: number
 }>

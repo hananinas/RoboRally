@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { Card, ConveyorTile, Deck, Direction, EmptyTile, EnergySpaceTile, GearTile, NO_PROGRESS } from '@/domain/game/index'
+import { Card, ConveyorTile, Deck, Direction, EmptyTile, EnergyTile, GearTile, NO_PROGRESS } from '@/domain/game/index'
 import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
 import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
 import { createSessionStore } from '@/auth/sessionStore'
@@ -29,7 +29,7 @@ describe('activation scheduler', () => {
     const middle = start === 'conveyor'
       ? [new ConveyorTile(2, 'straight', Direction.EAST), new ConveyorTile(2, 'straight', Direction.EAST, [], 1), new EmptyTile()]
       : start === 'energy'
-        ? [new EnergySpaceTile(), new EmptyTile([], 1), new EmptyTile()]
+        ? [new EnergyTile(), new EmptyTile([], 1), new EmptyTile()]
         : [new GearTile('CLOCKWISE'), new EmptyTile([], 1), new EmptyTile()]
     const board = createTestBoard([
       [new EmptyTile(), new EmptyTile(), new EmptyTile()],
@@ -147,13 +147,13 @@ describe('activation scheduler', () => {
     scheduler.scheduleNextAction()
     vi.runAllTimers()
 
-    // The space's cube in register 1, a bank cube in register 5, nothing in between.
+    // The tile's cube in register 1, a bank cube in register 5, nothing in between.
     expect(events().filter(({ name }) => name === 'environment.stepResolved').map(({ payload }) => payload))
-      .toEqual([['SPACE', 1], ['BANK', 2]].map(([source, energy]) => ({
+      .toEqual([['TILE', 6], ['BANK', 7]].map(([source, energy]) => ({
         gameId: game.id, kind: 'ENERGY',
         energyCollected: [{ playerId: player.id, position: { x: 0, y: 1 }, source, energy }],
       })))
-    expect(player.energy).toBe(2)
+    expect(player.energy).toBe(7)
   })
 
   it('broadcasts each blue move before the next action and omits empty conveyor passes', () => {

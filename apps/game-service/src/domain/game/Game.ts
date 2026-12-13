@@ -104,7 +104,7 @@ export type NextActionResult = GameProgress & Readonly<{
 export type EnergyCollection = Readonly<{
   playerId: PlayerId
   position: Position
-  source: 'SPACE' | 'BANK'
+  source: 'TILE' | 'BANK'
   energy: number
 }>
 
@@ -198,7 +198,7 @@ export class Game {
   private readonly upgradeDonePlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
   private readonly cancelledRobotIds = new Set<RobotId>()
-  // Energy spaces that still hold their cube, as "x,y". Kept here rather than on the
+  // Energy tiles that still hold their cube, as "x,y". Kept here rather than on the
   // tiles, since every game on a map shares its Board.
   readonly #energyCubes: Set<string>
   // The upgrade deck, its discard pile and the cards for sale.
@@ -223,7 +223,7 @@ export class Game {
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
     this.deck = [...deck]
-    this.#energyCubes = new Set(board.energySpaces.map(energyKey))
+    this.#energyCubes = new Set(board.energyTiles.map(energyKey))
     this.#upgradeShop = upgradeShop ?? UpgradeShop.withFullDeck()
     for (const { player, position } of players) this.robotPlacements.place(player.robot.id, position)
     this.dealInitialHands()
@@ -249,7 +249,7 @@ export class Game {
       completedRounds: this.#completedRounds,
       players: this.roster.players.map((player) =>
         player.snapshot(this.robotPlacements.positionOf(player.robot.id))),
-      energyCubes: this.board.energySpaces.filter((position) => this.hasEnergyCube(position))
+      energyCubes: this.board.energyTiles.filter((position) => this.hasEnergyCube(position))
         .map(({ x, y }) => ({ x, y })),
       upgradeShop: this.#upgradeShop.snapshot,
     }
@@ -616,7 +616,7 @@ export class Game {
         applied = changes
         break
       case 'ENERGY':
-        applied = { kind: changes.kind, energyCollected: this.applyEnergy(changes.robotsOnEnergySpaces) }
+        applied = { kind: changes.kind, energyCollected: this.applyEnergy(changes.robotsOnEnergyTiles) }
         break
       case 'CHECKPOINTS':
         this.applyCheckpoints(changes.checkpointProgress)
@@ -747,14 +747,14 @@ export class Game {
     }
   }
 
-  // 2016 Game Guide, pages 8 and 13: a robot ending a register on an energy space
-  // takes its cube, and the space stays empty for the rest of the game. Ending
-  // the fifth register on an empty energy space takes a cube from the bank
+  // 2016 Game Guide, pages 8 and 13: a robot ending a register on an energy tile
+  // takes its cube, and the tile stays empty for the rest of the game. Ending
+  // the fifth register on an empty energy tile takes a cube from the bank
   // instead, which never runs out. One cube per robot per register.
-  private applyEnergy(robots: EnergyChanges['robotsOnEnergySpaces']): EnergyCollection[] {
+  private applyEnergy(robots: EnergyChanges['robotsOnEnergyTiles']): EnergyCollection[] {
     const finalRegister = this.registerIndex === REGISTER_COUNT - 1
     return robots.flatMap(({ playerId, position }) => {
-      const source = this.#energyCubes.delete(energyKey(position)) ? 'SPACE'
+      const source = this.#energyCubes.delete(energyKey(position)) ? 'TILE'
         : finalRegister ? 'BANK' : undefined
       if (source === undefined) return []
       const player = this.roster.requirePlayer(playerId)
