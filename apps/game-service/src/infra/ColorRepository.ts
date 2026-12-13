@@ -12,7 +12,7 @@ type ColorRow = Readonly<{
 
 export function createColorRepository(database: DatabaseSync): ColorRepository {
   const offeredQuery = database.prepare(`
-    SELECT hex, name FROM colors WHERE retired_at IS NULL ORDER BY name
+    SELECT hex, name FROM color WHERE retired_at IS NULL ORDER BY name
   `)
 
   return {

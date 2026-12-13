@@ -36,7 +36,7 @@ describe('RobotRepository', () => {
   })
 
   it('keeps a retired robot listed, so one in play can still be drawn', () => {
-    database.prepare('UPDATE robots SET retired_at = ? WHERE id = ?').run(1_700_000_000_000, 'tank')
+    database.prepare('UPDATE robot SET retired_at = ? WHERE id = ?').run(1_700_000_000_000, 'tank')
 
     expect(repository.loadAll().find((robot) => robot.id === 'tank')?.retired).toBe(true)
   })

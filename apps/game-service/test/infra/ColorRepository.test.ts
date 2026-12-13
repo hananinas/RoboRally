@@ -28,13 +28,13 @@ describe('ColorRepository', () => {
 
   it('leaves a retired colour out', () => {
     const { hex } = repository.loadOffered()[0]
-    database.prepare('UPDATE colors SET retired_at = ? WHERE hex = ?').run(1_700_000_000_000, hex)
+    database.prepare('UPDATE color SET retired_at = ? WHERE hex = ?').run(1_700_000_000_000, hex)
 
     expect(repository.loadOffered().map((color) => color.hex)).not.toContain(hex)
   })
 
   it('refuses a hex that is not a six-digit lowercase colour', () => {
-    const insert = database.prepare('INSERT INTO colors (hex, name) VALUES (?, ?)')
+    const insert = database.prepare('INSERT INTO color (hex, name) VALUES (?, ?)')
 
     expect(() => insert.run('blue', 'Blue')).toThrow()
     expect(() => insert.run('#ABCDEF', 'Shouty')).toThrow()

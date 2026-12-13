@@ -1,5 +1,5 @@
 -- migrate:up
-CREATE TABLE robots (
+CREATE TABLE robot (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   sprite TEXT NOT NULL,
@@ -7,7 +7,7 @@ CREATE TABLE robots (
   retired_at INTEGER
 ) STRICT;
 
-INSERT INTO robots (id, name, sprite, preview_size) VALUES
+INSERT INTO robot (id, name, sprite, preview_size) VALUES
   ('tank', 'Tank', '<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
   <symbol id="testTank1" viewBox="0 0 57 87">
     <rect x="5.5901" y="27.0000" width="14.1890" height="53.0000" rx="2.5000" fill="#313131" />
@@ -122,4 +122,4 @@ INSERT INTO robots (id, name, sprite, preview_size) VALUES
 </svg>', 150);
 
 -- migrate:down
-DROP TABLE robots;
+DROP TABLE robot;

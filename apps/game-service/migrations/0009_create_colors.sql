@@ -1,11 +1,11 @@
 -- migrate:up
-CREATE TABLE colors (
+CREATE TABLE color (
   hex TEXT PRIMARY KEY CHECK (hex GLOB '#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
   name TEXT NOT NULL,
   retired_at INTEGER
 ) STRICT;
 
-INSERT INTO colors (hex, name) VALUES
+INSERT INTO color (hex, name) VALUES
   ('#4d8deb', 'Blue'),
   ('#e55f5f', 'Red'),
   ('#ffc107', 'Yellow'),
@@ -14,4 +14,4 @@ INSERT INTO colors (hex, name) VALUES
   ('#db79a8', 'Pink');
 
 -- migrate:down
-DROP TABLE colors;
+DROP TABLE color;

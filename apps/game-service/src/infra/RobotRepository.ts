@@ -15,7 +15,7 @@ type RobotRow = Readonly<{
 
 export function createRobotRepository(database: DatabaseSync): RobotRepository {
   const allQuery = database.prepare(`
-    SELECT id, name, sprite, preview_size, retired_at FROM robots ORDER BY name
+    SELECT id, name, sprite, preview_size, retired_at FROM robot ORDER BY name
   `)
 
   return {
