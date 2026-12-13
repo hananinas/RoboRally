@@ -93,6 +93,11 @@ export class GameSession {
     return `game:${this.game.id}:player:${playerId}`
   }
 
+  dispose(): void {
+    this.actionScheduler.stop()
+    this.programmingTimer.stop()
+  }
+
   // Recorded when the win is declared: the winner may leave before anyone asks.
   private announceWinner(playerId: PlayerId): void {
     const seat = this.seats.values().find(({ player }) => player.id === playerId)

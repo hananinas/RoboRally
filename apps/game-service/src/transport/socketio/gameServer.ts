@@ -66,7 +66,7 @@ export function createGameSocketServer({
     io, membershipRegistry, gameRepository, mapCatalog, colorRepository, robotDesignRepository,
   }
   httpServer.once('close', () => {
-    for (const session of context.membershipRegistry.games) session.actionScheduler.stop()
+    for (const session of context.membershipRegistry.games) session.dispose()
   })
 
   io.use((socket, next) => authenticateSocket(sessionStore, socket, next))

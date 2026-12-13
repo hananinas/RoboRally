@@ -113,7 +113,7 @@ export function handleLeaveGame(
       for (const userId of departures.removedUserIds) context.membershipRegistry.clearActiveMembership(userId)
       ack({ outcome: 'LEFT' })
       if (gameSession.seatCount === 0) {
-        gameSession.actionScheduler.stop()
+        gameSession.dispose()
         context.membershipRegistry.removeGame(gameSession.game.id)
       }
       departures.announce()
