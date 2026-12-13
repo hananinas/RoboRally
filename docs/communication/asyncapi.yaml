@@ -2171,6 +2171,11 @@ components:
       type: string
       enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, POWER_UP]
 
+    RoutineOption:
+      type: string
+      description: A movement or rotation a routine offers for its register.
+      enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN]
+
     DecisionGroup:
       type: object
       required: [id, playerId, decisions]
@@ -2207,9 +2212,8 @@ components:
           enum: [SANDBOX_ROUTINE, WEASEL_ROUTINE]
         options:
           type: array
-          description: Movements and rotations only; a routine never offers POWER_UP.
           items:
-            $ref: '#/components/schemas/ResolvedInstruction'
+            $ref: '#/components/schemas/RoutineOption'
 
     Instruction:
       type: string
