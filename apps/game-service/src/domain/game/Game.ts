@@ -11,7 +11,7 @@ import { UpgradeShop } from '@/domain/game/UpgradeShop'
 import type { CardId, GameId, PlayerId, RobotId, UpgradeCardId } from '@/domain/game/ids'
 import { Player, type AddUpgradeError } from '@/domain/game/Player'
 import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
-import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
+import { Robot } from '@/domain/game/Robot'
 import { RobotPlacements } from '@/domain/game/RobotPlacements'
 import { Roster } from '@/domain/game/Roster'
 import { Direction, neighbour, opposite, orientationOf, samePosition, type Position } from '@/domain/game/spatial'
@@ -425,15 +425,9 @@ export class Game {
     return ok({ ...free[0] })
   }
 
-  private nextAvailableColour(): string {
-    return ROBOT_COLOURS.find((colour) => !this.roster.players.some((player) => player.robot.colour === colour))
-      ?? ROBOT_COLOURS[this.roster.players.length % ROBOT_COLOURS.length]
-  }
-
-  addPlayer(robotSpriteId: RobotSpriteId, colour?: string): Result<Player, AddPlayerError> {
-    const assignedColour = colour ?? this.nextAvailableColour()
+  addPlayer(robotSpriteId: RobotSpriteId, colour: string): Result<Player, AddPlayerError> {
     return this.findSpawn().map((position) => {
-      const robot = new Robot(randomUUID(), Direction.NORTH, assignedColour, robotSpriteId)
+      const robot = new Robot(randomUUID(), Direction.NORTH, colour, robotSpriteId)
       const player = new Player(randomUUID(), robot, Deck.fromTemplate(this.deck))
       player.drawHand()
       this.robotPlacements.place(robot.id, position)

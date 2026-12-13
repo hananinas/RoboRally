@@ -42,7 +42,7 @@ Client and service talk over two channels.
 
 The deciding property is caching. A Socket.IO payload cannot be cached by the browser, so it is re-sent on every reconnect. An HTTP response is cached and revalidated with an `ETag`, sending an empty `304` when nothing has changed. 
 
-The HTTP surface is small — `/auth/*` for the login flow, `GET /maps` and `GET /maps/{mapId}/icon` for the maps — and is defined by [OpenAPI](openapi.yaml).
+The HTTP surface is small — `/auth/*` for the login flow, `GET /maps` and `GET /maps/{mapId}/icon` for the maps, `GET /colors` for the player colours, `GET /robots` for the robot designs — and is defined by [OpenAPI](openapi.yaml).
 
 ## Two kinds of message
 
@@ -150,14 +150,15 @@ A client that received `NO_MEMBERSHIP` shows the lobby browser.
 
 ### Browsing
 
-`lobby.list {}` answers with `LOBBIES_FOUND {lobbies, robots, colorPalette}`.
-
-- `robots` — the robot designs, each with an id, display name and icon
-- `colorPalette` — the colours a member may choose from
+`lobby.list {}` answers with `LOBBIES_FOUND {lobbies}`.
 
 Each entry in `lobbies` is a summary rather than a full lobby: `{lobbyId, name, map, playerCount, maxPlayers}`, where `map` is `{id, name}`.
 
-The maps themselves come from [HTTP](#two-channels): `GET /maps` lists the ones a lobby may be created on, and `GET /maps/{mapId}/icon` serves one map's picker icon. A retired map is left out of the listing but keeps its icon, so a lobby created before it was retired still renders.
+The maps, the colours and the robots are served via [HTTP](#two-channels):
+
+- `GET /maps` lists the maps a lobby may be created on, and `GET /maps/{mapId}/icon` serves one map's picker icon.
+- `GET /colors` lists the colours a member may choose from, each `{hex, name}`.
+- `GET /robots` lists the robot designs a member may choose from, each with its name and the artwork it is drawn from.
 
 ### Creating or joining a lobby
 

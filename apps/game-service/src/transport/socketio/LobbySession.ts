@@ -49,10 +49,11 @@ export class LobbySession {
     return true
   }
 
-  join(socket: GameSocket, palette?: readonly string[]): void {
-    this.lobby.addMember(socket.data.user, palette)
-    this.attach(socket)
-    this.announceLobby()
+  join(socket: GameSocket): Result<void, 'FULL'> {
+    return this.lobby.addMember(socket.data.user).map(() => {
+      this.attach(socket)
+      this.announceLobby()
+    })
   }
 
   /**

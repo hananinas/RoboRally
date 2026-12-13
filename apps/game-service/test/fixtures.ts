@@ -6,10 +6,14 @@ import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
 import { Game, type PlayerPlacement } from '@/domain/game/Game'
 import { Board, type Antenna } from '@/domain/game/board/Board'
 import { Player } from '@/domain/game/Player'
-import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
+import { Robot } from '@/domain/game/Robot'
 import type { UpgradeShop } from '@/domain/game/UpgradeShop'
 import { Direction, type Position } from '@/domain/game/spatial'
 import { EmptyTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
+
+function testColour(seat: number): string {
+  return `#${(seat + 1).toString(16).padStart(6, '0')}`
+}
 
 type RobotOverrides = Partial<{
   id: string
@@ -21,7 +25,7 @@ export function createTestRobot(overrides: RobotOverrides = {}): Robot {
   return new Robot(
     overrides.id ?? randomUUID(),
     overrides.direction ?? Direction.NORTH,
-    overrides.colour ?? ROBOT_COLOURS[0],
+    overrides.colour ?? testColour(0),
     'tank',
   )
 }
@@ -67,7 +71,7 @@ export function createTestPlacement(
 }
 
 export function addTestPlayer(game: Game, colour?: string): Player {
-  return game.addPlayer('tank', colour)._unsafeUnwrap()
+  return game.addPlayer('tank', colour ?? testColour(game.players.length))._unsafeUnwrap()
 }
 
 export function createEmptyTileGrid(width: number, height: number): Tile[][] {

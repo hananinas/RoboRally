@@ -1,8 +1,7 @@
 import { useMemo, useRef, type CSSProperties } from 'react'
 import antennaSprites from '../board/assets/antenna.hbls?raw'
 import laserSprites from '../board/assets/lasers.hbls?raw'
-import tankSprites from '../board/assets/tanks.hbls?raw'
-import { robotOptionFor } from '../../entry/robotPreviews.ts'
+import { useRobotSprite } from '../../../robotSprites.tsx'
 import gearSprites from '../board/assets/gears.hbls?raw'
 import conveyorSprites from '../board/assets/conveyors.hbls?raw'
 import rebootSprites from '../board/assets/reboot.hbls?raw'
@@ -194,7 +193,7 @@ function RobotPiece({
 }>) {
   const component = BOARD_COMPONENTS[componentName]
   if (!component.asset) throw new Error(`Missing robot sprite ${componentName}`)
-  const sprite = robotOptionFor(robot.robotSpriteId).sprite
+  const sprite = useRobotSprite(robot.robotSpriteId)
   const componentIndex = ROBOT_COMPONENTS.indexOf(componentName)
   const spriteLayer = sprite.layers[componentIndex]
   if (spriteLayer === undefined) return null
@@ -361,7 +360,7 @@ function BoardViewport({ board, robots, focus = null, celebration = null, takenE
       >
         <div
           aria-hidden="true"
-          dangerouslySetInnerHTML={{ __html: `${laserSprites}${antennaSprites}${tankSprites}${conveyorSprites}${gearSprites}${rebootSprites}${energySprites}` }}
+          dangerouslySetInnerHTML={{ __html: `${laserSprites}${antennaSprites}${conveyorSprites}${gearSprites}${rebootSprites}${energySprites}` }}
         />
         {scene.planes.map((pieces, layer) => {
           const robotComponent = ROBOT_COMPONENTS[layer - 3]
