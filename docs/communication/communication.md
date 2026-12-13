@@ -517,11 +517,12 @@ An assembly is lobby-shaped: the roster, each seat-holder's robot design, colour
 
 | Outcome | Meaning |
 |---|---|
+| `NOT_A_MEMBER` | the user never held a seat in this game |
 | `NO_LONGER_A_MEMBER` | the other members continued the game without this user, who was removed |
 | `GAME_ENDED` | the game finished or was aborted, so it is in the past list |
 | `ALREADY_HAS_MEMBERSHIP` | the user is already a member of another lobby or game |
 | `BOARD_UNAVAILABLE` | the game's map can no longer be loaded |
-| `GAME_NOT_FOUND` | unknown game, or one the user never held a seat in |
+| `GAME_NOT_FOUND` | unknown game |
 
 ### Continuing
 

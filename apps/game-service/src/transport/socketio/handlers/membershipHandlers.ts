@@ -2,6 +2,7 @@ import { ok } from 'neverthrow'
 import { emptyRequestSchema, type EmptyRequest, type MembershipResult, type User } from '@robo-rally/game-events'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { releaseExpiredSeat } from '@/transport/socketio/handlers/lobbyHandlers'
+import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 import { logError } from '@/logger'
@@ -13,6 +14,15 @@ function resolveLobbyMembership(context: SocketContext, socket: GameSocket, user
   return result.isErr()
     ? { outcome: result.error }
     : { outcome: 'IN_LOBBY', lobby: presentLobby(lobbySession), user }
+}
+
+function resolveAssemblyMembership(context: SocketContext, socket: GameSocket, user: User): MembershipResult {
+  const assemblySession = context.membershipRegistry.getCurrentAssembly(user.userId)
+  if (!assemblySession) throw new Error('Membership references a missing assembly')
+  const result = assemblySession.attach(socket)
+  return result.isErr()
+    ? { outcome: result.error }
+    : { outcome: 'IN_ASSEMBLY', assembly: presentAssembly(assemblySession), user }
 }
 
 function resolveGameMembership(context: SocketContext, socket: GameSocket, user: User): {
@@ -40,6 +50,7 @@ export function handleGetMembership(
       const membership = context.membershipRegistry.getActiveMembership(user.userId)
       if (!membership) return ack({ outcome: 'NO_MEMBERSHIP', user })
       if (membership.kind === 'lobby') return ack(resolveLobbyMembership(context, socket, user))
+      if (membership.kind === 'assembly') return ack(resolveAssemblyMembership(context, socket, user))
       const { result, announceReconnected } = resolveGameMembership(context, socket, user)
       ack(result)
       announceReconnected()
@@ -53,6 +64,11 @@ export function handleSocketDisconnect(context: SocketContext, socket: GameSocke
     const lobbySession = context.membershipRegistry.getCurrentLobby(userId)
     if (lobbySession) {
       lobbySession.markDisconnected(socket, () => releaseExpiredSeat(context, lobbySession, userId))
+      return
+    }
+    const assemblySession = context.membershipRegistry.getCurrentAssembly(userId)
+    if (assemblySession) {
+      assemblySession.markDisconnected(socket)
       return
     }
     const gameSession = context.membershipRegistry.getCurrentGame(userId)

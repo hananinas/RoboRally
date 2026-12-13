@@ -1,0 +1,147 @@
+import { err, ok } from 'neverthrow'
+import type { AssemblyView, ClientToServerEvents, ServerToClientEvents } from '@robo-rally/game-events'
+import { io, type Socket } from 'socket.io-client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SessionStore } from '@/auth/sessionStore'
+import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import { authCookieHeader } from './authTestHelper.ts'
+import { TEST_MAP_ID } from './fixtures/boardLayouts.ts'
+import { startTestSocketServer } from './gameServerTestHelper.ts'
+import { createFakeGameRepository } from './repositoryTestHelper.ts'
+
+type Client = Socket<ServerToClientEvents, ClientToServerEvents>
+
+const GAME_ID = '3f1b4c2e-5d6a-4b8c-9e0f-1a2b3c4d5e6f'
+
+function storedSeat(userId: string, lastCheckpoint: number): StoredSeat {
+  return {
+    userId,
+    username: userId,
+    colorHex: '#e55f5f',
+    robotDesignId: 'tank',
+    player: {
+      playerId: `player-${userId}`,
+      position: { x: 1, y: 2 },
+      orientation: 'NORTH',
+      lastCheckpoint,
+      hand: [],
+      deck: { drawPile: [], discardPile: [] },
+    },
+  }
+}
+
+function storedGame(overrides: Partial<StoredGame> = {}): StoredGame {
+  return {
+    id: GAME_ID,
+    name: 'Friday night',
+    mapId: TEST_MAP_ID,
+    completedRounds: 4,
+    seats: [storedSeat('red', 2), storedSeat('blue', 1)],
+    ...overrides,
+  }
+}
+
+describe('reopening a game over Socket.IO', () => {
+  let server: GameSocketServer
+  let sessionStore: SessionStore
+  let url: string
+  let clients: Client[]
+  let gameRepository: ReturnType<typeof createFakeGameRepository>
+
+  beforeEach(async () => {
+    clients = []
+    gameRepository = createFakeGameRepository()
+    gameRepository.requireSeat.mockReturnValue(ok(undefined))
+    gameRepository.loadGame.mockReturnValue(ok(storedGame()))
+    ;({ server, sessionStore, url } = await startTestSocketServer({ gameRepository }))
+  })
+
+  afterEach(async () => {
+    for (const client of clients) client.disconnect()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    vi.restoreAllMocks()
+  })
+
+  async function connect(userId: string): Promise<Client> {
+    const client: Client = io(url, {
+      autoConnect: false, transports: ['websocket'], reconnection: false, ackTimeout: 1000,
+      extraHeaders: authCookieHeader(sessionStore, userId, userId),
+    })
+    clients.push(client)
+    const connected = new Promise<void>((resolve) => client.once('connect', resolve))
+    client.connect()
+    await connected
+    return client
+  }
+
+  async function reopen(client: Client): Promise<AssemblyView> {
+    const result = await client.emitWithAck('game.reopen', { gameId: GAME_ID })
+    if (result.outcome !== 'ASSEMBLING') throw new Error(result.outcome)
+    return result.assembly
+  }
+
+  async function outcomeOf(client: Client): Promise<string> {
+    return (await client.emitWithAck('game.reopen', { gameId: GAME_ID })).outcome
+  }
+
+  it('answers the stored roster with only the sender connected', async () => {
+    const assembly = await reopen(await connect('red'))
+
+    expect(assembly).toMatchObject({
+      gameId: GAME_ID,
+      name: 'Friday night',
+      map: { id: TEST_MAP_ID, name: 'Test Map' },
+      roundCount: 4,
+      ownerUserId: 'red',
+    })
+    expect(assembly.seats).toEqual([
+      expect.objectContaining({ userId: 'red', lastCheckpoint: 2, connected: true }),
+      expect.objectContaining({ userId: 'blue', lastCheckpoint: 1, connected: false }),
+    ])
+  })
+
+  it('puts a second member into the assembly the first one opened', async () => {
+    const red = await connect('red')
+    const first = await reopen(red)
+    const updated = new Promise<AssemblyView>((resolve) =>
+      red.once('game.assemblyUpdated', ({ assembly }) => resolve(assembly)))
+
+    const second = await reopen(await connect('blue'))
+
+    expect(second.gameId).toBe(first.gameId)
+    expect(second.ownerUserId).toBe('red')
+    expect(second.seats.every((seat) => seat.connected)).toBe(true)
+    expect((await updated).seats.every((seat) => seat.connected)).toBe(true)
+  })
+
+  it('tells a reconnecting member they are in an assembly', async () => {
+    const red = await connect('red')
+    await reopen(red)
+
+    const membership = await red.emitWithAck('membership.get', {})
+
+    expect(membership.outcome).toBe('IN_ASSEMBLY')
+  })
+
+  it('reports an unknown game ahead of a seat the sender never held', async () => {
+    gameRepository.loadGame.mockReturnValue(err('GAME_NOT_FOUND'))
+    gameRepository.requireSeat.mockReturnValue(err('NOT_A_MEMBER'))
+
+    expect(await outcomeOf(await connect('green'))).toBe('GAME_NOT_FOUND')
+  })
+
+  it('refuses a game whose map the catalog no longer holds', async () => {
+    gameRepository.loadGame.mockReturnValue(ok(storedGame({ mapId: 'no-such-map' })))
+
+    expect(await outcomeOf(await connect('red'))).toBe('BOARD_UNAVAILABLE')
+  })
+
+  it('refuses a user who is already in a lobby', async () => {
+    const red = await connect('red')
+    const created = await red.emitWithAck('lobby.create', { mapId: TEST_MAP_ID })
+    expect(created.outcome).toBe('LOBBY_JOINED')
+
+    expect(await outcomeOf(red)).toBe('ALREADY_HAS_MEMBERSHIP')
+  })
+})

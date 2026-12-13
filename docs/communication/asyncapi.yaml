@@ -1806,6 +1806,7 @@ components:
           properties:
             outcome:
               enum:
+                - NOT_A_MEMBER
                 - NO_LONGER_A_MEMBER
                 - GAME_ENDED
                 - ALREADY_HAS_MEMBERSHIP
@@ -1815,12 +1816,13 @@ components:
                 - INTERNAL_ERROR
       description: |
         ASSEMBLING: the game is in memory and the sender is a member of it.
+        NOT_A_MEMBER: the sender never held a seat in this game.
         NO_LONGER_A_MEMBER: the other members restarted the game without the sender, who was
         removed.
         GAME_ENDED: the game finished or was aborted; fetch it from GET /games/past/{gameId}.
         ALREADY_HAS_MEMBERSHIP: the sender is already a member of another lobby or game.
         BOARD_UNAVAILABLE: the game's map can no longer be loaded, so it cannot be reopened.
-        GAME_NOT_FOUND: unknown game, or one the sender never held a seat in.
+        GAME_NOT_FOUND: unknown game.
         INVALID_REQUEST: the request did not match the expected shape.
         INTERNAL_ERROR: unexpected service failure; do not expose internals.
 

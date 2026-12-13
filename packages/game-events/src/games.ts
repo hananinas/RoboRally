@@ -65,6 +65,6 @@ export type AssemblyUpdated = Readonly<{ assembly: AssemblyView }>
 export type ReopenResult =
   | Readonly<{ outcome: 'ASSEMBLING'; assembly: AssemblyView }>
   | Readonly<{
-    outcome: 'NO_LONGER_A_MEMBER' | 'GAME_ENDED' | 'ALREADY_HAS_MEMBERSHIP'
+    outcome: 'NOT_A_MEMBER' | 'NO_LONGER_A_MEMBER' | 'GAME_ENDED' | 'ALREADY_HAS_MEMBERSHIP'
       | 'BOARD_UNAVAILABLE' | 'GAME_NOT_FOUND' | 'INVALID_REQUEST' | 'INTERNAL_ERROR'
   }>
