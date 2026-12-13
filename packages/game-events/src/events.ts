@@ -1,4 +1,5 @@
-import type { CreateLobbyRequest, EmptyRequest, LobbyRequest, RobotSelectionRequest, LobbyState, LobbyListResult, LobbyJoinResult, LobbyLeaveResult, LobbyStartResult, RobotSelectionResult, MembershipResult } from './lobby.js'
+import type { CreateLobbyRequest, EmptyRequest, LobbyRequest, RobotSelectionRequest, LobbyState, LobbyListResult, LobbyJoinResult, LobbyLeaveResult, LobbyStartResult, RobotSelectionResult } from './lobby.js'
+import type { MembershipResult } from './membership.js'
 import type {
   CardsDealt,
   DecisionResult,

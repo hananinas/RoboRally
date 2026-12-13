@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Orientation } from '@robo-rally/game-events'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createGameRepository, type GameRepository, type StoredGame, type StoredSeat } from '@/infra/GameRepository'
+import { createGameRepository, SeatStatus, type GameRepository, type StoredGame, type StoredSeat } from '@/infra/GameRepository'
 import { EMPTY_MAP_ID, TEST_MAP_ID } from '../fixtures/boardLayouts.ts'
 import { createMigratedDatabase } from '../migratedDatabaseHelper.ts'
 
@@ -209,6 +209,32 @@ describe('GameRepository', () => {
 
       expect(repository.loadGame('no-such-game')._unsafeUnwrapErr()).toBe('GAME_NOT_FOUND')
       expect(repository.loadGame('game-1')._unsafeUnwrapErr()).toBe('GAME_ENDED')
+    })
+  })
+
+  describe('seatStatus', () => {
+    it('tells a held seat from a departed one', () => {
+      saveFirstRound()
+
+      repository.markPlayerLeft('game-1', 'blue')
+
+      expect(repository.seatStatus('game-1', 'user-red')).toBe(SeatStatus.HELD)
+      expect(repository.seatStatus('game-1', 'user-blue')).toBe(SeatStatus.LEFT)
+    })
+
+    it('reports no seat for a stranger and for an unknown game', () => {
+      saveFirstRound()
+
+      expect(repository.seatStatus('game-1', 'user-green')).toBe(SeatStatus.NEVER_SEATED)
+      expect(repository.seatStatus('no-such-game', 'user-red')).toBe(SeatStatus.NEVER_SEATED)
+    })
+
+    it('still reports the seat once the game has ended', () => {
+      saveFirstRound()
+
+      repository.saveAbandoned('game-1')
+
+      expect(repository.seatStatus('game-1', 'user-red')).toBe(SeatStatus.HELD)
     })
   })
 

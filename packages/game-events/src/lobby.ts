@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { GameInitialization, User } from './payloads.js'
+import type { User } from './payloads.js'
 
 export const emptyRequestSchema = z.strictObject({}).readonly()
 export const lobbyRequestSchema = z.strictObject({ lobbyId: z.uuid() }).readonly()
@@ -71,9 +71,4 @@ export type RobotSelectionResult = Readonly<{ outcome: 'ROBOT_SELECTED' | 'COLOU
 export type LobbyStartResult =
   | Readonly<{ outcome: 'STARTED'; gameId: string }>
   | Readonly<{ outcome: 'LOBBY_MEMBER_DISCONNECTED' }>
-  | LobbyFailure
-export type MembershipResult =
-  | Readonly<{ outcome: 'NO_MEMBERSHIP'; user: User }>
-  | Readonly<{ outcome: 'IN_LOBBY'; lobby: LobbyState; user: User }>
-  | Readonly<{ outcome: 'IN_GAME'; initialization: GameInitialization; user: User }>
   | LobbyFailure

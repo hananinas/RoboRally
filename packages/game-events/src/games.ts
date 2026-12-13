@@ -1,5 +1,9 @@
+import { z } from 'zod'
 import type { MapReference, RobotDesignId } from './lobby.js'
-import type { GameId } from './payloads.js'
+import type { GameId, UserId } from './payloads.js'
+
+export const gameRequestSchema = z.strictObject({ gameId: z.uuid() }).readonly()
+export type GameRequest = z.infer<typeof gameRequestSchema>
 
 export type ResumableGame = Readonly<{
   gameId: GameId
@@ -36,3 +40,31 @@ export type PastGameDetail = Readonly<{
   game: PastGame
   players: readonly PastGamePlayer[]
 }>
+
+export type AssemblySeat = Readonly<{
+  userId: UserId
+  username: string
+  robotDesignId: RobotDesignId
+  colorHex: string
+  lastCheckpoint: number
+  connected: boolean
+}>
+
+export type AssemblyView = Readonly<{
+  gameId: GameId
+  name: string
+  map: MapReference
+  roundCount: number
+  checkpointCount: number
+  ownerUserId: UserId
+  seats: readonly AssemblySeat[]
+}>
+
+export type AssemblyUpdated = Readonly<{ assembly: AssemblyView }>
+
+export type ReopenResult =
+  | Readonly<{ outcome: 'ASSEMBLING'; assembly: AssemblyView }>
+  | Readonly<{
+    outcome: 'NO_LONGER_A_MEMBER' | 'GAME_ENDED' | 'ALREADY_HAS_MEMBERSHIP'
+      | 'BOARD_UNAVAILABLE' | 'GAME_NOT_FOUND' | 'INVALID_REQUEST' | 'INTERNAL_ERROR'
+  }>
