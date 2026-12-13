@@ -74,6 +74,10 @@ export class Seats<T extends { user: User }> {
     return this.values().some((seat) => seat.connectionId === null)
   }
 
+  allUnbound(): boolean {
+    return this.values().every((seat) => seat.connectionId === null)
+  }
+
   /** Detaches the current connection, keeping the seat. Reports whether one was bound. */
   unbind(userId: string): boolean {
     const seat = this.byUserId.get(userId)

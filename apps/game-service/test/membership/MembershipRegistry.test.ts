@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi, type Mock } from 'vitest'
 import type { User } from '@robo-rally/game-events'
 import type { AssemblySession } from '@/transport/socketio/AssemblySession'
 import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
@@ -24,8 +24,20 @@ function catalogMap(): CatalogMap {
   }
 }
 
-function fakeGameSession(gameId: string, memberUserIds: readonly string[] = []): GameSession {
-  return { game: { id: gameId }, memberUserIds } as unknown as GameSession
+type FakeGameSession = GameSession & { goIdle: () => void; dispose: Mock }
+
+// Captures the eviction callback the registry hands over, so a test can ring the alarm itself.
+function fakeGameSession(gameId: string, memberUserIds: readonly string[] = []): FakeGameSession {
+  const fake = {
+    game: { id: gameId },
+    memberUserIds,
+    dispose: vi.fn(),
+    goIdle: () => {},
+    evictWhenIdle(onIdle: () => void) {
+      fake.goIdle = onIdle
+    },
+  }
+  return fake as unknown as FakeGameSession
 }
 
 function fakeAssemblySession(gameId: string): AssemblySession {
@@ -90,6 +102,21 @@ describe('MembershipRegistry', () => {
     registry.removeGame('game-1')
     expect(registry.games).toEqual([])
     expect(registry.getCurrentGame('owner')).toBeUndefined()
+  })
+
+  it('drops an idle game and releases the memberships pointing at it', () => {
+    const registry = new MembershipRegistry()
+    const assembly = fakeAssemblySession('game-1')
+    registry.addAssembly(assembly)
+    registry.setActiveMembership('owner', { kind: 'assembly', gameId: 'game-1' })
+    const gameSession = fakeGameSession('game-1', ['owner'])
+    registry.promoteAssemblyToGame(assembly, gameSession)
+
+    gameSession.goIdle()
+
+    expect(registry.games).toEqual([])
+    expect(registry.getActiveMembership('owner')).toBeUndefined()
+    expect(gameSession.dispose).toHaveBeenCalledOnce()
   })
 
   it('promotes an assembly to a game, leaving nobody it did not seat', () => {

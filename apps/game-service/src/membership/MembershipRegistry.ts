@@ -60,8 +60,13 @@ export class MembershipRegistry {
     this.lobbiesById.delete(lobbyId)
   }
 
+  getGame(gameId: string): GameSession | undefined {
+    return this.gamesById.get(gameId)
+  }
+
   removeGame(gameId: string): void {
     this.gamesById.delete(gameId)
+    this.releaseMembershipsOf('game', gameId)
   }
 
   getAssembly(gameId: string): AssemblySession | undefined {
@@ -74,8 +79,12 @@ export class MembershipRegistry {
 
   removeAssembly(gameId: string): void {
     this.assembliesById.delete(gameId)
+    this.releaseMembershipsOf('assembly', gameId)
+  }
+
+  private releaseMembershipsOf(kind: 'game' | 'assembly', gameId: string): void {
     for (const [userId, membership] of this.activeMembershipsByUser) {
-      if (membership.kind === 'assembly' && membership.gameId === gameId) {
+      if (membership.kind === kind && membership.gameId === gameId) {
         this.activeMembershipsByUser.delete(userId)
       }
     }
@@ -96,5 +105,10 @@ export class MembershipRegistry {
     for (const userId of gameSession.memberUserIds) {
       this.activeMembershipsByUser.set(userId, { kind: 'game', gameId: gameSession.game.id })
     }
+    gameSession.evictWhenIdle(() => {
+      if (this.getGame(gameSession.game.id) !== gameSession) return
+      this.removeGame(gameSession.game.id)
+      gameSession.dispose()
+    })
   }
 }

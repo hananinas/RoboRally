@@ -14,6 +14,8 @@ import { castVote, reconcileProposals, voteSummaries, type Proposal, type Voting
 import { logError } from '@/logger'
 import { Seats, type Seated } from '@/transport/socketio/seats'
 
+export const IDLE_EVICTION_MS = 5 * 60_000
+
 type GameOccupant = { user: User; player: Player; colorHex: string; robotDesignId: RobotDesignId }
 
 export type Seat = Seated<GameOccupant>
@@ -33,6 +35,8 @@ export class GameSession {
   readonly publicRoom: string
   private readonly seats = new Seats<GameOccupant>()
   private ballots: Voting<VoteAction> = []
+  private idleTimer: ReturnType<typeof setTimeout> | undefined
+  private onIdle: (() => void) | undefined
   readonly actionScheduler: ActionScheduler
   private readonly programmingTimer: ProgrammingTimer
   private readonly recorder: GameRecorder
@@ -95,6 +99,34 @@ export class GameSession {
   dispose(): void {
     this.actionScheduler.stop()
     this.programmingTimer.stop()
+    this.cancelIdleEviction()
+  }
+
+  evictWhenIdle(onIdle: () => void): void {
+    this.onIdle = onIdle
+  }
+
+  private reviewIdleness(): void {
+    const idle = this.seats.size > 0 && this.seats.allUnbound()
+    if (!idle) {
+      this.cancelIdleEviction()
+      return
+    }
+    if (this.idleTimer !== undefined || this.onIdle === undefined) return
+    const evict = this.onIdle
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = undefined
+      try {
+        evict()
+      } catch (error) {
+        logError('Failed to evict an idle game', error, { gameId: this.game.id })
+      }
+    }, IDLE_EVICTION_MS).unref()
+  }
+
+  private cancelIdleEviction(): void {
+    clearTimeout(this.idleTimer)
+    this.idleTimer = undefined
   }
 
   // Recorded when the win is declared: the winner may leave before anyone asks.
@@ -218,6 +250,7 @@ export class GameSession {
     if (!socket.recovered) return
     const bound = this.seats.bind(socket.data.user.userId, socket.id)
     if (bound.isErr() || !bound.value.reconnected) return
+    this.reviewIdleness()
     const announceResumed = this.resumeUnlessStillDisconnected()
     const votes = this.setVoteProposals('KICK_DISCONNECTED_PLAYER', this.disconnectProposals())
     announceResumed()
@@ -231,6 +264,7 @@ export class GameSession {
     const seat = result.value
 
     this.seats.unbind(seat.user.userId)
+    this.reviewIdleness()
     this.game.pause()
     const change = this.setVoteProposals('KICK_DISCONNECTED_PLAYER', this.disconnectProposals())
     const disconnected = presentPlayerConnectionChanged(this.game, seat.player, false)
@@ -277,6 +311,7 @@ export class GameSession {
       this.recorder.markPlayerLeft(player.id)
       if (connectionId === null) announceResumed = this.resumeUnlessStillDisconnected()
     }
+    this.reviewIdleness()
     if (this.seats.size === 0) this.recorder.saveAbandoned()
 
     // The handler clears all removed memberships before publishing the departures.
@@ -304,6 +339,7 @@ export class GameSession {
     const bound = this.seats.bind(userId, socket.id)
     if (bound.isErr()) return err(bound.error)
     const { seat, reconnected } = bound.value
+    this.reviewIdleness()
 
     const previousRooms = new Set(socket.rooms)
     const previousBallots = this.ballots
@@ -328,6 +364,7 @@ export class GameSession {
       logError('Failed to reattach game membership', error, { command: 'membership.get', gameId: this.game.id })
       this.ballots = previousBallots
       if (reconnected) this.seats.unbind(userId)
+      this.reviewIdleness()
       if (wasPaused) this.game.pause()
       return err('INTERNAL_ERROR')
     }
