@@ -223,7 +223,7 @@ while game is actively executing:
 
 A laser tile has an orientation and a strength (1, 2 or 3 beams). Currently lasers
 do no damage: `calculateLasers` runs between gears and checkpoints on boards
-that have lasers. It traces every laser's beam on the server with `Board.traceBeam`,
+that have lasers. It traces every laser's beam on the server with `traceBeam` (in `environment.ts`),
 stopping at the first robot, the priority antenna or a wall, and reports where each
 beam ends and which robot it hits. The client only draws the beams it is given.
 

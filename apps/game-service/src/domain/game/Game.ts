@@ -134,6 +134,7 @@ export class Game {
   private readonly robotPlacements: RobotPlacements
   private readonly roster: Roster
   private readonly deck: readonly Instruction[]
+  private readonly environmentSteps: ReturnType<typeof environmentStepsFor>
   private readonly lifecycle = new GameLifecycle('programming')
   private registerIndex = 0
   #completedRounds = 0
@@ -156,6 +157,7 @@ export class Game {
 
     this.id = randomUUID()
     this.board = board
+    this.environmentSteps = environmentStepsFor(board)
     this.robotPlacements = new RobotPlacements(board)
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
@@ -421,7 +423,7 @@ export class Game {
       return this.stageReboots({ type: 'robot', result }, before, movement.beforeFall)
     }
 
-    const steps = environmentStepsFor(this.board)
+    const steps = this.environmentSteps
     const snapshot = captureEnvironmentSnapshot(this.board, this.robotPlacements, this.roster.players)
     const changes = steps[environment.stepIndex](snapshot, this.board, environment.rebooted)
     let applied: AppliedEnvironmentChanges

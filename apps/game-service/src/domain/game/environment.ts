@@ -1,4 +1,4 @@
-import type { GearRotation } from '@robo-rally/game-events'
+import type { GearRotation, LaserBeam } from '@robo-rally/game-events'
 import type { Board } from '@/domain/game/Board'
 import type { PlayerId, RobotId } from '@/domain/game/ids'
 import type { Player } from '@/domain/game/Player'
@@ -104,6 +104,31 @@ export function calculateGears(snapshot: EnvironmentSnapshot) {
   }
 }
 
+// Where a beam ends and what it hits; same vocabulary as the LASERS event
+type BeamTrace = Pick<LaserBeam, 'cells' | 'end' | 'robotId'>
+
+// A beam leaves the cell it starts in and stops at the first robot or the
+// priority antenna (in the cell it occupies), the first wall on either side of
+// a cell boundary (before the wall), or the edge of the board.
+export function traceBeam(
+  board: Board,
+  origin: Position,
+  direction: Direction,
+  robots: readonly Readonly<{ robotId: RobotId; position: Position }>[],
+): BeamTrace {
+  let position = origin
+  for (let cells = 0; ; cells += 1) {
+    const robot = robots.find((candidate) => samePosition(candidate.position, position))
+    if (robot) return { cells, end: 'ROBOT', robotId: robot.robotId }
+    if (board.isAntenna(position)) return { cells, end: 'ANTENNA' }
+
+    if (board.hasWallBetween(position, direction)) return { cells, end: 'WALL' }
+    const next = neighbour(position, direction)
+    if (!board.contains(next)) return { cells, end: 'EDGE' }
+    position = next
+  }
+}
+
 // Every board laser fires; each beam reports where it ends and what it hits.
 export function calculateLasers(snapshot: EnvironmentSnapshot, board: Board) {
   return {
@@ -112,7 +137,7 @@ export function calculateLasers(snapshot: EnvironmentSnapshot, board: Board) {
       origin: position,
       direction,
       strength,
-      ...board.traceBeam(position, direction, snapshot),
+      ...traceBeam(board, position, direction, snapshot),
     })),
   }
 }
