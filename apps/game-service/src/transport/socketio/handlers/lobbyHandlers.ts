@@ -224,13 +224,12 @@ export function handleStartLobby(
       return ok({ lobbySession, connectedMembers: connectedResult.value })
     },
     run: ({ lobbySession, connectedMembers }, ack) => {
-      const { lobby } = lobbySession
       const { gameSession, seatedMembers } = startGame(context, lobbySession, connectedMembers)
       for (const seatedMember of seatedMembers) lobbySession.leaveRoom(seatedMember.socket)
       context.membershipRegistry.promoteLobbyToGame(lobbySession, gameSession, seatedMembers.map((seatedMember) => seatedMember.user.userId))
       for (const seatedMember of seatedMembers) {
         io.to(gameSession.playerRoom(seatedMember.player.id)).emit('game.started', {
-          lobbyId: lobby.lobbyId, initialization: seatedMember.initialization,
+          initialization: seatedMember.initialization,
         })
       }
       ack({ outcome: 'STARTED', gameId: gameSession.game.id })

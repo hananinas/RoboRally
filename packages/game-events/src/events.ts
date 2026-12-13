@@ -54,7 +54,7 @@ export interface ClientToServerEvents {
 
 export interface ServerToClientEvents {
   'lobby.updated': (payload: { lobby: LobbyState }) => void
-  'game.started': (payload: { lobbyId: string; initialization: GameInitialization }) => void
+  'game.started': (payload: { initialization: GameInitialization }) => void
   'game.assemblyUpdated': (payload: AssemblyUpdated) => void
   'game.registersChanged': (payload: RegistersChanged) => void
   'game.votesChanged': (payload: VotesChanged) => void

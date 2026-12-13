@@ -12,7 +12,7 @@ export type MembershipEvent =
   | { type: 'lobby-requested'; lobbyId: string | null }
   | { type: 'lobby-result'; result: LobbyJoinResult }
   | { type: 'lobby-updated'; lobby: LobbyState }
-  | { type: 'game-started'; lobbyId: string; initialization: GameInitialization }
+  | { type: 'game-started'; initialization: GameInitialization }
   | { type: 'sync-requested' }
   | { type: 'membership-result'; result: MembershipResult }
   | { type: 'error'; error: string }
@@ -36,8 +36,7 @@ export function membershipReducer(state: MembershipState, event: MembershipEvent
       return state.status === 'waiting' && state.lobby.lobbyId === event.lobby.lobbyId
         ? { ...state, lobby: event.lobby } : state
     case 'game-started':
-      return (state.status === 'waiting' && state.lobby.lobbyId === event.lobbyId)
-        || (state.status === 'joining' && state.lobbyId === event.lobbyId)
+      return state.status === 'waiting' || state.status === 'joining'
         ? { status: 'joined', user: state.user, gameId: event.initialization.assignment.gameId } : state
     case 'sync-requested':
       return { status: 'resyncing', user: state.user }

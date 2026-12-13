@@ -54,15 +54,14 @@ describe('lobby membership transitions', () => {
   })
   it('accepts start during a pending join, ignores duplicate starts and late lobby replies', () => {
     const joining = membershipReducer(browsing, { type: 'lobby-requested', lobbyId: lobby.lobbyId })
-    const event = { type: 'game-started', lobbyId: lobby.lobbyId, initialization: joined } as const
+    const event = { type: 'game-started', initialization: joined } as const
     const playing = membershipReducer(joining, event)
     expect(playing.status).toBe('joined')
     expect(membershipReducer(playing, event)).toBe(playing)
     expect(membershipReducer(playing, { type: 'lobby-result', result: { outcome: 'LOBBY_JOINED', lobby } })).toBe(playing)
     expect(membershipReducer(playing, { type: 'lobby-updated', lobby })).toBe(playing)
   })
-  it('ignores starts and updates for other lobbies', () => {
-    expect(membershipReducer(waiting, { type: 'game-started', lobbyId: 'other', initialization: joined })).toBe(waiting)
+  it('ignores updates for other lobbies', () => {
     expect(membershipReducer(waiting, { type: 'lobby-updated', lobby: { ...lobby, lobbyId: 'other' } })).toBe(waiting)
   })
   it('applies ownership changes without leaving the waiting screen', () => {

@@ -454,7 +454,7 @@ io.on('connection', (socket) => {
     if (fixture.startOutcome !== 'STARTED') return acknowledge({ outcome: fixture.startOutcome })
     fixture.started = true
     const respond = () => {
-      socket.emit('game.started', { lobbyId: GAME_ID, initialization: initialization() })
+      socket.emit('game.started', { initialization: initialization() })
       acknowledge({ outcome: 'STARTED', gameId: GAME_ID })
     }
     if (fixture.deferStart) fixture.pendingStarts.push({ socket, respond })

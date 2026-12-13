@@ -215,7 +215,7 @@ Only the owner may start.
 
 Every member must be connected. If any seat is unbound the start is refused with `LOBBY_MEMBER_DISCONNECTED` and the lobby is left untouched, so the owner can try again once the member is back or the grace period has dropped them.
 
-Otherwise the service creates the game, seats the members, moves each connection out of the [lobby room](#the-lobby-room) and into the game's [public room](#the-public-game-room) and its own [private room](#the-private-player-room), and deletes the lobby. Each player then receives `game.started {lobbyId, initialization}` through their own private room, and the owner's command answers `STARTED {gameId}`.
+Otherwise the service creates the game, seats the members, moves each connection out of the [lobby room](#the-lobby-room) and into the game's [public room](#the-public-game-room) and its own [private room](#the-private-player-room), and deletes the lobby. Each player then receives `game.started {initialization}` through their own private room, and the owner's command answers `STARTED {gameId}`.
 
 [Initialization](#initialization) describes what that snapshot contains.
 
@@ -247,7 +247,7 @@ Source: [figures/game-lifecycle-statemachine.puml](figures/game-lifecycle-statem
 ### Initialization
 The service creates a fresh game, moves every member into its [public](#the-public-game-room) and [private](#the-private-player-room) player rooms, and removes the [lobby room](#the-lobby-room) and record. The service sends each player the following through their own [private room](#the-private-player-room):
 
-`game.started {lobbyId, initialization: {outcome: JOINED, assignment, state, hand, program, programSubmitted}}`
+`game.started {initialization: {outcome: JOINED, assignment, state, hand, program, programSubmitted}}`
 
 `assignment` tells the client which `playerId` and `robotId` are its own, `hand` holds its cards, and `program` starts as five empty register slots with `programSubmitted` false.
 

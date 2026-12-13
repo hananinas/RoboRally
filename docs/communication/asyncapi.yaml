@@ -621,7 +621,6 @@ components:
         - name: started
           summary: One-tile illustrative board; normal initial hand
           payload:
-            lobbyId: 00000000-0000-4000-8000-000000000005
             initialization:
               outcome: JOINED
               assignment:
@@ -1868,12 +1867,8 @@ components:
       type: object
       additionalProperties: false
       required:
-        - lobbyId
         - initialization
       properties:
-        lobbyId:
-          type: string
-          format: uuid
         initialization:
           $ref: '#/components/schemas/JoinAccepted'
 
