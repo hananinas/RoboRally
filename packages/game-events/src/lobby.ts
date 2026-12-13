@@ -3,7 +3,7 @@ import type { GameInitialization, User } from './payloads.js'
 
 export const emptyRequestSchema = z.strictObject({}).readonly()
 export const lobbyRequestSchema = z.strictObject({ lobbyId: z.uuid() }).readonly()
-export const robotSelectionRequestSchema = z.looseObject({
+export const robotSelectionRequestSchema = z.strictObject({
   robotSpriteId: z.string().trim().min(1),
   colorHex: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
 }).readonly()

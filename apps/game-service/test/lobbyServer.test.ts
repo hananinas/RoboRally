@@ -150,6 +150,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     const raw = other.emitWithAck.bind(other) as (event: string, payload: unknown) => Promise<unknown>
     expect(await raw('lobby.selectRobot', { robotSpriteId: 'unknown-robot' })).toEqual({ outcome: 'INVALID_REQUEST' })
     expect(await raw('lobby.selectRobot', { robotSpriteId: 'scrapped' })).toEqual({ outcome: 'INVALID_REQUEST' })
+    expect(await raw('lobby.selectRobot', { robotSpriteId: 'fork-clamp', extra: true })).toEqual({ outcome: 'INVALID_REQUEST' })
     expect(await other.emitWithAck('membership.get', {})).toMatchObject({
       outcome: 'IN_LOBBY',
       lobby: { players: [{ robotSpriteId: 'fork-clamp' }, { robotSpriteId: 'tank' }] },
