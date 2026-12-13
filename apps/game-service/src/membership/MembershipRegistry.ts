@@ -1,11 +1,16 @@
+import type { AssemblySession } from '@/transport/socketio/AssemblySession'
 import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import type { LobbySession } from '@/transport/socketio/LobbySession'
 
-export type ActiveMembership = { kind: 'lobby'; lobbyId: string } | { kind: 'game'; gameId: string }
+export type ActiveMembership =
+  | { kind: 'lobby'; lobbyId: string }
+  | { kind: 'game'; gameId: string }
+  | { kind: 'assembly'; gameId: string }
 
 export class MembershipRegistry {
   private readonly gamesById = new Map<string, GameSession>()
   private readonly lobbiesById = new Map<string, LobbySession>()
+  private readonly assembliesById = new Map<string, AssemblySession>()
   private readonly activeMembershipsByUser = new Map<string, ActiveMembership>()
 
   get lobbies(): LobbySession[] {
@@ -24,6 +29,11 @@ export class MembershipRegistry {
   getCurrentLobby(userId: string): LobbySession | undefined {
     const membership = this.activeMembershipsByUser.get(userId)
     return membership?.kind === 'lobby' ? this.lobbiesById.get(membership.lobbyId) : undefined
+  }
+
+  getCurrentAssembly(userId: string): AssemblySession | undefined {
+    const membership = this.activeMembershipsByUser.get(userId)
+    return membership?.kind === 'assembly' ? this.assembliesById.get(membership.gameId) : undefined
   }
 
   getActiveMembership(userId: string): ActiveMembership | undefined {
@@ -52,6 +62,18 @@ export class MembershipRegistry {
 
   removeGame(gameId: string): void {
     this.gamesById.delete(gameId)
+  }
+
+  getAssembly(gameId: string): AssemblySession | undefined {
+    return this.assembliesById.get(gameId)
+  }
+
+  addAssembly(assemblySession: AssemblySession): void {
+    this.assembliesById.set(assemblySession.gameId, assemblySession)
+  }
+
+  removeAssembly(gameId: string): void {
+    this.assembliesById.delete(gameId)
   }
 
   promoteLobbyToGame(lobbySession: LobbySession, gameSession: GameSession, memberUserIds: Iterable<string>): void {

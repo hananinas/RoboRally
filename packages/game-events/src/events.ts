@@ -1,5 +1,6 @@
 import type { CreateLobbyRequest, EmptyRequest, LobbyRequest, RobotSelectionRequest, LobbyState, LobbyListResult, LobbyJoinResult, LobbyLeaveResult, LobbyStartResult, RobotSelectionResult } from './lobby.js'
 import type { MembershipResult } from './membership.js'
+import type { AssemblyUpdated, GameRequest, ReopenResult } from './games.js'
 import type {
   CardsDealt,
   DecisionResult,
@@ -39,6 +40,7 @@ export interface ClientToServerEvents {
   'lobby.leave': (payload: EmptyRequest, acknowledge: (result: LobbyLeaveResult) => void) => void
   'lobby.start': (payload: EmptyRequest, acknowledge: (result: LobbyStartResult) => void) => void
   'membership.get': (payload: EmptyRequest, acknowledge: (result: MembershipResult) => void) => void
+  'game.reopen': (payload: GameRequest, acknowledge: (result: ReopenResult) => void) => void
   'game.vote': (payload: Vote, acknowledge: (result: VoteResult) => void) => void
   'game.leave': (payload: EmptyRequest, acknowledge: (result: LeaveResult) => void) => void
   'game.updateRegisters': (payload: UpdateRegisters, acknowledge: (result: UpdateRegistersResult) => void) => void
@@ -53,6 +55,7 @@ export interface ClientToServerEvents {
 export interface ServerToClientEvents {
   'lobby.updated': (payload: { lobby: LobbyState }) => void
   'game.started': (payload: { lobbyId: string; initialization: GameInitialization }) => void
+  'game.assemblyUpdated': (payload: AssemblyUpdated) => void
   'game.registersChanged': (payload: RegistersChanged) => void
   'game.votesChanged': (payload: VotesChanged) => void
   'game.playerLeft': (payload: PlayerLeft) => void

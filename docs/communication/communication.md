@@ -225,7 +225,7 @@ Source: [figures/lobby-start.mmd](figures/lobby-start.mmd)
 
 ## Playing a game
 ### Game lifecycle
-A game is always in one lifecycle state: `assembling`, `active`, `paused`, `aborted`, or `finished`. A game created from a lobby starts `active`; one reopened from storage starts `assembling`. While the game is `active` it can be in one of these phases: `programming`, `activation`, or `upgrade`. A phase only exists while the game is active. Pausing does not clear the current phase, it is remembered and restored once the game resumes.
+A game is always in one lifecycle state: `active`, `paused`, `abandoned`, `aborted`, or `finished`. A game starts `active`, whether it was created from a lobby or restarted from storage. An [assembly](#assembling) is not a lifecycle state: a reopened game holds no state of its own until it is started. While the game is `active` it can be in one of these phases: `programming`, `activation`, or `upgrade`. A phase only exists while the game is active. Pausing does not clear the current phase, it is remembered and restored once the game resumes.
 
 The diagram below shows every state and every transition between them:
 
@@ -233,16 +233,16 @@ The diagram below shows every state and every transition between them:
 
 Source: [figures/game-lifecycle-statemachine.puml](figures/game-lifecycle-statemachine.puml)
 
-- **`assembling` → `active{programming}`**, when the owner continues a reopened game. See [Resuming a game](#resuming-a-game).
 - **`programming` → `activation`**, once every player has submitted their program. See [Programming](#programming).
 - **`activation` → `upgrade`**, once all five registers have resolved and no robot has won. See [Upgrade phase](#upgrade-phase).
 - **`upgrade` → `programming`**, once every player has finished the upgrade phase. See [Dealing the next hand](#dealing-the-next-hand).
 - **`active` → `finished`**, when a robot completes the final checkpoint. See [Winning](#winning).
 - **`active` → `paused`**, when a player disconnects. See [Pausing on disconnection](#pausing-on-disconnection).
 - **`paused` → `active`**, once all remaining players are connected. This can happen when the last disconnected player reconnects or when a vote removes them from the game. See [Reconnecting](#reconnecting).
+- **`active` or `paused` → `abandoned`**, once the last player has left. See [Abandoning](#abandoning).
 - **`active` or `paused` → `aborted`**, on an unrecoverable service failure. See [Aborting](#aborting).
 
-`aborted` and `finished` are final: once a game reaches either one, it does not change state again.
+`abandoned`, `aborted` and `finished` are final: once a game reaches one of them, it does not change state again.
 
 ### Initialization
 The service creates a fresh game, moves every member into its [public](#the-public-game-room) and [private](#the-private-player-room) player rooms, and removes the [lobby room](#the-lobby-room) and record. The service sends each player the following through their own [private room](#the-private-player-room):
@@ -431,6 +431,9 @@ Gameplay commands are then rejected with `GAME_FINISHED`. Players leave with `ga
 If the service hits a failure it cannot recover from, the game moves straight to `aborted`, from either `active` or `paused`. This is a safety mechanism and not an expected part of play like winning or pausing. Like winning it is game ending and permanent.
 
 The server broadcasts this to the [public room](#the-public-game-room) with `game.aborted {gameId}`. See [Errors and rejections](#errors-and-rejections) for the full payload.
+
+### Abandoning
+A game whose last player leaves moves to `abandoned`, from either `active` or `paused`. Nobody is left to tell, so no message is broadcast. It is game ending and permanent: the game appears under `GET /games/past` with `ending: ABANDONED` and cannot be reopened.
 
 ### Leaving a game
 
