@@ -7,7 +7,7 @@ import useGameSocket, { ACKNOWLEDGEMENT_TIMEOUT_MS } from './useGameSocket.ts'
 const MEMBERSHIP_CONFLICT_RETRY_MS = 500
 const MAX_MEMBERSHIP_CONFLICT_RETRIES = 10
 
-function useReferenceList<T>(path: string, needed: boolean): readonly T[] {
+function useReferenceList<T>(path: string, neededBy: 'lobby' | 'board' | null): readonly T[] {
   const [listed, setListed] = useState<readonly T[]>([])
 
   useEffect(() => {
@@ -18,7 +18,7 @@ function useReferenceList<T>(path: string, needed: boolean): readonly T[] {
       .then((fetched) => { if (fetched) setListed(fetched) })
       .catch(() => {})
     return () => pending.abort()
-  }, [path, needed, listed.length])
+  }, [path, neededBy, listed.length])
 
   return listed
 }
@@ -36,10 +36,10 @@ export default function useMembershipConnection() {
   const [lobbies, setLobbies] = useState<readonly LobbySummary[]>([])
   const [maps, setMaps] = useState<readonly MapSummary[]>([])
   const [mapsLoaded, setMapsLoaded] = useState(false)
-  const colors = useReferenceList<ColorOption>('/colors', membership.status === 'waiting')
+  const colors = useReferenceList<ColorOption>('/colors', membership.status === 'waiting' ? 'lobby' : null)
   const robots = useReferenceList<RobotDefinition>(
     '/robots',
-    membership.status === 'waiting' || membership.status === 'joined',
+    membership.status === 'waiting' ? 'lobby' : membership.status === 'joined' ? 'board' : null,
   )
   const [listError, setListError] = useState<string | null>(null)
   const listAttempt = useRef(0)
