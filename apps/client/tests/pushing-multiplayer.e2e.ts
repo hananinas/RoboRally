@@ -65,6 +65,10 @@ test('keeps three clients synchronized through pushing and a fresh snapshot', as
     }
     for (const client of pages) await client.clock.resume()
     for (const client of pages) {
+      await expect(client.getByRole('status')).toHaveText('Press Done to continue')
+      await client.getByRole('button', { name: 'Done', exact: true }).click()
+    }
+    for (const client of pages) {
       await expect(client.getByRole('status')).toHaveText('Programming')
     }
 

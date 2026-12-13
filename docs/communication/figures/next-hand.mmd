@@ -9,6 +9,19 @@ sequenceDiagram
 
     Note over S: All five registers resolved
 
+    S->>Public: upgrade.started {gameId}
+    Public-->>A: upgrade.started
+    Public-->>B: upgrade.started
+    A->>S: upgrade.done {}
+    S-->>A: Acknowledgement: ACCEPTED
+    S->>Public: upgrade.playerDone {playerId: A}
+    Public-->>B: upgrade.playerDone
+    B->>S: upgrade.done {}
+    S-->>B: Acknowledgement: ACCEPTED
+    S->>Public: upgrade.playerDone {playerId: B}
+    Public-->>A: upgrade.playerDone
+    Note over A,B: Every player is done
+
     S->>PrivateA: cards.dealt {cards}
     PrivateA-->>A: cards.dealt
     S->>PrivateB: cards.dealt {cards}

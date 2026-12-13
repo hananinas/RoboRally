@@ -1,4 +1,4 @@
-import { playRobotAction, resolveRobotAction } from '../../activationTestHelper.js'
+import { completeUpgrade, playRobotAction, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
 import type { Game, UpdateRegistersError } from '@/domain/game/Game'
 import type { Player } from '@/domain/game/Player'
@@ -134,8 +134,10 @@ describe('public register lifecycle', () => {
         ? { kind: 'revealed', instruction: hand[slot].instruction }
         : { kind: 'hidden' }))
       expect(views[index]).not.toHaveProperty('id')
-      expect(game.lastActivePhase).toBe(index === 4 ? 'programming' : 'activation')
+      expect(game.lastActivePhase).toBe(index === 4 ? 'upgrade' : 'activation')
     }
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(game.lastActivePhase).toBe('programming')
     expect(game.registerViewsFor(player)).toEqual(empty)
     expect(game.hasSubmittedProgram(player.id)).toBe(false)
@@ -177,6 +179,8 @@ describe('public register lifecycle', () => {
     while (game.hasPendingEnvironment) game.executeNextStep()
 
     // The reboot cancels the only robot, so the new hand clears every slot.
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(game.lastActivePhase).toBe('programming')
     expect(game.registerViewsFor(player)).toEqual(empty)
     expect(player.hand).toHaveLength(9)

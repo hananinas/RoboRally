@@ -1,7 +1,7 @@
 import type { GameInitialization, PublicGameState, User, VoteAction, Winner } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
-import type { ActivationProgress, AddPlayerError, Game, Player, PlayerId } from '@/domain/game/index'
+import { mergeProgress, NO_PROGRESS, type AddPlayerError, type Game, type GameProgress, type Player, type PlayerId } from '@/domain/game/index'
 import type { LobbyMember } from '@/domain/lobby/Lobby'
 import type { GameRepository } from '@/infra/GameRepository'
 import {
@@ -180,6 +180,10 @@ export class GameSession {
     if (!this.closeTimerIfRoundConcluded()) this.programmingTimer.start()
   }
 
+  noteUpgradeDone(progress: GameProgress): void {
+    this.actionScheduler.announceProgress(progress)
+  }
+
   private closeTimerIfRoundConcluded(): boolean {
     const concluded = this.game.requirePhase('activation').isOk() ||
       (this.game.paused && this.game.lastActivePhase === 'activation')
@@ -256,14 +260,11 @@ export class GameSession {
   }
 
   private removeSeats(seats: Seat[], shouldPublishVotes: boolean): SessionChange {
-    let progress: ActivationProgress = { roundConcluded: false, declaredWinner: null }
+    let progress: GameProgress = NO_PROGRESS
     let announceResumed: (() => void) | undefined
     for (const { user, player, connectionId } of seats) {
       const removal = this.game.removePlayer(player.id)
-      progress = {
-        roundConcluded: progress.roundConcluded || removal.roundConcluded,
-        declaredWinner: progress.declaredWinner ?? removal.declaredWinner,
-      }
+      progress = mergeProgress(progress, removal)
       this.seats.remove(user.userId)
       this.recorder.markPlayerLeft(player.id)
       if (connectionId === null) announceResumed = this.resumeUnlessStillDisconnected()

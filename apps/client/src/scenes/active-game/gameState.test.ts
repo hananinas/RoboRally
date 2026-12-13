@@ -7,11 +7,14 @@ import type {
 } from '@robo-rally/game-events'
 import { describe, expect, it } from 'vitest'
 import {
+  canFinishUpgrade,
   canProgram,
   createClientGameState,
   createSubmission,
   gameStateReducer,
   getFinalStandings,
+  getOtherPlayers,
+  isUpgrading,
   moveCard,
   placeCard,
   REGISTER_COUNT,
@@ -54,8 +57,8 @@ const publicState: PublicGameState = {
   checkpointCount: 0,
   winner: null,
   players: [
-    { playerId: '50000000-0000-4000-8000-000000000001', lastCheckpoint: 0, username: 'First', connected: true, programSubmitted: false, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] },
-    { playerId: '50000000-0000-4000-8000-000000000002', lastCheckpoint: 0, username: 'Second', connected: true, programSubmitted: false, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] },
+    { playerId: '50000000-0000-4000-8000-000000000001', lastCheckpoint: 0, username: 'First', connected: true, programSubmitted: false, upgradeDone: false, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] },
+    { playerId: '50000000-0000-4000-8000-000000000002', lastCheckpoint: 0, username: 'Second', connected: true, programSubmitted: false, upgradeDone: false, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] },
   ],
   antenna: { x: 2, y: 0, angle: Math.PI / 2 },
   board: {
@@ -1097,4 +1100,155 @@ it('finishes a six-player playback queue when the next round timer starts', () =
   state = gameStateReducer(state, { type: 'complete' })
   expect(state.registers).toEqual(program)
   expect(canProgram(state)).toBe(false)
+})
+
+describe('upgrade phase', () => {
+  const [localPlayer, otherPlayer] = publicState.players
+  const upgradeResult: GameInitialization = {
+    ...result,
+    hand: [],
+    state: {
+      ...publicState,
+      phase: 'UPGRADE',
+      players: [localPlayer, { ...otherPlayer, upgradeDone: true }],
+    },
+  }
+
+  function upgradeState(): ClientGameState {
+    return gameStateReducer(createClientGameState(), { type: 'joined', result: upgradeResult })
+  }
+
+  it('joins the upgrade phase without a hand and keeps each player done flag', () => {
+    const state = upgradeState()
+    expect(state.phase).toBe('UPGRADE')
+    expect(state.handVersion).toBe(0)
+    expect(state.handReady).toBe(false)
+    expect(state.playbackProgram).toBeNull()
+    expect(state.players.map((player) => player.upgradeDone)).toEqual([false, true])
+    expect(canProgram(state)).toBe(false)
+    expect(isUpgrading(state)).toBe(true)
+    expect(canFinishUpgrade(state)).toBe(true)
+  })
+
+  it('shows the upgrade screen only after the round has finished playing', () => {
+    let state = gameStateReducer(selectProgram(), { type: 'submit' })
+    state = gameStateReducer(state, { type: 'result', result: { outcome: 'ACCEPTED' }, handVersion: state.handVersion })
+    for (const action of actions) state = gameStateReducer(state, { type: 'action', action })
+    state = gameStateReducer(state, { type: 'upgrade-started', payload: { gameId: publicState.gameId } })
+
+    expect(state.phase).toBe('UPGRADE')
+    expect(isUpgrading(state)).toBe(false)
+    expect(canFinishUpgrade(state)).toBe(false)
+    expect(gameStateReducer(state, { type: 'upgrade-submit' })).toBe(state)
+
+    while (state.playback.active) state = gameStateReducer(state, { type: 'complete' })
+    expect(state.phase).toBe('UPGRADE')
+    expect(isUpgrading(state)).toBe(true)
+    expect(canFinishUpgrade(state)).toBe(true)
+    expect(canProgram(state)).toBe(false)
+  })
+
+  it('locks Done once the local player is done and programs again after every player is done', () => {
+    let state = gameStateReducer(upgradeState(), { type: 'upgrade-submit' })
+    expect(state.upgradeRequest).toBe('pending')
+    expect(canFinishUpgrade(state)).toBe(false)
+
+    state = gameStateReducer(state, { type: 'upgrade-result', result: { outcome: 'ACCEPTED' } })
+    expect(state.upgradeRequest).toBe('idle')
+    expect(state.players.find((player) => player.playerId === localPlayer.playerId)?.upgradeDone).toBe(true)
+    expect(canFinishUpgrade(state)).toBe(false)
+    expect(state.phase).toBe('UPGRADE')
+
+    state = gameStateReducer(state, { type: 'dealt', hand })
+    expect(state.phase).toBe('PROGRAMMING')
+    expect(state.hand).toEqual(cards)
+    expect(state.players.every((player) => !player.upgradeDone)).toBe(true)
+    expect(isUpgrading(state)).toBe(false)
+    expect(canProgram(state)).toBe(true)
+  })
+
+  const opponentAction: RobotActionResolved = {
+    gameId: publicState.gameId, playerId: otherPlayer.playerId, registerIndex: 0, pushedRobots: [], reboots: [],
+    robotId: stationaryRobotId, instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1',
+    position: { coordinate: { x: 4, y: 3 }, orientation: 'EAST' },
+  }
+
+  it('clears every player back to the start of a round when the upgrade phase starts', () => {
+    let state = gameStateReducer(selectProgram(), { type: 'submit' })
+    state = gameStateReducer(state, { type: 'result', result: { outcome: 'ACCEPTED' }, handVersion: state.handVersion })
+    for (const player of publicState.players) {
+      state = gameStateReducer(state, {
+        type: 'program-submitted', payload: { gameId: publicState.gameId, playerId: player.playerId },
+      })
+    }
+    state = gameStateReducer(state, { type: 'action', action: opponentAction })
+    for (const action of actions.slice(1)) state = gameStateReducer(state, { type: 'action', action })
+
+    let upgrading = gameStateReducer(state, { type: 'upgrade-started', payload: { gameId: publicState.gameId } })
+    // The board reads the animated action's registers, so played cards stay visible until playback ends.
+    expect(getOtherPlayers(upgrading)[0].registers[0]).toEqual({ status: 'REVEALED', instruction: 'MOVE_1' })
+    upgrading = gameStateReducer(upgrading, { type: 'complete' })
+    expect(getOtherPlayers(upgrading)[0].registers[0]).toEqual({ status: 'REVEALED', instruction: 'MOVE_1' })
+
+    while (upgrading.playback.active) upgrading = gameStateReducer(upgrading, { type: 'complete' })
+    expect(isUpgrading(upgrading)).toBe(true)
+    expect(getOtherPlayers(upgrading)[0].registers[0]).toEqual({ status: 'EMPTY' })
+    for (const player of upgrading.players) {
+      expect(player.registers).toEqual([
+        { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' },
+      ])
+      expect(player.programSubmitted).toBe(false)
+      expect(player.upgradeDone).toBe(false)
+    }
+  })
+
+  it('leaves a played-out round in the same player state as a reconnect snapshot', () => {
+    let played = gameStateReducer(selectProgram(), { type: 'submit' })
+    played = gameStateReducer(played, { type: 'result', result: { outcome: 'ACCEPTED' }, handVersion: played.handVersion })
+    for (const action of actions) played = gameStateReducer(played, { type: 'action', action })
+    played = gameStateReducer(played, { type: 'upgrade-started', payload: { gameId: publicState.gameId } })
+    while (played.playback.active) played = gameStateReducer(played, { type: 'complete' })
+
+    const reconnected = gameStateReducer(createClientGameState(), {
+      type: 'joined', result: { ...result, hand: [], state: { ...publicState, phase: 'UPGRADE' } },
+    })
+    expect(played.players).toEqual(reconnected.players)
+  })
+
+  it('marks other players done from the broadcast and clears the flags when the next upgrade starts', () => {
+    let state = gameStateReducer(upgradeState(), {
+      type: 'upgrade-player-done', payload: { gameId: publicState.gameId, playerId: localPlayer.playerId },
+    })
+    expect(state.players.every((player) => player.upgradeDone)).toBe(true)
+    expect(canFinishUpgrade(state)).toBe(false)
+    expect(gameStateReducer(state, {
+      type: 'upgrade-player-done', payload: { gameId: 'another-game', playerId: otherPlayer.playerId },
+    })).toBe(state)
+
+    state = gameStateReducer(state, { type: 'upgrade-started', payload: { gameId: publicState.gameId } })
+    expect(state.players.every((player) => !player.upgradeDone)).toBe(true)
+    expect(canFinishUpgrade(state)).toBe(true)
+  })
+
+  it('allows Done again after a rejected or unacknowledged request', () => {
+    let state = gameStateReducer(upgradeState(), { type: 'upgrade-submit' })
+    state = gameStateReducer(state, { type: 'upgrade-result', result: null })
+    expect(state.error).toBe('No acknowledgement. Press Done again.')
+    expect(canFinishUpgrade(state)).toBe(true)
+
+    state = gameStateReducer(state, { type: 'upgrade-submit' })
+    expect(state.error).toBeNull()
+    state = gameStateReducer(state, { type: 'upgrade-result', result: { outcome: 'GAME_PAUSED' } })
+    expect(state.error).toBe('Game paused. Press Done again once every player has reconnected.')
+    expect(canFinishUpgrade(state)).toBe(true)
+  })
+
+  it('disables Done while paused or disconnected', () => {
+    const state = upgradeState()
+    const paused = gameStateReducer(state, { type: 'player-connection-changed', payload: {
+      gameId: publicState.gameId, playerId: otherPlayer.playerId, connected: false, paused: true,
+    } })
+    expect(canFinishUpgrade(paused)).toBe(false)
+    expect(canFinishUpgrade(gameStateReducer(state, { type: 'disconnected' }))).toBe(false)
+  })
 })

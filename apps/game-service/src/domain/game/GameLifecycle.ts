@@ -1,7 +1,7 @@
 import { err, ok, type Result } from 'neverthrow'
 import type { PlayerId } from '@/domain/game/ids'
 
-export type GamePhase = 'programming' | 'activation'
+export type GamePhase = 'programming' | 'activation' | 'upgrade'
 
 export type LifecycleState =
   | { kind: 'active'; phase: GamePhase }
@@ -107,8 +107,15 @@ export class GameLifecycle {
     this.#state = { kind: 'active', phase: 'activation' }
   }
 
-  enterProgramming(): void {
+  enterUpgrade(): void {
     if (this.#state.kind !== 'active' || this.#state.phase !== 'activation') {
+      throw new Error(`Cannot enter upgrade from ${JSON.stringify(this.#state)}`)
+    }
+    this.#state = { kind: 'active', phase: 'upgrade' }
+  }
+
+  enterProgramming(): void {
+    if (this.#state.kind !== 'active' || (this.#state.phase !== 'activation' && this.#state.phase !== 'upgrade')) {
       throw new Error(`Cannot enter programming from ${JSON.stringify(this.#state)}`)
     }
     this.#state = { kind: 'active', phase: 'programming' }

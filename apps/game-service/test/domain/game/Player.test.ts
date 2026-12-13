@@ -1,4 +1,4 @@
-import { resolveRobotAction } from '../../activationTestHelper.ts'
+import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.ts'
 import { describe, expect, it } from 'vitest'
 import { Card, Deck, createBoard, createGame } from '@/domain/game/index'
 import { addTestPlayer, createTestPlayer } from '../../fixtures.ts'
@@ -114,9 +114,10 @@ describe('Player', () => {
       expect(submitted.isOk()).toBe(true)
       for (let register = 0; register < 5; register++) resolveRobotAction(game)
 
-      expect(game.lastActivePhase).toBe('programming')
+      expect(game.lastActivePhase).toBe('upgrade')
       expect(player.registers.slots).toEqual([null, null, null, null, null])
       expect(player.lastCheckpoint).toBe(1)
+      completeUpgrade(game)
     }
   })
 })

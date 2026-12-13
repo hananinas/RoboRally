@@ -76,10 +76,17 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
       expect(await clients[0].timeout(1000).emitWithAck('program.submit', submissions[0]))
         .toEqual({ outcome: 'ALREADY_SUBMITTED' })
 
-      const nextHands = clients.map((socket) => new Promise<CardsDealt>((resolve) =>
-        socket.once('cards.dealt', resolve)))
+      const upgrades = clients.map((socket) => new Promise<void>((resolve) =>
+        socket.once('upgrade.started', () => resolve())))
       expect(await clients[1].timeout(1000).emitWithAck('program.submit', submissions[1]))
         .toEqual({ outcome: 'ACCEPTED' })
+      await Promise.all(upgrades)
+      expect(game.lastActivePhase).toBe('upgrade')
+      const nextHands = clients.map((socket) => new Promise<CardsDealt>((resolve) =>
+        socket.once('cards.dealt', resolve)))
+      for (const socket of clients) {
+        expect(await socket.timeout(1000).emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+      }
       const hands = await Promise.all(nextHands)
       for (let index = 0; index < clients.length; index++) {
         expect(hands[index]).toMatchObject({ gameId: game.id, playerId: players[index].id })
@@ -88,7 +95,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
           ...Array.from({ length: 5 }, () => [
             'robot.actionResolved', 'robot.actionResolved',
           ]).flat(),
-          'cards.dealt',
+          'upgrade.started', 'upgrade.playerDone', 'upgrade.playerDone', 'cards.dealt',
         ])
         expect(events[index].filter((event) => event.name === 'program.submitted').map((event) => event.payload))
           .toEqual(players.map((player) => ({ gameId: game.id, playerId: player.id })))

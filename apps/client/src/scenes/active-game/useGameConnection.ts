@@ -15,6 +15,8 @@ import type {
   DecisionsChanged,
   SubmitDecisions,
   VotesChanged,
+  UpgradePlayerDone,
+  UpgradeStarted,
 } from '@robo-rally/game-events'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -26,6 +28,7 @@ import {
   createClientGameState,
   createSubmission,
   canProgram,
+  canFinishUpgrade,
   gameStateReducer,
   type GameStateEvent,
 } from './gameState.ts'
@@ -154,6 +157,8 @@ export default function useGameConnection(socket: GameSocket) {
     })
     const handleRegistersChanged = (payload: RegistersChanged) => receive({ type: 'registers-changed', payload })
     const handleProgramSubmitted = (payload: ProgramSubmitted) => receive({ type: 'program-submitted', payload })
+    const handleUpgradeStarted = (payload: UpgradeStarted) => receive({ type: 'upgrade-started', payload })
+    const handleUpgradePlayerDone = (payload: UpgradePlayerDone) => receive({ type: 'upgrade-player-done', payload })
     const handleDecisionsChanged = (payload: DecisionsChanged) => receive({
       type: 'decisions-changed', payload, reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     })
@@ -173,6 +178,8 @@ export default function useGameConnection(socket: GameSocket) {
     socket.on('environment.stepResolved', handleEnvironmentStep)
     socket.on('game.registersChanged', handleRegistersChanged)
     socket.on('program.submitted', handleProgramSubmitted)
+    socket.on('upgrade.started', handleUpgradeStarted)
+    socket.on('upgrade.playerDone', handleUpgradePlayerDone)
     socket.on('game.decisionsChanged', handleDecisionsChanged)
     return () => {
       generation.current += 1
@@ -191,6 +198,8 @@ export default function useGameConnection(socket: GameSocket) {
       socket.off('environment.stepResolved', handleEnvironmentStep)
       socket.off('game.registersChanged', handleRegistersChanged)
       socket.off('program.submitted', handleProgramSubmitted)
+      socket.off('upgrade.started', handleUpgradeStarted)
+      socket.off('upgrade.playerDone', handleUpgradePlayerDone)
       socket.off('game.decisionsChanged', handleDecisionsChanged)
     }
   }, [dispatch, socket, needsReconciliation])
@@ -235,6 +244,16 @@ export default function useGameConnection(socket: GameSocket) {
       },
     )
   }, [dispatch, socket])
+
+  const finishUpgrade = useCallback(() => {
+    if (!socket.connected || !canFinishUpgrade(current.current)) return
+    const requestGeneration = generation.current
+    dispatch({ type: 'upgrade-submit' })
+    socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emit('upgrade.done', {}, (error, result) => {
+      if (!socket.connected || generation.current !== requestGeneration) return
+      dispatch({ type: 'upgrade-result', result: error ? null : result })
+    })
+  }, [dispatch, socket])
   
    const vote = useCallback(async (proposalId: string): Promise<boolean> => {
     if (!socket.connected) return false
@@ -247,5 +266,5 @@ export default function useGameConnection(socket: GameSocket) {
     }
   }, [socket])
 
-  return { state, localDeadline, dispatch, submit, vote, submitDecisions, initialize, needsReconciliation }
+  return { state, localDeadline, dispatch, submit, vote, submitDecisions, finishUpgrade, initialize, needsReconciliation }
 }

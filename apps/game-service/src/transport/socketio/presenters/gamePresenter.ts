@@ -45,6 +45,7 @@ import { ConveyorTile, GearTile, RebootTile } from '@/domain/game/board/Tile'
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',
   activation: 'EXECUTING',
+  upgrade: 'UPGRADE',
 }
 
 function presentPosition(coordinate: Position, direction: Direction): PositionPayload {
@@ -120,6 +121,7 @@ export function presentPlayerState(game: Game, player: Player, username: string,
     lastCheckpoint: player.lastCheckpoint,
     username,
     programSubmitted: game.hasSubmittedProgram(player.id),
+    upgradeDone: game.hasMarkedUpgradeDone(player.id),
     connected,
     registers: presentRegisters(game, player),
   }

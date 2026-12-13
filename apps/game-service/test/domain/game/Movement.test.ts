@@ -1,4 +1,4 @@
-import { playRobotAction, resolveRobotAction } from '../../activationTestHelper.ts'
+import { completeUpgrade, playRobotAction, resolveRobotAction } from '../../activationTestHelper.ts'
 import { describe, expect, it } from 'vitest'
 import { Card, Direction, EmptyTile, PitTile, type Position, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
@@ -170,7 +170,8 @@ describe('shared gameplay movement', () => {
     expect(remaining.map(({ roundConcluded }) => roundConcluded)).toEqual([false, false, false, true])
     expect(game.getRobotPosition(bystander.robot.id)).toEqual(reboot)
     expect(bystander.robot.direction).toBe(Direction.EAST)
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(bystander.hand).toEqual(expect.arrayContaining(bystanderProgram))
-    expect(game.lastActivePhase).toBe('programming')
   })
 })
