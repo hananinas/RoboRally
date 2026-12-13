@@ -98,11 +98,9 @@ export class LobbySession {
     const members: ConnectedLobbyMember[] = []
     // Iterating the roster, not the seats: this order decides who gets which start tile.
     for (const member of this.lobby.members) {
-      const connectionId = this.seats.get(member.user.userId)?.connectionId
-      if (!connectionId) return err('LOBBY_MEMBER_DISCONNECTED')
-      const socket = this.io.sockets.sockets.get(connectionId)
-      if (!socket?.connected) return err('LOBBY_MEMBER_DISCONNECTED')
-      members.push({ ...member, socket })
+      const socket = this.seats.requireSocket(this.io, member.user.userId)
+      if (socket.isErr()) return err('LOBBY_MEMBER_DISCONNECTED')
+      members.push({ ...member, socket: socket.value })
     }
     return ok(members)
   }
