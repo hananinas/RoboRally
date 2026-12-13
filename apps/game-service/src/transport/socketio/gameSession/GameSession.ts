@@ -18,7 +18,7 @@ type GameOccupant = { user: User; player: Player; colorHex: string; robotDesignI
 
 export type Seat = Seated<GameOccupant>
 
-export type SeatAssignment = GameOccupant & { connectionId: string }
+export type SeatAssignment = GameOccupant & { socket: GameSocket }
 
 type SessionChange = { removedUserIds: string[]; announce: () => void }
 
@@ -242,9 +242,16 @@ export class GameSession {
     }
   }
 
-  addSeats(assignments: readonly SeatAssignment[]): void {
-    for (const assignment of assignments) this.seats.add(assignment)
+  attach(assignments: readonly SeatAssignment[]): void {
+    for (const { socket, ...occupant } of assignments) this.seats.add({ ...occupant, connectionId: socket.id })
     this.recorder.saveState()
+    const state = this.publicState()
+    for (const { socket, player } of assignments) {
+      void socket.join([this.publicRoom, this.playerRoom(player.id)])
+      this.io.to(this.playerRoom(player.id)).emit('game.started', {
+        initialization: presentInitialization(this.game, player, state),
+      })
+    }
   }
 
   leave(socket: GameSocket): Result<SessionChange, 'NOT_A_MEMBER'> {

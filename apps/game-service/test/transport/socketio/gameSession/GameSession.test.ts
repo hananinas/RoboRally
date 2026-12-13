@@ -1,7 +1,7 @@
 import { PROGRAMMING_DURATION_MS } from '@robo-rally/game-events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBoard, createGame } from '@/domain/game/index'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_ID } from '../../../fixtures/boardLayouts.ts'
 import { createTestSocketServer } from '../../../gameServerTestHelper.ts'
@@ -25,12 +25,12 @@ describe('GameSession at the programming deadline', () => {
     io = createTestSocketServer()
     session = new GameSession(io, createGame(createBoard(EMPTY_MAP_LAYOUT), 'Deadline game'), createFakeGameRepository(), TEST_MAP_ID)
     const seated = [0, 1].map((index) => ({ index, player: session.game.addPlayer()._unsafeUnwrap() }))
-    session.addSeats(seated.map(({ index, player }) => ({
+    session.attach(seated.map(({ index, player }) => ({
       user: { userId: `user-${index}`, username: `Player ${index}` },
       player,
-      connectionId: `connection-${index}`,
       robotDesignId: 'tank',
       colorHex: '#e55f5f',
+      socket: { id: `connection-${index}`, join: vi.fn() } as unknown as GameSocket,
     })))
     const [submitter, waiter] = seated.map(({ player }) => player)
     session.game.submitProgram(submitter.id, submitter.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()

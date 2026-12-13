@@ -10,7 +10,6 @@ import {
 import { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { LobbySession, type ConnectedLobbyMember } from '@/transport/socketio/LobbySession'
-import { presentInitialization } from '@/transport/socketio/presenters/gamePresenter'
 import { presentLobby, presentLobbySummary } from '@/transport/socketio/presenters/lobbyPresenter'
 import { logError } from '@/logger'
 
@@ -184,26 +183,14 @@ export function handleLeaveLobby(
 function startGame(context: SocketContext, lobbySession: LobbySession, connectedMembers: ConnectedLobbyMember[]) {
   const { lobby, map } = lobbySession
   const game = createGame(map.board, lobby.name)
-  const seats = connectedMembers.map(({ user, robotDesignId, colorHex, socket }) => {
+  const assignments = connectedMembers.map(({ user, robotDesignId, colorHex, socket }) => {
     const player = game.addPlayer()
     if (player.isErr()) throw new Error(player.error)
-    return { socket, assignment: { user, player: player.value, robotDesignId, colorHex, connectionId: socket.id } }
+    return { user, player: player.value, robotDesignId, colorHex, socket }
   })
   const gameSession = new GameSession(context.io, game, context.gameRepository, map.id)
-  gameSession.addSeats(seats.map(({ assignment }) => assignment))
-  const state = gameSession.publicState()
-  const seatedMembers = seats.map(({ socket, assignment }) => ({
-    user: assignment.user,
-    player: assignment.player,
-    socket,
-    initialization: presentInitialization(game, assignment.player, state),
-  }))
-  for (const seatedMember of seatedMembers) {
-    for (const room of [gameSession.publicRoom, gameSession.playerRoom(seatedMember.player.id)]) {
-      void seatedMember.socket.join(room)
-    }
-  }
-  return { gameSession, seatedMembers }
+  gameSession.attach(assignments)
+  return { gameSession, assignments }
 }
 
 export function handleStartLobby(
@@ -212,7 +199,6 @@ export function handleStartLobby(
   payload: EmptyRequest,
   acknowledge: (result: LobbyStartResult) => void,
 ): void {
-  const { io } = context
   withValidatedRequest({
     socket, command: 'lobby.start', schema: emptyRequestSchema, payload, acknowledge,
     resolve: (user) => {
@@ -224,14 +210,11 @@ export function handleStartLobby(
       return ok({ lobbySession, connectedMembers: connectedResult.value })
     },
     run: ({ lobbySession, connectedMembers }, ack) => {
-      const { gameSession, seatedMembers } = startGame(context, lobbySession, connectedMembers)
-      for (const seatedMember of seatedMembers) lobbySession.leaveRoom(seatedMember.socket)
-      context.membershipRegistry.promoteLobbyToGame(lobbySession, gameSession, seatedMembers.map((seatedMember) => seatedMember.user.userId))
-      for (const seatedMember of seatedMembers) {
-        io.to(gameSession.playerRoom(seatedMember.player.id)).emit('game.started', {
-          initialization: seatedMember.initialization,
-        })
-      }
+      const { gameSession, assignments } = startGame(context, lobbySession, connectedMembers)
+      for (const { socket: seated } of assignments) lobbySession.leaveRoom(seated)
+      context.membershipRegistry.promoteLobbyToGame(
+        lobbySession, gameSession, assignments.map(({ user }) => user.userId),
+      )
       ack({ outcome: 'STARTED', gameId: gameSession.game.id })
     },
   })
