@@ -6,11 +6,14 @@ import { Registers } from '@/domain/game/Registers'
 import type { Robot } from '@/domain/game/Robot'
 import { orientationOf, type Position } from '@/domain/game/spatial'
 
+// 2016 Game Guide: every player starts the game with five energy cubes.
+export const STARTING_ENERGY = 5
+
 export class Player {
   #hand: readonly Card[] = []
   #registers = Registers.empty()
   private completedCheckpoint = 0
-  #energy = 0
+  #energy = STARTING_ENERGY
 
   constructor(
     readonly id: PlayerId,

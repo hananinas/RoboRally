@@ -172,7 +172,7 @@ Has an ID and its direction. Robot does not know its position or which Tile it o
 
 # Player
 
-Has an assigned Robot, an unordered hand of cards, five ordered register slots, and an energy reserve that starts at 0. A five-card program is submitted through Game, which writes it to the registers.
+Has an assigned Robot, an unordered hand of cards, five ordered register slots, and an energy reserve that starts at the rulebook's 5. A five-card program is submitted through Game, which writes it to the registers.
 
 # Cards
 

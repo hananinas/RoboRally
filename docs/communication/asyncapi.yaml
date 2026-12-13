@@ -550,7 +550,7 @@ components:
                   - playerId: 00000000-0000-4000-8000-000000000002
                     username: Dane
                     lastCheckpoint: 0
-                    energy: 0
+                    energy: 5
                     programSubmitted: false
                     upgradeDone: false
                     connected: true
@@ -2093,9 +2093,9 @@ components:
       type: integer
       minimum: 0
       description: >-
-        Energy cubes in a player's reserve. Every player starts with 0 (a house rule:
-        the rulebook starts with 5). Gained from energy tiles and Power Up cards;
-        nothing spends energy until upgrades are implemented.
+        Energy cubes in a player's reserve. Every player starts with 5, as the rulebook
+        gives them. Gained from energy tiles and Power Up cards; nothing spends energy
+        until upgrades are implemented.
 
     CheckpointsResolved:
       type: object

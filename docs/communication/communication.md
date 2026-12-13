@@ -374,7 +374,7 @@ Source: [figures/board-effects.mmd](figures/board-effects.mmd)
 
 #### Energy
 
-Some tiles are energy tiles (`Tile.type` `ENERGY`). Each starts the game with one energy cube, shown by `energyCube: true`. Players start with 0 energy, a house rule: the rulebook gives each player 5. `PlayerState.energy` holds a player's current energy, so reconnecting players see it too.
+Some tiles are energy tiles (`Tile.type` `ENERGY`). Each starts the game with one energy cube, shown by `energyCube: true`. Every player starts with the 5 energy the rulebook gives them. `PlayerState.energy` holds a player's current energy, so reconnecting players see it too.
 
 The `ENERGY` step lists every robot that took a cube that register (2016 Game Guide, pages 8 and 13):
 

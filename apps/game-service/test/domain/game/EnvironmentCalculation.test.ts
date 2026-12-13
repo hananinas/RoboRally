@@ -45,7 +45,7 @@ describe('environment calculations', () => {
     expect(calculateEnergy(snapshot)).toEqual({
       kind: 'ENERGY', robotsOnEnergyTiles: [{ playerId: 'player-3', position: position(3) }],
     })
-    expect(players[2].energy).toBe(0)
+    expect(players[2].energy).toBe(5)
     expect(players[0].robot.direction).toBe(Direction.NORTH)
     expect(robotPlacements.positionOf('robot-0')).toEqual(position(0))
     expect(players[1].lastCheckpoint).toBe(0)

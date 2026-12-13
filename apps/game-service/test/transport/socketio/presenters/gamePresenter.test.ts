@@ -93,12 +93,12 @@ describe('game presenter', () => {
 
   it('presents each player energy in the public player state', () => {
     const { game, player } = createGameWithPlayer()
-    expect(presentPlayerState(game, player, 'Red', true).energy).toBe(0)
+    expect(presentPlayerState(game, player, 'Red', true).energy).toBe(5)
 
     player.gainEnergy()
     player.gainEnergy()
 
-    expect(presentPlayerState(game, player, 'Red', true)).toMatchObject({ playerId: player.id, energy: 2 })
+    expect(presentPlayerState(game, player, 'Red', true)).toMatchObject({ playerId: player.id, energy: 7 })
   })
 
   it('serializes pushed robots and reboots, in order, alongside the acting robot', () => {

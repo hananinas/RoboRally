@@ -149,11 +149,11 @@ describe('activation scheduler', () => {
 
     // The tile's cube in register 1, a bank cube in register 5, nothing in between.
     expect(events().filter(({ name }) => name === 'environment.stepResolved').map(({ payload }) => payload))
-      .toEqual([['TILE', 1], ['BANK', 2]].map(([source, energy]) => ({
+      .toEqual([['TILE', 6], ['BANK', 7]].map(([source, energy]) => ({
         gameId: game.id, kind: 'ENERGY',
         energyCollected: [{ playerId: player.id, position: { x: 0, y: 1 }, source, energy }],
       })))
-    expect(player.energy).toBe(2)
+    expect(player.energy).toBe(7)
   })
 
   it('broadcasts each blue move before the next action and omits empty conveyor passes', () => {
