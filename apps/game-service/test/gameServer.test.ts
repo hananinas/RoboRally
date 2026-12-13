@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { resolveRobotAction } from './activationTestHelper.js'
 import { submitProgramSchema, type Instruction, type VotesChanged } from '@robo-rally/game-events'
 import type { ClientToServerEvents, CardsDealt, GameWon, RobotActionResolved, GameInitialization, PlayerConnectionChanged, EnvironmentStepResolved, ServerToClientEvents } from '@robo-rally/game-events'
@@ -62,6 +63,7 @@ describe('started game membership over Socket.IO', () => {
     layout?: BoardLayout
   }): void {
     vi.spyOn(GameFactory, 'createGame').mockImplementationOnce((_board, name) => new Game({
+      id: randomUUID(),
       board: createBoard({ ...(options.layout ?? EMPTY_MAP_LAYOUT), startTiles: options.startTiles }),
       players: [],
       deck: options.deck ?? DECK_INSTRUCTIONS,

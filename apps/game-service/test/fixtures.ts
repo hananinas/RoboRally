@@ -44,12 +44,17 @@ export function createTestGame(options: {
   deck?: readonly Instruction[]
   name?: string
 }): Game {
-  return new Game({
+  const game = new Game({
+    id: randomUUID(),
     board: options.board,
     players: options.players ?? [],
     deck: options.deck ?? DECK_INSTRUCTIONS,
     name: options.name ?? 'Test game',
   })
+  for (const { player } of options.players ?? []) {
+    if (player.hand.length === 0) player.drawHand()
+  }
+  return game
 }
 
 export function createTestPlacement(

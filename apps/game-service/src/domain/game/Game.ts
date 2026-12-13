@@ -5,7 +5,8 @@ import { effects, ORIENTATIONS, type CardDecision, type DecisionGroup, type Rebo
 import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
-import type { GameSnapshot } from '@/domain/game/GameSnapshot'
+import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
+import type { GameSnapshot, PlayerSnapshot } from '@/domain/game/GameSnapshot'
 import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
 import { Player } from '@/domain/game/Player'
 import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
@@ -14,7 +15,7 @@ import { RobotPlacements } from '@/domain/game/RobotPlacements'
 import { Roster } from '@/domain/game/Roster'
 import { Direction, neighbour, opposite, orientationOf, samePosition, type Position } from '@/domain/game/spatial'
 import { RebootTile } from '@/domain/game/board/Tile'
-import { PositiveInteger, UnsignedInteger } from '@/numbers'
+import { Integer, PositiveInteger, UnsignedInteger } from '@/numbers'
 import {
   GameLifecycle,
   type AbortError,
@@ -131,7 +132,16 @@ export type PlayerPlacement = Readonly<{
   position: Position
 }>
 
+export type RestoreOptions = Readonly<{
+  id: GameId
+  name: string
+  board: Board
+  completedRounds: number
+  players: readonly PlayerSnapshot[]
+}>
+
 export type GameOptions = Readonly<{
+  id: GameId
   board: Board
   players: readonly PlayerPlacement[]
   // Composition of each private deck created by addPlayer.
@@ -163,6 +173,7 @@ export class Game {
   private readonly cancelledRobotIds = new Set<RobotId>()
 
   constructor({
+    id,
     board,
     players,
     deck,
@@ -172,14 +183,28 @@ export class Game {
       throw new RangeError('The deck must contain at least five cards')
     }
 
-    this.id = randomUUID()
+    this.id = id
     this.board = board
     this.robotPlacements = new RobotPlacements(board)
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
     this.deck = [...deck]
     for (const { player, position } of players) this.robotPlacements.place(player.robot.id, position)
-    this.dealInitialHands()
+  }
+
+  static restore({ id, name, board, completedRounds, players }: RestoreOptions): Game {
+    const game = new Game({
+      id,
+      name,
+      board,
+      deck: DECK_INSTRUCTIONS,
+      players: players.map((state) => ({
+        player: Player.restore(state),
+        position: { x: Integer(state.position.x), y: Integer(state.position.y) },
+      })),
+    })
+    game.#completedRounds = completedRounds
+    return game
   }
 
   get lastActivePhase(): GamePhase {
@@ -745,13 +770,6 @@ export class Game {
       this.decisionState = { group: this.decisionState!.group, answer }
       return ok(undefined)
     })
-  }
-
-  private dealInitialHands(): void {
-    for (const player of this.players) {
-      if (player.hand.length === 0) player.drawHand()
-      player.resetRegisters()
-    }
   }
 
   private dealNewHands(): void {

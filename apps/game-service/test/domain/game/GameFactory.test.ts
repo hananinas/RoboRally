@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { resolveRobotAction } from '../../activationTestHelper.js'
 import { Integer } from '@/numbers'
 import { submitProgramSchema } from '@robo-rally/game-events'
@@ -10,6 +11,7 @@ import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.t
 // A real map with its start tiles replaced, so a robot can begin where the test needs it.
 function gameStartingAt(layout: BoardLayout, start: readonly [x: number, y: number]): Game {
   return new Game({
+    id: randomUUID(),
     board: createBoard({ ...layout, startTiles: [start] }),
     players: [],
     deck: DECK_INSTRUCTIONS,

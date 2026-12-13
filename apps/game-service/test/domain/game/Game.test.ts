@@ -69,30 +69,6 @@ describe('Game programming', () => {
     expect(player.hand).toHaveLength(6)
   })
 
-  it('resets existing register state for every player at the initial deal', () => {
-    const board = createTestBoard(createEmptyTileGrid(2, 2), { x: Integer(1), y: Integer(1), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(1) }, [{ x: Integer(0), y: Integer(0) }, { x: Integer(1), y: Integer(0) }])
-    const deck = Array.from({ length: 5 }, (_, index) => new Card(`left-${index}`, 'TURN_LEFT'))
-    const placements = [0, 1].map((index) => {
-      const placement = createTestPlacement({ x: Integer(index), y: Integer(0) }, {
-        id: `player-${index}`, direction: Direction.EAST, deck: new Deck(deck),
-      })
-      const { player } = placement
-      if (index === 0) player.drawHand()
-      player.updateRegisters([deck[0], deck[1], deck[2], deck[3], deck[4]])
-      return placement
-    })
-    const players = placements.map(({ player }) => player)
-
-    const game = createTestGame({ board, players: placements, deck: instructionsOf(deck) })
-
-    for (const player of players) {
-      expect(player.registers.slots).toEqual([null, null, null, null, null])
-      expect(game.registerViewsFor(player)).toEqual(emptyViews)
-      expect(player.hand).toHaveLength(deck.length)
-      expect(player.hand).toEqual(expect.arrayContaining(deck))
-    }
-  })
-
   it('preserves the selected order and enters activation after a valid submission', () => {
     const { player, deck, game } = createGame()
     const program = [deck[5], deck[0], deck[3], deck[2], deck[1]]

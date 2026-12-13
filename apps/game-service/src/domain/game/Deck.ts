@@ -19,6 +19,12 @@ export class Deck {
     return new Deck(instructions.map((instruction) => new Card(randomUUID(), instruction)))
   }
 
+  static restore({ drawPile, discardPile }: DeckSnapshot): Deck {
+    const deck = new Deck(drawPile.map((card) => new Card(card.id, card.instruction)))
+    deck.#discardPile = discardPile.map((card) => new Card(card.id, card.instruction))
+    return deck
+  }
+
   get snapshot(): DeckSnapshot {
     return {
       drawPile: this.#drawPile.map(cardSnapshot),

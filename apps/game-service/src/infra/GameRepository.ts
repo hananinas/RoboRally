@@ -10,7 +10,7 @@ export type StoredSeat = Readonly<{
   username: string
   colorHex: string
   robotDesignId: RobotDesignId
-  player: Omit<PlayerSnapshot, 'robotId'>
+  player: PlayerSnapshot
 }>
 
 export type StoredGame = Readonly<{
