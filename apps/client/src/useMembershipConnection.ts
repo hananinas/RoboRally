@@ -7,6 +7,22 @@ import useGameSocket, { ACKNOWLEDGEMENT_TIMEOUT_MS } from './useGameSocket.ts'
 const MEMBERSHIP_CONFLICT_RETRY_MS = 500
 const MAX_MEMBERSHIP_CONFLICT_RETRIES = 10
 
+function useReferenceList<T>(path: string, needed: boolean): readonly T[] {
+  const [listed, setListed] = useState<readonly T[]>([])
+
+  useEffect(() => {
+    if (listed.length > 0) return
+    const pending = new AbortController()
+    void fetch(path, { signal: pending.signal })
+      .then((response) => response.ok ? response.json() as Promise<readonly T[]> : undefined)
+      .then((fetched) => { if (fetched) setListed(fetched) })
+      .catch(() => {})
+    return () => pending.abort()
+  }, [path, needed, listed.length])
+
+  return listed
+}
+
 export default function useMembershipConnection() {
   const connection = useGameSocket()
   const { socket } = connection
@@ -20,8 +36,11 @@ export default function useMembershipConnection() {
   const [lobbies, setLobbies] = useState<readonly LobbySummary[]>([])
   const [maps, setMaps] = useState<readonly MapSummary[]>([])
   const [mapsLoaded, setMapsLoaded] = useState(false)
-  const [colors, setColors] = useState<readonly ColorOption[]>([])
-  const [robots, setRobots] = useState<readonly RobotDefinition[]>([])
+  const colors = useReferenceList<ColorOption>('/colors', membership.status === 'waiting')
+  const robots = useReferenceList<RobotDefinition>(
+    '/robots',
+    membership.status === 'waiting' || membership.status === 'joined',
+  )
   const [listError, setListError] = useState<string | null>(null)
   const listAttempt = useRef(0)
 
@@ -114,25 +133,6 @@ export default function useMembershipConnection() {
       else setListError(result.outcome)
     })
   }, [socket])
-
-  useEffect(() => {
-    const pending = new AbortController()
-    void fetch('/colors', { signal: pending.signal })
-      .then((response) => response.ok ? response.json() as Promise<readonly ColorOption[]> : [])
-      .then(setColors)
-      .catch(() => {
-        if (pending.signal.aborted) return
-        setColors([])
-      })
-    void fetch('/robots', { signal: pending.signal })
-      .then((response) => response.ok ? response.json() as Promise<readonly RobotDefinition[]> : [])
-      .then(setRobots)
-      .catch(() => {
-        if (pending.signal.aborted) return
-        setRobots([])
-      })
-    return () => pending.abort()
-  }, [])
 
   useEffect(() => {
     if (membership.status !== 'browsing') return
