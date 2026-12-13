@@ -30,11 +30,11 @@ test('each step carries only its own changes', () => {
     .not.toMatchTypeOf<EnvironmentStepResolved>()
 })
 
-test('energy results name the space, the source and the new total', () => {
+test('energy results name the tile, the source and the new total', () => {
   const result = {
     gameId: 'game',
     kind: 'ENERGY',
-    energyCollected: [{ playerId: 'player', position: { x: 1, y: 2 }, source: 'SPACE', energy: 1 }],
+    energyCollected: [{ playerId: 'player', position: { x: 1, y: 2 }, source: 'TILE', energy: 1 }],
   } satisfies EnvironmentStepResolved
 
   expectTypeOf<ServerToClientEvents['environment.stepResolved']>()
@@ -44,5 +44,5 @@ test('energy results name the space, the source and the new total', () => {
   expectTypeOf<{ gameId: string; kind: 'GEARS'; robots: []; energyCollected: [] }>()
     .not.toMatchTypeOf<EnvironmentStepResolved>()
   expectTypeOf<Extract<EnvironmentStepResolved, { kind: 'ENERGY' }>['energyCollected'][number]['source']>()
-    .toEqualTypeOf<'SPACE' | 'BANK'>()
+    .toEqualTypeOf<'TILE' | 'BANK'>()
 })

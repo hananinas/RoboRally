@@ -26,8 +26,8 @@ export type BoardCell = BoardPoint &
     checkpointNumber?: number
     reboot?: true
     clearanceDirection?: Orientation
-    energySpace?: true
-    // Whether the energy space held its cube when the board was built.
+    energyTile?: true
+    // Whether the energy tile held its cube when the board was built.
     energyCube?: true
   }>
 
@@ -141,7 +141,7 @@ export type BoardAssignments = Readonly<{
   walls?: readonly BoardWallAssignment[]
   checkpoints?: readonly (BoardPoint & { checkpointNumber: number })[]
   rebootTiles?: readonly (BoardPoint & { clearanceDirection?: Orientation })[]
-  energySpaces?: readonly (BoardPoint & { energyCube: boolean })[]
+  energyTiles?: readonly (BoardPoint & { energyCube: boolean })[]
   area: readonly BoardPoint[]
 }>
 
@@ -251,13 +251,13 @@ export function createBoardRenderModel(
     rebootTiles.set(key, clearanceDirection)
   }
 
-  const energySpaces = new Map<string, boolean>()
-  for (const { x, y, energyCube } of assignments.energySpaces ?? []) {
+  const energyTiles = new Map<string, boolean>()
+  for (const { x, y, energyCube } of assignments.energyTiles ?? []) {
     const key = positionKey(x, y)
-    if (energySpaces.has(key) || tiles.has(key) || rebootTiles.has(key) || checkpoints.has(key)) {
-      throw new RangeError(`Invalid energy space assignment for cell ${key}`)
+    if (energyTiles.has(key) || tiles.has(key) || rebootTiles.has(key) || checkpoints.has(key)) {
+      throw new RangeError(`Invalid energy tile assignment for cell ${key}`)
     }
-    energySpaces.set(key, energyCube)
+    energyTiles.set(key, energyCube)
   }
 
   const area = new Set(assignments.area.map(({ x, y }) => positionKey(x, y)))
@@ -275,9 +275,9 @@ export function createBoardRenderModel(
           walls: walls.get(`${x},${y}`) ?? EMPTY_WALLS,
           ...(checkpoints.has(`${x},${y}`) ? { checkpointNumber: checkpoints.get(`${x},${y}`) } : {}),
           ...(rebootTiles.has(`${x},${y}`) ? { reboot: true as const, clearanceDirection: rebootTiles.get(`${x},${y}`) } : {}),
-          ...(energySpaces.has(`${x},${y}`) ? {
-            energySpace: true as const,
-            ...(energySpaces.get(`${x},${y}`) ? { energyCube: true as const } : {}),
+          ...(energyTiles.has(`${x},${y}`) ? {
+            energyTile: true as const,
+            ...(energyTiles.get(`${x},${y}`) ? { energyCube: true as const } : {}),
           } : {}),
         }),
       ),

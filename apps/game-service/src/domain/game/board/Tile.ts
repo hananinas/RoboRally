@@ -110,7 +110,7 @@ export class GearTile extends Tile {
 
 // Holds one energy cube at the start of a game. Whether it still does is game
 // state, kept by Game, since every game on a map shares its Board.
-export class EnergySpaceTile extends Tile {
+export class EnergyTile extends Tile {
   readonly kind = 'ENERGY'
 
   constructor(walls: Iterable<Direction> = []) {

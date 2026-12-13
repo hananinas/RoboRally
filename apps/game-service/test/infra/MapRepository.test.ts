@@ -115,7 +115,7 @@ describe('MapRepository', () => {
       const board = createBoard(layout)
       const listed = (layout.energySpaces ?? []).map(([x, y]) => ({ x, y }))
 
-      expect(board.energySpaces.toSorted((a, b) => a.y - b.y || a.x - b.x), name)
+      expect(board.energyTiles.toSorted((a, b) => a.y - b.y || a.x - b.x), name)
         .toEqual(listed.toSorted((a, b) => a.y - b.y || a.x - b.x))
     }
   })

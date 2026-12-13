@@ -936,12 +936,12 @@ describe('energy', () => {
 
     expect(state.playback.energy).toEqual(new Map([[first, 3], [second, 0]]))
     expect(state.playback.takenEnergyCubes).toEqual(new Set())
-    expect(state.board?.cells.find(({ x, y }) => x === 2 && y === 2)).toMatchObject({ energySpace: true, energyCube: true })
+    expect(state.board?.cells.find(({ x, y }) => x === 2 && y === 2)).toMatchObject({ energyTile: true, energyCube: true })
   })
 
   it('takes the cube and updates the total only once the robot has arrived', () => {
     let state = gameStateReducer(joined(), { type: 'action', action: actions[0] })
-    state = gameStateReducer(state, collected([{ playerId: first, position: { x: 2, y: 2 }, source: 'SPACE', energy: 4 }]))
+    state = gameStateReducer(state, collected([{ playerId: first, position: { x: 2, y: 2 }, source: 'TILE', energy: 4 }]))
     expect(state.playback.energy.get(first)).toBe(3)
     expect(state.playback.takenEnergyCubes.has('2,2')).toBe(false)
 
@@ -960,8 +960,8 @@ describe('energy', () => {
 
   it('ignores energy for unknown players and impossible totals', () => {
     const state = gameStateReducer(joined(), collected([
-      { playerId: 'stranger', position: { x: 2, y: 2 }, source: 'SPACE', energy: 1 },
-      { playerId: second, position: { x: 2, y: 2 }, source: 'SPACE', energy: -1 },
+      { playerId: 'stranger', position: { x: 2, y: 2 }, source: 'TILE', energy: 1 },
+      { playerId: second, position: { x: 2, y: 2 }, source: 'TILE', energy: -1 },
     ]))
 
     expect(state.playback.energy).toEqual(new Map([[first, 3], [second, 0]]))
@@ -990,7 +990,7 @@ describe('energy', () => {
   })
 
   it('shows opponents their energy', () => {
-    const state = gameStateReducer(joined(), collected([{ playerId: second, position: { x: 2, y: 2 }, source: 'SPACE', energy: 1 }]))
+    const state = gameStateReducer(joined(), collected([{ playerId: second, position: { x: 2, y: 2 }, source: 'TILE', energy: 1 }]))
 
     expect(getOtherPlayers(state).map(({ playerId, energy }) => [playerId, energy])).toEqual([[second, 1]])
   })

@@ -32,6 +32,6 @@ export type PlayerSnapshot = Readonly<{
 export type GameSnapshot = Readonly<{
   completedRounds: number
   players: readonly PlayerSnapshot[]
-  // Energy spaces that still hold their cube.
+  // Energy tiles that still hold their cube.
   energyCubes: readonly Readonly<{ x: number; y: number }>[]
 }>

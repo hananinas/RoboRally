@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Direction, EmptyTile, EnergySpaceTile, PitTile, createBoard } from '@/domain/game/index'
+import { Direction, EmptyTile, EnergyTile, PitTile, createBoard } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 
@@ -89,7 +89,6 @@ describe('board factory', () => {
   it.each([
     ['Push panel', { pushPanels: [{ at: [99, 0], direction: Direction.NORTH, activeRegisters: [1] }] }],
     ['Board laser', { boardLasers: [{ at: [0, 99], direction: Direction.NORTH, beams: 1 }] }],
-    ['Energy space', { energySpaces: [[99, 99]] }],
   ] as const)('rejects a %s placed off the board', (what, elements) => {
     expect(() => createBoard({ ...TEST_MAP_LAYOUT, ...elements }))
       .toThrow(new RegExp(`^${what} at .* is outside the board$`))
@@ -106,26 +105,27 @@ describe('board factory', () => {
     expect(board.getTile({ x: Integer(2), y: Integer(1) })).toBeInstanceOf(EmptyTile)
   })
 
-  it('places an energy space on each listed position, keeping its walls', () => {
+  it('places an energy tile on each listed position, keeping its walls', () => {
     const board = createBoard({ ...TEST_MAP_LAYOUT, energySpaces: [[1, 2], [1, 1]] })
 
-    expect(board.getTile({ x: Integer(1), y: Integer(2) })).toBeInstanceOf(EnergySpaceTile)
+    expect(board.getTile({ x: Integer(1), y: Integer(2) })).toBeInstanceOf(EnergyTile)
     expect(board.getTile({ x: Integer(1), y: Integer(1) })).toMatchObject({ kind: 'ENERGY' })
     expect(board.getTile({ x: Integer(1), y: Integer(1) })?.walls).toEqual(new Set([Direction.NORTH, Direction.EAST]))
-    expect(board.energySpaces).toEqual([{ x: 1, y: 1 }, { x: 1, y: 2 }])
+    expect(board.energyTiles).toEqual([{ x: 1, y: 1 }, { x: 1, y: 2 }])
   })
 
-  it('lists no energy spaces for a layout without any', () => {
-    expect(createBoard(TEST_MAP_LAYOUT).energySpaces).toEqual([])
+  it('lists no energy tiles for a layout without any', () => {
+    expect(createBoard(TEST_MAP_LAYOUT).energyTiles).toEqual([])
   })
 
   it.each([
     ['a pit', (layout: typeof TEST_MAP_LAYOUT) => layout.pits[0]],
     ['a checkpoint', (layout: typeof TEST_MAP_LAYOUT) => layout.checkpoints[0]],
     ['a starting tile', (layout: typeof TEST_MAP_LAYOUT) => layout.startTiles[0]],
-  ] as const)('rejects an energy space on %s', (_what, positionIn) => {
+    ['a position off the board', () => [99, 99] as const],
+  ] as const)('rejects an energy tile on %s', (_what, positionIn) => {
     expect(() => createBoard({ ...TEST_MAP_LAYOUT, energySpaces: [positionIn(TEST_MAP_LAYOUT)] }))
-      .toThrow(/^(Energy space|Starting tile) at .* must occupy an empty non-checkpoint board tile$/)
+      .toThrow(/^(Energy tile|Starting tile) at .* must occupy an empty non-checkpoint board tile$/)
   })
 
   it('creates an independent board for each call', () => {

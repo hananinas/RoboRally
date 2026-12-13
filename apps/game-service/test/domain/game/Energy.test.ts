@@ -1,13 +1,13 @@
 import { playRobotAction, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
-import { Card, Direction, EmptyTile, EnergySpaceTile, type Tile } from '@/domain/game/index'
+import { Card, Direction, EmptyTile, EnergyTile, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
 import { Integer } from '@/numbers'
 import { createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
 
 const at = (x: number, y = 1) => ({ x: Integer(x), y: Integer(y) })
 
-// Row 1 is the race lane; the energy spaces sit wherever `lane` puts them.
+// Row 1 is the race lane; the energy tiles sit wherever `lane` puts them.
 function createGame(lane: readonly Tile[], starts: readonly { x: number; direction?: Direction }[] = [{ x: 0 }]) {
   const width = lane.length
   const board = createTestBoard([
@@ -33,14 +33,14 @@ function createGame(lane: readonly Tile[], starts: readonly { x: number; directi
 }
 
 function lane(...energyAt: number[]): Tile[] {
-  return Array.from({ length: 6 }, (_, x) => energyAt.includes(x) ? new EnergySpaceTile() : new EmptyTile())
+  return Array.from({ length: 6 }, (_, x) => energyAt.includes(x) ? new EnergyTile() : new EmptyTile())
 }
 
-describe('energy spaces', () => {
+describe('energy tiles', () => {
   it('start the game holding a cube, and players start with no energy', () => {
     const { board, game, players } = createGame(lane(1, 3))
 
-    expect(board.energySpaces.map((position) => game.hasEnergyCube(position))).toEqual([true, true])
+    expect(board.energyTiles.map((position) => game.hasEnergyCube(position))).toEqual([true, true])
     expect(game.hasEnergyCube(at(2))).toBe(false)
     expect(players[0].energy).toBe(0)
   })
@@ -53,7 +53,7 @@ describe('energy spaces', () => {
     expect(player.energy).toBe(1)
     expect(game.hasEnergyCube(at(1))).toBe(false)
 
-    // Registers 2 to 4 end on the now empty space.
+    // Registers 2 to 4 end on the now empty tile.
     for (let register = 1; register < 4; register++) resolveRobotAction(game)
     expect(player.energy).toBe(1)
   })
@@ -68,8 +68,8 @@ describe('energy spaces', () => {
       type: 'environment', result: {
         kind: 'ENERGY', roundConcluded: false, declaredWinner: null, programmingStarted: false,
         energyCollected: [
-          { playerId: players[0].id, position: at(1), source: 'SPACE', energy: 1 },
-          { playerId: players[1].id, position: at(4), source: 'SPACE', energy: 1 },
+          { playerId: players[0].id, position: at(1), source: 'TILE', energy: 1 },
+          { playerId: players[1].id, position: at(4), source: 'TILE', energy: 1 },
         ],
       },
     })
@@ -86,7 +86,7 @@ describe('energy spaces', () => {
     expect(game.hasEnergyCube(at(1))).toBe(true)
   })
 
-  it('give a cube from the bank to a robot ending the fifth register on an empty space', () => {
+  it('give a cube from the bank to a robot ending the fifth register on an empty tile', () => {
     const { cards: c, game, players: [player] } = createGame(lane(1))
     game.submitProgram(player.id, [c.step, c.left, c.right, c.uturn, c.uturnAgain].map((card) => card.id))._unsafeUnwrap()
     for (let register = 0; register < 4; register++) resolveRobotAction(game)
@@ -105,9 +105,9 @@ describe('energy spaces', () => {
     expect(game.hasEnergyCube(at(1))).toBe(false)
   })
 
-  it('give only the space cube, not a bank cube as well, in the fifth register', () => {
+  it('give only the tile cube, not a bank cube as well, in the fifth register', () => {
     const { cards: c, game, players: [player] } = createGame(lane(4), [{ x: 3 }])
-    // Four turns end facing east again, so register 5 steps onto the full space.
+    // Four turns end facing east again, so register 5 steps onto the full tile.
     game.submitProgram(player.id, [c.left, c.right, c.uturn, c.uturnAgain, c.step].map((card) => card.id))._unsafeUnwrap()
     for (let register = 0; register < 4; register++) resolveRobotAction(game)
     expect(player.energy).toBe(0)
@@ -136,7 +136,7 @@ describe('energy spaces', () => {
     game.submitProgram(player.id, [c.step, c.left, c.right, c.uturn, c.leftAgain].map((card) => card.id))._unsafeUnwrap()
     while (game.requirePhase('activation').isOk()) resolveRobotAction(game)
 
-    // One cube from the space in register 1, one from the bank in register 5.
+    // One cube from the tile in register 1, one from the bank in register 5.
     expect(game.snapshot.energyCubes).toEqual([{ x: 3, y: 1 }])
     expect(game.snapshot.players[0].energy).toBe(2)
   })

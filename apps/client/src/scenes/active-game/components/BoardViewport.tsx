@@ -40,7 +40,7 @@ type BoardViewportProps = Readonly<{
   robots: readonly DisplayRobot[]
   focus?: BoardFocus | null
   celebration?: BoardCelebration | null
-  // Energy spaces, as "x,y", whose cube a robot has taken since the board was built.
+  // Energy tiles, as "x,y", whose cube a robot has taken since the board was built.
   takenEnergyCubes?: ReadonlySet<string>
 }>
 

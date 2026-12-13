@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Direction, EmptyTile, EnergySpaceTile, GearTile, RobotPlacements, type Tile } from '@/domain/game/index'
+import { Direction, EmptyTile, EnergyTile, GearTile, RobotPlacements, type Tile } from '@/domain/game/index'
 import {
   calculateCheckpoints, calculateEnergy, calculateGears, captureEnvironmentSnapshot,
 } from '@/domain/game/environment'
@@ -21,7 +21,7 @@ describe('environment calculations', () => {
   function setup() {
     const board = createBoard([
       new GearTile('CLOCKWISE', [Direction.NORTH]), new EmptyTile([], 1),
-      new EmptyTile(), new EnergySpaceTile(), new EmptyTile(),
+      new EmptyTile(), new EnergyTile(), new EmptyTile(),
     ])
     const robotPlacements = new RobotPlacements(board)
     const players = [0, 1, 3].map((x) => {
@@ -43,7 +43,7 @@ describe('environment calculations', () => {
       kind: 'CHECKPOINTS', checkpointProgress: [{ playerId: 'player-1', lastCheckpoint: 1 }],
     })
     expect(calculateEnergy(snapshot)).toEqual({
-      kind: 'ENERGY', robotsOnEnergySpaces: [{ playerId: 'player-3', position: position(3) }],
+      kind: 'ENERGY', robotsOnEnergyTiles: [{ playerId: 'player-3', position: position(3) }],
     })
     expect(players[2].energy).toBe(0)
     expect(players[0].robot.direction).toBe(Direction.NORTH)

@@ -114,7 +114,7 @@
   animation: reboot-spin var(--pit-respawn-duration) ease-in-out;
 }
 
-/* A robot took this energy space's cube. */
+/* A robot took this energy tile's cube. */
 .board-piece[data-energy-taken] {
   opacity: 0;
   transition: opacity 250ms ease-out;
