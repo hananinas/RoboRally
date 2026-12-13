@@ -98,8 +98,8 @@ describe('reopening a game over Socket.IO', () => {
       ownerUserId: 'red',
     })
     expect(assembly.seats).toEqual([
-      expect.objectContaining({ userId: 'red', lastCheckpoint: 2, connected: true }),
-      expect.objectContaining({ userId: 'blue', lastCheckpoint: 1, connected: false }),
+      expect.objectContaining({ userId: 'red', lastCheckpoint: 2, presence: 'CONNECTED' }),
+      expect.objectContaining({ userId: 'blue', lastCheckpoint: 1, presence: 'ABSENT' }),
     ])
   })
 
@@ -113,8 +113,8 @@ describe('reopening a game over Socket.IO', () => {
 
     expect(second.gameId).toBe(first.gameId)
     expect(second.ownerUserId).toBe('red')
-    expect(second.seats.every((seat) => seat.connected)).toBe(true)
-    expect((await updated).seats.every((seat) => seat.connected)).toBe(true)
+    expect(second.seats.every((seat) => seat.presence === 'CONNECTED')).toBe(true)
+    expect((await updated).seats.every((seat) => seat.presence === 'CONNECTED')).toBe(true)
   })
 
   it('tells a reconnecting member they are in an assembly', async () => {
@@ -197,7 +197,7 @@ describe('reopening a game over Socket.IO', () => {
 
     const assembly = await updated
     expect(assembly.ownerUserId).toBe('blue')
-    expect(assembly.seats.map((seat) => [seat.userId, seat.connected])).toEqual([['red', false], ['blue', true]])
+    expect(assembly.seats.map((seat) => [seat.userId, seat.presence])).toEqual([['red', 'ABSENT'], ['blue', 'CONNECTED']])
     expect(gameRepository.markPlayerLeft).not.toHaveBeenCalled()
   })
 
@@ -211,19 +211,32 @@ describe('reopening a game over Socket.IO', () => {
     expect((await reopen(red)).ownerUserId).toBe('red')
   })
 
-  it('releases the membership of a member who was away when the game was put down', async () => {
+  it('keeps the assembly open for a member who is still on their way back', async () => {
     const red = await connect('red')
     const blue = await connect('blue')
     await reopen(red)
     await reopen(blue)
-    const blueLeft = new Promise<void>((resolve) => red.once('game.assemblyUpdated', () => resolve()))
+    const blueDropped = new Promise<AssemblyView>((resolve) =>
+      red.once('game.assemblyUpdated', ({ assembly }) => resolve(assembly)))
     blue.disconnect()
-    await blueLeft
+
+    expect((await blueDropped).seats.map((seat) => seat.presence)).toEqual(['CONNECTED', 'RECONNECTING'])
 
     expect((await red.emitWithAck('game.detach', {})).outcome).toBe('DETACHED')
-
     const returning = await connect('blue')
-    expect((await returning.emitWithAck('membership.get', {})).outcome).toBe('NO_MEMBERSHIP')
+    expect((await returning.emitWithAck('membership.get', {})).outcome).toBe('IN_ASSEMBLY')
+  })
+
+  it('refuses a start while a seat is being kept for someone coming back', async () => {
+    const red = await connect('red')
+    const blue = await connect('blue')
+    await reopen(red)
+    await reopen(blue)
+    const blueDropped = new Promise<void>((resolve) => red.once('game.assemblyUpdated', () => resolve()))
+    blue.disconnect()
+    await blueDropped
+
+    expect((await red.emitWithAck('game.start', {})).outcome).toBe('MEMBER_RECONNECTING')
   })
 
   it('refuses a back out from someone in no assembly', async () => {

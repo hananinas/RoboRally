@@ -64,6 +64,7 @@ export function handleStartGame(
       const assembly = context.membershipRegistry.getCurrentAssembly(user.userId)
       if (!assembly || assembly.isMember(socket).isErr()) return err({ outcome: 'NOT_A_MEMBER' as const })
       if (assembly.ownerUserId !== user.userId) return err({ outcome: 'NOT_OWNER' as const })
+      if (assembly.anyReconnecting()) return err({ outcome: 'MEMBER_RECONNECTING' as const })
       return ok({ assembly })
     },
     run: ({ assembly }, ack) => {
@@ -92,7 +93,7 @@ export function handleDetachGame(
     },
     run: ({ assembly, user }, ack) => {
       context.membershipRegistry.clearActiveMembership(user.userId)
-      if (assembly.connectedSeats().length === 0) context.membershipRegistry.removeAssembly(assembly.gameId)
+      if (assembly.isUnattended()) context.membershipRegistry.removeAssembly(assembly.gameId)
       ack({ outcome: 'DETACHED' })
     },
   })

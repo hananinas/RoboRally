@@ -16,7 +16,7 @@ export function presentAssembly(assemblySession: AssemblySession): AssemblyView 
       robotDesignId: seat.robotDesignId,
       colorHex: seat.colorHex,
       lastCheckpoint: seat.player.lastCheckpoint,
-      connected: assemblySession.isConnected(seat.userId),
+      presence: assemblySession.presenceOf(seat.userId),
     })),
   }
 }

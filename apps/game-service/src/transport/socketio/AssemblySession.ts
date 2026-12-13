@@ -1,11 +1,14 @@
 import { type Result } from 'neverthrow'
-import type { User } from '@robo-rally/game-events'
+import type { SeatPresence, User } from '@robo-rally/game-events'
 import type { GameId } from '@/domain/game/index'
 import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
+import { logError } from '@/logger'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { Seats } from '@/transport/socketio/seats'
+
+export const RECONNECT_GRACE_MS = 10_000
 
 export type ConnectedAssemblySeat = Readonly<{ seat: StoredSeat; socket: GameSocket }>
 
@@ -15,7 +18,9 @@ export class AssemblySession {
   readonly #io: GameSocketServer
   readonly #room: string
   readonly #seats = new Seats<{ user: User }>()
+  readonly #pendingReturns = new Map<string, ReturnType<typeof setTimeout>>()
   #ownerUserId: string
+  #onUnattended: (() => void) | undefined
 
   constructor(io: GameSocketServer, storedGame: StoredGame, map: CatalogMap, ownerUserId: string) {
     this.#io = io
@@ -36,17 +41,33 @@ export class AssemblySession {
     return this.#ownerUserId
   }
 
+  closeWhenUnattended(onUnattended: () => void): void {
+    this.#onUnattended = onUnattended
+  }
+
   isMember(socket: GameSocket): Result<void, 'NOT_A_MEMBER'> {
     return this.#seats.activeSeat(socket.data.user.userId, socket.id).map(() => undefined)
   }
 
-  isConnected(userId: string): boolean {
+  presenceOf(userId: string): SeatPresence {
     const seat = this.#seats.get(userId)
-    return seat !== undefined && seat.connectionId !== null
+    if (seat !== undefined && seat.connectionId !== null) return 'CONNECTED'
+    return this.#pendingReturns.has(userId) ? 'RECONNECTING' : 'ABSENT'
+  }
+
+  anyReconnecting(): boolean {
+    return this.#pendingReturns.size > 0
+  }
+
+  isUnattended(): boolean {
+    return this.storedGame.seats.every((seat) => this.presenceOf(seat.userId) === 'ABSENT')
   }
 
   attach(socket: GameSocket): Result<void, 'ALREADY_HAS_MEMBERSHIP' | 'INTERNAL_ERROR'> {
-    return this.#seats.bind(socket.data.user.userId, socket.id).map(({ reconnected }) => {
+    const { userId } = socket.data.user
+    return this.#seats.bind(userId, socket.id).map(({ reconnected }) => {
+      this.#stopWaitingFor(userId)
+      if (this.presenceOf(this.#ownerUserId) === 'ABSENT') this.#ownerUserId = userId
       if (!reconnected) return
       void socket.join(this.#room)
       this.#announceAssembly()
@@ -63,7 +84,7 @@ export class AssemblySession {
   }
 
   absentSeats(): readonly StoredSeat[] {
-    return this.storedGame.seats.filter((seat) => this.#seats.requireSocket(this.#io, seat.userId).isErr())
+    return this.storedGame.seats.filter((seat) => this.presenceOf(seat.userId) === 'ABSENT')
   }
 
   leaveRoom(socket: GameSocket): void {
@@ -71,24 +92,42 @@ export class AssemblySession {
   }
 
   markDisconnected(socket: GameSocket): void {
+    const { userId } = socket.data.user
     if (this.isMember(socket).isErr()) return
-    this.#release(socket.data.user.userId)
-  }
-
-  detach(socket: GameSocket): Result<void, 'NOT_A_MEMBER'> {
-    return this.isMember(socket).map(() => {
-      this.leaveRoom(socket)
-      this.#release(socket.data.user.userId)
-    })
-  }
-
-  #release(userId: string): void {
     this.#seats.unbind(userId)
-    if (userId === this.#ownerUserId) this.#passOwnership()
+    this.#pendingReturns.set(userId, setTimeout(() => this.#giveUpWaitingFor(userId), RECONNECT_GRACE_MS).unref())
     this.#announceAssembly()
   }
 
-  #passOwnership(): void {
+  detach(socket: GameSocket): Result<void, 'NOT_A_MEMBER'> {
+    const { userId } = socket.data.user
+    return this.isMember(socket).map(() => {
+      this.leaveRoom(socket)
+      this.#seats.unbind(userId)
+      this.#handOverIfOwnerLeft(userId)
+      this.#announceAssembly()
+    })
+  }
+
+  /** Runs on the reconnect-grace timer: an escaping throw there would take the process down. */
+  #giveUpWaitingFor(userId: string): void {
+    try {
+      this.#pendingReturns.delete(userId)
+      this.#handOverIfOwnerLeft(userId)
+      this.#announceAssembly()
+      if (this.isUnattended()) this.#onUnattended?.()
+    } catch (error) {
+      logError('Failed to give an assembly seat up', error, { gameId: this.gameId, userId })
+    }
+  }
+
+  #stopWaitingFor(userId: string): void {
+    clearTimeout(this.#pendingReturns.get(userId))
+    this.#pendingReturns.delete(userId)
+  }
+
+  #handOverIfOwnerLeft(userId: string): void {
+    if (userId !== this.#ownerUserId) return
     const next = this.#seats.values().find((seat) => seat.connectionId !== null)
     if (next) this.#ownerUserId = next.user.userId
   }

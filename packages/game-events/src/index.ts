@@ -86,5 +86,6 @@ export type {
   PastGamePlayer,
   ReopenResult,
   ResumableGame,
+  SeatPresence,
   StartResult,
 } from './games.js'

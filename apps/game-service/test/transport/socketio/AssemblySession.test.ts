@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { StoredGame } from '@/infra/GameRepository'
 import type { CatalogMap } from '@/maps/MapCatalog'
-import { AssemblySession } from '@/transport/socketio/AssemblySession'
+import { AssemblySession, RECONNECT_GRACE_MS } from '@/transport/socketio/AssemblySession'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { EMPTY_MAP_ID } from '../../fixtures/boardLayouts.ts'
@@ -48,16 +48,21 @@ describe('AssemblySession', () => {
   let io: GameSocketServer
   let map: CatalogMap
   let session: AssemblySession
+  let closed: Mock
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     io = createTestSocketServer()
     map = createFakeMapCatalog().requireMap(EMPTY_MAP_ID)._unsafeUnwrap()
     session = new AssemblySession(io, STORED_GAME, map, 'user-red')
+    closed = vi.fn()
+    session.closeWhenUnattended(closed)
   })
 
   afterEach(() => {
     void io.close()
     vi.restoreAllMocks()
+    vi.useRealTimers()
   })
 
   it('seats every stored member with nobody connected', () => {
@@ -72,8 +77,8 @@ describe('AssemblySession', () => {
       ownerUserId: 'user-red',
     })
     expect(assembly.seats).toEqual([
-      { userId: 'user-red', username: 'name-user-red', robotDesignId: 'tank', colorHex: '#e55f5f', lastCheckpoint: 2, connected: false },
-      { userId: 'user-blue', username: 'name-user-blue', robotDesignId: 'tank', colorHex: '#e55f5f', lastCheckpoint: 1, connected: false },
+      { userId: 'user-red', username: 'name-user-red', robotDesignId: 'tank', colorHex: '#e55f5f', lastCheckpoint: 2, presence: 'ABSENT' },
+      { userId: 'user-blue', username: 'name-user-blue', robotDesignId: 'tank', colorHex: '#e55f5f', lastCheckpoint: 1, presence: 'ABSENT' },
     ])
   })
 
@@ -83,7 +88,7 @@ describe('AssemblySession', () => {
     expect(session.attach(socket)._unsafeUnwrap()).toBeUndefined()
 
     expect(join).toHaveBeenCalledOnce()
-    expect(session.isConnected('user-red')).toBe(true)
+    expect(session.presenceOf('user-red')).toBe('CONNECTED')
     expect(session.isMember(socket).isOk()).toBe(true)
   })
 
@@ -100,7 +105,7 @@ describe('AssemblySession', () => {
     const { socket } = socketFor('user-green', 'connection-green')
 
     expect(session.attach(socket)._unsafeUnwrapErr()).toBe('INTERNAL_ERROR')
-    expect(session.isConnected('user-green')).toBe(false)
+    expect(session.presenceOf('user-green')).toBe('ABSENT')
   })
 
   it('frees the seat when a member disconnects, keeping them on the roster', () => {
@@ -109,26 +114,80 @@ describe('AssemblySession', () => {
 
     session.markDisconnected(socket)
 
-    expect(session.isConnected('user-red')).toBe(false)
+    expect(session.presenceOf('user-red')).toBe('RECONNECTING')
     expect(presentAssembly(session).seats.map((seat) => seat.userId)).toEqual(['user-red', 'user-blue'])
   })
 
-  it('hands ownership to a connected member when the owner disconnects', () => {
+  it('keeps a disconnected owner while their seat is still being kept', () => {
     const { socket: owner } = socketFor('user-red', 'connection-red')
     session.attach(owner)._unsafeUnwrap()
     session.attach(socketFor('user-blue', 'connection-blue').socket)._unsafeUnwrap()
 
     session.markDisconnected(owner)
 
-    expect(session.ownerUserId).toBe('user-blue')
+    expect(session.ownerUserId).toBe('user-red')
+    expect(session.anyReconnecting()).toBe(true)
   })
 
-  it('keeps the owner when nobody else is connected to take over', () => {
+  it('hands ownership on once it stops waiting for the owner', () => {
     const { socket: owner } = socketFor('user-red', 'connection-red')
     session.attach(owner)._unsafeUnwrap()
-
+    session.attach(socketFor('user-blue', 'connection-blue').socket)._unsafeUnwrap()
     session.markDisconnected(owner)
 
-    expect(session.ownerUserId).toBe('user-red')
+    vi.advanceTimersByTime(RECONNECT_GRACE_MS)
+
+    expect(session.presenceOf('user-red')).toBe('ABSENT')
+    expect(session.ownerUserId).toBe('user-blue')
+    expect(session.anyReconnecting()).toBe(false)
+  })
+
+  it('stops waiting for a member who comes back in time', () => {
+    const { socket } = socketFor('user-red', 'connection-red')
+    session.attach(socket)._unsafeUnwrap()
+    session.markDisconnected(socket)
+
+    vi.advanceTimersByTime(RECONNECT_GRACE_MS / 2)
+    session.attach(socket)._unsafeUnwrap()
+    vi.advanceTimersByTime(RECONNECT_GRACE_MS)
+
+    expect(session.presenceOf('user-red')).toBe('CONNECTED')
+    expect(closed).not.toHaveBeenCalled()
+  })
+
+  it('asks to be closed once it stops waiting for the last member', () => {
+    const { socket } = socketFor('user-red', 'connection-red')
+    session.attach(socket)._unsafeUnwrap()
+    session.markDisconnected(socket)
+
+    vi.advanceTimersByTime(RECONNECT_GRACE_MS - 1)
+    expect(closed).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+
+    expect(session.isUnattended()).toBe(true)
+    expect(closed).toHaveBeenCalledOnce()
+  })
+
+  it('does not ask to be closed while another member is still connected', () => {
+    const { socket: red } = socketFor('user-red', 'connection-red')
+    session.attach(red)._unsafeUnwrap()
+    session.attach(socketFor('user-blue', 'connection-blue').socket)._unsafeUnwrap()
+
+    session.markDisconnected(red)
+    vi.advanceTimersByTime(RECONNECT_GRACE_MS)
+
+    expect(session.isUnattended()).toBe(false)
+    expect(closed).not.toHaveBeenCalled()
+  })
+
+  it('takes ownership for a member who attaches while the owner is absent', () => {
+    const { socket: owner } = socketFor('user-red', 'connection-red')
+    session.attach(owner)._unsafeUnwrap()
+    session.markDisconnected(owner)
+    vi.advanceTimersByTime(RECONNECT_GRACE_MS)
+
+    session.attach(socketFor('user-blue', 'connection-blue').socket)._unsafeUnwrap()
+
+    expect(session.ownerUserId).toBe('user-blue')
   })
 })

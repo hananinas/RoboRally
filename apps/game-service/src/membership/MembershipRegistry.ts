@@ -75,6 +75,10 @@ export class MembershipRegistry {
 
   addAssembly(assemblySession: AssemblySession): void {
     this.assembliesById.set(assemblySession.gameId, assemblySession)
+    assemblySession.closeWhenUnattended(() => {
+      if (this.getAssembly(assemblySession.gameId) !== assemblySession) return
+      this.removeAssembly(assemblySession.gameId)
+    })
   }
 
   removeAssembly(gameId: string): void {
@@ -105,7 +109,7 @@ export class MembershipRegistry {
     for (const userId of gameSession.memberUserIds) {
       this.activeMembershipsByUser.set(userId, { kind: 'game', gameId: gameSession.game.id })
     }
-    gameSession.evictWhenIdle(() => {
+    gameSession.closeWhenUnattended(() => {
       if (this.getGame(gameSession.game.id) !== gameSession) return
       this.removeGame(gameSession.game.id)
       gameSession.dispose()

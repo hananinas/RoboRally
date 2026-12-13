@@ -2,7 +2,7 @@ import { PROGRAMMING_DURATION_MS } from '@robo-rally/game-events'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { createBoard, createGame } from '@/domain/game/index'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
-import { GameSession, IDLE_EVICTION_MS } from '@/transport/socketio/gameSession/GameSession'
+import { GameSession, UNATTENDED_GRACE_MS } from '@/transport/socketio/gameSession/GameSession'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_ID } from '../../../fixtures/boardLayouts.ts'
 import { createTestSocketServer } from '../../../gameServerTestHelper.ts'
 import { createFakeGameRepository } from '../../../repositoryTestHelper.ts'
@@ -10,14 +10,14 @@ import { createFakeGameRepository } from '../../../repositoryTestHelper.ts'
 describe('GameSession with nobody connected', () => {
   let io: GameSocketServer
   let session: GameSession
-  let evict: Mock
+  let close: Mock
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     io = createTestSocketServer()
     session = new GameSession(io, createGame(createBoard(EMPTY_MAP_LAYOUT), 'Idle game'), createFakeGameRepository(), TEST_MAP_ID)
-    evict = vi.fn()
-    session.evictWhenIdle(evict)
+    close = vi.fn()
+    session.closeWhenUnattended(close)
   })
 
   afterEach(() => {
@@ -53,31 +53,31 @@ describe('GameSession with nobody connected', () => {
     const [first] = seatTwo()
 
     session.markDisconnected(first)
-    vi.advanceTimersByTime(IDLE_EVICTION_MS)
+    vi.advanceTimersByTime(UNATTENDED_GRACE_MS)
 
-    expect(evict).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
   })
 
-  it('asks to be evicted once every seat has lost its connection', () => {
+  it('asks to be closed once every seat has lost its connection', () => {
     const sockets = seatTwo()
 
     for (const socket of sockets) session.markDisconnected(socket)
 
-    vi.advanceTimersByTime(IDLE_EVICTION_MS - 1)
-    expect(evict).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(UNATTENDED_GRACE_MS - 1)
+    expect(close).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
-    expect(evict).toHaveBeenCalledOnce()
+    expect(close).toHaveBeenCalledOnce()
   })
 
   it('stops asking when a player comes back before the deadline', () => {
     const sockets = seatTwo()
     for (const socket of sockets) session.markDisconnected(socket)
 
-    vi.advanceTimersByTime(IDLE_EVICTION_MS / 2)
+    vi.advanceTimersByTime(UNATTENDED_GRACE_MS / 2)
     session.reattach(sockets[0]!)._unsafeUnwrap()
-    vi.advanceTimersByTime(IDLE_EVICTION_MS)
+    vi.advanceTimersByTime(UNATTENDED_GRACE_MS)
 
-    expect(evict).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
   })
 
   it('cannot fire into a game that has been disposed', () => {
@@ -85,9 +85,9 @@ describe('GameSession with nobody connected', () => {
     for (const socket of sockets) session.markDisconnected(socket)
 
     session.dispose()
-    vi.advanceTimersByTime(IDLE_EVICTION_MS)
+    vi.advanceTimersByTime(UNATTENDED_GRACE_MS)
 
-    expect(evict).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
   })
 })
 

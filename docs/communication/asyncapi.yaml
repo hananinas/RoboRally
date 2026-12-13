@@ -1731,7 +1731,7 @@ components:
       type: object
       additionalProperties: false
       description: One seat in a game being assembled.
-      required: [ userId, username, robotDesignId, colorHex, lastCheckpoint, connected ]
+      required: [ userId, username, robotDesignId, colorHex, lastCheckpoint, presence ]
       properties:
         userId:
           $ref: '#/components/schemas/UserId'
@@ -1744,9 +1744,14 @@ components:
           pattern: '^#[0-9a-f]{6}$'
         lastCheckpoint:
           $ref: '#/components/schemas/LastCheckpoint'
-        connected:
-          description: False while no connection holds the seat.
-          type: boolean
+        presence:
+          type: string
+          enum: [ CONNECTED, RECONNECTING, ABSENT ]
+          description: |
+            CONNECTED: a connection holds the seat.
+            RECONNECTING: no connection holds the seat, and it is being kept while the member comes
+            back. The game cannot be started until they do, or until the wait runs out.
+            ABSENT: nobody is coming back to this seat. Starting the game removes it.
 
     AssemblyView:
       type: object
@@ -1832,9 +1837,11 @@ components:
       properties:
         outcome:
           type: string
-          enum: [ STARTED, NOT_OWNER, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
+          enum: [ STARTED, MEMBER_RECONNECTING, NOT_OWNER, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
       description: |
         STARTED: the game is active again.
+        MEMBER_RECONNECTING: a seat is being kept while its member comes back, so starting would
+        remove someone who is on their way. Wait for their presence to settle.
         NOT_OWNER: only the assembly's owner may start it.
         NOT_A_MEMBER: the sender is not a member of an assembly.
         INVALID_REQUEST: the request did not match the expected shape.

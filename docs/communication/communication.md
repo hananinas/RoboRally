@@ -511,7 +511,9 @@ A game the user left, or was removed from, is in neither list while the others k
 
 `game.reopen {gameId}` loads a game back into memory and makes the sender a member of it, or a member of an assembly another member has already opened. It answers `ASSEMBLING {assembly}`, and every other member of the [public room](#the-public-game-room) receives `game.assemblyUpdated`. A client that reconnects into one is answered `IN_ASSEMBLY` by `membership.get`.
 
-An assembly is lobby-shaped: the roster, each seat-holder's robot design, colour and checkpoint progress, who is connected right now, and how many rounds the game has completed.
+An assembly is lobby-shaped: the roster, each seat-holder's robot design, colour and checkpoint progress, how many rounds the game has completed, and each seat's presence.
+
+Each seat reports a `presence`. `CONNECTED` means someone is holding it. When a connection drops the seat becomes `RECONNECTING` and is kept for a short while; if they return it is `CONNECTED` again, and if they do not it becomes `ABSENT`. An assembly with no seat `CONNECTED` or `RECONNECTING` has nobody left to wait for, so it closes and the game goes back to its seat-holders' resumable lists.
 
 `game.reopen` can also answer:
 
@@ -527,6 +529,8 @@ An assembly is lobby-shaped: the roster, each seat-holder's robot design, colour
 ### Continuing
 
 The owner of an assembly is whoever reopened it, and only the owner may send `game.start {}`. Every seat-holder not connected at that moment is removed from the game: their seat is released and their robot leaves the board.
+
+Because that removal is permanent, a start is refused with `MEMBER_RECONNECTING` while any seat is still being kept for someone on their way back. Once every seat is `CONNECTED` or `ABSENT` the owner decides, and starting leaves the absent ones behind.
 
 The game moves to `active{programming}`, and each remaining player receives `game.started {initialization}` through their own [private room](#the-private-player-room) — the same event a lobby start sends.
 

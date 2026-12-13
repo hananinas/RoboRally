@@ -41,13 +41,15 @@ export type PastGameDetail = Readonly<{
   players: readonly PastGamePlayer[]
 }>
 
+export type SeatPresence = 'CONNECTED' | 'RECONNECTING' | 'ABSENT'
+
 export type AssemblySeat = Readonly<{
   userId: UserId
   username: string
   robotDesignId: RobotDesignId
   colorHex: string
   lastCheckpoint: number
-  connected: boolean
+  presence: SeatPresence
 }>
 
 export type AssemblyView = Readonly<{
@@ -63,7 +65,8 @@ export type AssemblyView = Readonly<{
 export type AssemblyUpdated = Readonly<{ assembly: AssemblyView }>
 
 export type StartResult = Readonly<{
-  outcome: 'STARTED' | 'NOT_OWNER' | 'NOT_A_MEMBER' | 'INVALID_REQUEST' | 'INTERNAL_ERROR'
+  outcome: 'STARTED' | 'MEMBER_RECONNECTING' | 'NOT_OWNER' | 'NOT_A_MEMBER'
+    | 'INVALID_REQUEST' | 'INTERNAL_ERROR'
 }>
 
 export type DetachResult = Readonly<{
