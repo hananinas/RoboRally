@@ -71,8 +71,18 @@ export class AssemblySession {
   }
 
   markDisconnected(socket: GameSocket): void {
-    const { userId } = socket.data.user
     if (this.isMember(socket).isErr()) return
+    this.#release(socket.data.user.userId)
+  }
+
+  detach(socket: GameSocket): Result<void, 'NOT_A_MEMBER'> {
+    return this.isMember(socket).map(() => {
+      this.leaveRoom(socket)
+      this.#release(socket.data.user.userId)
+    })
+  }
+
+  #release(userId: string): void {
     this.#seats.unbind(userId)
     if (userId === this.#ownerUserId) this.#passOwnership()
     this.#announceAssembly()

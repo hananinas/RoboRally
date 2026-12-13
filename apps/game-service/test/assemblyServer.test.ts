@@ -185,6 +185,53 @@ describe('reopening a game over Socket.IO', () => {
     expect((await green.emitWithAck('game.start', {})).outcome).toBe('NOT_A_MEMBER')
   })
 
+  it('keeps the seat when a member backs out, and hands ownership on', async () => {
+    const red = await connect('red')
+    const blue = await connect('blue')
+    await reopen(red)
+    await reopen(blue)
+    const updated = new Promise<AssemblyView>((resolve) =>
+      blue.once('game.assemblyUpdated', ({ assembly }) => resolve(assembly)))
+
+    expect((await red.emitWithAck('game.detach', {})).outcome).toBe('DETACHED')
+
+    const assembly = await updated
+    expect(assembly.ownerUserId).toBe('blue')
+    expect(assembly.seats.map((seat) => [seat.userId, seat.connected])).toEqual([['red', false], ['blue', true]])
+    expect(gameRepository.markPlayerLeft).not.toHaveBeenCalled()
+  })
+
+  it('puts the game down when the last member backs out', async () => {
+    const red = await connect('red')
+    await reopen(red)
+
+    expect((await red.emitWithAck('game.detach', {})).outcome).toBe('DETACHED')
+
+    expect((await red.emitWithAck('membership.get', {})).outcome).toBe('NO_MEMBERSHIP')
+    expect((await reopen(red)).ownerUserId).toBe('red')
+  })
+
+  it('releases the membership of a member who was away when the game was put down', async () => {
+    const red = await connect('red')
+    const blue = await connect('blue')
+    await reopen(red)
+    await reopen(blue)
+    const blueLeft = new Promise<void>((resolve) => red.once('game.assemblyUpdated', () => resolve()))
+    blue.disconnect()
+    await blueLeft
+
+    expect((await red.emitWithAck('game.detach', {})).outcome).toBe('DETACHED')
+
+    const returning = await connect('blue')
+    expect((await returning.emitWithAck('membership.get', {})).outcome).toBe('NO_MEMBERSHIP')
+  })
+
+  it('refuses a back out from someone in no assembly', async () => {
+    const green = await connect('green')
+
+    expect((await green.emitWithAck('game.detach', {})).outcome).toBe('NOT_A_MEMBER')
+  })
+
   it('refuses a user who is already in a lobby', async () => {
     const red = await connect('red')
     const created = await red.emitWithAck('lobby.create', { mapId: TEST_MAP_ID })

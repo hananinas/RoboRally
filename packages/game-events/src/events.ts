@@ -1,6 +1,6 @@
 import type { CreateLobbyRequest, EmptyRequest, LobbyRequest, RobotSelectionRequest, LobbyState, LobbyListResult, LobbyJoinResult, LobbyLeaveResult, LobbyStartResult, RobotSelectionResult } from './lobby.js'
 import type { MembershipResult } from './membership.js'
-import type { AssemblyUpdated, GameRequest, ReopenResult, StartResult } from './games.js'
+import type { AssemblyUpdated, DetachResult, GameRequest, ReopenResult, StartResult } from './games.js'
 import type {
   CardsDealt,
   DecisionResult,
@@ -42,6 +42,7 @@ export interface ClientToServerEvents {
   'membership.get': (payload: EmptyRequest, acknowledge: (result: MembershipResult) => void) => void
   'game.reopen': (payload: GameRequest, acknowledge: (result: ReopenResult) => void) => void
   'game.start': (payload: EmptyRequest, acknowledge: (result: StartResult) => void) => void
+  'game.detach': (payload: EmptyRequest, acknowledge: (result: DetachResult) => void) => void
   'game.vote': (payload: Vote, acknowledge: (result: VoteResult) => void) => void
   'game.leave': (payload: EmptyRequest, acknowledge: (result: LeaveResult) => void) => void
   'game.updateRegisters': (payload: UpdateRegisters, acknowledge: (result: UpdateRegistersResult) => void) => void

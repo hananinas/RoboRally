@@ -66,6 +66,10 @@ export type StartResult = Readonly<{
   outcome: 'STARTED' | 'NOT_OWNER' | 'NOT_A_MEMBER' | 'INVALID_REQUEST' | 'INTERNAL_ERROR'
 }>
 
+export type DetachResult = Readonly<{
+  outcome: 'DETACHED' | 'NOT_A_MEMBER' | 'INVALID_REQUEST' | 'INTERNAL_ERROR'
+}>
+
 export type ReopenResult =
   | Readonly<{ outcome: 'ASSEMBLING'; assembly: AssemblyView }>
   | Readonly<{

@@ -1,7 +1,7 @@
 import { err, ok } from 'neverthrow'
 import {
   emptyRequestSchema, gameRequestSchema,
-  type EmptyRequest, type GameRequest, type ReopenResult, type StartResult, type User,
+  type DetachResult, type EmptyRequest, type GameRequest, type ReopenResult, type StartResult, type User,
 } from '@robo-rally/game-events'
 import { Game, type GameId, type PlayerId } from '@/domain/game/index'
 import { AssemblySession } from '@/transport/socketio/AssemblySession'
@@ -69,11 +69,31 @@ export function handleStartGame(
     run: ({ assembly }, ack) => {
       for (const seat of assembly.absentSeats()) {
         context.gameRepository.markPlayerLeft(assembly.gameId, seat.player.playerId)
-        context.membershipRegistry.clearActiveMembership(seat.userId)
       }
       const gameSession = continueGame(context, assembly)
       context.membershipRegistry.promoteAssemblyToGame(assembly, gameSession)
       ack({ outcome: 'STARTED' })
+    },
+  })
+}
+
+export function handleDetachGame(
+  context: SocketContext,
+  socket: GameSocket,
+  payload: EmptyRequest,
+  acknowledge: (result: DetachResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'game.detach', schema: emptyRequestSchema, payload, acknowledge,
+    resolve: (user) => {
+      const assembly = context.membershipRegistry.getCurrentAssembly(user.userId)
+      if (!assembly) return err({ outcome: 'NOT_A_MEMBER' as const })
+      return assembly.detach(socket).map(() => ({ assembly, user })).mapErr((outcome) => ({ outcome }))
+    },
+    run: ({ assembly, user }, ack) => {
+      context.membershipRegistry.clearActiveMembership(user.userId)
+      if (assembly.connectedSeats().length === 0) context.membershipRegistry.removeAssembly(assembly.gameId)
+      ack({ outcome: 'DETACHED' })
     },
   })
 }

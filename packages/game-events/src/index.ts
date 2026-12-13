@@ -78,6 +78,7 @@ export type {
   AssemblySeat,
   AssemblyUpdated,
   AssemblyView,
+  DetachResult,
   GameEnding,
   GameRequest,
   PastGame,

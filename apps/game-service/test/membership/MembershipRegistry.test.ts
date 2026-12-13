@@ -105,7 +105,6 @@ describe('MembershipRegistry', () => {
 
     expect(registry.getAssembly('game-1')).toBeUndefined()
     expect(registry.getCurrentGame('owner')).toBe(gameSession)
-    expect(registry.getActiveMembership('absent')).toEqual({ kind: 'assembly', gameId: 'game-1' })
-    expect(registry.getCurrentAssembly('absent')).toBeUndefined()
+    expect(registry.getActiveMembership('absent')).toBeUndefined()
   })
 })

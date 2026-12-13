@@ -74,6 +74,11 @@ export class MembershipRegistry {
 
   removeAssembly(gameId: string): void {
     this.assembliesById.delete(gameId)
+    for (const [userId, membership] of this.activeMembershipsByUser) {
+      if (membership.kind === 'assembly' && membership.gameId === gameId) {
+        this.activeMembershipsByUser.delete(userId)
+      }
+    }
   }
 
   promoteAssemblyToGame(assemblySession: AssemblySession, gameSession: GameSession): void {
