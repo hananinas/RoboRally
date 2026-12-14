@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import type { ColorOption } from '@robo-rally/game-events'
 import express from 'express'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { API_ROOT } from '@/config'
 import { createColorRoutes } from '@/transport/http/colorRoutes'
 import { fakeColorRepository } from '../../colorRepositoryTestHelper.ts'
 
@@ -13,9 +14,9 @@ describe('GET /colors', () => {
 
   beforeEach(async () => {
     offered = [{ hex: '#4d8deb', name: 'Blue' }, { hex: '#e55f5f', name: 'Red' }]
-    server = createServer(express().use(createColorRoutes(fakeColorRepository(offered))))
+    server = createServer(express().use(API_ROOT, createColorRoutes(fakeColorRepository(offered))))
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}${API_ROOT}`
   })
 
   afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())))

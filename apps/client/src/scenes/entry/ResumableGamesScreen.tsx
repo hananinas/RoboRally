@@ -1,5 +1,6 @@
 import type { MapSummary, ResumableGame } from '@robo-rally/game-events'
 import { useEffect, useState } from 'react'
+import { fetchJson } from '../../api.ts'
 
 type Props = {
   maps: readonly MapSummary[]
@@ -9,14 +10,18 @@ type Props = {
 
 export default function ResumableGamesScreen({ maps, disabled, onReopen }: Props) {
   const [games, setGames] = useState<readonly ResumableGame[] | null>(null)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    void fetch('/games/resumable')
-      .then((response) => response.ok ? response.json() as Promise<readonly ResumableGame[]> : [])
+    void fetchJson<readonly ResumableGame[]>('/games/resumable')
       .then(setGames)
-      .catch(() => setGames([]))
+      .catch((error: unknown) => {
+        console.error(error)
+        setFailed(true)
+      })
   }, [])
 
+  if (failed) return <p role="alert">Your games could not be loaded. Refresh and try again.</p>
   if (games === null) return <p role="status">Loading your games…</p>
 
   return (

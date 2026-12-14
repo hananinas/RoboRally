@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ColorOption, LobbySummary, MapId, MapSummary, RobotDesign, RobotDesignId, ServerToClientEvents } from '@robo-rally/game-events'
+import { fetchJson, wasAborted, REFERENCE_UNAVAILABLE } from './api.ts'
 import useGameConnection from './scenes/active-game/useGameConnection.ts'
 import { createMembershipState, membershipReducer, type MembershipEvent } from './membershipState.ts'
 import useGameSocket, { ACKNOWLEDGEMENT_TIMEOUT_MS } from './useGameSocket.ts'
@@ -7,18 +8,23 @@ import useGameSocket, { ACKNOWLEDGEMENT_TIMEOUT_MS } from './useGameSocket.ts'
 const MEMBERSHIP_CONFLICT_RETRY_MS = 500
 const MAX_MEMBERSHIP_CONFLICT_RETRIES = 10
 
-function useReferenceList<T>(path: string, neededBy: 'lobby' | 'board' | null): readonly T[] {
+function useReferenceList<T>(
+  path: string, neededBy: 'lobby' | 'board' | null, setFailed: (code: string) => void,
+): readonly T[] {
   const [listed, setListed] = useState<readonly T[]>([])
 
   useEffect(() => {
     if (listed.length > 0) return
     const pending = new AbortController()
-    void fetch(path, { signal: pending.signal })
-      .then((response) => response.ok ? response.json() as Promise<readonly T[]> : undefined)
-      .then((fetched) => { if (fetched) setListed(fetched) })
-      .catch(() => {})
+    void fetchJson<readonly T[]>(path, { signal: pending.signal })
+      .then(setListed)
+      .catch((error: unknown) => {
+        if (wasAborted(pending.signal, error)) return
+        console.error(error)
+        setFailed(REFERENCE_UNAVAILABLE)
+      })
     return () => pending.abort()
-  }, [path, neededBy, listed.length])
+  }, [path, neededBy, listed.length, setFailed])
 
   return listed
 }
@@ -36,10 +42,14 @@ export default function useMembershipConnection() {
   const [lobbies, setLobbies] = useState<readonly LobbySummary[]>([])
   const [maps, setMaps] = useState<readonly MapSummary[]>([])
   const [mapsLoaded, setMapsLoaded] = useState(false)
-  const colors = useReferenceList<ColorOption>('/colors', membership.status === 'waiting' ? 'lobby' : null)
+  const [referenceError, setReferenceError] = useState<string | null>(null)
+  const colors = useReferenceList<ColorOption>(
+    '/colors', membership.status === 'waiting' ? 'lobby' : null, setReferenceError,
+  )
   const robots = useReferenceList<RobotDesign>(
     '/robot-designs',
     membership.status === 'waiting' ? 'lobby' : membership.status === 'joined' ? 'board' : null,
+    setReferenceError,
   )
   const [listError, setListError] = useState<string | null>(null)
   const listAttempt = useRef(0)
@@ -143,15 +153,15 @@ export default function useMembershipConnection() {
     if (membership.status !== 'browsing') return
     refreshLobbies()
     const pendingMaps = new AbortController()
-    void fetch('/maps', { signal: pendingMaps.signal })
-      .then((response) => response.ok ? response.json() as Promise<readonly MapSummary[]> : [])
-      .then((offered) => {
-        setMaps(offered)
+    void fetchJson<readonly MapSummary[]>('/maps', { signal: pendingMaps.signal })
+      .then((fetched) => {
+        setMaps(fetched)
         setMapsLoaded(true)
       })
-      .catch(() => {
-        if (pendingMaps.signal.aborted) return
-        setMaps([])
+      .catch((error: unknown) => {
+        if (wasAborted(pendingMaps.signal, error)) return
+        console.error(error)
+        setReferenceError(REFERENCE_UNAVAILABLE)
         setMapsLoaded(true)
       })
     return () => pendingMaps.abort()
@@ -243,7 +253,7 @@ export default function useMembershipConnection() {
   }
 
   return {
-    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError,
+    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError, referenceError,
     joinLobby, startLobby, leaveMembership, refreshLobbies,
     createLobby,
     selectRobot,

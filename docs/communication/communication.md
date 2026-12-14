@@ -44,9 +44,9 @@ Client and service talk over two channels.
 
 The deciding property is caching. A Socket.IO payload cannot be cached by the browser, so it is re-sent on every reconnect. An HTTP response is cached and revalidated with an `ETag`, sending an empty `304` when nothing has changed. 
 
-The HTTP surface is small — `/auth/*` for the login flow, `GET /maps` and `GET /maps/{mapId}/icon` for the maps, `GET /colors` for the player colours, `GET /robot-designs` for the robot designs, and `GET /games/resumable`, `GET /games/past` and `GET /games/past/{gameId}` for a user's own games — and is defined by [OpenAPI](openapi.yaml).
+The HTTP surface is small — `/api/auth/*` for the login flow, `GET /api/maps` and `GET /api/maps/{mapId}/icon` for the maps, `GET /api/colors` for the player colours, `GET /api/robot-designs` for the robot designs, and `GET /api/games/resumable`, `GET /api/games/past` and `GET /api/games/past/{gameId}` for a user's own games — and is defined by [OpenAPI](openapi.yaml).
 
-The reference routes are anonymous. The `/games` routes are the only ones that need a session, and their responses are marked `private` so no shared cache can hold one user's games.
+The reference routes are anonymous. The `/api/games` routes are the only ones that need a session, and their responses are marked `private` so no shared cache can hold one user's games.
 
 ## Two kinds of message
 
@@ -96,13 +96,13 @@ The Game Service is a **Backend-for-Frontend**: it runs the OpenID Connect flow 
 
 ### Logging in
 
-The client discovers it is unauthenticated by trying to connect: an unauthenticated Socket.IO handshake is rejected with `UNAUTHENTICATED`, and the client responds by navigating the browser to `/auth/login`.
+The client discovers it is unauthenticated by trying to connect: an unauthenticated Socket.IO handshake is rejected with `UNAUTHENTICATED`, and the client responds by navigating the browser to `/api/auth/login`.
 
-`GET /auth/login` starts the Authorization Code flow with PKCE. The service generates a code verifier and a random `state`, stores both in transaction cookies scoped to `/auth/callback` and valid for five minutes, then redirects to Hydra with the code challenge.
+`GET /api/auth/login` starts the Authorization Code flow with PKCE. The service generates a code verifier and a random `state`, stores both in transaction cookies scoped to `/api/auth/callback` and valid for five minutes, then redirects to Hydra with the code challenge.
 
 Hydra redirects to the login app, a separate application that collects the credentials and verifies them against Kratos. Credentials are only ever entered there, never in the game client.
 
-Hydra redirects the browser to `/auth/callback` with an authorization code. The service matches the `state` and verifier from the transaction cookies, exchanges the code for tokens, and reads `sub` and `preferred_username` from the ID token claims. It creates a server-side session holding the ID and refresh tokens, clears the transaction cookies, sets the session cookie, and redirects back to the game client.
+Hydra redirects the browser to `/api/auth/callback` with an authorization code. The service matches the `state` and verifier from the transaction cookies, exchanges the code for tokens, and reads `sub` and `preferred_username` from the ID token claims. It creates a server-side session holding the ID and refresh tokens, clears the transaction cookies, sets the session cookie, and redirects back to the game client.
 
 ![BFF token boundary](figures/bff-token-boundary.svg)
 
@@ -124,7 +124,7 @@ Source: [figures/session-renewal.mmd](figures/session-renewal.mmd)
 
 ### Logging out
 
-`GET /auth/logout` destroys the server-side session and clears the session cookie. If a session was live, the service redirects to Hydra's end-session endpoint so the identity provider session ends too, and the browser is returned to the login screen.
+`GET /api/auth/logout` destroys the server-side session and clears the session cookie. If a session was live, the service redirects to Hydra's end-session endpoint so the identity provider session ends too, and the browser is returned to the login screen.
 
 ![Logout sequence](figures/auth-logout.svg)
 
@@ -161,9 +161,9 @@ Each entry in `lobbies` is a summary rather than a full lobby: `{lobbyId, name, 
 
 The maps, the colours and the robots are served via [HTTP](#two-channels):
 
-- `GET /maps` lists every map, retired ones included, and `GET /maps/{mapId}/icon` serves one map's picker icon. A lobby may only be created on a map whose `retired` is false.
-- `GET /colors` lists the colours a member may choose from, each `{hex, name}`.
-- `GET /robot-designs` lists the robot designs a member may choose from, each with its name and the artwork it is drawn from.
+- `GET /api/maps` lists every map, retired ones included, and `GET /api/maps/{mapId}/icon` serves one map's picker icon. A lobby may only be created on a map whose `retired` is false.
+- `GET /api/colors` lists the colours a member may choose from, each `{hex, name}`.
+- `GET /api/robot-designs` lists the robot designs a member may choose from, each with its name and the artwork it is drawn from.
 
 ### Creating or joining a lobby
 
@@ -433,7 +433,7 @@ If the service hits a failure it cannot recover from, the game moves straight to
 The server broadcasts this to the [public room](#the-public-game-room) with `game.aborted {gameId}`. See [Errors and rejections](#errors-and-rejections) for the full payload.
 
 ### Abandoning
-A game whose last player leaves moves to `abandoned`, from either `active` or `paused`. Nobody is left to tell, so no message is broadcast. It is game ending and permanent: the game appears under `GET /games/past` with `ending: ABANDONED` and cannot be reopened.
+A game whose last player leaves moves to `abandoned`, from either `active` or `paused`. Nobody is left to tell, so no message is broadcast. It is game ending and permanent: the game appears under `GET /api/games/past` with `ending: ABANDONED` and cannot be reopened.
 
 ### Leaving a game
 
@@ -502,8 +502,8 @@ The service saves a game whenever a round's programming phase opens, once that r
 
 Two [HTTP](#two-channels) requests list the signed-in user's own games:
 
-- `GET /games/resumable` — unfinished games the user holds a seat in but is not a member of.
-- `GET /games/past` — games they held a seat in that have finished or been aborted.
+- `GET /api/games/resumable` — unfinished games the user holds a seat in but is not a member of.
+- `GET /api/games/past` — games they held a seat in that have finished or been aborted.
 
 A game the user left, or was removed from, is in neither list while the others keep playing it, and in the past list once it ends.
 

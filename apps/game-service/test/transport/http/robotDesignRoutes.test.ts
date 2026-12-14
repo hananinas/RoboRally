@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import type { RobotDesign } from '@robo-rally/game-events'
 import express from 'express'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { API_ROOT } from '@/config'
 import { createRobotDesignRoutes } from '@/transport/http/robotDesignRoutes'
 import { FAKE_ROBOT_DESIGNS, fakeRobotDesignRepository } from '../../robotDesignRepositoryTestHelper.ts'
 
@@ -13,9 +14,9 @@ describe('GET /robot-designs', () => {
 
   beforeEach(async () => {
     listed = [...FAKE_ROBOT_DESIGNS]
-    server = createServer(express().use(createRobotDesignRoutes(fakeRobotDesignRepository(listed))))
+    server = createServer(express().use(API_ROOT, createRobotDesignRoutes(fakeRobotDesignRepository(listed))))
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}${API_ROOT}`
   })
 
   afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())))

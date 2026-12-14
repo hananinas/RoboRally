@@ -308,14 +308,14 @@ const httpServer = createServer(async (request, response) => {
     send(200, { ready: true })
     return
   }
-  if (url.pathname === '/robot-designs') {
+  if (url.pathname === '/api/robot-designs') {
     send(200, [
       { id: 'fork-clamp', name: 'Fork Clamp', sprite: robotSheet('0 0 84 84', '<rect x="22" y="28" width="40" height="38" rx="4" fill="var(--robot-colour)" />'), previewSize: 150, retired: false },
       { id: 'tank', name: 'Tank', sprite: robotSheet('0 0 57 87', '<rect x="16" y="35" width="26" height="41" rx="3" fill="var(--robot-colour)" />'), previewSize: 175, retired: false },
     ])
     return
   }
-  if (url.pathname === '/colors') {
+  if (url.pathname === '/api/colors') {
     send(200, [
       { hex: '#4d8deb', name: 'Blue' },
       { hex: '#4caf70', name: 'Green' },
@@ -326,7 +326,7 @@ const httpServer = createServer(async (request, response) => {
     ])
     return
   }
-  if (url.pathname === '/maps') {
+  if (url.pathname === '/api/maps') {
     send(200, [
       {
         id: EMPTY_MAP_ID, name: 'Empty Map', difficulty: 'Beginner', gameLength: 'Short',
@@ -339,7 +339,7 @@ const httpServer = createServer(async (request, response) => {
     ])
     return
   }
-  const icon = /^\/maps\/([^/]+)\/icon$/.exec(url.pathname)
+  const icon = /^\/api\/maps\/([^/]+)\/icon$/.exec(url.pathname)
   if (icon) {
     const svg = mapSvg[icon[1]]
     if (!svg) {

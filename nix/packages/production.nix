@@ -110,7 +110,7 @@ let
 
             payload=$(${pkgs.jq}/bin/jq -n \
               --arg secret "$OAUTH_CLIENT_SECRET" \
-              --arg redirect "$PUBLIC_ORIGIN/auth/callback" \
+              --arg redirect "$PUBLIC_ORIGIN/api/auth/callback" \
               --arg postLogout "$PUBLIC_ORIGIN/" \
               '{
                 client_id: "game-service",
@@ -197,7 +197,7 @@ let
             export PORT="$GAME_PORT"
             export HYDRA_ISSUER_URL="$PUBLIC_ORIGIN/ory/hydra/"
             export OAUTH_CLIENT_ID="game-service"
-            export AUTH_CALLBACK_URL="$PUBLIC_ORIGIN/auth/callback"
+            export AUTH_CALLBACK_URL="$PUBLIC_ORIGIN/api/auth/callback"
             export POST_LOGOUT_REDIRECT_URL="$PUBLIC_ORIGIN/"
             export KRATOS_SETTINGS_URL="$PUBLIC_ORIGIN/ory/ui/settings"
             export NODE_EXTRA_CA_CERTS="$CADDY_DATA_DIR/pki/authorities/local/root.crt"

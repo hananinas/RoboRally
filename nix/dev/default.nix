@@ -15,6 +15,10 @@ let
     inherit pkgs;
   };
 
+  diagramPackages = import ./diagrams.nix {
+    inherit pkgs;
+  };
+
   pnpm = pkgs.writeShellScriptBin "pnpm" ''
     exec ${nodejs}/bin/npm exec --yes --package=pnpm@10.9.0 -- pnpm "$@"
   '';
@@ -40,7 +44,7 @@ let
         ++ pkgs.lib.optionals withBackend [ pkgs.process-compose pkgs.kratos pkgs.ory-hydra pkgs.mailpit pkgs.mkcert pkgs.nss.tools pkgs.caddy pkgs.xdg-utils ]
         ++ pkgs.lib.optionals withAsyncapi asyncapiPackages
         ++ pkgs.lib.optionals withOpenapi openapiPackages
-        ++ pkgs.lib.optionals withDiagrams [ pkgs.plantuml-c4 pkgs.mermaid-cli ]
+        ++ pkgs.lib.optionals withDiagrams diagramPackages
         ++ pkgs.lib.optionals withEditor [ editor ]
         ++ pkgs.lib.optionals withBrowser [ pkgs.firefox ];
 
@@ -87,6 +91,10 @@ in {
 
   openapi = pkgs.mkShell {
     packages = openapiPackages;
+  };
+
+  diagrams = pkgs.mkShell {
+    packages = diagramPackages;
   };
 
   # Full project environment with the optional project editor.

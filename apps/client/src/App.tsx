@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
+import { API_ROOT, REFERENCE_UNAVAILABLE } from './api.ts'
 import ActiveGame from './scenes/active-game/ActiveGame.tsx'
 import AssemblyScreen from './scenes/entry/AssemblyScreen.tsx'
 import { RobotSpriteProvider } from './robotSprites.tsx'
@@ -29,24 +30,25 @@ function errorMessage(code: string): string {
     case 'GAME_NOT_FOUND': return 'That game is no longer available. Refresh and try again.'
     case 'MEMBER_RECONNECTING': return 'A player is reconnecting. Wait for them before continuing.'
     case 'NOT_OWNER': return 'Only the player who reopened the game can continue it.'
+    case REFERENCE_UNAVAILABLE: return 'Some game data could not be loaded. Refresh and try again.'
     default: return 'The request could not be completed. Please try again.'
   }
 }
 
 function App() {
   const {
-    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError,
+    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError, referenceError,
     createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, retrySync, selectRobot,
     reopenGame, startAssembly,
   } = useMembershipConnection()
   const [tab, setTab] = useState<EntryTab>('lobbies')
 
   useEffect(() => {
-    if (connection.status === 'unauthenticated') window.location.href = '/auth/login'
+    if (connection.status === 'unauthenticated') window.location.href = `${API_ROOT}/auth/login`
   }, [connection.status])
 
-  const logout = () => { window.location.href = '/auth/logout' }
-  const openSettings = () => { window.location.href = '/auth/settings' }
+  const logout = () => { window.location.href = `${API_ROOT}/auth/logout` }
+  const openSettings = () => { window.location.href = `${API_ROOT}/auth/settings` }
 
   // Keep the existing game visible while membership.get restores membership after reconnecting.
   if ((membership.status === 'joined' || membership.status === 'resyncing') && membership.user && game.state.assignment) {
@@ -63,7 +65,7 @@ function App() {
 
   const offeredRobots = robots.filter((robot) => !robot.retired)
   const browsing = membership.status === 'browsing' || membership.status === 'joining'
-  const errorCode = ('error' in membership && membership.error) || (browsing && listError)
+  const errorCode = ('error' in membership && membership.error) || referenceError || (browsing && listError)
   const error = errorCode ? errorMessage(errorCode) : connection.error
   let content: ReactNode
   if (membership.status === 'browsing' || membership.status === 'joining') {

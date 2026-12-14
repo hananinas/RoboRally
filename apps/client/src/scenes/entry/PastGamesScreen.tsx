@@ -1,5 +1,6 @@
 import type { MapSummary, PastGame, PastGameDetail } from '@robo-rally/game-events'
 import { useEffect, useState } from 'react'
+import { fetchJson } from '../../api.ts'
 
 function outcome(game: PastGame): string {
   switch (game.ending) {
@@ -15,21 +16,27 @@ function outcome(game: PastGame): string {
 export default function PastGamesScreen({ maps }: { maps: readonly MapSummary[] }) {
   const [games, setGames] = useState<readonly PastGame[] | null>(null)
   const [detail, setDetail] = useState<PastGameDetail | null>(null)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    void fetch('/games/past')
-      .then((response) => response.ok ? response.json() as Promise<readonly PastGame[]> : [])
+    void fetchJson<readonly PastGame[]>('/games/past')
       .then(setGames)
-      .catch(() => setGames([]))
+      .catch((error: unknown) => {
+        console.error(error)
+        setFailed(true)
+      })
   }, [])
 
   function open(gameId: string) {
-    void fetch(`/games/past/${gameId}`)
-      .then((response) => response.ok ? response.json() as Promise<PastGameDetail> : null)
+    void fetchJson<PastGameDetail>(`/games/past/${gameId}`)
       .then(setDetail)
-      .catch(() => setDetail(null))
+      .catch((error: unknown) => {
+        console.error(error)
+        setFailed(true)
+      })
   }
 
+  if (failed) return <p role="alert">Your games could not be loaded. Refresh and try again.</p>
   if (games === null) return <p role="status">Loading your games…</p>
 
   return (

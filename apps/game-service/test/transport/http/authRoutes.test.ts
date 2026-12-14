@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseCookie } from 'cookie'
 import express from 'express'
+import { API_ROOT } from '@/config.ts'
 import { createAuthRoutes } from '@/transport/http/authRoutes.ts'
 import { createSessionStore } from '@/auth/sessionStore.ts'
 import type { OidcClient } from '@/infra/oidcClient.ts'
@@ -22,7 +23,7 @@ describe('GET /auth/login', () => {
 
   beforeAll(async () => {
     server = createServer(
-      express().use(createAuthRoutes({
+      express().use(API_ROOT, createAuthRoutes({
         oidcClient,
         sessionStore: createSessionStore({ oidcClient, refreshBufferSeconds: 60 }),
         kratosSettingsUrl,
@@ -30,7 +31,7 @@ describe('GET /auth/login', () => {
       })),
     )
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}${API_ROOT}`
   })
 
   afterAll(() => {
@@ -61,7 +62,7 @@ describe('GET /auth/login', () => {
     expect(stateInLocation).toBe(cookies.oauth_state)
   })
 
-  it('sets both transaction cookies as HttpOnly, SameSite=Lax, scoped to /auth/callback', async () => {
+  it('sets both transaction cookies as HttpOnly, SameSite=Lax, scoped to the callback', async () => {
     vi.mocked(oidcClient.buildAuthorizationUrl).mockResolvedValue(new URL('https://hydra.test/oauth2/auth'))
 
     const response = await fetch(`${baseUrl}/auth/login`, { redirect: 'manual' })
@@ -71,7 +72,7 @@ describe('GET /auth/login', () => {
     for (const cookie of setCookies) {
       expect(cookie).toMatch(/HttpOnly/i)
       expect(cookie).toMatch(/SameSite=Lax/i)
-      expect(cookie).toMatch(/Path=\/auth\/callback/i)
+      expect(cookie).toMatch(/Path=\/api\/auth\/callback/i)
     }
   })
 
@@ -113,10 +114,10 @@ describe('GET /auth/callback', () => {
 
   beforeAll(async () => {
     server = createServer(
-      express().use(createAuthRoutes({ oidcClient, sessionStore, kratosSettingsUrl, refreshTokenTtlSeconds: 86_400 })),
+      express().use(API_ROOT, createAuthRoutes({ oidcClient, sessionStore, kratosSettingsUrl, refreshTokenTtlSeconds: 86_400 })),
     )
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}${API_ROOT}`
   })
 
   afterAll(() => {
@@ -151,7 +152,7 @@ describe('GET /auth/callback', () => {
 
     expect(response.status).toBe(302)
     expect(response.headers.get('location')).toBe('/')
-    expect(oidcClient.exchangeAuthorizationCode).toHaveBeenCalledWith('/auth/callback?code=abc&state=xyz', {
+    expect(oidcClient.exchangeAuthorizationCode).toHaveBeenCalledWith('/api/auth/callback?code=abc&state=xyz', {
       pkceCodeVerifier: 'verifier-abc',
       expectedState: 'xyz',
     })
@@ -231,10 +232,10 @@ describe('GET /auth/logout', () => {
 
   beforeAll(async () => {
     server = createServer(
-      express().use(createAuthRoutes({ oidcClient, sessionStore, kratosSettingsUrl, refreshTokenTtlSeconds: 86_400 })),
+      express().use(API_ROOT, createAuthRoutes({ oidcClient, sessionStore, kratosSettingsUrl, refreshTokenTtlSeconds: 86_400 })),
     )
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}${API_ROOT}`
   })
 
   afterAll(() => {

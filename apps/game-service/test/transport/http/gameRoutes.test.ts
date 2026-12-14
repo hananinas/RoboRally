@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
 import type { GameLibrary } from '@/infra/GameRepository'
 import { MembershipRegistry } from '@/membership/MembershipRegistry'
+import { API_ROOT } from '@/config'
 import { createGameRoutes } from '@/transport/http/gameRoutes'
 import { authCookieHeader } from '../../authTestHelper.ts'
 
@@ -52,9 +53,9 @@ describe('the game routes', () => {
     })
     membershipRegistry = new MembershipRegistry()
     gameLibrary = createFakeGameLibrary()
-    server = createServer(express().use(createGameRoutes({ gameLibrary, sessionStore, membershipRegistry })))
+    server = createServer(express().use(API_ROOT, createGameRoutes({ gameLibrary, sessionStore, membershipRegistry })))
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}${API_ROOT}`
   })
 
   afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())))

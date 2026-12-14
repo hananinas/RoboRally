@@ -1474,7 +1474,7 @@ components:
       properties:
         robotDesignId:
           $ref: '#/components/schemas/RobotDesignId'
-          description: ID of a robot offered by `GET /robot-designs`.
+          description: ID of a robot offered by `GET /api/robot-designs`.
         colorHex:
           description: One of the offered colours. Omitted to keep the colour already held.
           type: string
@@ -1497,7 +1497,7 @@ components:
       format: uuid
       description: |-
         Names a map without describing it. The catalogue is fetched from
-        GET /maps and the icon from GET /maps/{mapId}/icon. See openapi.yaml.
+        GET /api/maps and the icon from GET /api/maps/{mapId}/icon. See openapi.yaml.
       examples:
         - d04a8035-abc8-4a5e-bffb-18f968043095
     LobbySummary:
@@ -1808,7 +1808,7 @@ components:
         NOT_A_MEMBER: the sender never held a seat in this game.
         NO_LONGER_A_MEMBER: the other members restarted the game without the sender, who was
         removed.
-        GAME_ENDED: the game finished or was aborted; fetch it from GET /games/past/{gameId}.
+        GAME_ENDED: the game finished or was aborted; fetch it from GET /api/games/past/{gameId}.
         ALREADY_HAS_MEMBERSHIP: the sender is already a member of another lobby or game.
         BOARD_UNAVAILABLE: the game's map can no longer be loaded, so it cannot be reopened.
         GAME_NOT_FOUND: unknown game.
@@ -2341,7 +2341,7 @@ components:
     RobotDesignId:
       type: string
       minLength: 1
-      description: ID of a design in the robot catalogue served by GET /robot-designs.
+      description: ID of a design in the robot catalogue served by GET /api/robot-designs.
 
     CardId:
       type: string

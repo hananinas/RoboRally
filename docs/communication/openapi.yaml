@@ -7,8 +7,9 @@ info:
     This document describes the Game Service's HTTP surface
 
 servers:
-  - url: /
-    description: Reached through the same origin as the client.
+  - url: /api
+    description: |-
+      Every path below sits under this prefix. A request to one that is not routed is answered with 404 rather than the client application.
 
 security: []
 
@@ -30,7 +31,7 @@ paths:
       tags: [Authentication]
       summary: Start the Authorization Code flow
       description: |-
-        Issues a `state` and a PKCE code verifier, stores both in transaction cookies scoped to `/auth/callback`, and redirects to Hydra. 
+        Issues a `state` and a PKCE code verifier, stores both in transaction cookies scoped to `/api/auth/callback`, and redirects to Hydra.
         A request that already carries a live session is redirected to the client instead, without starting a new flow.
       responses:
         '302':
@@ -40,7 +41,7 @@ paths:
               schema: { type: string, format: uri }
             Set-Cookie:
               description: |-
-                `oauth_state` and `oauth_verifier`, both `Path=/auth/callback`,
+                `oauth_state` and `oauth_verifier`, both `Path=/api/auth/callback`,
                 `Max-Age=300`, `HttpOnly`, `Secure`, `SameSite=Lax`. Absent when
                 a live session short-circuits the flow.
               schema: { type: string }
@@ -81,9 +82,9 @@ paths:
               schema: { type: string }
               examples:
                 expired:
-                  value: Login session expired or missing. Please try /auth/login again.
+                  value: Login session expired or missing. Please try /api/auth/login again.
                 failed:
-                  value: Login failed. Please try /auth/login again.
+                  value: Login failed. Please try /api/auth/login again.
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -112,7 +113,7 @@ paths:
       summary: Send an authenticated user to their account settings
       description: |-
         Redirects to Kratos' settings page with a `return_to` back to the client. 
-        A request without a live session is redirected to `/auth/login`.
+        A request without a live session is redirected to `/api/auth/login`.
       responses:
         '302':
           description: Redirect to the settings page, or to `/auth/login` when unauthenticated.
@@ -497,6 +498,19 @@ components:
       headers:
         ETag:
           schema: { type: string }
+    NotRouted:
+      description: No endpoint is served at this path.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [NOT_FOUND]
+          example: { error: NOT_FOUND }
 
     Unauthenticated:
       description: No live session.

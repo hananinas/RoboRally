@@ -2,12 +2,13 @@ import express, { type ErrorRequestHandler, type Request, type Router } from 'ex
 import { parseCookie, stringifySetCookie } from 'cookie'
 import { calculatePKCECodeChallenge, randomPKCECodeVerifier, randomState } from 'openid-client'
 import { err, ok, type Result } from 'neverthrow'
+import { API_ROOT } from '@/config'
 import type { OidcClient } from '@/infra/oidcClient'
 import { readSessionCookie } from '@/auth/sessionCookie'
 import { SESSION_COOKIE_NAME, type SessionStore } from '@/auth/sessionStore'
 import { logError, logInfo, logWarn } from '@/logger'
 
-const TRANSACTION_COOKIE_PATH = '/auth/callback'
+const TRANSACTION_COOKIE_PATH = `${API_ROOT}/auth/callback`
 const TRANSACTION_COOKIE_MAX_AGE_SECONDS = 300
 const STATE_COOKIE_NAME = 'oauth_state'
 const VERIFIER_COOKIE_NAME = 'oauth_verifier'
@@ -63,10 +64,10 @@ export function createAuthRoutes({ oidcClient, sessionStore, kratosSettingsUrl, 
       res.setHeader('Set-Cookie', clearTransactionCookies)
       if (result.error === 'MISSING_TRANSACTION_COOKIES') {
         logWarn('Rejected OIDC callback: missing or expired transaction cookies', { url: req.originalUrl })
-        res.status(400).type('text/plain').send('Login session expired or missing. Please try /auth/login again.')
+        res.status(400).type('text/plain').send('Login session expired or missing. Please try /api/auth/login again.')
       } else {
         logError('OIDC callback failed', new Error(result.error), { url: req.originalUrl })
-        res.status(400).type('text/plain').send('Login failed. Please try /auth/login again.')
+        res.status(400).type('text/plain').send('Login failed. Please try /api/auth/login again.')
       }
       return
     }
@@ -103,7 +104,7 @@ export function createAuthRoutes({ oidcClient, sessionStore, kratosSettingsUrl, 
     const { session } = readSessionCookie(req.headers.cookie, sessionStore)
 
     if (!session) {
-      res.redirect('/auth/login')
+      res.redirect(`${API_ROOT}/auth/login`)
       return
     }
 

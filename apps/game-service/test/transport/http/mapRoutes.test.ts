@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http'
 import express from 'express'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { API_ROOT } from '@/config'
 import { MapCatalog } from '@/maps/MapCatalog'
 import { createMapRoutes } from '@/transport/http/mapRoutes'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
@@ -33,9 +34,9 @@ describe('the map routes', () => {
       storedMap({ id: 'retired-map', name: 'Retired Map', layout: EMPTY_MAP_LAYOUT, retiredAt: 1_700_000_000_000 }),
       storedMap({ id: 'bad-icon', name: 'Bad Icon', icon: 'not-a-data-uri' }),
     ]
-    server = createServer(express().use(createMapRoutes(MapCatalog.load(fakeMapRepository(stored)))))
+    server = createServer(express().use(API_ROOT, createMapRoutes(MapCatalog.load(fakeMapRepository(stored)))))
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}${API_ROOT}`
   })
 
   afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())))

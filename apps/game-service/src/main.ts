@@ -1,11 +1,12 @@
 import { createServer } from 'node:http'
 import express from 'express'
-import { parseAppConfig } from '@/config'
+import { API_ROOT, parseAppConfig } from '@/config'
 import { createGameSocketServer } from '@/transport/socketio/gameServer'
 import { createAuthRoutes } from '@/transport/http/authRoutes'
 import { createColorRoutes } from '@/transport/http/colorRoutes'
 import { createGameRoutes } from '@/transport/http/gameRoutes'
 import { createMapRoutes } from '@/transport/http/mapRoutes'
+import { createNotFoundRoutes } from '@/transport/http/notFoundRoutes'
 import { createColorRepository } from '@/infra/ColorRepository'
 import { createRobotDesignRepository } from '@/infra/RobotDesignRepository'
 import { createRobotDesignRoutes } from '@/transport/http/robotDesignRoutes'
@@ -35,16 +36,17 @@ const gameRepository = createGameRepository(database)
 const membershipRegistry = new MembershipRegistry()
 
 const httpApp = express()
-httpApp.use(createAuthRoutes({
+httpApp.use(API_ROOT, createAuthRoutes({
   oidcClient,
   sessionStore,
   kratosSettingsUrl: config.kratosSettingsUrl,
   refreshTokenTtlSeconds: config.refreshTokenTtlSeconds,
 }))
-httpApp.use(createMapRoutes(mapCatalog))
-httpApp.use(createColorRoutes(colorRepository))
-httpApp.use(createRobotDesignRoutes(robotDesignRepository))
-httpApp.use(createGameRoutes({ gameLibrary: gameRepository, sessionStore, membershipRegistry }))
+httpApp.use(API_ROOT, createMapRoutes(mapCatalog))
+httpApp.use(API_ROOT, createColorRoutes(colorRepository))
+httpApp.use(API_ROOT, createRobotDesignRoutes(robotDesignRepository))
+httpApp.use(API_ROOT, createGameRoutes({ gameLibrary: gameRepository, sessionStore, membershipRegistry }))
+httpApp.use(API_ROOT, createNotFoundRoutes())
 httpServer.on('request', httpApp)
 
 const io = createGameSocketServer({
