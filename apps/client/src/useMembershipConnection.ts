@@ -42,7 +42,7 @@ export default function useMembershipConnection() {
   const [lobbies, setLobbies] = useState<readonly LobbySummary[]>([])
   const [maps, setMaps] = useState<readonly MapSummary[]>([])
   const [mapsLoaded, setMapsLoaded] = useState(false)
-  const [assemblingByGameId, setAssemblingByGameId] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const [assembledByGameId, setAssembledByGameId] = useState<ReadonlyMap<string, number>>(new Map())
   const [referenceError, setReferenceError] = useState<string | null>(null)
   const colors = useReferenceList<ColorOption>(
     '/colors', membership.status === 'waiting' ? 'lobby' : null, setReferenceError,
@@ -105,19 +105,17 @@ export default function useMembershipConnection() {
     }
     const assemblyUpdated: ServerToClientEvents['game.assemblyUpdated'] = ({ assembly }) => {
       if (socket.connected) dispatch({ type: 'assembly-updated', assembly })
-    }
-    const assemblyOpened: ServerToClientEvents['game.assemblyOpened'] = ({ gameId }) => {
-      setAssemblingByGameId((known) => new Map(known).set(gameId, true))
+      const connected = assembly.seats.filter((seat) => seat.presence === 'CONNECTED').length
+      setAssembledByGameId((known) => new Map(known).set(assembly.gameId, connected))
     }
     const assemblyClosed: ServerToClientEvents['game.assemblyClosed'] = ({ gameId }) => {
-      setAssemblingByGameId((known) => new Map(known).set(gameId, false))
+      setAssembledByGameId((known) => new Map(known).set(gameId, 0))
     }
     socket.on('disconnect', disconnected)
     socket.on('connect', connected)
     socket.on('game.started', started)
     socket.on('lobby.updated', updated)
     socket.on('game.assemblyUpdated', assemblyUpdated)
-    socket.on('game.assemblyOpened', assemblyOpened)
     socket.on('game.assemblyClosed', assemblyClosed)
     return () => {
       socket.off('disconnect', disconnected)
@@ -125,7 +123,6 @@ export default function useMembershipConnection() {
       socket.off('game.started', started)
       socket.off('lobby.updated', updated)
       socket.off('game.assemblyUpdated', assemblyUpdated)
-      socket.off('game.assemblyOpened', assemblyOpened)
       socket.off('game.assemblyClosed', assemblyClosed)
       generation.current += 1
     }
@@ -265,7 +262,7 @@ export default function useMembershipConnection() {
 
   return {
     connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError, referenceError,
-    assemblingByGameId,
+    assembledByGameId,
     joinLobby, startLobby, leaveMembership, refreshLobbies,
     createLobby,
     selectRobot,

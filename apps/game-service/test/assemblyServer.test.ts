@@ -1,6 +1,6 @@
 import { err, ok } from 'neverthrow'
 import type {
-  AssemblyClosed, AssemblyOpened, AssemblyView,
+  AssemblyClosed, AssemblyUpdated, AssemblyView,
   ClientToServerEvents, GameInitialization, ServerToClientEvents,
 } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
@@ -118,19 +118,17 @@ describe('reopening a game over Socket.IO', () => {
     expect((await updated).seats.every((seat) => seat.presence === 'CONNECTED')).toBe(true)
   })
 
-  it('tells the other seat-holders an assembly opened, and the opener nothing', async () => {
+  it('tells the seat-holders who are not in the assembly how many are waiting', async () => {
     const blue = await connect('blue')
-    const opened = new Promise<AssemblyOpened>((resolve) => blue.once('game.assemblyOpened', resolve))
+    const updated = new Promise<AssemblyUpdated>((resolve) => blue.once('game.assemblyUpdated', resolve))
     const red = await connect('red')
-    const openerHeard = vi.fn()
-    red.on('game.assemblyOpened', openerHeard)
 
     await reopen(red)
 
-    expect(await opened).toEqual({
-      gameId: GAME_ID, name: 'Friday night', mapId: TEST_MAP_ID, openedByUsername: 'red',
-    })
-    expect(openerHeard).not.toHaveBeenCalled()
+    const { assembly } = await updated
+    expect(assembly.gameId).toBe(GAME_ID)
+    expect(assembly.seats.filter((seat) => seat.presence === 'CONNECTED').map((seat) => seat.userId))
+      .toEqual(['red'])
   })
 
   it('tells the other seat-holders when the assembly closes', async () => {

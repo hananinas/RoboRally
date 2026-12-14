@@ -76,7 +76,6 @@ export type { MembershipResult } from './membership.js'
 export { gameRequestSchema } from './games.js'
 export type {
   AssemblyClosed,
-  AssemblyOpened,
   AssemblySeat,
   AssemblyUpdated,
   AssemblyView,

@@ -1,7 +1,7 @@
 import type { CreateLobbyRequest, EmptyRequest, LobbyRequest, RobotSelectionRequest, LobbyState, LobbyListResult, LobbyJoinResult, LobbyLeaveResult, LobbyStartResult, RobotSelectionResult } from './lobby.js'
 import type { MembershipResult } from './membership.js'
 import type {
-  AssemblyClosed, AssemblyOpened, AssemblyUpdated, DetachResult, GameRequest, ReopenResult, StartResult,
+  AssemblyClosed, AssemblyUpdated, DetachResult, GameRequest, ReopenResult, StartResult,
 } from './games.js'
 import type {
   CardsDealt,
@@ -60,7 +60,6 @@ export interface ServerToClientEvents {
   'lobby.updated': (payload: { lobby: LobbyState }) => void
   'game.started': (payload: { initialization: GameInitialization }) => void
   'game.assemblyUpdated': (payload: AssemblyUpdated) => void
-  'game.assemblyOpened': (payload: AssemblyOpened) => void
   'game.assemblyClosed': (payload: AssemblyClosed) => void
   'game.registersChanged': (payload: RegistersChanged) => void
   'game.votesChanged': (payload: VotesChanged) => void

@@ -70,7 +70,7 @@ There are four kinds.
 
 ### The user room
 
-`user:{userId}` holds every connection that user has open. It carries news about games they hold a seat in but are not attached to: `game.assemblyOpened` when another seat-holder reopens one, and `game.assemblyClosed` once that assembly is gone.
+`user:{userId}` holds every connection that user has open. It carries news about games they hold a seat in but are not attached to: `game.assemblyUpdated` whenever an assembly for one of them opens or a seat's presence changes, and `game.assemblyClosed` once that assembly is gone.
 
 ### The lobby room
 
@@ -515,7 +515,7 @@ A game the user left, or was removed from, is in neither list while the others k
 
 `game.reopen {gameId}` loads a game back into memory and makes the sender a member of it, or a member of an assembly another member has already opened. It answers `ASSEMBLING {assembly}`, and every other member of the [public room](#the-public-game-room) receives `game.assemblyUpdated`. A client that reconnects into one is answered `IN_ASSEMBLY` by `membership.get`.
 
-Opening an assembly also sends `game.assemblyOpened` to every seat-holder who is not in it, through their [user room](#the-user-room), and `game.assemblyClosed` follows once it is gone.
+`game.assemblyUpdated` also reaches every seat-holder who is not in the assembly, through their [user room](#the-user-room). `game.assemblyClosed` follows there once the assembly is gone.
 
 An assembly is lobby-shaped: the roster, each seat-holder's robot design, colour and checkpoint progress, how many rounds the game has completed, and each seat's presence.
 

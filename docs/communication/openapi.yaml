@@ -395,7 +395,7 @@ components:
         assembling:
           type: boolean
           description: |-
-            True while another seat-holder has the game open in an assembly. Live state, so it is current as of this response; `game.assemblyOpened` and `game.assemblyClosed` carry later changes.
+            True while another seat-holder has the game open in an assembly. Live state, so it is current as of this response; `game.assemblyUpdated` and `game.assemblyClosed` carry later changes.
 
     PastGame:
       type: object

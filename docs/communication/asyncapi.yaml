@@ -136,8 +136,8 @@ channels:
       userId:
         description: Authenticated identity
     messages:
-      assemblyOpened:
-        $ref: '#/components/messages/AssemblyOpened'
+      assemblyUpdated:
+        $ref: '#/components/messages/AssemblyUpdated'
       assemblyClosed:
         $ref: '#/components/messages/AssemblyClosed'
 
@@ -617,12 +617,6 @@ components:
       name: game.assemblyUpdated
       payload:
         $ref: '#/components/schemas/AssemblyUpdated'
-    AssemblyOpened:
-      name: game.assemblyOpened
-      description: |
-        Sent to each seat-holder of the game who is not in the assembly, when one is opened.
-      payload:
-        $ref: '#/components/schemas/AssemblyOpened'
     AssemblyClosed:
       name: game.assemblyClosed
       description: |
@@ -1799,21 +1793,6 @@ components:
       properties:
         assembly:
           $ref: '#/components/schemas/AssemblyView'
-
-    AssemblyOpened:
-      type: object
-      additionalProperties: false
-      description: A game the recipient holds a seat in has been reopened by another seat-holder.
-      required: [ gameId, name, mapId, openedByUsername ]
-      properties:
-        gameId:
-          $ref: '#/components/schemas/GameId'
-        name:
-          type: string
-        mapId:
-          $ref: '#/components/schemas/MapId'
-        openedByUsername:
-          $ref: '#/components/schemas/Username'
 
     AssemblyClosed:
       type: object

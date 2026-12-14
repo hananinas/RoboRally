@@ -113,13 +113,6 @@ export class AssemblySession {
     if (next) this.#ownerUserId = next.user.userId
   }
 
-  announceOpened(openedByUsername: string): void {
-    const payload = {
-      gameId: this.gameId, name: this.storedGame.name, mapId: this.map.id, openedByUsername,
-    }
-    for (const room of this.#absentHolderRooms()) this.#io.to(room).emit('game.assemblyOpened', payload)
-  }
-
   announceClosed(): void {
     const payload = { gameId: this.gameId }
     for (const room of this.#absentHolderRooms()) this.#io.to(room).emit('game.assemblyClosed', payload)
@@ -132,6 +125,8 @@ export class AssemblySession {
   }
 
   #announceAssembly(): void {
-    this.#io.to(this.#room).emit('game.assemblyUpdated', { assembly: presentAssembly(this) })
+    const payload = { assembly: presentAssembly(this) }
+    this.#io.to(this.#room).emit('game.assemblyUpdated', payload)
+    for (const room of this.#absentHolderRooms()) this.#io.to(room).emit('game.assemblyUpdated', payload)
   }
 }

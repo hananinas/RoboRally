@@ -38,7 +38,7 @@ function errorMessage(code: string): string {
 function App() {
   const {
     connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError, referenceError,
-    assemblingByGameId,
+    assembledByGameId,
     createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, retrySync, selectRobot,
     reopenGame, startAssembly,
   } = useMembershipConnection()
@@ -78,7 +78,7 @@ function App() {
         onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies}
       />}
       {tab === 'resumable' && <ResumableGamesScreen
-        maps={maps} assemblingByGameId={assemblingByGameId}
+        maps={maps} assembledByGameId={assembledByGameId}
         disabled={busy || connection.status !== 'connected'} onReopen={reopenGame}
       />}
       {tab === 'past' && <PastGamesScreen maps={maps} />}

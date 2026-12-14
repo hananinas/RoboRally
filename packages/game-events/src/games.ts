@@ -64,13 +64,6 @@ export type AssemblyView = Readonly<{
 
 export type AssemblyUpdated = Readonly<{ assembly: AssemblyView }>
 
-export type AssemblyOpened = Readonly<{
-  gameId: GameId
-  name: string
-  mapId: MapId
-  openedByUsername: string
-}>
-
 export type AssemblyClosed = Readonly<{ gameId: GameId }>
 
 export type StartResult = Readonly<{
