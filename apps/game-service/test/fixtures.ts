@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Instruction } from '@robo-rally/game-events'
 import type { Card } from '@/domain/game/Card'
-import { Deck } from '@/domain/game/Deck'
+import { Deck, HAND_SIZE } from '@/domain/game/Deck'
 import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
 import { Game } from '@/domain/game/Game'
-import type { PlayerSnapshot } from '@/domain/game/GameSnapshot'
+import { cardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
 import { initialGame } from '@/domain/game/initialGame'
 import { Board, type Antenna } from '@/domain/game/board/Board'
 import { Player } from '@/domain/game/Player'
@@ -63,11 +63,13 @@ export function createTestPlayerSnapshot(
   overrides: Partial<{ id: string; direction: Direction; deck: Deck }> = {},
 ): PlayerSnapshot {
   const deck = overrides.deck ?? Deck.fromTemplate(DECK_INSTRUCTIONS)
+  const hand = deck.draw(HAND_SIZE)
   return {
     playerId: overrides.id ?? randomUUID(),
     position: { x: position.x, y: position.y },
     orientation: orientationOf(overrides.direction ?? Direction.NORTH),
     lastCheckpoint: 0,
+    hand: hand.map(cardSnapshot),
     deck: deck.snapshot,
   }
 }

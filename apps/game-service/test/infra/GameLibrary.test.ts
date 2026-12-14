@@ -18,6 +18,7 @@ function seatFor(playerId: string, userId: string, username: string): StoredSeat
       position: { x: 1, y: 2 },
       orientation: 'NORTH',
       lastCheckpoint: userId === ME ? 3 : 1,
+      hand: [{ id: `hand-${playerId}`, instruction: 'MOVE_1' }],
       deck: { drawPile: [], discardPile: [] },
     },
   }

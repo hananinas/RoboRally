@@ -111,7 +111,7 @@ describe('activation scheduler', () => {
   it('records the round with dealt hands once the upgrade phase ends', () => {
     const { game, events } = createGame('gear')
     const recordedHands: number[] = []
-    onRoundConcluded.mockImplementation(() => recordedHands.push(game.players[0]!.hand.length))
+    onRoundConcluded.mockImplementation(() => recordedHands.push(game.snapshot.players[0]!.hand.length))
     scheduler.scheduleNextAction()
     vi.runAllTimers()
     expect(events().at(-1)?.name).toBe('upgrade.started')

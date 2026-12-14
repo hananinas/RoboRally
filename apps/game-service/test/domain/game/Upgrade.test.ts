@@ -161,14 +161,14 @@ describe('Game upgrade phase', () => {
     expect(game.players).toEqual([])
   })
 
-  it('empties hands during the upgrade phase and deals new ones after it', () => {
+  it('snapshots empty hands during the upgrade phase and dealt hands after it', () => {
     const { game, players } = createTwoPlayerGame()
     playRound(game, players)
-    expect(players.map((player) => player.hand)).toEqual([[], []])
+    expect(game.snapshot.players.map((player) => player.hand)).toEqual([[], []])
     expect(game.snapshot.completedRounds).toBe(1)
 
     for (const player of players) game.markUpgradeDone(player.id)._unsafeUnwrap()
-    expect(players.map((player) => player.hand.length)).toEqual([HAND_SIZE, HAND_SIZE])
+    expect(game.snapshot.players.map((player) => player.hand.length)).toEqual([HAND_SIZE, HAND_SIZE])
   })
 
   it('does not enter the upgrade phase when the last register wins the game', () => {

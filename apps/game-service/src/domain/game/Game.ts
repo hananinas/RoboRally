@@ -179,12 +179,11 @@ export class Game {
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
     for (const { player, position } of players) this.robotPlacements.place(player.robot.id, position)
-    this.openProgrammingPhase()
   }
 
   static fromSnapshot({ id, name, board, snapshot }: RestoreOptions): Game {
-    for (const { deck } of snapshot.players) {
-      if (deck.drawPile.length + deck.discardPile.length < REGISTER_COUNT) {
+    for (const { hand, deck } of snapshot.players) {
+      if (hand.length + deck.drawPile.length + deck.discardPile.length < REGISTER_COUNT) {
         throw new RangeError(`Every player must hold at least ${REGISTER_COUNT} cards`)
       }
     }
@@ -455,7 +454,8 @@ export class Game {
 
   private startProgrammingPhase(): GameProgress {
     this.lifecycle.enterPhase(GAME_PHASES.PROGRAMMING)
-    this.openProgrammingPhase()
+    this.dealNewHands()
+    this.upgradeDonePlayerIds.clear()
     return { ...NO_PROGRESS, programmingStarted: true }
   }
 
@@ -758,12 +758,11 @@ export class Game {
     })
   }
 
-  private openProgrammingPhase(): void {
+  private dealNewHands(): void {
     for (const player of this.players) {
       player.drawHand()
       player.resetRegisters()
     }
-    this.upgradeDonePlayerIds.clear()
   }
 
   private startActivationPhase(): void {

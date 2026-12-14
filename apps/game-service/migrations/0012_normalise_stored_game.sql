@@ -39,7 +39,7 @@ CREATE TABLE card (
     'MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN',
     'AGAIN', 'SANDBOX_ROUTINE', 'WEASEL_ROUTINE', 'SPEED_ROUTINE', 'REPEAT_ROUTINE'
   )),
-  pile TEXT NOT NULL CHECK (pile IN ('draw', 'discard'))
+  pile TEXT NOT NULL CHECK (pile IN ('hand', 'draw', 'discard'))
 ) STRICT;
 
 CREATE INDEX card_by_player ON card (player_id);

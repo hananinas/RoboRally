@@ -25,6 +25,7 @@ function seatFor(playerId: string, overrides: SeatOverrides = {}): StoredSeat {
       position: overrides.position ?? { x: 1, y: 2 },
       orientation: overrides.orientation ?? 'NORTH',
       lastCheckpoint: overrides.lastCheckpoint ?? 0,
+      hand: [{ id: `hand-${playerId}`, instruction: 'MOVE_1' }],
       deck: {
         drawPile: [{ id: `draw-${playerId}`, instruction: 'TURN_LEFT' }],
         discardPile: [{ id: `discard-${playerId}`, instruction: 'U_TURN' }],
@@ -94,6 +95,7 @@ describe('GameRepository', () => {
     expect(cardRows('red')).toEqual([
       { card_id: 'discard-red', instruction: 'U_TURN', pile: 'discard' },
       { card_id: 'draw-red', instruction: 'TURN_LEFT', pile: 'draw' },
+      { card_id: 'hand-red', instruction: 'MOVE_1', pile: 'hand' },
     ])
   })
 
@@ -174,7 +176,7 @@ describe('GameRepository', () => {
     expect(rows[0]).toMatchObject({ player_id: 'blue', position_x: 1, position_y: 2, left_at: expect.any(Number) })
     expect(rows[1]).toMatchObject({ player_id: 'red', position_x: 5, position_y: 6, left_at: null })
     expect(cardRows('blue')).toEqual([])
-    expect(cardRows('red')).toHaveLength(2)
+    expect(cardRows('red')).toHaveLength(3)
   })
 
   describe('loadGame', () => {
@@ -244,7 +246,8 @@ describe('GameRepository', () => {
     expect(cardRows('red')).toEqual([
       { card_id: 'discard-red', instruction: 'U_TURN', pile: 'discard' },
       { card_id: 'draw-red', instruction: 'TURN_LEFT', pile: 'draw' },
+      { card_id: 'hand-red', instruction: 'MOVE_1', pile: 'hand' },
     ])
-    expect(database.prepare('SELECT COUNT(*) AS total FROM card').get()!.total).toBe(4)
+    expect(database.prepare('SELECT COUNT(*) AS total FROM card').get()!.total).toBe(6)
   })
 })

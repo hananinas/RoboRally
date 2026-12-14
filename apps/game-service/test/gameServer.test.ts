@@ -73,13 +73,18 @@ describe('started game membership over Socket.IO', () => {
       board: createBoard({ ...(options.layout ?? EMPTY_MAP_LAYOUT), startTiles: options.startTiles }),
       snapshot: {
         completedRounds: 0,
-        players: options.startTiles.map(([x, y]) => ({
-          playerId: randomUUID(),
-          position: { x, y },
-          orientation: 'NORTH',
-          lastCheckpoint: 0,
-          deck: Deck.fromTemplate(options.deck ?? DECK_INSTRUCTIONS).snapshot,
-        })),
+        players: options.startTiles.map(([x, y]) => {
+          const deck = Deck.fromTemplate(options.deck ?? DECK_INSTRUCTIONS)
+          const hand = deck.draw(HAND_SIZE)
+          return {
+            playerId: randomUUID(),
+            position: { x, y },
+            orientation: 'NORTH' as const,
+            lastCheckpoint: 0,
+            hand: hand.map((card) => ({ id: card.id, instruction: card.instruction })),
+            deck: deck.snapshot,
+          }
+        }),
       },
     }))
   }

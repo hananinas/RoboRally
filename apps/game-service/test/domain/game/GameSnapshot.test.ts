@@ -5,7 +5,7 @@ import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { resolveRobotAction } from '../../activationTestHelper.ts'
 
 function heldCardIds(player: PlayerSnapshot): Set<string> {
-  return new Set([...player.deck.drawPile, ...player.deck.discardPile].map((card) => card.id))
+  return new Set([...player.hand, ...player.deck.drawPile, ...player.deck.discardPile].map((card) => card.id))
 }
 
 function newGame(board: Board, playerCount: number): Game {
@@ -22,7 +22,7 @@ function playOneRound(game: Game): void {
 }
 
 describe('Game.fromSnapshot', () => {
-  it('rebuilds a game holding the same cards, dealt into a fresh hand', () => {
+  it('rebuilds a game that snapshots identically', () => {
     const board = createBoard(EMPTY_MAP_LAYOUT)
     const game = newGame(board, 2)
     playOneRound(game)
@@ -34,9 +34,7 @@ describe('Game.fromSnapshot', () => {
     expect(restored.id).toBe(game.id)
     expect(restored.name).toBe(game.name)
     expect(restored.board).toBe(board)
-    expect(restored.snapshot.completedRounds).toBe(snapshot.completedRounds)
-    expect(restored.snapshot.players.map(heldCardIds)).toEqual(snapshot.players.map(heldCardIds))
-    for (const player of restored.players) expect(player.hand).toHaveLength(HAND_SIZE)
+    expect(restored.snapshot).toEqual(snapshot)
   })
 
   it('rebuilds a game its players can go on playing', () => {

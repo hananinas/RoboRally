@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Card } from '@/domain/game/Card'
+import { Card } from '@/domain/game/Card'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
 import { cardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
 import type { PlayerId } from '@/domain/game/ids'
@@ -21,6 +21,7 @@ export class Player {
   static restore(state: PlayerSnapshot): Player {
     const robot = new Robot(randomUUID(), directionOf(state.orientation))
     const player = new Player(state.playerId, robot, Deck.restore(state.deck))
+    player.#hand = state.hand.map((card) => new Card(card.id, card.instruction))
     player.completedCheckpoint = state.lastCheckpoint
     return player
   }
@@ -35,10 +36,8 @@ export class Player {
       position: { x: position.x, y: position.y },
       orientation: orientationOf(this.robot.direction),
       lastCheckpoint: this.completedCheckpoint,
-      deck: {
-        drawPile: [...this.deck.snapshot.drawPile, ...this.#hand.map(cardSnapshot)],
-        discardPile: this.deck.snapshot.discardPile,
-      },
+      hand: this.#hand.map(cardSnapshot),
+      deck: this.deck.snapshot,
     }
   }
 

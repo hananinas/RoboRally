@@ -21,6 +21,7 @@ export type PlayerSnapshot = Readonly<{
   position: Readonly<{ x: number; y: number }>
   orientation: Orientation
   lastCheckpoint: number
+  hand: readonly CardSnapshot[]
   deck: DeckSnapshot
 }>
 

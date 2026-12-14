@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Board } from '@/domain/game/board/Board'
-import { Deck } from '@/domain/game/Deck'
+import { Deck, HAND_SIZE } from '@/domain/game/Deck'
 import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
-import type { GameSnapshot } from '@/domain/game/GameSnapshot'
+import { cardSnapshot, type GameSnapshot } from '@/domain/game/GameSnapshot'
 
 export function initialGame(board: Board, playerCount: number): GameSnapshot {
   if (playerCount > board.startTiles.length) {
@@ -10,12 +10,17 @@ export function initialGame(board: Board, playerCount: number): GameSnapshot {
   }
   return {
     completedRounds: 0,
-    players: board.startTiles.slice(0, playerCount).map((position) => ({
-      playerId: randomUUID(),
-      position: { x: position.x, y: position.y },
-      orientation: 'NORTH',
-      lastCheckpoint: 0,
-      deck: Deck.fromTemplate(DECK_INSTRUCTIONS).snapshot,
-    })),
+    players: board.startTiles.slice(0, playerCount).map((position) => {
+      const deck = Deck.fromTemplate(DECK_INSTRUCTIONS)
+      const hand = deck.draw(HAND_SIZE)
+      return {
+        playerId: randomUUID(),
+        position: { x: position.x, y: position.y },
+        orientation: 'NORTH',
+        lastCheckpoint: 0,
+        hand: hand.map(cardSnapshot),
+        deck: deck.snapshot,
+      }
+    }),
   }
 }
