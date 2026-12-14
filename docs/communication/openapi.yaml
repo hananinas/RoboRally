@@ -7,8 +7,9 @@ info:
     This document describes the Game Service's HTTP surface
 
 servers:
-  - url: /
-    description: Reached through the same origin as the client.
+  - url: /api
+    description: |-
+      Every path below sits under this prefix. A request to one that is not routed is answered with 404 rather than the client application.
 
 security: []
 
@@ -30,7 +31,7 @@ paths:
       tags: [Authentication]
       summary: Start the Authorization Code flow
       description: |-
-        Issues a `state` and a PKCE code verifier, stores both in transaction cookies scoped to `/auth/callback`, and redirects to Hydra. 
+        Issues a `state` and a PKCE code verifier, stores both in transaction cookies scoped to `/api/auth/callback`, and redirects to Hydra.
         A request that already carries a live session is redirected to the client instead, without starting a new flow.
       responses:
         '302':
@@ -40,7 +41,7 @@ paths:
               schema: { type: string, format: uri }
             Set-Cookie:
               description: |-
-                `oauth_state` and `oauth_verifier`, both `Path=/auth/callback`,
+                `oauth_state` and `oauth_verifier`, both `Path=/api/auth/callback`,
                 `Max-Age=300`, `HttpOnly`, `Secure`, `SameSite=Lax`. Absent when
                 a live session short-circuits the flow.
               schema: { type: string }
@@ -81,9 +82,9 @@ paths:
               schema: { type: string }
               examples:
                 expired:
-                  value: Login session expired or missing. Please try /auth/login again.
+                  value: Login session expired or missing. Please try /api/auth/login again.
                 failed:
-                  value: Login failed. Please try /auth/login again.
+                  value: Login failed. Please try /api/auth/login again.
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -112,7 +113,7 @@ paths:
       summary: Send an authenticated user to their account settings
       description: |-
         Redirects to Kratos' settings page with a `return_to` back to the client. 
-        A request without a live session is redirected to `/auth/login`.
+        A request without a live session is redirected to `/api/auth/login`.
       responses:
         '302':
           description: Redirect to the settings page, or to `/auth/login` when unauthenticated.
@@ -125,13 +126,13 @@ paths:
   /maps:
     get:
       tags: [Maps]
-      summary: List the maps a lobby may be created on
+      summary: List the map catalogue
       description: |-
-        Retired maps are left out: a new lobby cannot be created on one. 
+        Every map, retired ones included. A new lobby may only be created on a map whose `retired` is false.
       responses:
         '200':
           description: |-
-            The offered maps, ordered by the rulebook's difficulty and then by name. Each difficulty arrives as one contiguous run, which is how the picker groups them.
+            Every map, ordered by the rulebook's difficulty and then by name.
           headers:
             Cache-Control:
               description: Always `no-cache`.
@@ -144,8 +145,9 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/MapSummary' }
               example:
-                - { id: d16dc2b7-82db-4c0d-8523-2ae1d668a90b, name: Dizzy Highway, difficulty: Beginner, gameLength: Short, width: 12, height: 12 }
-                - { id: 0d3f9e5c-5a41-4c7e-9b2a-6f8d1c4e7a05, name: Corridor Blitz, difficulty: Intermediate, gameLength: Medium, width: 24, height: 12 }
+                - { id: d16dc2b7-82db-4c0d-8523-2ae1d668a90b, name: Dizzy Highway, difficulty: Beginner, gameLength: Short, width: 12, height: 12, checkpointCount: 2, retired: false }
+                - { id: 0d3f9e5c-5a41-4c7e-9b2a-6f8d1c4e7a05, name: Corridor Blitz, difficulty: Intermediate, gameLength: Medium, width: 24, height: 12, checkpointCount: 4, retired: false }
+                - { id: 6b1f4c82-9d37-4a51-8e0c-2f5a7b3d9e16, name: Burnout Alley, difficulty: Expert, gameLength: Long, width: 24, height: 24, checkpointCount: 6, retired: true }
         '304':
           $ref: '#/components/responses/NotModified'
 
@@ -373,12 +375,12 @@ components:
     ResumableGame:
       type: object
       additionalProperties: false
-      required: [gameId, name, map, roundCount, lastPlayedAt, playerCount]
+      required: [gameId, name, mapId, roundCount, lastPlayedAt, playerCount, assembling]
       properties:
         gameId: { $ref: '#/components/schemas/GameId' }
         name:
           type: string
-        map: { $ref: '#/components/schemas/MapReference' }
+        mapId: { $ref: '#/components/schemas/MapId' }
         roundCount:
           type: integer
           minimum: 0
@@ -390,31 +392,39 @@ components:
           type: integer
           minimum: 1
           description: Seats still held, counting the user's own.
+        assembling:
+          type: boolean
+          description: |-
+            True while another seat-holder has the game open in an assembly. Live state, so it is current as of this response; `game.assemblyUpdated` and `game.assemblyClosed` carry later changes.
 
     PastGame:
       type: object
       additionalProperties: false
-      required: [gameId, name, map, roundCount, endedAt, ending, won, winnerUsername]
+      required: [gameId, name, mapId, roundCount, endedAt, ending, won, winnerUsername]
       properties:
         gameId: { $ref: '#/components/schemas/GameId' }
         name:
           type: string
-        map: { $ref: '#/components/schemas/MapReference' }
+        mapId: { $ref: '#/components/schemas/MapId' }
         roundCount:
           type: integer
           minimum: 0
           description: Rounds completed before the game ended.
         endedAt:
           allOf: [{ $ref: '#/components/schemas/Timestamp' }]
-          description: When the game was won or aborted.
+          description: When the game ended.
         ending:
           type: string
-          enum: [FINISHED, ABORTED]
+          description: |-
+            FINISHED: a player reached the last checkpoint.
+            ABANDONED: every seat was given up before a win.
+            ABORTED: the server could not continue the game.
+          enum: [FINISHED, ABANDONED, ABORTED]
         won:
           type: boolean
           description: Whether the requesting user won.
         winnerUsername:
-          description: The winner's username, null for an aborted game.
+          description: The winner's username, null unless the game was finished.
           oneOf:
             - $ref: '#/components/schemas/Username'
             - type: 'null'
@@ -449,28 +459,16 @@ components:
         players:
           type: array
           minItems: 1
-          description: The roster in the order the members were seated, including those who left.
+          description: The roster as it last stood, ordered by username, including those who left.
           items: { $ref: '#/components/schemas/PastGamePlayer' }
-
-    MapReference:
-      type: object
-      description: |-
-        The map a game is on, by id and name alone.
-      additionalProperties: false
-      required: [id, name]
-      properties:
-        id: { $ref: '#/components/schemas/MapId' }
-        name:
-          type: string
 
     MapSummary:
       type: object
       description: |-
-        What the picker needs to choose between maps. The icon is not part of it:
-        it is fetched from `/maps/{mapId}/icon`. A lobby's own map is described by
-        `MapReference`, which carries the id and name alone.
+        One map in the catalogue. The icon is not part of it: it is fetched from
+        `/maps/{mapId}/icon`.
       additionalProperties: false
-      required: [id, name, difficulty, gameLength, width, height]
+      required: [id, name, difficulty, gameLength, width, height, checkpointCount, retired]
       properties:
         id: { $ref: '#/components/schemas/MapId' }
         name:
@@ -490,6 +488,13 @@ components:
           type: integer
           minimum: 1
           description: The board's height in cells.
+        checkpointCount:
+          type: integer
+          minimum: 1
+          description: How many checkpoints a player must reach to win.
+        retired:
+          type: boolean
+          description: True once no new lobby may be created on the map.
 
   responses:
     NotModified:
@@ -497,6 +502,19 @@ components:
       headers:
         ETag:
           schema: { type: string }
+    NotRouted:
+      description: No endpoint is served at this path.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [NOT_FOUND]
+          example: { error: NOT_FOUND }
 
     Unauthenticated:
       description: No live session.

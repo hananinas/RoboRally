@@ -1,4 +1,3 @@
-import type { RobotSpriteId } from '@robo-rally/game-events'
 import type { RobotId } from '@/domain/game/ids'
 import { Direction, rotateDirection } from '@/domain/game/spatial'
 
@@ -8,8 +7,6 @@ export class Robot {
   constructor(
     readonly id: RobotId,
     direction: Direction,
-    readonly colour: string,
-    readonly robotSpriteId: RobotSpriteId,
   ) {
     this.#direction = direction
   }

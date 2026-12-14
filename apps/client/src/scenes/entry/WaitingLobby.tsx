@@ -1,4 +1,4 @@
-import type { LobbyState, RobotDefinition } from '@robo-rally/game-events'
+import type { LobbyState, RobotDesign } from '@robo-rally/game-events'
 import RobotPreview from './RobotPreview.tsx'
 import { useRobotSprites } from '../../robotSprites.tsx'
 import { placeholderPreview } from './robotPreviews.ts'
@@ -6,7 +6,7 @@ import './WaitingLobby.css'
 
 type Props = {
   lobby: LobbyState
-  robots: readonly RobotDefinition[]
+  robots: readonly RobotDesign[]
   userId: string
   disabled: boolean
   onStart: () => void
@@ -30,7 +30,7 @@ export default function WaitingLobby({ lobby, robots, userId, disabled, onStart,
           {lobby.players.map((player) => {
             const self = player.userId === userId
             const playerIsOwner = player.userId === lobby.ownerUserId
-            const robot = robots.find((option) => option.id === player.robotSpriteId)
+            const robot = robots.find((option) => option.id === player.robotDesignId)
             const playerColor = player.colorHex
             const seatClasses = ['waiting-lobby__seat']
             if (self) seatClasses.push('waiting-lobby__seat--self')
@@ -38,7 +38,7 @@ export default function WaitingLobby({ lobby, robots, userId, disabled, onStart,
             return (
               <li className={seatClasses.join(' ')} key={player.userId}>
                 <span className="waiting-lobby__portrait" role="img" aria-label={`${robot?.name ?? 'Unknown'} robot`}>
-                  <RobotPreview sprite={sprites.get(player.robotSpriteId) ?? placeholderPreview} color={playerColor} />
+                  <RobotPreview sprite={sprites.get(player.robotDesignId) ?? placeholderPreview} color={playerColor} />
                 </span>
                 <span className="waiting-lobby__name">{player.username}</span>
                 <span className="waiting-lobby__roles">

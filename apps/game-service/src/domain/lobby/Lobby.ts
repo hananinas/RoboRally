@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
-import type { RobotSpriteId, User } from '@robo-rally/game-events'
+import type { RobotDesignId, User } from '@robo-rally/game-events'
 
-export type LobbyMember = { user: User; robotSpriteId: RobotSpriteId; colorHex: string }
+export type LobbyMember = { user: User; robotDesignId: RobotDesignId; colorHex: string }
 
 export type Palette = readonly [string, ...string[]]
 
-export type Designs = readonly [RobotSpriteId, ...RobotSpriteId[]]
+export type Designs = readonly [RobotDesignId, ...RobotDesignId[]]
 
 export class Lobby {
   readonly lobbyId: string
@@ -30,7 +30,7 @@ export class Lobby {
     this.maxPlayers = Math.min(map.maxPlayers, palette.length)
     this.designs = designs
     this.palette = palette
-    this.membersById.set(owner.userId, { user: owner, robotSpriteId: designs[0], colorHex: palette[0] })
+    this.membersById.set(owner.userId, { user: owner, robotDesignId: designs[0], colorHex: palette[0] })
   }
 
   get size(): number {
@@ -54,14 +54,14 @@ export class Lobby {
     const takenColors = new Set([...this.membersById.values()].map((m) => m.colorHex))
     const colorHex = this.palette.find((hex) => !takenColors.has(hex))
     if (colorHex === undefined) return err('FULL')
-    this.membersById.set(user.userId, { user, robotSpriteId: this.designs[0], colorHex })
+    this.membersById.set(user.userId, { user, robotDesignId: this.designs[0], colorHex })
     return ok()
   }
 
-  selectRobot(userId: string, robotSpriteId: RobotSpriteId): 'OK' | 'NOT_OFFERED' {
-    if (!this.designs.includes(robotSpriteId)) return 'NOT_OFFERED'
+  selectRobot(userId: string, robotDesignId: RobotDesignId): 'OK' | 'NOT_OFFERED' {
+    if (!this.designs.includes(robotDesignId)) return 'NOT_OFFERED'
     const member = this.membersById.get(userId)
-    if (member) member.robotSpriteId = robotSpriteId
+    if (member) member.robotDesignId = robotDesignId
     return 'OK'
   }
 

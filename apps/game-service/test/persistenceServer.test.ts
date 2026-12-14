@@ -1,7 +1,5 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
@@ -9,14 +7,14 @@ import { fileURLToPath } from 'node:url'
 import type { ClientToServerEvents, ServerToClientEvents } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/auth/sessionStore'
+import { HAND_SIZE } from '@/domain/game/Deck'
+import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
 import { DATABASE_FILE_NAME, openDatabase } from '@/infra/database'
 import { createGameRepository } from '@/infra/GameRepository'
-import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { authCookieHeader } from './authTestHelper.ts'
-import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
-import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
-import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
+import { startTestSocketServer } from './gameServerTestHelper.ts'
 import { TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -41,11 +39,7 @@ describe('a game played over Socket.IO', () => {
       'up',
     ], { stdio: 'pipe' })
     database = openDatabase(dataDir)
-    const http = createServer()
-    sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createGameRepository(database), createFakeMapCatalog(), fakeColorRepository(), fakeRobotRepository())
-    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
-    url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
+    ;({ server, sessionStore, url } = await startTestSocketServer({ gameRepository: createGameRepository(database) }))
   })
 
   afterEach(async () => {
@@ -84,8 +78,19 @@ describe('a game played over Socket.IO', () => {
     return database.prepare('SELECT * FROM game').get()!
   }
 
-  function playerRows() {
-    return database.prepare('SELECT * FROM game_player ORDER BY user_id').all()
+  function seatRows() {
+    return database.prepare('SELECT * FROM seat ORDER BY user_id').all()
+  }
+
+  function pileCounts(playerId: string) {
+    return database.prepare(
+      'SELECT pile, COUNT(*) AS total FROM card WHERE player_id = ? GROUP BY pile ORDER BY pile',
+    ).all(playerId)
+  }
+
+  function standing(rows: readonly Record<string, unknown>[]) {
+    return rows.map(({ player_id, position_x, position_y, orientation, last_checkpoint }) =>
+      ({ player_id, position_x, position_y, orientation, last_checkpoint }))
   }
 
   async function leave(client: Client) {
@@ -93,7 +98,7 @@ describe('a game played over Socket.IO', () => {
     if (result.outcome !== 'LEFT') throw new Error(result.outcome)
   }
 
-  it('is stored as in progress with a row for every player', async () => {
+  it('is stored as in progress with a seat and a dealt deck for every player', async () => {
     const { gameId } = await startGame()
 
     expect(gameRow()).toMatchObject({
@@ -105,22 +110,29 @@ describe('a game played over Socket.IO', () => {
       finished_at: null,
       winner_player_id: null,
     })
-    const stored = JSON.parse(gameRow().state as string)
-    expect(stored.identities.map((identity: { username: string }) => identity.username)).toEqual(['Bence', 'Dane'])
-    expect(stored.snapshot.players).toHaveLength(2)
-    expect(playerRows().map((row) => row.user_id)).toEqual(['Bence', 'Dane'])
-    expect(playerRows().every((row) => row.left_at === null)).toBe(true)
+    const seats = seatRows()
+    expect(seats.map((row) => row.username)).toEqual(['Bence', 'Dane'])
+    expect(seats.every((row) => row.left_at === null)).toBe(true)
+    for (const seat of seats) {
+      expect(pileCounts(seat.player_id as string)).toEqual([
+        { pile: 'draw', total: DECK_INSTRUCTIONS.length - HAND_SIZE },
+        { pile: 'hand', total: HAND_SIZE },
+      ])
+    }
   })
 
-  it('stops counting as in progress once everyone has left', async () => {
+  it('is stored as abandoned once everyone has left', async () => {
     const { owner, guest } = await startGame()
-    const beforeLeaving = gameRow().state
+    const beforeLeaving = standing(seatRows())
 
     await leave(owner)
     await leave(guest)
 
-    expect(gameRow()).toMatchObject({ status: 'aborted', state: beforeLeaving })
+    expect(gameRow()).toMatchObject({ status: 'abandoned', winner_player_id: null })
     expect(gameRow().finished_at).toEqual(expect.any(Number))
-    expect(playerRows().every((row) => row.left_at !== null)).toBe(true)
+    const seats = seatRows()
+    expect(seats.every((row) => row.left_at !== null)).toBe(true)
+    expect(standing(seats)).toEqual(beforeLeaving)
+    expect(database.prepare('SELECT COUNT(*) AS total FROM card').get()!.total).toBe(0)
   })
 })

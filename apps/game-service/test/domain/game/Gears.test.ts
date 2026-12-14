@@ -4,7 +4,7 @@ import type { Instruction } from '@robo-rally/game-events'
 import { Card, Deck, Direction, EmptyTile, GearTile, RobotPlacements, type Game, type Position, type Tile } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { completeUpgrade } from '../../activationTestHelper.ts'
-import { createTestBoard, createTestGame, createTestPlacement, createTestPlayer, createTestRobot, instructionsOf } from '../../fixtures.ts'
+import { createTestBoard, createTestGame, createTestPlayerSnapshot, createTestRobot } from '../../fixtures.ts'
 
 describe('gear tiles', () => {
   it.each(['CLOCKWISE', 'COUNTERCLOCKWISE'] as const)(
@@ -29,12 +29,12 @@ describe('gear tiles', () => {
           [new EmptyTile(), new EmptyTile(), new EmptyTile()],
         ], { x: Integer(2), y: Integer(1), angle: 0 }, { x: Integer(0), y: Integer(1) })
         const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, instruction))
-        const placement = createTestPlacement(start, { direction: Direction.EAST, deck: new Deck(cards) })
-        const { player } = placement
-        const game = createTestGame({ board, players: [placement], deck: instructionsOf(cards) })
-        game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
+        const placement = createTestPlayerSnapshot(start, { direction: Direction.EAST, deck: new Deck(cards) })
+        const game = createTestGame({ board, players: [placement] })
+        const [player] = game.players
+        game.submitProgram(player!.id, cards.map((card) => card.id))._unsafeUnwrap()
         playRobotAction(game)
-        return { game, robot: player.robot }
+        return { game, robot: player!.robot }
       }
 
       const onto = crossGear('MOVE_1', { x: Integer(0), y: Integer(0) })
@@ -55,10 +55,10 @@ function createGearGame(tiles: readonly Tile[], directions: readonly Direction[]
     tiles.map(() => new EmptyTile()),
   ], { x: Integer(0), y: Integer(0), angle: 0 }, { x: Integer(0), y: Integer(2) })
   const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, instruction))
-  const placements = directions.map((direction, index) =>
-    createTestPlacement({ x: Integer(index), y: Integer(1) }, { direction, deck: new Deck(cards) }))
-  const players = placements.map(({ player }) => player)
-  const game = createTestGame({ board, players: placements, deck: instructionsOf(cards) })
+  const snapshots = directions.map((direction, index) =>
+    createTestPlayerSnapshot({ x: Integer(index), y: Integer(1) }, { direction, deck: new Deck(cards) }))
+  const game = createTestGame({ board, players: snapshots })
+  const players = game.players
   for (const player of players) game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
   return { game, players, cards }
 }
@@ -169,13 +169,15 @@ describe('gear activation', () => {
       [new EmptyTile(), new GearTile('COUNTERCLOCKWISE', [N]), new GearTile('CLOCKWISE'), new EmptyTile()],
     ], { x: Integer(2), y: Integer(0), angle: 0 }, position(0))
     const cards = Array.from({ length: 5 }, (_, index) => new Card(`move-${index}`, 'MOVE_1'))
-    const pushed = createTestRobot({ direction: N })
-    const pusher = createTestRobot({ direction: E })
-    const placements = [{ robot: pushed, at: position(1) }, { robot: pusher, at: position(0) }].map(({ robot, at }) =>
-      ({ player: createTestPlayer({ id: robot.id, robot, deck: new Deck(cards) }), position: at }))
-    if (reverse) placements.reverse()
-    const game = createTestGame({ board, players: placements, deck: instructionsOf(cards) })
-    for (const { player } of placements) game.submitProgram(player.id, cards.map(({ id }) => id))._unsafeUnwrap()
+    const snapshots = [
+      createTestPlayerSnapshot(position(1), { id: 'pushed', direction: N, deck: new Deck(cards) }),
+      createTestPlayerSnapshot(position(0), { id: 'pusher', direction: E, deck: new Deck(cards) }),
+    ]
+    if (reverse) snapshots.reverse()
+    const game = createTestGame({ board, players: snapshots })
+    for (const player of game.players) game.submitProgram(player.id, cards.map(({ id }) => id))._unsafeUnwrap()
+    const pushed = game.players.find((player) => player.id === 'pushed')!.robot
+    const pusher = game.players.find((player) => player.id === 'pusher')!.robot
 
     expect(game.executeNextStep()).toMatchObject({ type: 'robot', result: { action: { robotId: pushed.id } } })
     expect(game.executeNextStep()).toMatchObject({

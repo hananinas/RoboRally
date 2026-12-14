@@ -44,9 +44,9 @@ Client and service talk over two channels.
 
 The deciding property is caching. A Socket.IO payload cannot be cached by the browser, so it is re-sent on every reconnect. An HTTP response is cached and revalidated with an `ETag`, sending an empty `304` when nothing has changed. 
 
-The HTTP surface is small — `/auth/*` for the login flow, `GET /maps` and `GET /maps/{mapId}/icon` for the maps, `GET /colors` for the player colours, `GET /robot-designs` for the robot designs, and `GET /games/resumable`, `GET /games/past` and `GET /games/past/{gameId}` for a user's own games — and is defined by [OpenAPI](openapi.yaml).
+The HTTP surface is small — `/api/auth/*` for the login flow, `GET /api/maps` and `GET /api/maps/{mapId}/icon` for the maps, `GET /api/colors` for the player colours, `GET /api/robot-designs` for the robot designs, and `GET /api/games/resumable`, `GET /api/games/past` and `GET /api/games/past/{gameId}` for a user's own games — and is defined by [OpenAPI](openapi.yaml).
 
-The reference routes are anonymous. The `/games` routes are the only ones that need a session, and their responses are marked `private` so no shared cache can hold one user's games.
+The reference routes are anonymous. The `/api/games` routes are the only ones that need a session, and their responses are marked `private` so no shared cache can hold one user's games.
 
 ## Two kinds of message
 
@@ -66,7 +66,11 @@ Socket.IO delivers events to a connection in the order the service emitted them.
 
 A **room** is a named set of connections, kept on the server. When the service needs several connections to receive the same event, it emits to the room rather than addressing each socket itself. Rooms are also how the service enforces privacy: a card that has not been played yet is only ever emitted to a room no other connection occupies.
 
-There are three kinds.
+There are four kinds.
+
+### The user room
+
+`user:{userId}` holds every connection that user has open. It carries news about games they hold a seat in but are not attached to: `game.assemblyUpdated` whenever an assembly for one of them opens or a seat's presence changes, and `game.assemblyClosed` once that assembly is gone.
 
 ### The lobby room
 
@@ -96,13 +100,13 @@ The Game Service is a **Backend-for-Frontend**: it runs the OpenID Connect flow 
 
 ### Logging in
 
-The client discovers it is unauthenticated by trying to connect: an unauthenticated Socket.IO handshake is rejected with `UNAUTHENTICATED`, and the client responds by navigating the browser to `/auth/login`.
+The client discovers it is unauthenticated by trying to connect: an unauthenticated Socket.IO handshake is rejected with `UNAUTHENTICATED`, and the client responds by navigating the browser to `/api/auth/login`.
 
-`GET /auth/login` starts the Authorization Code flow with PKCE. The service generates a code verifier and a random `state`, stores both in transaction cookies scoped to `/auth/callback` and valid for five minutes, then redirects to Hydra with the code challenge.
+`GET /api/auth/login` starts the Authorization Code flow with PKCE. The service generates a code verifier and a random `state`, stores both in transaction cookies scoped to `/api/auth/callback` and valid for five minutes, then redirects to Hydra with the code challenge.
 
 Hydra redirects to the login app, a separate application that collects the credentials and verifies them against Kratos. Credentials are only ever entered there, never in the game client.
 
-Hydra redirects the browser to `/auth/callback` with an authorization code. The service matches the `state` and verifier from the transaction cookies, exchanges the code for tokens, and reads `sub` and `preferred_username` from the ID token claims. It creates a server-side session holding the ID and refresh tokens, clears the transaction cookies, sets the session cookie, and redirects back to the game client.
+Hydra redirects the browser to `/api/auth/callback` with an authorization code. The service matches the `state` and verifier from the transaction cookies, exchanges the code for tokens, and reads `sub` and `preferred_username` from the ID token claims. It creates a server-side session holding the ID and refresh tokens, clears the transaction cookies, sets the session cookie, and redirects back to the game client.
 
 ![BFF token boundary](figures/bff-token-boundary.svg)
 
@@ -124,7 +128,7 @@ Source: [figures/session-renewal.mmd](figures/session-renewal.mmd)
 
 ### Logging out
 
-`GET /auth/logout` destroys the server-side session and clears the session cookie. If a session was live, the service redirects to Hydra's end-session endpoint so the identity provider session ends too, and the browser is returned to the login screen.
+`GET /api/auth/logout` destroys the server-side session and clears the session cookie. If a session was live, the service redirects to Hydra's end-session endpoint so the identity provider session ends too, and the browser is returned to the login screen.
 
 ![Logout sequence](figures/auth-logout.svg)
 
@@ -157,13 +161,13 @@ A client that received `NO_MEMBERSHIP` shows the lobby browser.
 
 `lobby.list {}` answers with `LOBBIES_FOUND {lobbies}`.
 
-Each entry in `lobbies` is a summary rather than a full lobby: `{lobbyId, name, map, playerCount, maxPlayers}`, where `map` is `{id, name}`.
+Each entry in `lobbies` is a summary rather than a full lobby: `{lobbyId, name, mapId, playerCount, maxPlayers}`.
 
 The maps, the colours and the robots are served via [HTTP](#two-channels):
 
-- `GET /maps` lists the maps a lobby may be created on, and `GET /maps/{mapId}/icon` serves one map's picker icon.
-- `GET /colors` lists the colours a member may choose from, each `{hex, name}`.
-- `GET /robot-designs` lists the robot designs a member may choose from, each with its name and the artwork it is drawn from.
+- `GET /api/maps` lists every map, retired ones included, and `GET /api/maps/{mapId}/icon` serves one map's picker icon. A lobby may only be created on a map whose `retired` is false.
+- `GET /api/colors` lists the colours a member may choose from, each `{hex, name}`.
+- `GET /api/robot-designs` lists the robot designs a member may choose from, each with its name and the artwork it is drawn from.
 
 ### Creating or joining a lobby
 
@@ -215,7 +219,7 @@ Only the owner may start.
 
 Every member must be connected. If any seat is unbound the start is refused with `LOBBY_MEMBER_DISCONNECTED` and the lobby is left untouched, so the owner can try again once the member is back or the grace period has dropped them.
 
-Otherwise the service creates the game, seats the members, moves each connection out of the [lobby room](#the-lobby-room) and into the game's [public room](#the-public-game-room) and its own [private room](#the-private-player-room), and deletes the lobby. Each player then receives `game.started {lobbyId, initialization}` through their own private room, and the owner's command answers `STARTED {gameId}`.
+Otherwise the service creates the game, seats the members, moves each connection out of the [lobby room](#the-lobby-room) and into the game's [public room](#the-public-game-room) and its own [private room](#the-private-player-room), and deletes the lobby. Each player then receives `game.started {initialization}` through their own private room, and the owner's command answers `STARTED {gameId}`.
 
 [Initialization](#initialization) describes what that snapshot contains.
 
@@ -225,7 +229,7 @@ Source: [figures/lobby-start.mmd](figures/lobby-start.mmd)
 
 ## Playing a game
 ### Game lifecycle
-A game is always in one lifecycle state: `assembling`, `active`, `paused`, `aborted`, or `finished`. A game created from a lobby starts `active`; one reopened from storage starts `assembling`. While the game is `active` it can be in one of these phases: `programming`, `activation`, or `upgrade`. A phase only exists while the game is active. Pausing does not clear the current phase, it is remembered and restored once the game resumes.
+A game is always in one lifecycle state: `active`, `paused`, `abandoned`, `aborted`, or `finished`. A game starts `active`, whether it was created from a lobby or restarted from storage. An [assembly](#assembling) is not a lifecycle state: a reopened game holds no state of its own until it is started. While the game is `active` it can be in one of these phases: `programming`, `activation`, or `upgrade`. A phase only exists while the game is active. Pausing does not clear the current phase, it is remembered and restored once the game resumes.
 
 The diagram below shows every state and every transition between them:
 
@@ -233,21 +237,21 @@ The diagram below shows every state and every transition between them:
 
 Source: [figures/game-lifecycle-statemachine.puml](figures/game-lifecycle-statemachine.puml)
 
-- **`assembling` → `active{programming}`**, when the owner continues a reopened game. See [Resuming a game](#resuming-a-game).
 - **`programming` → `activation`**, once every player has submitted their program. See [Programming](#programming).
 - **`activation` → `upgrade`**, once all five registers have resolved and no robot has won. See [Upgrade phase](#upgrade-phase).
 - **`upgrade` → `programming`**, once every player has finished the upgrade phase. See [Dealing the next hand](#dealing-the-next-hand).
 - **`active` → `finished`**, when a robot completes the final checkpoint. See [Winning](#winning).
 - **`active` → `paused`**, when a player disconnects. See [Pausing on disconnection](#pausing-on-disconnection).
 - **`paused` → `active`**, once all remaining players are connected. This can happen when the last disconnected player reconnects or when a vote removes them from the game. See [Reconnecting](#reconnecting).
+- **`active` or `paused` → `abandoned`**, once the last player has left. See [Abandoning](#abandoning).
 - **`active` or `paused` → `aborted`**, on an unrecoverable service failure. See [Aborting](#aborting).
 
-`aborted` and `finished` are final: once a game reaches either one, it does not change state again.
+`abandoned`, `aborted` and `finished` are final: once a game reaches one of them, it does not change state again.
 
 ### Initialization
 The service creates a fresh game, moves every member into its [public](#the-public-game-room) and [private](#the-private-player-room) player rooms, and removes the [lobby room](#the-lobby-room) and record. The service sends each player the following through their own [private room](#the-private-player-room):
 
-`game.started {lobbyId, initialization: {outcome: JOINED, assignment, state, hand, program, programSubmitted}}`
+`game.started {initialization: {outcome: JOINED, assignment, state, hand, program, programSubmitted}}`
 
 `assignment` tells the client which `playerId` and `robotId` are its own, `hand` holds its cards, and `program` starts as five empty register slots with `programSubmitted` false.
 
@@ -432,6 +436,9 @@ If the service hits a failure it cannot recover from, the game moves straight to
 
 The server broadcasts this to the [public room](#the-public-game-room) with `game.aborted {gameId}`. See [Errors and rejections](#errors-and-rejections) for the full payload.
 
+### Abandoning
+A game whose last player leaves moves to `abandoned`, from either `active` or `paused`. Nobody is left to tell, so no message is broadcast. It is game ending and permanent: the game appears under `GET /api/games/past` with `ending: ABANDONED` and cannot be reopened.
+
 ### Leaving a game
 
 An explicit `game.leave {}` removes the owning connection's player and robot, frees the occupied tile, and revokes its [public](#the-public-game-room) and [private](#the-private-player-room) room access. It answers `LEFT`. Remaining members receive `game.playerLeft {gameId, playerId, robotId}` through the public room. A disconnected player remains a member: disconnecting is not leaving, and neither is [detaching](#backing-out).
@@ -460,11 +467,21 @@ Source: [figures/pause.mmd](figures/pause.mmd)
 
 While a game is paused, each disconnected player becomes the target of a `KICK_DISCONNECTED_PLAYER` proposal. Connected players vote with:
 
-`game.vote {proposalId}`
+`game.vote {proposalId, inFavour}`
+
+`inFavour: false` takes a vote back. Only votes in favour count towards a proposal, so holding no vote and voting against are the same thing, and there is no way to vote a proposal down — it passes or it stands open.
 
 A kick needs two thirds of the connected players in favour, rounded up. A proposal closes when its target reconnects.
 
-The proposals and their tallies are broadcast to the [public room](#the-public-game-room) as `game.votesChanged`. When a kick passes, the service removes that player's membership and robot and sends `game.playerLeft`. Play resumes once every remaining player is connected.
+Each proposal is broadcast to the [public room](#the-public-game-room) as `game.votesChanged`, naming the players whose vote currently stands in `voters`. A client reads its own vote from that list rather than remembering what it sent, so a reconnection cannot leave it showing a vote the service has already dropped. When a kick passes, the service removes that player's membership and robot and sends `game.playerLeft`. Play resumes once every remaining player is connected.
+
+#### Voting to adjourn
+
+An `ADJOURN_GAME` proposal is offered for the whole game, and is voted on with the same `game.vote`. It needs every connected player in favour.
+
+A stored game always stands as it was at the start of the current round, which `currentRound` in the public state names. Adjourning writes nothing: it releases the game, so everything after that round boundary is lost.
+
+When it passes, the service broadcasts `game.adjourned {gameId}` to the [public room](#the-public-game-room), takes every member out of the game's rooms and drops the game from memory. No seat is given up and the stored game keeps `in_progress`, so it reappears in every seat-holder's [resumable list](#finding-a-game).
 
 #### Reconnecting
 
@@ -499,8 +516,8 @@ The service saves a game whenever a round's programming phase opens, once that r
 
 Two [HTTP](#two-channels) requests list the signed-in user's own games:
 
-- `GET /games/resumable` — unfinished games the user holds a seat in but is not a member of.
-- `GET /games/past` — games they held a seat in that have finished or been aborted.
+- `GET /api/games/resumable` — unfinished games the user holds a seat in but is not a member of. Each row's `assembling` says whether another seat-holder has it open right now.
+- `GET /api/games/past` — games they held a seat in that have finished or been aborted.
 
 A game the user left, or was removed from, is in neither list while the others keep playing it, and in the past list once it ends.
 
@@ -508,21 +525,28 @@ A game the user left, or was removed from, is in neither list while the others k
 
 `game.reopen {gameId}` loads a game back into memory and makes the sender a member of it, or a member of an assembly another member has already opened. It answers `ASSEMBLING {assembly}`, and every other member of the [public room](#the-public-game-room) receives `game.assemblyUpdated`. A client that reconnects into one is answered `IN_ASSEMBLY` by `membership.get`.
 
-An assembly is lobby-shaped: the roster, each seat-holder's robot design, colour and checkpoint progress, who is connected right now, and how many rounds the game has completed.
+`game.assemblyUpdated` also reaches every seat-holder who is not in the assembly, through their [user room](#the-user-room). `game.assemblyClosed` follows there once the assembly is gone.
+
+An assembly is lobby-shaped: the roster, each seat-holder's robot design, colour and checkpoint progress, how many rounds the game has completed, and each seat's presence.
+
+Each seat reports a `presence`. `CONNECTED` means someone is holding it. When a connection drops the seat becomes `RECONNECTING` and is kept for a short while; if they return it is `CONNECTED` again, and if they do not it becomes `ABSENT`. An assembly with no seat `CONNECTED` or `RECONNECTING` has nobody left to wait for, so it closes and the game goes back to its seat-holders' resumable lists.
 
 `game.reopen` can also answer:
 
 | Outcome | Meaning |
 |---|---|
+| `NOT_A_MEMBER` | the user never held a seat in this game |
 | `NO_LONGER_A_MEMBER` | the other members continued the game without this user, who was removed |
 | `GAME_ENDED` | the game finished or was aborted, so it is in the past list |
 | `ALREADY_HAS_MEMBERSHIP` | the user is already a member of another lobby or game |
 | `BOARD_UNAVAILABLE` | the game's map can no longer be loaded |
-| `GAME_NOT_FOUND` | unknown game, or one the user never held a seat in |
+| `GAME_NOT_FOUND` | unknown game |
 
 ### Continuing
 
 The owner of an assembly is whoever reopened it, and only the owner may send `game.start {}`. Every seat-holder not connected at that moment is removed from the game: their seat is released and their robot leaves the board.
+
+Because that removal is permanent, a start is refused with `MEMBER_RECONNECTING` while any seat is still being kept for someone on their way back. Once every seat is `CONNECTED` or `ABSENT` the owner decides, and starting leaves the absent ones behind.
 
 The game moves to `active{programming}`, and each remaining player receives `game.started {initialization}` through their own [private room](#the-private-player-room) — the same event a lobby start sends.
 

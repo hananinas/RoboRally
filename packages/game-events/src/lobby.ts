@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import type { GameInitialization, User } from './payloads.js'
+import type { User } from './payloads.js'
 
 export const emptyRequestSchema = z.strictObject({}).readonly()
 export const lobbyRequestSchema = z.strictObject({ lobbyId: z.uuid() }).readonly()
 export const robotSelectionRequestSchema = z.strictObject({
-  robotSpriteId: z.string().trim().min(1),
+  robotDesignId: z.string().trim().min(1),
   colorHex: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
 }).readonly()
 export const createLobbyRequestSchema = z.strictObject({
@@ -13,27 +13,27 @@ export const createLobbyRequestSchema = z.strictObject({
 }).readonly()
 export type EmptyRequest = z.infer<typeof emptyRequestSchema>
 export type LobbyRequest = z.infer<typeof lobbyRequestSchema>
-export type RobotSpriteId = string
+export type RobotDesignId = string
 export type RobotSelectionRequest = z.infer<typeof robotSelectionRequestSchema>
 export type MapId = string
 export type CreateLobbyRequest = z.infer<typeof createLobbyRequestSchema>
 
-export type MapReference = Readonly<{
+export type MapSummary = Readonly<{
   id: MapId
   name: string
-}>
-export type MapSummary = MapReference & Readonly<{
   difficulty: string
   gameLength: string
   width: number
   height: number
+  checkpointCount: number
+  retired: boolean
 }>
 export type ColorOption = Readonly<{
   hex: string
   name: string
 }>
-export type RobotDefinition = Readonly<{
-  id: RobotSpriteId
+export type RobotDesign = Readonly<{
+  id: RobotDesignId
   name: string
   sprite: string
   previewSize: number
@@ -42,12 +42,12 @@ export type RobotDefinition = Readonly<{
 export type LobbySummary = Readonly<{
   lobbyId: string
   name: string
-  map: MapReference
+  mapId: MapId
   playerCount: number
   maxPlayers: number
 }>
 export type LobbyPlayer = User & Readonly<{
-  robotSpriteId: RobotSpriteId
+  robotDesignId: RobotDesignId
   colorHex: string
   /** False while the member's seat is held for them after a lost connection. */
   connected: boolean
@@ -71,9 +71,4 @@ export type RobotSelectionResult = Readonly<{ outcome: 'ROBOT_SELECTED' | 'COLOU
 export type LobbyStartResult =
   | Readonly<{ outcome: 'STARTED'; gameId: string }>
   | Readonly<{ outcome: 'LOBBY_MEMBER_DISCONNECTED' }>
-  | LobbyFailure
-export type MembershipResult =
-  | Readonly<{ outcome: 'NO_MEMBERSHIP'; user: User }>
-  | Readonly<{ outcome: 'IN_LOBBY'; lobby: LobbyState; user: User }>
-  | Readonly<{ outcome: 'IN_GAME'; initialization: GameInitialization; user: User }>
   | LobbyFailure

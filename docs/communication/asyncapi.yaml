@@ -130,6 +130,17 @@ channels:
       updated:
         $ref: '#/components/messages/LobbyUpdated'
 
+  user:
+    address: 'user:{userId}'
+    parameters:
+      userId:
+        description: Authenticated identity
+    messages:
+      assemblyUpdated:
+        $ref: '#/components/messages/AssemblyUpdated'
+      assemblyClosed:
+        $ref: '#/components/messages/AssemblyClosed'
+
   leaveReplies:
     address: null
     description: |
@@ -225,6 +236,8 @@ channels:
         $ref: '#/components/messages/PlayerConnectionChanged'
       gameAborted:
         $ref: '#/components/messages/GameAborted'
+      gameAdjourned:
+        $ref: '#/components/messages/GameAdjourned'
       gameWon:
         $ref: '#/components/messages/GameWon'
 
@@ -606,6 +619,12 @@ components:
       name: game.assemblyUpdated
       payload:
         $ref: '#/components/schemas/AssemblyUpdated'
+    AssemblyClosed:
+      name: game.assemblyClosed
+      description: |
+        Sent to the same seat-holders once the assembly is gone, whether it started the game or was given up.
+      payload:
+        $ref: '#/components/schemas/AssemblyClosed'
     LobbyUpdated:
       name: lobby.updated
       payload:
@@ -621,7 +640,6 @@ components:
         - name: started
           summary: One-tile illustrative board; normal initial hand
           payload:
-            lobbyId: 00000000-0000-4000-8000-000000000005
             initialization:
               outcome: JOINED
               assignment:
@@ -759,23 +777,32 @@ components:
 
     Vote:
       name: game.vote
-      description: Casts a vote in favour of an open proposal in the authenticated player's game.
+      description: Sets the authenticated player's vote on an open proposal in their game.
       payload:
         type: object
         additionalProperties: false
-        required: [ proposalId ]
+        required: [ proposalId, inFavour ]
         properties:
           proposalId:
             $ref: '#/components/schemas/ProposalId'
+          inFavour:
+            type: boolean
+            description: |-
+              `true` records a vote in favour, `false` takes one back. A proposal passes on votes in favour alone, so holding no vote and voting against are the same thing.
       examples:
         - name: voteForProposal
           payload:
             proposalId: 00000000-0000-4000-8000-000000000004
+            inFavour: true
+        - name: withdrawVote
+          payload:
+            proposalId: 00000000-0000-4000-8000-000000000004
+            inFavour: false
 
     VoteResult:
       name: game.voteResult
       description: |
-        ACCEPTED: the service recorded the vote or had already counted it. Repeated votes count once while the proposal is open.
+        ACCEPTED: the proposal now holds the requested vote, whether or not this request changed it.
         PROPOSAL_CLOSED: the proposal is no longer open in this game.
         NOT_A_MEMBER: this connection does not own a game membership.
         INVALID_REQUEST: the request does not match the expected shape.
@@ -813,7 +840,7 @@ components:
                 action:
                   kind: KICK_DISCONNECTED_PLAYER
                   targetPlayerId: 00000000-0000-4000-8000-000000000002
-                votesCast: 1
+                voters: [ 00000000-0000-4000-8000-000000000003 ]
                 votesRequired: 2
 
     SubmitProgram:
@@ -1385,11 +1412,22 @@ components:
     GameAborted:
       name: game.aborted
       description: >-
-        Announces that gameplay has stopped irrecoverably after an unexpected service failure. 
+        Announces that gameplay has stopped irrecoverably after an unexpected service failure.
       payload:
         $ref: '#/components/schemas/GameAborted'
       examples:
         - name: aborted
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+
+    GameAdjourned:
+      name: game.adjourned
+      description: |
+        The members voted to adjourn. The game is released and its seat-holders return to their resumable lists.
+      payload:
+        $ref: '#/components/schemas/GameAdjourned'
+      examples:
+        - name: adjourned
           payload:
             gameId: 00000000-0000-4000-8000-000000000001
 
@@ -1475,7 +1513,7 @@ components:
       properties:
         robotDesignId:
           $ref: '#/components/schemas/RobotDesignId'
-          description: ID of a robot offered by `GET /robot-designs`.
+          description: ID of a robot offered by `GET /api/robot-designs`.
         colorHex:
           description: One of the offered colours. Omitted to keep the colour already held.
           type: string
@@ -1493,32 +1531,21 @@ components:
           type: string
           minLength: 1
           maxLength: 50
-    MapReference:
-      type: object
+    MapId:
+      type: string
+      format: uuid
       description: |-
-        Identifies the map a lobby is on. The icon is fetched from
-        GET /maps/{mapId}/icon, and the map picker's listing from GET /maps.
-        See openapi.yaml.
-      additionalProperties: false
-      required:
-        - id
-        - name
+        Names a map without describing it. The catalogue is fetched from
+        GET /api/maps and the icon from GET /api/maps/{mapId}/icon. See openapi.yaml.
       examples:
-        - id: d04a8035-abc8-4a5e-bffb-18f968043095
-          name: Test Map
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
+        - d04a8035-abc8-4a5e-bffb-18f968043095
     LobbySummary:
       type: object
       additionalProperties: false
       required:
         - lobbyId
         - name
-        - map
+        - mapId
         - playerCount
         - maxPlayers
       properties:
@@ -1527,8 +1554,8 @@ components:
           format: uuid
         name:
           type: string
-        map:
-          $ref: '#/components/schemas/MapReference'
+        mapId:
+          $ref: '#/components/schemas/MapId'
         playerCount:
           type: integer
           minimum: 0
@@ -1541,9 +1568,7 @@ components:
       examples:
         - lobbyId: 00000000-0000-4000-8000-000000000001
           name: Lobby 1
-          map:
-            id: d04a8035-abc8-4a5e-bffb-18f968043095
-            name: Test Map
+          mapId: d04a8035-abc8-4a5e-bffb-18f968043095
           playerCount: 1
           maxPlayers: 6
           ownerUserId: 00000000-0000-4000-8000-000000000004
@@ -1556,7 +1581,7 @@ components:
       required:
         - lobbyId
         - name
-        - map
+        - mapId
         - playerCount
         - maxPlayers
         - ownerUserId
@@ -1567,8 +1592,8 @@ components:
           format: uuid
         name:
           type: string
-        map:
-          $ref: '#/components/schemas/MapReference'
+        mapId:
+          $ref: '#/components/schemas/MapId'
         playerCount:
           type: integer
           minimum: 0
@@ -1732,7 +1757,7 @@ components:
       type: object
       additionalProperties: false
       description: One seat in a game being assembled.
-      required: [ userId, username, robotDesignId, colorHex, lastCheckpoint, connected ]
+      required: [ userId, username, robotDesignId, colorHex, lastCheckpoint, presence ]
       properties:
         userId:
           $ref: '#/components/schemas/UserId'
@@ -1745,28 +1770,31 @@ components:
           pattern: '^#[0-9a-f]{6}$'
         lastCheckpoint:
           $ref: '#/components/schemas/LastCheckpoint'
-        connected:
-          description: False while no connection holds the seat.
-          type: boolean
+        presence:
+          type: string
+          enum: [ CONNECTED, RECONNECTING, ABSENT ]
+          description: |
+            CONNECTED: a connection holds the seat.
+            RECONNECTING: no connection holds the seat, and it is being kept while the member comes
+            back. The game cannot be started until they do, or until the wait runs out.
+            ABSENT: nobody is coming back to this seat. Starting the game removes it.
 
     AssemblyView:
       type: object
       additionalProperties: false
       description: A reopened game waiting to continue.
-      required: [ gameId, name, map, roundCount, checkpointCount, ownerUserId, seats ]
+      required: [ gameId, name, mapId, roundCount, ownerUserId, seats ]
       properties:
         gameId:
           $ref: '#/components/schemas/GameId'
         name:
           type: string
-        map:
-          $ref: '#/components/schemas/MapReference'
+        mapId:
+          $ref: '#/components/schemas/MapId'
         roundCount:
           type: integer
           minimum: 0
           description: Rounds completed at the last save.
-        checkpointCount:
-          $ref: '#/components/schemas/CheckpointCount'
         ownerUserId:
           description: >-
             The only member who may start. The member who reopened the game, or the next connected
@@ -1788,6 +1816,15 @@ components:
         assembly:
           $ref: '#/components/schemas/AssemblyView'
 
+    AssemblyClosed:
+      type: object
+      additionalProperties: false
+      description: The assembly for this game is no longer open.
+      required: [ gameId ]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+
     ReopenResult:
       oneOf:
         - type: object
@@ -1806,6 +1843,7 @@ components:
           properties:
             outcome:
               enum:
+                - NOT_A_MEMBER
                 - NO_LONGER_A_MEMBER
                 - GAME_ENDED
                 - ALREADY_HAS_MEMBERSHIP
@@ -1815,12 +1853,13 @@ components:
                 - INTERNAL_ERROR
       description: |
         ASSEMBLING: the game is in memory and the sender is a member of it.
+        NOT_A_MEMBER: the sender never held a seat in this game.
         NO_LONGER_A_MEMBER: the other members restarted the game without the sender, who was
         removed.
-        GAME_ENDED: the game finished or was aborted; fetch it from GET /games/past/{gameId}.
+        GAME_ENDED: the game finished or was aborted; fetch it from GET /api/games/past/{gameId}.
         ALREADY_HAS_MEMBERSHIP: the sender is already a member of another lobby or game.
         BOARD_UNAVAILABLE: the game's map can no longer be loaded, so it cannot be reopened.
-        GAME_NOT_FOUND: unknown game, or one the sender never held a seat in.
+        GAME_NOT_FOUND: unknown game.
         INVALID_REQUEST: the request did not match the expected shape.
         INTERNAL_ERROR: unexpected service failure; do not expose internals.
 
@@ -1831,9 +1870,11 @@ components:
       properties:
         outcome:
           type: string
-          enum: [ STARTED, NOT_OWNER, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
+          enum: [ STARTED, MEMBER_RECONNECTING, NOT_OWNER, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
       description: |
         STARTED: the game is active again.
+        MEMBER_RECONNECTING: a seat is being kept while its member comes back, so starting would
+        remove someone who is on their way. Wait for their presence to settle.
         NOT_OWNER: only the assembly's owner may start it.
         NOT_A_MEMBER: the sender is not a member of an assembly.
         INVALID_REQUEST: the request did not match the expected shape.
@@ -1866,12 +1907,8 @@ components:
       type: object
       additionalProperties: false
       required:
-        - lobbyId
         - initialization
       properties:
-        lobbyId:
-          type: string
-          format: uuid
         initialization:
           $ref: '#/components/schemas/JoinAccepted'
 
@@ -2011,28 +2048,40 @@ components:
     VoteProposal:
       type: object
       additionalProperties: false
-      required: [ proposalId, action, votesCast, votesRequired ]
+      required: [ proposalId, action, voters, votesRequired ]
       properties:
         proposalId:
           $ref: '#/components/schemas/ProposalId'
         action:
-          type: object
-          additionalProperties: false
-          required: [ kind, targetPlayerId ]
-          properties:
-            kind:
-              type: string
-              enum: [ KICK_DISCONNECTED_PLAYER ]
-            targetPlayerId:
-              $ref: '#/components/schemas/PlayerId'
-        votesCast:
-          type: integer
-          minimum: 0
-          description: Number of currently connected players whose vote in favour is counted.
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [ kind, targetPlayerId ]
+              properties:
+                kind:
+                  type: string
+                  enum: [ KICK_DISCONNECTED_PLAYER ]
+                targetPlayerId:
+                  $ref: '#/components/schemas/PlayerId'
+            - type: object
+              additionalProperties: false
+              required: [ kind ]
+              description: |
+                Release the game, leaving it stored as it stood at the start of the current round. Everything after that boundary is lost. Offered for the whole game.
+              properties:
+                kind:
+                  type: string
+                  enum: [ ADJOURN_GAME ]
+        voters:
+          type: array
+          description: The connected players whose vote in favour currently stands.
+          items:
+            $ref: '#/components/schemas/PlayerId'
         votesRequired:
           type: integer
           minimum: 1
-          description: Two-thirds of the connected players, rounded up. The proposal passes as soon as the current tally meets this threshold.
+          description: |-
+            The tally the proposal passes at: two-thirds of the connected players rounded up for `KICK_DISCONNECTED_PLAYER`, every connected player for `ADJOURN_GAME`.
 
     PlayerState:
       type: object
@@ -2136,6 +2185,7 @@ components:
         - paused
         - aborted
         - checkpointCount
+        - currentRound
         - winner
       properties:
         serverTime:
@@ -2176,6 +2226,10 @@ components:
             service failure.
         checkpointCount:
           $ref: '#/components/schemas/CheckpointCount'
+        currentRound:
+          type: integer
+          minimum: 1
+          description: The round being played. The stored game stands as it was at the start of it.
         winner:
           description: The winning player, or null while the game runs.
           oneOf:
@@ -2352,7 +2406,7 @@ components:
     RobotDesignId:
       type: string
       minLength: 1
-      description: ID of a design in the robot catalogue served by GET /robot-designs.
+      description: ID of a design in the robot catalogue served by GET /api/robot-designs.
 
     CardId:
       type: string
@@ -2635,6 +2689,14 @@ components:
           description: Whether any game member remains disconnected after this change.
 
     GameAborted:
+      type: object
+      additionalProperties: false
+      required: [ gameId ]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+
+    GameAdjourned:
       type: object
       additionalProperties: false
       required: [ gameId ]

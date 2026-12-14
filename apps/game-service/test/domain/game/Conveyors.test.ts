@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Card, ConveyorTile, Deck, Direction, EmptyTile, GearTile, PitTile, type Game, type Tile } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { playRobotAction, resolveEnvironment, submitRebootFacing } from '../../activationTestHelper.ts'
-import { createTestBoard, createTestGame, createTestPlacement } from '../../fixtures.ts'
+import { createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
 const { NORTH, EAST, SOUTH, WEST } = Direction
 const at = (x: number, y: number) => ({ x: Integer(x), y: Integer(y) })
@@ -17,13 +17,13 @@ function startRegister(
   const board = createTestBoard(tiles, { ...at(0, 0), angle: 0 }, { ...at(0, tiles.length - 1), clearanceDirection })
   const programs = starts.map(({ x, y = 1, direction = EAST, instruction = 'AGAIN' }, playerIndex) => {
     const cards = Array.from({ length: 5 }, (_, i) => new Card(`card-${playerIndex}-${i}`, instruction))
-    return { cards, placement: createTestPlacement(at(x, y), { direction, deck: new Deck(cards) }) }
+    return { cards, snapshot: createTestPlayerSnapshot(at(x, y), { direction, deck: new Deck(cards) }) }
   })
-  const game = createTestGame({ board, players: programs.map(({ placement }) => placement) })
-  for (const { cards, placement } of programs) {
-    game.submitProgram(placement.player.id, cards.map(({ id }) => id))._unsafeUnwrap()
-  }
-  return { game, robots: programs.map(({ placement }) => placement.player.robot) }
+  const game = createTestGame({ board, players: programs.map(({ snapshot }) => snapshot) })
+  programs.forEach(({ cards }, playerIndex) => {
+    game.submitProgram(game.players[playerIndex]!.id, cards.map(({ id }) => id))._unsafeUnwrap()
+  })
+  return { game, robots: game.players.map((player) => player.robot) }
 }
 
 function pass(game: Game) {

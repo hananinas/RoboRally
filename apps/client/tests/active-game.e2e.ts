@@ -1178,7 +1178,7 @@ for (const submitting of [false, true]) {
 
     await game.control({ type: 'disconnect' })
     await expect(gameStatus(page)).toHaveText('Not connected')
-    const overlay = page.locator('.disconnect-overlay')
+    const overlay = page.locator('.game-scrim')
     await expect(overlay).toBeVisible()
     await expect(overlay.getByRole('heading', {name: 'Connection to server lost', exact: true,})).toBeVisible()
     await expect(overlay.getByRole('status')).toBeVisible()

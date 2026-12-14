@@ -36,14 +36,15 @@ export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pendi
   const [lobbyName, setLobbyName] = useState('')
   const selected = lobbies.find((lobby) => lobby.lobbyId === selectedId)
   const firstJoinable = lobbies.find((lobby) => lobby.playerCount < lobby.maxPlayers)
-  const selectedMapInfo = maps.find((map) => map.id === selectedMap)
+  const offered = maps.filter((map) => !map.retired)
+  const selectedMapInfo = offered.find((map) => map.id === selectedMap)
 
   if (creatingLobby) {
     return (
       <section className="map-picker" aria-labelledby="map-selection-title">
         <h2 id="map-selection-title">Choose a map</h2>
         <div className="map-groups">
-          {groupByDifficulty(maps).map(([difficulty, group]) => (
+          {groupByDifficulty(offered).map(([difficulty, group]) => (
             <div className="map-difficulty" key={difficulty}>
               <h3 className="map-difficulty__name">{difficulty}</h3>
               <div className="map-options" role="group" aria-label={`${difficulty} maps`}>
@@ -70,8 +71,8 @@ export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pendi
             </div>
           ))}
         </div>
-        {maps.length > 0 && <MapLegend />}
-        {maps.length === 0 && <p role="status">No maps are available.</p>}
+        {offered.length > 0 && <MapLegend />}
+        {offered.length === 0 && <p role="status">No maps are available.</p>}
         {selectedMapInfo && <p>Selected map: {selectedMapInfo.name}</p>}
         <label htmlFor="lobby-name">Lobby name</label>
         <input
@@ -125,9 +126,9 @@ export default function LobbyScreen({ username, lobbies, maps, mapsLoaded, pendi
         ))}
       </ul>
       {!mapsLoaded && <p role="status">Loading maps…</p>}
-      {mapsLoaded && maps.length === 0 && <p role="status">No maps are available.</p>}
-      <button className="entry-secondary-button" type="button" disabled={pending || !connected || !mapsLoaded || maps.length === 0} onClick={() => {
-        setSelectedMap(maps[0]?.id ?? null)
+      {mapsLoaded && offered.length === 0 && <p role="status">No maps are available.</p>}
+      <button className="entry-secondary-button" type="button" disabled={pending || !connected || !mapsLoaded || offered.length === 0} onClick={() => {
+        setSelectedMap(offered[0]?.id ?? null)
         setCreatingLobby(true)
       }}>Create lobby</button>
       <button className="entry-secondary-button" type="button" disabled={pending || !connected} onClick={onRefresh}>Refresh</button>

@@ -11,10 +11,10 @@ sequenceDiagram
 
     C->>S: Socket.IO connect
     S-->>C: UNAUTHENTICATED
-    C->>B: navigate to /auth/login
+    C->>B: navigate to /api/auth/login
     Note over C: The navigation destroys the SPA.<br/>The redirects below happen in the browser alone.
 
-    B->>S: GET /auth/login
+    B->>S: GET /api/auth/login
     S-->>B: redirect to Hydra
     B->>H: authorization request<br/>with code challenge
     H-->>B: redirect to login app
@@ -24,9 +24,9 @@ sequenceDiagram
     K-->>L: session with identity traits
     L-->>B: redirect back to Hydra
     B->>H: resume authorization
-    H-->>B: redirect to /auth/callback?code=...
+    H-->>B: redirect to /api/auth/callback?code=...
 
-    B->>S: GET /auth/callback?code=...
+    B->>S: GET /api/auth/callback?code=...
     S->>H: exchange code
     H-->>S: ID + refresh token
     Note over S,H: The tokens stop here

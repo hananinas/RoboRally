@@ -1,9 +1,10 @@
 import { handleListLobbies, handleCreateLobby, handleJoinLobby, handleSelectRobot, handleLeaveLobby, handleStartLobby } from '@/transport/socketio/handlers/lobbyHandlers'
 import { handleGetMembership, handleSocketDisconnect } from '@/transport/socketio/handlers/membershipHandlers'
+import { handleDetachGame, handleReopenGame, handleStartGame } from '@/transport/socketio/handlers/assemblyHandlers'
 import { handleSubmitDecisions, handleLeaveGame, handleSubmitProgram, handleUpdateRegisters, handleUpgradeDone, handleVote } from '@/transport/socketio/handlers/gameHandlers'
 import { handleClockGet } from '@/transport/socketio/handlers/clockHandlers'
 import { authenticateSocket, rejectExpiredSession, validateSocketSession, recoverSocketSession } from '@/transport/socketio/connection/socketConnection'
-import { MembershipRegistry } from '@/membership/MembershipRegistry'
+import type { MembershipRegistry } from '@/membership/MembershipRegistry'
 import type { Server as HttpServer } from 'node:http'
 import type {
   ClientToServerEvents,
@@ -14,7 +15,7 @@ import { Server, type Socket } from 'socket.io'
 import type { Session, SessionStore } from '@/auth/sessionStore'
 import type { GameRepository } from '@/infra/GameRepository'
 import type { ColorRepository } from '@/infra/ColorRepository'
-import type { RobotRepository } from '@/infra/RobotRepository'
+import type { RobotDesignRepository } from '@/infra/RobotDesignRepository'
 import type { MapCatalog } from '@/maps/MapCatalog'
 import { createAuthGatedAdapter } from '@/transport/socketio/connection/authGatedAdapter'
 
@@ -31,22 +32,26 @@ export type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, {}, 
 
 export type SocketContext = {
   io: GameSocketServer
-  registry: MembershipRegistry
-  repository: GameRepository
-  catalog: MapCatalog
-  colors: ColorRepository
-  robots: RobotRepository
+  membershipRegistry: MembershipRegistry
+  gameRepository: GameRepository
+  mapCatalog: MapCatalog
+  colorRepository: ColorRepository
+  robotDesignRepository: RobotDesignRepository
 }
 
-export function createGameSocketServer(
-  httpServer: HttpServer,
-  sessionStore: SessionStore,
-  repository: GameRepository,
-  catalog: MapCatalog,
-  colors: ColorRepository,
-  robots: RobotRepository,
-): GameSocketServer {
-  const registry = new MembershipRegistry()
+export type GameSocketServerDeps = Readonly<
+  Omit<SocketContext, 'io'> & { httpServer: HttpServer; sessionStore: SessionStore }
+>
+
+export function createGameSocketServer({
+  httpServer,
+  sessionStore,
+  membershipRegistry,
+  gameRepository,
+  mapCatalog,
+  colorRepository,
+  robotDesignRepository,
+}: GameSocketServerDeps): GameSocketServer {
   const io = new Server<
     ClientToServerEvents,
     ServerToClientEvents,
@@ -56,10 +61,14 @@ export function createGameSocketServer(
     connectionStateRecovery: { skipMiddlewares: false },
     pingInterval: 1000,
     pingTimeout: 1000,
-    adapter: createAuthGatedAdapter(sessionStore, registry),
+    adapter: createAuthGatedAdapter(sessionStore, membershipRegistry),
   })
-  const context: SocketContext = { io, registry, repository, catalog, colors, robots }
-  httpServer.once('close', () => { for (const ctx of context.registry.games) ctx.actionScheduler.stop() })
+  const context: SocketContext = {
+    io, membershipRegistry, gameRepository, mapCatalog, colorRepository, robotDesignRepository,
+  }
+  httpServer.once('close', () => {
+    for (const session of context.membershipRegistry.games) session.dispose()
+  })
 
   io.use((socket, next) => authenticateSocket(sessionStore, socket, next))
 
@@ -79,6 +88,9 @@ export function createGameSocketServer(
     socket.on('lobby.leave', (payload, ack) => handleLeaveLobby(context, socket, payload, ack))
     socket.on('lobby.start', (payload, ack) => handleStartLobby(context, socket, payload, ack))
     socket.on('membership.get', (payload, ack) => handleGetMembership(context, socket, payload, ack))
+    socket.on('game.reopen', (payload, ack) => handleReopenGame(context, socket, payload, ack))
+    socket.on('game.start', (payload, ack) => handleStartGame(context, socket, payload, ack))
+    socket.on('game.detach', (payload, ack) => handleDetachGame(context, socket, payload, ack))
 
     socket.on('game.vote', (payload, ack) => handleVote(context, socket, payload, ack))
     socket.on('game.leave', (payload, ack) => handleLeaveGame(context, socket, payload, ack))

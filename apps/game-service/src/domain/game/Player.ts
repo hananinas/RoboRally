@@ -1,10 +1,11 @@
-import type { Card } from '@/domain/game/Card'
+import { randomUUID } from 'node:crypto'
+import { Card } from '@/domain/game/Card'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
 import { cardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
 import type { PlayerId } from '@/domain/game/ids'
 import { Registers } from '@/domain/game/Registers'
-import type { Robot } from '@/domain/game/Robot'
-import { orientationOf, type Position } from '@/domain/game/spatial'
+import { Robot } from '@/domain/game/Robot'
+import { directionOf, orientationOf, type Position } from '@/domain/game/spatial'
 
 export class Player {
   #hand: readonly Card[] = []
@@ -17,6 +18,14 @@ export class Player {
     private readonly deck: Deck,
   ) {}
 
+  static restore(state: PlayerSnapshot): Player {
+    const robot = new Robot(randomUUID(), directionOf(state.orientation))
+    const player = new Player(state.playerId, robot, Deck.restore(state.deck))
+    player.#hand = state.hand.map((card) => new Card(card.id, card.instruction))
+    player.completedCheckpoint = state.lastCheckpoint
+    return player
+  }
+
   get hand(): readonly Card[] {
     return [...this.#hand]
   }
@@ -24,9 +33,6 @@ export class Player {
   snapshot(position: Position): PlayerSnapshot {
     return {
       playerId: this.id,
-      robotId: this.robot.id,
-      robotColour: this.robot.colour,
-      robotSpriteId: this.robot.robotSpriteId,
       position: { x: position.x, y: position.y },
       orientation: orientationOf(this.robot.direction),
       lastCheckpoint: this.completedCheckpoint,

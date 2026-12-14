@@ -1,5 +1,7 @@
 import { PositiveInteger } from '@/numbers'
 
+export const API_ROOT = '/api'
+
 export const DEFAULT_GAME_SERVICE_PORT = 3001
 
 export function parseGameServicePort(value: string | undefined): number {
@@ -13,7 +15,7 @@ export function parseGameServicePort(value: string | undefined): number {
 export const DEFAULT_HYDRA_ISSUER_URL = 'https://127.0.0.1:3001/ory/hydra/'
 export const DEFAULT_OAUTH_CLIENT_ID = 'game-service'
 export const DEFAULT_OAUTH_CLIENT_SECRET = 'game-service-dev-secret'
-export const DEFAULT_AUTH_CALLBACK_URL = 'https://127.0.0.1:3001/auth/callback'
+export const DEFAULT_AUTH_CALLBACK_URL = 'https://127.0.0.1:3001/api/auth/callback'
 export const DEFAULT_POST_LOGOUT_REDIRECT_URL = 'https://127.0.0.1:3001/'
 export const DEFAULT_KRATOS_SETTINGS_URL = 'https://127.0.0.1:3001/ory/ui/settings'
 export const DEFAULT_REFRESH_BUFFER_SECONDS = 5 * 60

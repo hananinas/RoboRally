@@ -1,17 +1,17 @@
-import type { ColorOption, RobotDefinition } from '@robo-rally/game-events'
+import type { ColorOption, RobotDesign } from '@robo-rally/game-events'
 import RobotPreview from './RobotPreview.tsx'
 import { useRobotSprites } from '../../robotSprites.tsx'
 import { placeholderPreview } from './robotPreviews.ts'
 import './RobotPicker.css'
 
 type Props = {
-  robots: readonly RobotDefinition[]
+  robots: readonly RobotDesign[]
   selectedRobotId: string
   selectedColorHex?: string
   takenColorHexes: Set<string>
   colors: readonly ColorOption[]
   disabled: boolean
-  onSelect: (robotSpriteId: string, colorHex?: string) => Promise<boolean>
+  onSelect: (robotDesignId: string, colorHex?: string) => Promise<boolean>
 }
 
 export default function RobotPicker({ robots, selectedRobotId, selectedColorHex, takenColorHexes, colors, disabled, onSelect }: Props) {
@@ -25,8 +25,8 @@ export default function RobotPicker({ robots, selectedRobotId, selectedColorHex,
   
   const displayColor = selectedColorHex ?? colors[0]?.hex
 
-  function chooseRobot(robotSpriteId: string) {
-    if (!disabled && robotSpriteId !== robot?.id) void onSelect(robotSpriteId, displayColor)
+  function chooseRobot(robotDesignId: string) {
+    if (!disabled && robotDesignId !== robot?.id) void onSelect(robotDesignId, displayColor)
   }
 
   function chooseColor(colorHex: string) {

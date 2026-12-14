@@ -4,7 +4,7 @@ import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
 import { Direction, type Game } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 import { playRobotAction, resolveRobotAction } from '../../activationTestHelper.js'
 
 function setup(instructions: Instruction[]) {
@@ -15,12 +15,12 @@ function setup(instructions: Instruction[]) {
       new Card(`card-${index}`, instruction),
   )
 
-  const placement = createTestPlacement(position, {
+  const placement = createTestPlayerSnapshot(position, {
     direction: Direction.EAST,
     deck: new Deck(cards),
   })
-  const { player } = placement
-  const game = createTestGame({ board, players: [placement], deck: instructions })
+  const game = createTestGame({ board, players: [placement] })
+  const player = game.players[0]!
 
   game.submitProgram(
     player.id,
