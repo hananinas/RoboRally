@@ -215,12 +215,21 @@ export class GameSession {
           kind satisfies never
       }
     }
-    if (adjourning) return { removedUserIds: [], announce: () => this.adjourn() }
-    if (departures.length > 0) return this.removeSeats(departures, shouldPublishVotes)
-    return {
+    const departed = departures.length > 0 ? this.removeSeats(departures, shouldPublishVotes) : {
       removedUserIds: [],
       announce: () => {
         if (shouldPublishVotes) this.publishVotes()
+      },
+    }
+    if (!adjourning) return departed
+    return {
+      removedUserIds: departed.removedUserIds,
+      announce: () => {
+        try {
+          departed.announce()
+        } finally {
+          this.adjourn()
+        }
       },
     }
   }
