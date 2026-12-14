@@ -67,10 +67,10 @@ function seatFor(
 function forget(database: ReturnType<typeof openDatabase>): void {
   const ids = Array.from({ length: SEEDED_GAME_LIMIT }, (_, index) => seededGameId(index))
   const holes = ids.map(() => '?').join(', ')
-  database.prepare(`DELETE FROM cards WHERE player_id IN (SELECT player_id FROM seats WHERE game_id IN (${holes}))`).run(...ids)
-  database.prepare(`UPDATE games SET winner_player_id = NULL WHERE id IN (${holes})`).run(...ids)
-  database.prepare(`DELETE FROM seats WHERE game_id IN (${holes})`).run(...ids)
-  database.prepare(`DELETE FROM games WHERE id IN (${holes})`).run(...ids)
+  database.prepare(`DELETE FROM card WHERE player_id IN (SELECT player_id FROM seat WHERE game_id IN (${holes}))`).run(...ids)
+  database.prepare(`UPDATE game SET winner_player_id = NULL WHERE id IN (${holes})`).run(...ids)
+  database.prepare(`DELETE FROM seat WHERE game_id IN (${holes})`).run(...ids)
+  database.prepare(`DELETE FROM game WHERE id IN (${holes})`).run(...ids)
 }
 
 async function seed(): Promise<void> {
@@ -79,10 +79,10 @@ async function seed(): Promise<void> {
 
   const database = openDatabase(DATA_DIR)
   try {
-    const map = database.prepare('SELECT id, layout FROM maps WHERE retired_at IS NULL LIMIT 1')
+    const map = database.prepare('SELECT id, layout FROM map WHERE retired_at IS NULL LIMIT 1')
       .get() as { id: string; layout: string } | undefined
-    const colors = database.prepare('SELECT hex FROM colors WHERE retired_at IS NULL').all() as { hex: string }[]
-    const designs = database.prepare('SELECT id FROM robot_designs WHERE retired_at IS NULL').all() as { id: string }[]
+    const colors = database.prepare('SELECT hex FROM color WHERE retired_at IS NULL').all() as { hex: string }[]
+    const designs = database.prepare('SELECT id FROM robot_design WHERE retired_at IS NULL').all() as { id: string }[]
     if (map === undefined || colors.length === 0 || designs.length === 0) {
       throw new Error('Run the migrations before seeding: no map, colour or robot design is stored')
     }
