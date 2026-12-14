@@ -92,15 +92,20 @@ export default function useMembershipConnection() {
     const updated: ServerToClientEvents['lobby.updated'] = ({ lobby }) => {
       if (socket.connected) dispatch({ type: 'lobby-updated', lobby })
     }
+    const assemblyUpdated: ServerToClientEvents['game.assemblyUpdated'] = ({ assembly }) => {
+      if (socket.connected) dispatch({ type: 'assembly-updated', assembly })
+    }
     socket.on('disconnect', disconnected)
     socket.on('connect', connected)
     socket.on('game.started', started)
     socket.on('lobby.updated', updated)
+    socket.on('game.assemblyUpdated', assemblyUpdated)
     return () => {
       socket.off('disconnect', disconnected)
       socket.off('connect', connected)
       socket.off('game.started', started)
       socket.off('lobby.updated', updated)
+      socket.off('game.assemblyUpdated', assemblyUpdated)
       generation.current += 1
     }
   }, [socket, dispatch, needsReconciliation])
@@ -208,13 +213,31 @@ export default function useMembershipConnection() {
         ? { type: 'sync-requested' } : { type: 'error', error: result.outcome }
     }, 'start')
   }
+  function reopenGame(gameId: string) {
+    if (pending.current || !socket.connected) return
+    void run(async () => ({
+      type: 'reopen-result',
+      result: await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.reopen', { gameId }),
+    }))
+  }
+  function startAssembly() {
+    if (membership.status !== 'assembling') return
+    void run(async () => {
+      const result = await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.start', {})
+      if (result.outcome === 'STARTED' && current.current.status === 'joined') return
+      return result.outcome === 'STARTED' || result.outcome === 'NOT_A_MEMBER'
+        ? { type: 'sync-requested' } : { type: 'error', error: result.outcome }
+    }, 'start')
+  }
   function leaveMembership() {
     void run(async () => {
       const result = membership.status === 'waiting'
         ? await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('lobby.leave', {})
-        : game.state.assignment
-          ? await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.leave', {}) : undefined
-      return result?.outcome === 'LEFT' || result?.outcome === 'GAME_NOT_FOUND'
+        : membership.status === 'assembling'
+          ? await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.detach', {})
+          : game.state.assignment
+            ? await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.leave', {}) : undefined
+      return result?.outcome === 'LEFT' || result?.outcome === 'DETACHED' || result?.outcome === 'GAME_NOT_FOUND'
         ? { type: 'left' } : { type: 'sync-requested' }
     })
   }
@@ -224,6 +247,8 @@ export default function useMembershipConnection() {
     joinLobby, startLobby, leaveMembership, refreshLobbies,
     createLobby,
     selectRobot,
+    reopenGame,
+    startAssembly,
     retrySync: () => socket.connected ? dispatch({ type: 'sync-requested' }) : connection.connect(),
   }
 }

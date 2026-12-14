@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import ActiveGame from './scenes/active-game/ActiveGame.tsx'
+import AssemblyScreen from './scenes/entry/AssemblyScreen.tsx'
 import { RobotSpriteProvider } from './robotSprites.tsx'
 import EntryScreen from './scenes/entry/EntryScreen.tsx'
 import EntryTabs, { type EntryTab } from './scenes/entry/EntryTabs.tsx'
@@ -21,6 +22,13 @@ function errorMessage(code: string): string {
     case 'LOBBY_FULL': return 'This lobby is full. Choose another lobby.'
     case 'TIMEOUT': return 'The Game Service did not respond. Please try again.'
     case 'COLOUR_TAKEN': return 'That color was selected by another player. Please choose a different color.'
+    case 'NOT_A_MEMBER': return 'You do not hold a seat in that game.'
+    case 'NO_LONGER_A_MEMBER': return 'The other players continued that game without you.'
+    case 'GAME_ENDED': return 'That game is over. You can find it under Past games.'
+    case 'BOARD_UNAVAILABLE': return 'That game\'s map is no longer available, so it cannot be continued.'
+    case 'GAME_NOT_FOUND': return 'That game is no longer available. Refresh and try again.'
+    case 'MEMBER_RECONNECTING': return 'A player is reconnecting. Wait for them before continuing.'
+    case 'NOT_OWNER': return 'Only the player who reopened the game can continue it.'
     default: return 'The request could not be completed. Please try again.'
   }
 }
@@ -29,6 +37,7 @@ function App() {
   const {
     connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError,
     createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, retrySync, selectRobot,
+    reopenGame, startAssembly,
   } = useMembershipConnection()
   const [tab, setTab] = useState<EntryTab>('lobbies')
 
@@ -65,9 +74,17 @@ function App() {
         pending={busy || membership.status === 'joining'} connected={connection.status === 'connected'}
         onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies}
       />}
-      {tab === 'resumable' && <ResumableGamesScreen />}
+      {tab === 'resumable' && <ResumableGamesScreen
+        disabled={busy || connection.status !== 'connected'} onReopen={reopenGame}
+      />}
       {tab === 'past' && <PastGamesScreen />}
     </>
+  } else if (membership.status === 'assembling') {
+    content = <AssemblyScreen
+      assembly={membership.assembly} robots={robots} userId={membership.user.userId}
+      disabled={busy || connection.status !== 'connected'}
+      onStart={startAssembly} onBackOut={leaveMembership}
+    />
   } else if (membership.status === 'waiting') {
     content = <WaitingLobby
       lobby={membership.lobby} robots={robots} userId={membership.user.userId}

@@ -42,6 +42,20 @@ const lobby = {
 const browsing: MembershipState = { status: 'browsing', user, error: null }
 const waiting: MembershipState = { status: 'waiting', user, lobby, error: null }
 
+const assembly = {
+  gameId: '00000000-0000-4000-8000-000000000002',
+  name: 'Friday night',
+  map: { id: 'd04a8035-abc8-4a5e-bffb-18f968043095', name: 'Test Map' },
+  roundCount: 4,
+  checkpointCount: 3,
+  ownerUserId: user.userId,
+  seats: [{
+    userId: user.userId, username: user.username, robotDesignId: 'tank' as const,
+    colorHex: '#4d8deb', lastCheckpoint: 1, presence: 'CONNECTED' as const,
+  }],
+}
+const assembling: MembershipState = { status: 'assembling', user, assembly, error: null }
+
 describe('lobby membership transitions', () => {
   it('discovers a membership on first connect before offering lobby actions', () => {
     const syncing = membershipReducer({ status: 'resyncing', user: null }, { type: 'sync-requested' })
@@ -94,4 +108,33 @@ describe('lobby membership transitions', () => {
     expect(membershipReducer(joinedState, { type: 'sync-requested' })).toEqual({ status: 'resyncing', user })
   })
 
+})
+
+describe('assembly transitions', () => {
+  it('opens an assembly from browsing and returns a refused one with its reason', () => {
+    expect(membershipReducer(browsing, { type: 'reopen-result', result: { outcome: 'ASSEMBLING', assembly } }))
+      .toEqual(assembling)
+    expect(membershipReducer(browsing, { type: 'reopen-result', result: { outcome: 'GAME_ENDED' } }))
+      .toMatchObject({ status: 'browsing', error: 'GAME_ENDED' })
+  })
+
+  it('takes roster updates for the assembly it is in, and ignores another one', () => {
+    const away = { ...assembly, seats: [{ ...assembly.seats[0]!, presence: 'RECONNECTING' as const }] }
+    expect(membershipReducer(assembling, { type: 'assembly-updated', assembly: away }))
+      .toMatchObject({ status: 'assembling', assembly: away })
+    expect(membershipReducer(assembling, { type: 'assembly-updated', assembly: { ...away, gameId: 'other' } }))
+      .toBe(assembling)
+  })
+
+  it('joins the game when the owner continues it', () => {
+    expect(membershipReducer(assembling, { type: 'game-started', initialization: joined }))
+      .toEqual({ status: 'joined', user, gameId: joined.assignment.gameId })
+  })
+
+  it('restores an assembly after a reconnect, and returns to browsing on backing out', () => {
+    const syncing = membershipReducer(assembling, { type: 'disconnected' })
+    expect(membershipReducer(syncing, { type: 'membership-result', result: { outcome: 'IN_ASSEMBLY', assembly, user } }))
+      .toEqual(assembling)
+    expect(membershipReducer(assembling, { type: 'left' })).toEqual(browsing)
+  })
 })

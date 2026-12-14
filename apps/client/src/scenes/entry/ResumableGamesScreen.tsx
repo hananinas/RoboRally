@@ -1,7 +1,12 @@
 import type { ResumableGame } from '@robo-rally/game-events'
 import { useEffect, useState } from 'react'
 
-export default function ResumableGamesScreen() {
+type Props = {
+  disabled: boolean
+  onReopen: (gameId: string) => void
+}
+
+export default function ResumableGamesScreen({ disabled, onReopen }: Props) {
   const [games, setGames] = useState<readonly ResumableGame[] | null>(null)
 
   useEffect(() => {
@@ -18,9 +23,11 @@ export default function ResumableGamesScreen() {
       {games.length === 0 && <li role="status">No game is waiting for you.</li>}
       {games.map((game) => (
         <li key={game.gameId}>
-          {game.name} · {game.map.name} · {game.roundCount} rounds played
-          · {game.playerCount} {game.playerCount === 1 ? 'seat' : 'seats'} held
-          · last played {new Date(game.lastPlayedAt).toLocaleString()}
+          <button type="button" disabled={disabled} onClick={() => onReopen(game.gameId)}>
+            {game.name} · {game.map.name} · {game.roundCount} rounds played
+            · {game.playerCount} {game.playerCount === 1 ? 'seat' : 'seats'} held
+            · last played {new Date(game.lastPlayedAt).toLocaleString()}
+          </button>
         </li>
       ))}
     </ul>
