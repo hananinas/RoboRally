@@ -227,7 +227,8 @@ describe('game presenter', () => {
       createTestPlacement(position, { direction: Direction.EAST, deck: new Deck(cards) }))
     const game = createTestGame({ board, players: placements, deck: instructionsOf(cards) })
     const seats = placements.map(({ player }, index) => ({
-      user: { userId: `user-${index}`, username: `Player ${index}` }, player, connectionId: `connection-${index}`,
+      user: { userId: `user-${index}`, username: `Player ${index}` }, player,
+      colorHex: COLOUR, robotDesignId: 'tank', connectionId: `connection-${index}`,
     }))
     for (const { player } of placements) game.submitProgram(player.id, cards.map((card) => card.id))
     while (!resolveRobotAction(game).roundConcluded) { /* resolve every register */ }

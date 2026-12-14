@@ -112,7 +112,7 @@ describe('Game upgrade phase', () => {
     expect(game.markUpgradeDone(players[1].id)._unsafeUnwrapErr()).toBe('GAME_ABORTED')
   })
 
-  it('leaves the upgrade phase when every remaining player has left', () => {
+  it('abandons the game when every remaining player has left the upgrade phase', () => {
     const { game, players } = createTwoPlayerGame()
     playRound(game, players)
 
@@ -120,10 +120,12 @@ describe('Game upgrade phase', () => {
     expect(game.lastActivePhase).toBe('upgrade')
     game.removePlayer(players[1].id)
     expect(game.players).toEqual([])
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.abandoned).toBe(true)
+    expect(game.lastActivePhase).toBe('upgrade')
+    expect(game.completedRounds).toBe(1)
   })
 
-  it('goes straight to programming when a round ends with nobody seated', () => {
+  it('abandons the game rather than concluding a round nobody is seated for', () => {
     const { game, players } = createTwoPlayerGame()
     for (const player of players) {
       game.submitProgram(player.id, player.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
@@ -131,10 +133,10 @@ describe('Game upgrade phase', () => {
     game.removePlayer(players[0].id)
     const { roundConcluded, programmingStarted } = game.removePlayer(players[1].id)
 
-    expect(roundConcluded).toBe(true)
-    expect(programmingStarted).toBe(true)
-    expect(game.lastActivePhase).toBe('programming')
-    expect(game.completedRounds).toBe(1)
+    expect(roundConcluded).toBe(false)
+    expect(programmingStarted).toBe(false)
+    expect(game.abandoned).toBe(true)
+    expect(game.completedRounds).toBe(0)
   })
 
   it('reports the programming start from the done mark that ends the upgrade phase', () => {

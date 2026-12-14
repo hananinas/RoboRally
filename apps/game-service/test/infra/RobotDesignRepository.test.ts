@@ -36,7 +36,7 @@ describe('RobotDesignRepository', () => {
   })
 
   it('keeps a retired design listed, so a robot in play can still be drawn', () => {
-    database.prepare('UPDATE robot_designs SET retired_at = ? WHERE id = ?').run(1_700_000_000_000, 'tank')
+    database.prepare('UPDATE robot_design SET retired_at = ? WHERE id = ?').run(1_700_000_000_000, 'tank')
 
     expect(repository.loadAll().find((design) => design.id === 'tank')?.retired).toBe(true)
   })

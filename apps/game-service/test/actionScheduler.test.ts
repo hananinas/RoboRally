@@ -123,10 +123,10 @@ describe('activation scheduler', () => {
   it('does not announce an upgrade phase when the last player leaves as the round ends', () => {
     const { game, player, events } = createGame('gear')
     const progress = game.removePlayer(player.id)
-    expect(progress.roundConcluded).toBe(true)
+    expect(progress.roundConcluded).toBe(false)
     scheduler.announceProgress(progress)
     expect(events().map(({ name }) => name)).not.toContain('upgrade.started')
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.abandoned).toBe(true)
   })
 
   it('broadcasts each blue move before the next action and omits empty conveyor passes', () => {
