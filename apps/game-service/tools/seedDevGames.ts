@@ -19,8 +19,6 @@ const PAST_GAMES = [
   { name: 'Monday night', ending: 'abandoned' },
 ] as const
 
-const SEEDED_GAME_LIMIT = 64
-
 function seededGameId(index: number): string {
   return `5eed0000-0000-4000-8000-${String(index).padStart(12, '0')}`
 }
@@ -42,7 +40,7 @@ function seatFor(
   game: number, index: number, member: Member, start: readonly [number, number],
   colorHex: string, robotDesignId: string, lastCheckpoint: number,
 ): StoredSeat {
-  const playerId = `5eed0000-0000-4000-9000-00000000${game}00${index}`
+  const playerId = `5eed0000-0000-4000-9000-${String(game).padStart(8, '0')}${String(index).padStart(4, '0')}`
   const deck = DECK_INSTRUCTIONS.map((instruction) => ({ id: randomUUID(), instruction }))
   return {
     userId: member.userId,
@@ -62,8 +60,8 @@ function seatFor(
   }
 }
 
-function forget(database: ReturnType<typeof openDatabase>): void {
-  const ids = Array.from({ length: SEEDED_GAME_LIMIT }, (_, index) => seededGameId(index))
+function forget(database: ReturnType<typeof openDatabase>, gameCount: number): void {
+  const ids = Array.from({ length: gameCount }, (_, index) => seededGameId(index))
   const holes = ids.map(() => '?').join(', ')
   database.prepare(`DELETE FROM card WHERE player_id IN (SELECT player_id FROM seat WHERE game_id IN (${holes}))`).run(...ids)
   database.prepare(`UPDATE game SET winner_player_id = NULL WHERE id IN (${holes})`).run(...ids)
@@ -95,6 +93,7 @@ async function seed(): Promise<void> {
       : Math.max(0, checkpointCount - 1 - (index % Math.max(1, checkpointCount)))
 
     const seatCount = Math.min(starts.length, members.length)
+    if (seatCount === 0) throw new Error('The stored map offers no start tiles to seat anyone on')
     const build = (game: number, from: number, name: string, rounds: number, winner: number | null): StoredGame => ({
       id: seededGameId(game),
       name,
@@ -107,7 +106,7 @@ async function seed(): Promise<void> {
       )),
     })
 
-    forget(database)
+    forget(database, members.length + PAST_GAMES.length)
     const repository = createGameRepository(database)
 
     members.forEach((_, index) => {
@@ -116,7 +115,8 @@ async function seed(): Promise<void> {
 
     PAST_GAMES.forEach(({ name, ending }, index) => {
       const game = members.length + index
-      const winner = ending === 'won-by-first' ? 0 : ending === 'won-by-second' ? 1 : null
+      const declared = ending === 'won-by-first' ? 0 : ending === 'won-by-second' ? 1 : null
+      const winner = declared === null ? null : Math.min(declared, seatCount - 1)
       const past = build(game, index, name, 3 + index * 2, winner)
       if (winner === null) {
         repository.saveRound(past)
@@ -125,7 +125,10 @@ async function seed(): Promise<void> {
         return
       }
       repository.saveFinished(past, past.seats[winner]!.player.playerId)
-      if (ending === 'won-by-second') repository.markPlayerLeft(past.id, past.seats[2]!.player.playerId)
+      const departed = past.seats.findLast((_, seat) => seat !== winner)
+      if (ending === 'won-by-second' && departed) {
+        repository.markPlayerLeft(past.id, departed.player.playerId)
+      }
     })
 
     console.log(`Seeded ${members.length} unfinished and ${PAST_GAMES.length} past games of ${seatCount} players for ${members.length} dev users`)
