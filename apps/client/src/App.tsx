@@ -38,11 +38,17 @@ function errorMessage(code: string): string {
 function App() {
   const {
     connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError, referenceError,
-    assembledByGameId,
-    createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, retrySync, selectRobot,
+    assembledByGameId, resumableGames, resumableFailed,
+    createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, refreshResumableGames, retrySync, selectRobot,
     reopenGame, startAssembly,
   } = useMembershipConnection()
   const [tab, setTab] = useState<EntryTab>('lobbies')
+
+  const selectTab = (next: EntryTab) => {
+    setTab(next)
+    if (next === 'lobbies') refreshLobbies()
+    if (next === 'resumable') refreshResumableGames()
+  }
 
   useEffect(() => {
     if (connection.status === 'unauthenticated') window.location.href = `${API_ROOT}/auth/login`
@@ -71,14 +77,15 @@ function App() {
   let content: ReactNode
   if (membership.status === 'browsing' || membership.status === 'joining') {
     content = <>
-      <EntryTabs active={tab} onSelect={setTab} />
+      <EntryTabs active={tab} onSelect={selectTab} />
       {tab === 'lobbies' && <LobbyScreen
         username={membership.user.username} error={error} lobbies={lobbies} maps={maps} mapsLoaded={mapsLoaded}
         pending={busy || membership.status === 'joining'} connected={connection.status === 'connected'}
         onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies}
       />}
       {tab === 'resumable' && <ResumableGamesScreen
-        maps={maps} assembledByGameId={assembledByGameId}
+        games={resumableGames} failed={resumableFailed}
+        maps={maps} assembledByGameId={assembledByGameId} error={error}
         disabled={busy || connection.status !== 'connected'} onReopen={reopenGame}
       />}
       {tab === 'past' && <PastGamesScreen maps={maps} />}

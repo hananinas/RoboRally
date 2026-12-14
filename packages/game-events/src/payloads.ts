@@ -128,6 +128,7 @@ export type PublicGameState = Readonly<{
   decisionPlayerId?: PlayerId | null
   rebootDecision?: RebootDecision
   checkpointCount: number
+  currentRound: number
   antenna: Antenna
   board: Board
   robots: readonly Robot[]
@@ -152,6 +153,7 @@ export type PlayerState = Readonly<{
 export type PlayerLeft = Readonly<{ gameId: GameId; playerId: PlayerId; robotId: RobotId; paused?: boolean }>
 
 export type GameAborted = Readonly<{ gameId: GameId }>
+export type GameAdjourned = Readonly<{ gameId: GameId }>
 export type Winner = Readonly<{ playerId: PlayerId; username: string }>
 export type GameWon = Readonly<{ gameId: GameId; playerId: PlayerId; username: string }>
 

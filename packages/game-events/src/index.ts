@@ -15,6 +15,7 @@ export type {
   EnvironmentStepResolved,
   GearRotation,
   GameAborted,
+  GameAdjourned,
   GameWon,
   Winner,
   GameId,

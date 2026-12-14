@@ -71,6 +71,7 @@ export type ClientGameState = {
   proposals: readonly VoteProposal[]
   players: readonly Player[]
   checkpointCount: number
+  currentRound: number
   board: BoardRenderModel | null
   playback: RobotPlaybackState
   playbackRegisters: ReadonlyMap<PlayerId, PublicRegisters> | null
@@ -165,6 +166,7 @@ export function createClientGameState(): ClientGameState {
     proposals: [],
     players: [],
     checkpointCount: 0,
+    currentRound: 1,
     board: null,
     playback: createRobotPlaybackState([]),
     playbackRegisters: null,
@@ -552,6 +554,7 @@ export function gameStateReducer(
         winner: snapshot.winner,
         error: snapshot.aborted ? 'This game has encountered an error and cannot continue.' : null,
         checkpointCount: snapshot.checkpointCount,
+        currentRound: snapshot.currentRound,
         players: snapshot.players.map((player) => ({
           playerId: player.playerId, username: player.username, connected: player.connected,
           robotId: snapshot.robots.find((robot) => robot.playerId === player.playerId)?.robotId ?? null,

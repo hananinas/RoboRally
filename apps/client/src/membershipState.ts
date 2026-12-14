@@ -22,6 +22,7 @@ export type MembershipEvent =
   | { type: 'membership-result'; result: MembershipResult }
   | { type: 'error'; error: string }
   | { type: 'left' }
+  | { type: 'adjourned' }
   | { type: 'disconnected' }
 
 export function createMembershipState(): MembershipState {
@@ -69,6 +70,7 @@ export function membershipReducer(state: MembershipState, event: MembershipEvent
       }
       return state
     case 'left':
+    case 'adjourned':
       return state.user ? { status: 'browsing', user: state.user, error: null } : state
     case 'disconnected':
       return state.status === 'joined' ? state : { status: 'resyncing', user: state.user }

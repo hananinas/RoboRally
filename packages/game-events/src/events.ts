@@ -10,6 +10,7 @@ import type {
   SubmitDecisions,
   ClockResult,
   GameAborted,
+  GameAdjourned,
   GameWon,
   GameInitialization,
   ProgramResult,
@@ -74,6 +75,7 @@ export interface ServerToClientEvents {
   'environment.stepResolved': (payload: EnvironmentStepResolved) => void
   'robot.actionResolved': (payload: RobotActionResolved) => void
   'game.aborted': (payload: GameAborted) => void
+  'game.adjourned': (payload: GameAdjourned) => void
   'game.won': (payload: GameWon) => void
   'game.decisionsChanged': (payload: DecisionsChanged) => void
 }

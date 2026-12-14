@@ -10,7 +10,7 @@ import { createActionScheduler, type ActionScheduler } from '@/transport/socketi
 import { createGameRecorder, type GameRecorder } from '@/transport/socketio/gameSession/gameRecorder'
 import { createProgrammingTimer, type ProgrammingTimer, type ProgrammingTimerState } from '@/programmingTimer'
 import { publishProgramFinalized } from '@/transport/socketio/gameSession/programFinalization'
-import { castVote, reconcileProposals, voteSummaries, type Proposal, type Voting, type VoteUpdate } from '@/transport/socketio/gameSession/voting'
+import { castVote, reconcileProposals, voteSummaries, type Voting, type VoteUpdate } from '@/transport/socketio/gameSession/voting'
 import { logError } from '@/logger'
 import { Seats, type Seated, type SessionHandlers } from '@/transport/socketio/seats'
 
@@ -29,6 +29,8 @@ export type ReattachedMembership = {
   announceReconnected: () => void
 }
 
+export type GameSessionHandlers = SessionHandlers & Readonly<{ onAdjourned?: () => void }>
+
 export class GameSession {
   readonly io: GameSocketServer
   readonly game: Game
@@ -37,6 +39,7 @@ export class GameSession {
   private ballots: Voting<VoteAction> = []
   private unattendedTimer: ReturnType<typeof setTimeout> | undefined
   private onUnattended: (() => void) | undefined
+  private onAdjourned: (() => void) | undefined
   readonly actionScheduler: ActionScheduler
   private readonly programmingTimer: ProgrammingTimer
   private readonly recorder: GameRecorder
@@ -103,8 +106,9 @@ export class GameSession {
     this.stopWaitingForAttendance()
   }
 
-  setHandlers(handlers: SessionHandlers): void {
+  setHandlers(handlers: GameSessionHandlers): void {
     this.onUnattended = handlers.onUnattended
+    this.onAdjourned = handlers.onAdjourned
   }
 
   private reviewAttendance(): void {
@@ -146,12 +150,29 @@ export class GameSession {
     this.io.to(this.publicRoom).emit('game.votesChanged', { gameId: this.game.id, proposals: voteSummaries(this.ballots) })
   }
 
-  // Server features declare the proposals they offer. The caller clears removed
-  // memberships, if any, before announcing the change to the game room.
-  setVoteProposals<Kind extends VoteAction['kind']>(
-    kind: Kind, proposals: readonly Proposal<VoteAction & { kind: NoInfer<Kind> }>[],
-  ): SessionChange {
-    return this.applyVoteActions(reconcileProposals(this.ballots, kind, proposals))
+  private refreshProposals(leaving?: Seat): SessionChange {
+    const kicks = reconcileProposals(this.ballots, 'KICK_DISCONNECTED_PLAYER', this.disconnectProposals(leaving))
+    const adjourns = reconcileProposals(kicks.ballots, 'ADJOURN_GAME', this.adjournProposals(leaving))
+    return this.applyVoteActions({
+      ballots: adjourns.ballots,
+      passed: [...kicks.passed, ...adjourns.passed],
+      shouldPublishVotes: kicks.shouldPublishVotes || adjourns.shouldPublishVotes,
+    }, leaving)
+  }
+
+  private adjournProposals(leaving?: Seat) {
+    const remaining = this.seats.values().filter((seat) => seat !== leaving)
+    const eligibleVoters = new Set(remaining.filter((seat) => seat.connectionId !== null).map(({ player }) => player.id))
+    return [{
+      key: 'adjourn',
+      action: { kind: 'ADJOURN_GAME' as const },
+      eligibleVoters,
+      votesRequired: eligibleVoters.size,
+      isOpen: () => {
+        const state = this.game.requireActive()
+        return state.isOk() || (state.isErr() && state.error === 'GAME_PAUSED')
+      },
+    }]
   }
 
   private disconnectProposals(leaving?: Seat) {
@@ -166,8 +187,8 @@ export class GameSession {
     }))
   }
 
-  castVote(player: Player, proposalId: string): Result<SessionChange | null, 'PROPOSAL_CLOSED'> {
-    return castVote(this.ballots, player.id, proposalId).map((update) => {
+  castVote(player: Player, proposalId: string, inFavour: boolean): Result<SessionChange | null, 'PROPOSAL_CLOSED'> {
+    return castVote(this.ballots, player.id, proposalId, inFavour).map((update) => {
       if (update.passed.length > 0) return this.applyVoteActions(update)
       this.ballots = update.ballots
       if (update.shouldPublishVotes) this.publishVotes()
@@ -178,6 +199,7 @@ export class GameSession {
   private applyVoteActions({ ballots, passed, shouldPublishVotes }: VoteUpdate<VoteAction>, leaving?: Seat): SessionChange {
     this.ballots = ballots
     const departures = leaving ? [leaving] : []
+    let adjourning = false
     for (const action of passed) {
       const { kind } = action
       switch (kind) {
@@ -186,10 +208,14 @@ export class GameSession {
           if (target && target.connectionId === null) departures.push(target)
           break
         }
+        case 'ADJOURN_GAME':
+          adjourning = true
+          break
         default:
           kind satisfies never
       }
     }
+    if (adjourning) return { removedUserIds: [], announce: () => this.adjourn() }
     if (departures.length > 0) return this.removeSeats(departures, shouldPublishVotes)
     return {
       removedUserIds: [],
@@ -232,6 +258,15 @@ export class GameSession {
     return this.seats.boundElsewhere(userId, connectionId)
   }
 
+  private adjourn(): void {
+    this.io.to(this.publicRoom).emit('game.adjourned', { gameId: this.game.id })
+    for (const seat of this.seats.values()) {
+      const socket = this.seats.requireSocket(this.io, seat.user.userId)
+      if (socket.isOk()) for (const room of this.roomsFor(seat.user.userId)) void socket.value.leave(room)
+    }
+    this.onAdjourned?.()
+  }
+
   /** The session's rooms this user belongs in, empty when they have no seat. */
   roomsFor(userId: string): string[] {
     const seat = this.seats.get(userId)
@@ -252,7 +287,7 @@ export class GameSession {
     if (bound.isErr() || !bound.value.reconnected) return
     this.reviewAttendance()
     const announceResumed = this.resumeUnlessStillDisconnected()
-    const votes = this.setVoteProposals('KICK_DISCONNECTED_PLAYER', this.disconnectProposals())
+    const votes = this.refreshProposals()
     announceResumed()
     votes.announce()
     this.notifyReconnected(bound.value.seat.player)
@@ -266,7 +301,7 @@ export class GameSession {
     this.seats.connectionLost(seat.user.userId)
     this.reviewAttendance()
     this.game.pause()
-    const change = this.setVoteProposals('KICK_DISCONNECTED_PLAYER', this.disconnectProposals())
+    const change = this.refreshProposals()
     const disconnected = presentPlayerConnectionChanged(this.game, seat.player, false)
     return {
       removedUserIds: change.removedUserIds,
@@ -283,6 +318,7 @@ export class GameSession {
   attach(assignments: readonly SeatAssignment[]): void {
     for (const { socket, ...occupant } of assignments) this.seats.add({ ...occupant, connectionId: socket.id })
     this.recorder.saveState()
+    this.refreshProposals()
     const state = this.publicState()
     for (const { socket, player } of assignments) {
       void socket.join([this.publicRoom, this.playerRoom(player.id)])
@@ -296,8 +332,7 @@ export class GameSession {
     return this.isMember(socket).map((seat) => {
       void socket.leave(this.publicRoom)
       void socket.leave(this.playerRoom(seat.player.id))
-      const update = reconcileProposals(this.ballots, 'KICK_DISCONNECTED_PLAYER', this.disconnectProposals(seat))
-      return this.applyVoteActions(update, seat)
+      return this.refreshProposals(seat)
     })
   }
 
@@ -347,7 +382,7 @@ export class GameSession {
     try {
       void socket.join([this.publicRoom, this.playerRoom(seat.player.id)])
       const announceResumed = this.resumeUnlessStillDisconnected()
-      const votes = reconnected ? this.setVoteProposals('KICK_DISCONNECTED_PLAYER', this.disconnectProposals()) : undefined
+      const votes = reconnected ? this.refreshProposals() : undefined
       const initialization = presentInitialization(this.game, seat.player, this.publicState())
       return ok({
         initialization,

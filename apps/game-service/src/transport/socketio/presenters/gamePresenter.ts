@@ -159,6 +159,7 @@ export function presentPublicGameState(
     proposals,
     ...(decision?.kind === 'reboot' ? { rebootDecision: decision } : {}),
     checkpointCount: game.board.checkpointCount,
+    currentRound: game.completedRounds + 1,
     players: seated.map(({ user, player, connectionId }) =>
       presentPlayerState(game, player, user.username, connectionId !== null)),
     antenna: game.board.antenna,

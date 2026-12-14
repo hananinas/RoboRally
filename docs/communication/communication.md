@@ -467,11 +467,21 @@ Source: [figures/pause.mmd](figures/pause.mmd)
 
 While a game is paused, each disconnected player becomes the target of a `KICK_DISCONNECTED_PLAYER` proposal. Connected players vote with:
 
-`game.vote {proposalId}`
+`game.vote {proposalId, inFavour}`
+
+`inFavour: false` takes a vote back. Only votes in favour count towards a proposal, so holding no vote and voting against are the same thing, and there is no way to vote a proposal down — it passes or it stands open.
 
 A kick needs two thirds of the connected players in favour, rounded up. A proposal closes when its target reconnects.
 
-The proposals and their tallies are broadcast to the [public room](#the-public-game-room) as `game.votesChanged`. When a kick passes, the service removes that player's membership and robot and sends `game.playerLeft`. Play resumes once every remaining player is connected.
+Each proposal is broadcast to the [public room](#the-public-game-room) as `game.votesChanged`, naming the players whose vote currently stands in `voters`. A client reads its own vote from that list rather than remembering what it sent, so a reconnection cannot leave it showing a vote the service has already dropped. When a kick passes, the service removes that player's membership and robot and sends `game.playerLeft`. Play resumes once every remaining player is connected.
+
+#### Voting to adjourn
+
+An `ADJOURN_GAME` proposal is offered for the whole game, and is voted on with the same `game.vote`. It needs every connected player in favour.
+
+A stored game always stands as it was at the start of the current round, which `currentRound` in the public state names. Adjourning writes nothing: it releases the game, so everything after that round boundary is lost.
+
+When it passes, the service broadcasts `game.adjourned {gameId}` to the [public room](#the-public-game-room), takes every member out of the game's rooms and drops the game from memory. No seat is given up and the stored game keeps `in_progress`, so it reappears in every seat-holder's [resumable list](#finding-a-game).
 
 #### Reconnecting
 

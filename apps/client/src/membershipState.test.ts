@@ -26,6 +26,7 @@ const joined: GameInitialization = {
     paused: false,
     aborted: false,
     checkpointCount: 0,
+    currentRound: 1,
     winner: null,
   },
   hand: [],

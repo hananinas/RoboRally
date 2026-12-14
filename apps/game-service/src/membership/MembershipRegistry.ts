@@ -127,12 +127,11 @@ export class MembershipRegistry {
     for (const userId of gameSession.memberUserIds) {
       this.activeMembershipsByUser.set(userId, { kind: 'game', gameId: gameSession.game.id })
     }
-    gameSession.setHandlers({
-      onUnattended: () => {
-        if (this.getGame(gameSession.game.id) !== gameSession) return
-        this.removeGame(gameSession.game.id)
-        gameSession.dispose()
-      },
-    })
+    const evict = () => {
+      if (this.getGame(gameSession.game.id) !== gameSession) return
+      this.removeGame(gameSession.game.id)
+      gameSession.dispose()
+    }
+    gameSession.setHandlers({ onUnattended: evict, onAdjourned: evict })
   }
 }

@@ -236,6 +236,8 @@ channels:
         $ref: '#/components/messages/PlayerConnectionChanged'
       gameAborted:
         $ref: '#/components/messages/GameAborted'
+      gameAdjourned:
+        $ref: '#/components/messages/GameAdjourned'
       gameWon:
         $ref: '#/components/messages/GameWon'
 
@@ -775,23 +777,32 @@ components:
 
     Vote:
       name: game.vote
-      description: Casts a vote in favour of an open proposal in the authenticated player's game.
+      description: Sets the authenticated player's vote on an open proposal in their game.
       payload:
         type: object
         additionalProperties: false
-        required: [ proposalId ]
+        required: [ proposalId, inFavour ]
         properties:
           proposalId:
             $ref: '#/components/schemas/ProposalId'
+          inFavour:
+            type: boolean
+            description: |-
+              `true` records a vote in favour, `false` takes one back. A proposal passes on votes in favour alone, so holding no vote and voting against are the same thing.
       examples:
         - name: voteForProposal
           payload:
             proposalId: 00000000-0000-4000-8000-000000000004
+            inFavour: true
+        - name: withdrawVote
+          payload:
+            proposalId: 00000000-0000-4000-8000-000000000004
+            inFavour: false
 
     VoteResult:
       name: game.voteResult
       description: |
-        ACCEPTED: the service recorded the vote or had already counted it. Repeated votes count once while the proposal is open.
+        ACCEPTED: the proposal now holds the requested vote, whether or not this request changed it.
         PROPOSAL_CLOSED: the proposal is no longer open in this game.
         NOT_A_MEMBER: this connection does not own a game membership.
         INVALID_REQUEST: the request does not match the expected shape.
@@ -829,7 +840,7 @@ components:
                 action:
                   kind: KICK_DISCONNECTED_PLAYER
                   targetPlayerId: 00000000-0000-4000-8000-000000000002
-                votesCast: 1
+                voters: [ 00000000-0000-4000-8000-000000000003 ]
                 votesRequired: 2
 
     SubmitProgram:
@@ -1401,11 +1412,22 @@ components:
     GameAborted:
       name: game.aborted
       description: >-
-        Announces that gameplay has stopped irrecoverably after an unexpected service failure. 
+        Announces that gameplay has stopped irrecoverably after an unexpected service failure.
       payload:
         $ref: '#/components/schemas/GameAborted'
       examples:
         - name: aborted
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+
+    GameAdjourned:
+      name: game.adjourned
+      description: |
+        The members voted to adjourn. The game is released and its seat-holders return to their resumable lists.
+      payload:
+        $ref: '#/components/schemas/GameAdjourned'
+      examples:
+        - name: adjourned
           payload:
             gameId: 00000000-0000-4000-8000-000000000001
 
@@ -2026,28 +2048,40 @@ components:
     VoteProposal:
       type: object
       additionalProperties: false
-      required: [ proposalId, action, votesCast, votesRequired ]
+      required: [ proposalId, action, voters, votesRequired ]
       properties:
         proposalId:
           $ref: '#/components/schemas/ProposalId'
         action:
-          type: object
-          additionalProperties: false
-          required: [ kind, targetPlayerId ]
-          properties:
-            kind:
-              type: string
-              enum: [ KICK_DISCONNECTED_PLAYER ]
-            targetPlayerId:
-              $ref: '#/components/schemas/PlayerId'
-        votesCast:
-          type: integer
-          minimum: 0
-          description: Number of currently connected players whose vote in favour is counted.
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [ kind, targetPlayerId ]
+              properties:
+                kind:
+                  type: string
+                  enum: [ KICK_DISCONNECTED_PLAYER ]
+                targetPlayerId:
+                  $ref: '#/components/schemas/PlayerId'
+            - type: object
+              additionalProperties: false
+              required: [ kind ]
+              description: |
+                Release the game, leaving it stored as it stood at the start of the current round. Everything after that boundary is lost. Offered for the whole game.
+              properties:
+                kind:
+                  type: string
+                  enum: [ ADJOURN_GAME ]
+        voters:
+          type: array
+          description: The connected players whose vote in favour currently stands.
+          items:
+            $ref: '#/components/schemas/PlayerId'
         votesRequired:
           type: integer
           minimum: 1
-          description: Two-thirds of the connected players, rounded up. The proposal passes as soon as the current tally meets this threshold.
+          description: |-
+            The tally the proposal passes at: two-thirds of the connected players rounded up for `KICK_DISCONNECTED_PLAYER`, every connected player for `ADJOURN_GAME`.
 
     PlayerState:
       type: object
@@ -2151,6 +2185,7 @@ components:
         - paused
         - aborted
         - checkpointCount
+        - currentRound
         - winner
       properties:
         serverTime:
@@ -2191,6 +2226,10 @@ components:
             service failure.
         checkpointCount:
           $ref: '#/components/schemas/CheckpointCount'
+        currentRound:
+          type: integer
+          minimum: 1
+          description: The round being played. The stored game stands as it was at the start of it.
         winner:
           description: The winning player, or null while the game runs.
           oneOf:
@@ -2650,6 +2689,14 @@ components:
           description: Whether any game member remains disconnected after this change.
 
     GameAborted:
+      type: object
+      additionalProperties: false
+      required: [ gameId ]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+
+    GameAdjourned:
       type: object
       additionalProperties: false
       required: [ gameId ]

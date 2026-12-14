@@ -84,7 +84,7 @@ export function handleVote(
     socket, command: 'game.vote', schema: voteSchema, payload, acknowledge,
     resolve: (user) => resolveActiveMember(context, socket, user),
     run: ({ gameSession, player }, ack) => {
-      const result = gameSession.castVote(player, payload.proposalId)
+      const result = gameSession.castVote(player, payload.proposalId, payload.inFavour)
       if (result.isErr()) return ack({ outcome: result.error })
       const change = result.value
       for (const userId of change?.removedUserIds ?? []) context.membershipRegistry.clearActiveMembership(userId)

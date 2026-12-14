@@ -32,7 +32,7 @@ test('two players wait for owner Start, play a round, and leave for the lobby br
     await other.getByRole('button', { name: 'Leave game', exact: true }).click()
     await expect(other.getByRole('button', { name: 'Create lobby', exact: true })).toBeVisible()
     await expect.poll(() => robotIds(page)).toHaveLength(1)
-    await expect(page.locator('.disconnect-overlay')).toHaveCount(0)
+    await expect(page.locator('.game-scrim')).toHaveCount(0)
     await createLobby(other)
     await other.getByRole('button', { name: 'Start', exact: true }).click()
     await expect.poll(() => robotIds(other)).toHaveLength(1)

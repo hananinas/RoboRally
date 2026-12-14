@@ -55,6 +55,7 @@ const publicState: PublicGameState = {
   paused: false,
   aborted: false,
   checkpointCount: 0,
+  currentRound: 1,
   winner: null,
   players: [
     { playerId: '50000000-0000-4000-8000-000000000001', lastCheckpoint: 0, username: 'First', connected: true, programSubmitted: false, upgradeDone: false, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] },

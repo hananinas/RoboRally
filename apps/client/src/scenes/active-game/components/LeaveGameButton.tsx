@@ -6,7 +6,7 @@ export default function LeaveGameButton({ onLeave, disabled, children = 'Leave g
   children?: ReactNode
 }) {
   return (
-    <button className="game-popup__leave" type="button" onClick={onLeave} disabled={disabled}>
+    <button className="game-popup__action game-popup__leave" type="button" onClick={onLeave} disabled={disabled}>
       {children}
     </button>
   )
