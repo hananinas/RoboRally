@@ -3,16 +3,16 @@ import { describe, expect, it } from 'vitest'
 import { Card, Deck, Direction, EmptyTile, HAND_SIZE } from '@/domain/game/index.ts'
 import type { Game, Player } from '@/domain/game/index.ts'
 import { Integer } from '@/numbers'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
 function createTwoPlayerGame() {
   const deck = Array.from({ length: 20 }, (_, index) => new Card(`left-${index}`, 'TURN_LEFT'))
   const antenna = { x: Integer(4), y: Integer(4), angle: Math.PI / 2 }
   const board = createTestBoard(createEmptyTileGrid(9, 9), antenna, { x: Integer(0), y: Integer(0) })
   const placements = [{ x: Integer(4), y: Integer(5) }, { x: Integer(5), y: Integer(4) }].map((position) =>
-    createTestPlacement(position, { direction: Direction.EAST, deck: new Deck(deck) }))
-  const game = createTestGame({ board, players: placements, deck: instructionsOf(deck) })
-  return { game, players: placements.map(({ player }) => player) }
+    createTestPlayerSnapshot(position, { direction: Direction.EAST, deck: new Deck(deck) }))
+  const game = createTestGame({ board, players: placements })
+  return { game, players: game.players }
 }
 
 function playRound(game: Game, players: readonly Player[]): void {
@@ -161,14 +161,14 @@ describe('Game upgrade phase', () => {
     expect(game.players).toEqual([])
   })
 
-  it('snapshots empty hands during the upgrade phase and dealt hands after it', () => {
+  it('empties hands during the upgrade phase and deals new ones after it', () => {
     const { game, players } = createTwoPlayerGame()
     playRound(game, players)
-    expect(game.snapshot.players.map((player) => player.hand)).toEqual([[], []])
+    expect(players.map((player) => player.hand)).toEqual([[], []])
     expect(game.snapshot.completedRounds).toBe(1)
 
     for (const player of players) game.markUpgradeDone(player.id)._unsafeUnwrap()
-    expect(game.snapshot.players.map((player) => player.hand.length)).toEqual([HAND_SIZE, HAND_SIZE])
+    expect(players.map((player) => player.hand.length)).toEqual([HAND_SIZE, HAND_SIZE])
   })
 
   it('does not enter the upgrade phase when the last register wins the game', () => {
@@ -178,9 +178,9 @@ describe('Game upgrade phase', () => {
       [new EmptyTile(), new EmptyTile([], 1), new EmptyTile()],
       [new EmptyTile(), new EmptyTile(), new EmptyTile()],
     ], { x: Integer(0), y: Integer(0), angle: 0 }, { x: Integer(2), y: Integer(0) })
-    const placement = createTestPlacement({ x: Integer(1), y: Integer(2) }, { direction: Direction.NORTH, deck: new Deck(cards) })
-    const game = createTestGame({ board, players: [placement], deck: instructionsOf(cards) })
-    const { player } = placement
+    const placement = createTestPlayerSnapshot({ x: Integer(1), y: Integer(2) }, { direction: Direction.NORTH, deck: new Deck(cards) })
+    const game = createTestGame({ board, players: [placement] })
+    const player = game.players[0]!
     game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
 
     let declaredWinner: string | null = null

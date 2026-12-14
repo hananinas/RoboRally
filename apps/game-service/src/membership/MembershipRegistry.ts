@@ -112,17 +112,17 @@ export class MembershipRegistry {
     }
   }
 
-  promoteAssemblyToGame(assemblySession: AssemblySession, gameSession: GameSession): void {
-    this.registerGame(gameSession)
+  replaceAssemblyWithGame(assemblySession: AssemblySession, gameSession: GameSession): void {
+    this.addGame(gameSession)
     this.removeAssembly(assemblySession.gameId)
   }
 
-  promoteLobbyToGame(lobbySession: LobbySession, gameSession: GameSession): void {
-    this.registerGame(gameSession)
+  replaceLobbyWithGame(lobbySession: LobbySession, gameSession: GameSession): void {
+    this.addGame(gameSession)
     this.removeLobby(lobbySession.lobby.lobbyId)
   }
 
-  private registerGame(gameSession: GameSession): void {
+  private addGame(gameSession: GameSession): void {
     this.gamesById.set(gameSession.game.id, gameSession)
     for (const userId of gameSession.memberUserIds) {
       this.activeMembershipsByUser.set(userId, { kind: 'game', gameId: gameSession.game.id })

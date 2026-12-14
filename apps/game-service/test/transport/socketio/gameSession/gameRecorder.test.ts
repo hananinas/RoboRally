@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { Card, Deck, Direction, EmptyTile, createBoard, createGame, type Player } from '@/domain/game/index'
+import { Card, Deck, Direction, EmptyTile, createBoard, type Player } from '@/domain/game/index'
 import { TEST_MAP_ID, TEST_MAP_LAYOUT } from '../../../fixtures/boardLayouts.ts'
 import { createGameRecorder } from '@/transport/socketio/gameSession/gameRecorder'
 import type { Seat } from '@/transport/socketio/gameSession/GameSession'
 import { Integer } from '@/numbers'
 import { resolveRobotAction } from '../../../activationTestHelper.ts'
-import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../../fixtures.ts'
+import { createStandardTestGame, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../../fixtures.ts'
 import { createFakeGameRepository } from '../../../repositoryTestHelper.ts'
 
 const GAME_NAME = 'Friday night'
@@ -22,8 +22,8 @@ function seatFor(player: Player, username: string): Seat {
 }
 
 function createRecorder() {
-  const game = createGame(createBoard(TEST_MAP_LAYOUT), GAME_NAME)
-  const players = [addTestPlayer(game), addTestPlayer(game)]
+  const game = createStandardTestGame(createBoard(TEST_MAP_LAYOUT), 2, GAME_NAME)
+  const players = [...game.players]
   const seats = players.map((player, index) => seatFor(player, ['red', 'blue'][index]))
   const repository = createFakeGameRepository()
   const recorder = createGameRecorder({ gameRepository: repository, game, mapId: MAP_ID, seats: () => seats })
@@ -36,9 +36,9 @@ function createRecorderForWonGame() {
     [new EmptyTile(), new EmptyTile([], 1), new EmptyTile()],
   ], { x: Integer(2), y: Integer(0), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(0) })
   const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'MOVE_1'))
-  const placement = createTestPlacement({ x: Integer(0), y: Integer(0) }, { direction: Direction.EAST, deck: new Deck(cards) })
-  const { player } = placement
-  const game = createTestGame({ board, players: [placement], deck: instructionsOf(cards), name: GAME_NAME })
+  const placement = createTestPlayerSnapshot({ x: Integer(0), y: Integer(0) }, { direction: Direction.EAST, deck: new Deck(cards) })
+  const game = createTestGame({ board, players: [placement], name: GAME_NAME })
+  const player = game.players[0]!
   game.submitProgram(player.id, cards.map((card) => card.id))
   resolveRobotAction(game)
   const repository = createFakeGameRepository()

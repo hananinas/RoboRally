@@ -5,7 +5,7 @@ import { Card, Direction, EmptyTile, PitTile, type Antenna, type Position, type 
 import { PUSH_LIMIT } from '@/domain/game/RobotPlacements'
 import { Deck } from '@/domain/game/Deck'
 import { Integer } from '@/numbers'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf, programLeadingWith } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot, programLeadingWith } from '../../fixtures.ts'
 
 function position(x: number, y = 3): Position {
   return { x: Integer(x), y: Integer(y) }
@@ -26,9 +26,9 @@ function createGame(
   const instructions: Instruction[] = ['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN', 'AGAIN']
   const cards = instructions.map((instruction) => new Card(instruction, instruction))
   const placements = starts.map((start, index) =>
-    createTestPlacement(start, { direction: directions[index % directions.length], deck: new Deck(cards) }))
-  const players = placements.map(({ player }) => player)
-  const game = createTestGame({ board, players: placements, deck: instructionsOf(cards) })
+    createTestPlayerSnapshot(start, { direction: directions[index % directions.length], deck: new Deck(cards) }))
+  const game = createTestGame({ board, players: placements })
+  const players = game.players
   return { players, robots: players.map((player) => player.robot), cards, game, reboot }
 }
 
@@ -249,8 +249,7 @@ describe('robot pushing', () => {
       new Card('filler-a', 'TURN_RIGHT'),
       new Card('filler-b', 'U_TURN'),
     ]
-    const moverPlacement = createTestPlacement(position(1), { direction: Direction.EAST, deck: new Deck(moverDeck) })
-    const mover = moverPlacement.player
+    const moverPlacement = createTestPlayerSnapshot(position(1), { direction: Direction.EAST, deck: new Deck(moverDeck) })
     const bystanderDeck = [
       new Card('wait-a', 'AGAIN'),
       new Card('wait-b', 'AGAIN'),
@@ -258,9 +257,10 @@ describe('robot pushing', () => {
       new Card('filler-c', 'TURN_RIGHT'),
       new Card('filler-d', 'U_TURN'),
     ]
-    const bystanderPlacement = createTestPlacement(position(2), { direction: Direction.NORTH, deck: new Deck(bystanderDeck) })
-    const bystander = bystanderPlacement.player
+    const bystanderPlacement = createTestPlayerSnapshot(position(2), { direction: Direction.NORTH, deck: new Deck(bystanderDeck) })
     const game = createTestGame({ board, players: [moverPlacement, bystanderPlacement] })
+    const mover = game.players[0]!
+    const bystander = game.players[1]!
     game.submitProgram(mover.id, moverDeck.map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(bystander.id, bystanderDeck.map((card) => card.id))._unsafeUnwrap()
 

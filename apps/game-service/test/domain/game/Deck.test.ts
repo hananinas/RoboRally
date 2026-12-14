@@ -1,12 +1,13 @@
+import { randomUUID } from 'node:crypto'
 import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card } from '@/domain/game/Card'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
-import { DECK_INSTRUCTIONS, Direction, EmptyTile, createBoard, createGame } from '@/domain/game/index'
+import { DECK_INSTRUCTIONS, Direction, EmptyTile, Game, createBoard, initialGame } from '@/domain/game/index'
 import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { Integer } from '@/numbers'
-import { addTestPlayer, createTestBoard, createTestGame, createTestPlayer, createTestRobot, instructionsOf } from '../../fixtures.ts'
+import { createTestBoard, createTestGame, createTestPlayerSnapshot, instructionsOf } from '../../fixtures.ts'
 
 function counts(instructions: readonly Instruction[]): Record<string, number> {
   const result: Record<string, number> = {}
@@ -67,24 +68,13 @@ describe('Deck', () => {
   })
 })
 
-describe('Deck.remove', () => {
-  it('removes a card from either pile', () => {
-    const cards = ['a', 'b'].map((id) => new Card(id, 'MOVE_1'))
-    const deck = new Deck(cards)
-    deck.discard(deck.draw(1))
-
-    expect(deck.remove('b')?.id).toBe('b')
-    expect(deck.remove('a')?.id).toBe('a')
-    expect(deck.remove('a')).toBeUndefined()
-    expect(deck.snapshot).toEqual({ drawPile: [], discardPile: [] })
-  })
-})
 
 describe('Game card cycle', () => {
   it('gives each player a private hand of nine and cycles cards through the discard pile', () => {
-    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
-    const first = addTestPlayer(game)
-    const second = addTestPlayer(game)
+    const board = createBoard(EMPTY_MAP_LAYOUT)
+    const game = Game.fromSnapshot({ id: randomUUID(), name: 'Test game', board, snapshot: initialGame(board, 2) })
+    const first = game.players[0]!
+    const second = game.players[1]!
     expect(first.hand).toHaveLength(HAND_SIZE)
     const firstIds = new Set(first.hand.map((card) => card.id))
     expect(second.hand.some((card) => firstIds.has(card.id))).toBe(false)
@@ -117,11 +107,13 @@ describe('Again card', () => {
       { x: Integer(0), y: Integer(0) },
       [{ x: Integer(4), y: Integer(0) }],
     )
-    const robot = createTestRobot({ direction: Direction.EAST })
     const cards = instructions.map((instruction, index) => new Card(`card-${index}`, instruction))
-    const player = createTestPlayer({ robot, deck: new Deck(cards) })
     const position = { x: Integer(0), y: Integer(0) }
-    const game = createTestGame({ board, players: [{ player, position }], deck: instructionsOf(cards) })
+    const game = createTestGame({
+      board,
+      players: [createTestPlayerSnapshot(position, { direction: Direction.EAST, deck: new Deck(cards) })],
+    })
+    const player = game.players[0]!
     game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
     const results = cards.map(() => resolveRobotAction(game))
     return results.map(({ action }) => action)

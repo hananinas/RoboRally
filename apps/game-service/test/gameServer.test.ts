@@ -6,8 +6,7 @@ import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { DECK_INSTRUCTIONS, Game, createBoard, type BoardLayout } from '@/domain/game/index'
 import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID, TEST_MAP_LAYOUT } from './fixtures/boardLayouts.ts'
-import * as GameFactory from '@/domain/game/GameFactory'
-import { HAND_SIZE } from '@/domain/game/Deck'
+import { Deck, HAND_SIZE } from '@/domain/game/Deck'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
@@ -16,6 +15,9 @@ import type { SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
+// Captured before any spy replaces it, so a staged game is still built for real.
+const buildGame = Game.fromSnapshot.bind(Game)
+
 describe('started game membership over Socket.IO', () => {
   let server: GameSocketServer
   let sessionStore: SessionStore
@@ -65,12 +67,20 @@ describe('started game membership over Socket.IO', () => {
     deck?: readonly Instruction[]
     layout?: BoardLayout
   }): void {
-    vi.spyOn(GameFactory, 'createGame').mockImplementationOnce((_board, name) => new Game({
-      id: randomUUID(),
-      board: createBoard({ ...(options.layout ?? EMPTY_MAP_LAYOUT), startTiles: options.startTiles }),
-      players: [],
-      deck: options.deck ?? DECK_INSTRUCTIONS,
+    vi.spyOn(Game, 'fromSnapshot').mockImplementationOnce(({ id, name }) => buildGame({
+      id,
       name,
+      board: createBoard({ ...(options.layout ?? EMPTY_MAP_LAYOUT), startTiles: options.startTiles }),
+      snapshot: {
+        completedRounds: 0,
+        players: options.startTiles.map(([x, y]) => ({
+          playerId: randomUUID(),
+          position: { x, y },
+          orientation: 'NORTH',
+          lastCheckpoint: 0,
+          deck: Deck.fromTemplate(options.deck ?? DECK_INSTRUCTIONS).snapshot,
+        })),
+      },
     }))
   }
   async function startGame(names: string[], mapId: string = EMPTY_MAP_ID) {

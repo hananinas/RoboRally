@@ -108,7 +108,7 @@ describe('MembershipRegistry', () => {
     registry.enterMembership('second', { kind: 'lobby', lobbyId: lobby.lobbyId })
 
     const gameSession = fakeGameSession('game-1', ['owner', 'second'])
-    registry.promoteLobbyToGame(session, gameSession)
+    registry.replaceLobbyWithGame(session, gameSession)
 
     expect(registry.getLobby(lobby.lobbyId)).toBeUndefined()
     expect(registry.lobbies).toEqual([])
@@ -129,7 +129,7 @@ describe('MembershipRegistry', () => {
     registry.addAssembly(assembly)
     registry.enterMembership('owner', { kind: 'assembly', gameId: 'game-1' })
     const gameSession = fakeGameSession('game-1', ['owner'])
-    registry.promoteAssemblyToGame(assembly, gameSession)
+    registry.replaceAssemblyWithGame(assembly, gameSession)
 
     gameSession.goIdle()
 
@@ -147,7 +147,7 @@ describe('MembershipRegistry', () => {
     }
 
     const gameSession = fakeGameSession('game-1', ['owner'])
-    registry.promoteAssemblyToGame(assembly, gameSession)
+    registry.replaceAssemblyWithGame(assembly, gameSession)
 
     expect(registry.getAssembly('game-1')).toBeUndefined()
     expect(registry.getCurrentGame('owner')).toBe(gameSession)

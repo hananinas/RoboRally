@@ -3,7 +3,7 @@ import { Card, ConveyorTile, Deck, Direction, EmptyTile, GearTile, NO_PROGRESS }
 import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { Integer } from '@/numbers'
-import { createTestBoard, createTestGame, createTestPlayer, createTestRobot, instructionsOf } from './fixtures.ts'
+import { createTestBoard, createTestGame, createTestPlayerSnapshot } from './fixtures.ts'
 import { completeUpgrade } from './activationTestHelper.ts'
 import { createTestSocketServer } from './gameServerTestHelper.ts'
 
@@ -30,10 +30,12 @@ describe('activation scheduler', () => {
       [new EmptyTile(), new EmptyTile([], 2), new EmptyTile()],
     ], { x: Integer(0), y: Integer(0), angle: 0 }, { x: Integer(2), y: Integer(0) })
     const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'TURN_LEFT'))
-    const robot = createTestRobot({ direction: Direction.NORTH })
-    const player = createTestPlayer({ id: 'player', robot, deck: new Deck(cards) })
     const position = { x: Integer(start === 'checkpoint' ? 1 : 0), y: Integer(1) }
-    const game = createTestGame({ board, players: [{ player, position }], deck: instructionsOf(cards) })
+    const game = createTestGame({
+      board,
+      players: [createTestPlayerSnapshot(position, { id: 'player', direction: Direction.NORTH, deck: new Deck(cards) })],
+    })
+    const player = game.players[0]!
     game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
     io = createTestSocketServer()
     const broadcast = vi.spyOn(io.of('/').adapter, 'broadcast')
@@ -109,7 +111,7 @@ describe('activation scheduler', () => {
   it('records the round with dealt hands once the upgrade phase ends', () => {
     const { game, events } = createGame('gear')
     const recordedHands: number[] = []
-    onRoundConcluded.mockImplementation(() => recordedHands.push(game.snapshot.players[0].hand.length))
+    onRoundConcluded.mockImplementation(() => recordedHands.push(game.players[0]!.hand.length))
     scheduler.scheduleNextAction()
     vi.runAllTimers()
     expect(events().at(-1)?.name).toBe('upgrade.started')

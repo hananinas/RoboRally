@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
-import { HAND_SIZE } from '@/domain/game/Deck'
 import { openDatabase } from '@/infra/database'
 import { createGameRepository, type StoredGame, type StoredSeat } from '@/infra/GameRepository'
 
@@ -55,10 +54,9 @@ function seatFor(
       position: { x: start[0], y: start[1] },
       orientation: 'NORTH',
       lastCheckpoint,
-      hand: deck.slice(0, HAND_SIZE),
       deck: {
-        discardPile: deck.slice(HAND_SIZE, HAND_SIZE + PLAYED_LAST_ROUND),
-        drawPile: deck.slice(HAND_SIZE + PLAYED_LAST_ROUND),
+        discardPile: deck.slice(0, PLAYED_LAST_ROUND),
+        drawPile: deck.slice(PLAYED_LAST_ROUND),
       },
     },
   }

@@ -1,7 +1,9 @@
 import { err, ok, type Result } from 'neverthrow'
 import { Lobby, type Designs, type Palette } from '@/domain/lobby/Lobby'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
-import { createGame } from '@/domain/game/GameFactory'
+import { randomUUID } from 'node:crypto'
+import { Game } from '@/domain/game/Game'
+import { initialGame } from '@/domain/game/initialGame'
 import {
   emptyRequestSchema, lobbyRequestSchema, createLobbyRequestSchema, robotSelectionRequestSchema,
   type EmptyRequest, type LobbyRequest, type CreateLobbyRequest, type RobotSelectionRequest,
@@ -160,14 +162,21 @@ export function handleLeaveLobby(
   })
 }
 
-function startGame(context: SocketContext, lobbySession: LobbySession, connectedMembers: ConnectedLobbyMember[]) {
+function startNewGame(context: SocketContext, lobbySession: LobbySession, connectedMembers: ConnectedLobbyMember[]) {
   const { lobby, map } = lobbySession
-  const game = createGame(map.board, lobby.name)
-  const assignments = connectedMembers.map(({ user, robotDesignId, colorHex, socket }) => {
-    const player = game.addPlayer()
-    if (player.isErr()) throw new Error(player.error)
-    return { user, player: player.value, robotDesignId, colorHex, socket }
+  const game = Game.fromSnapshot({
+    id: randomUUID(),
+    name: lobby.name,
+    board: map.board,
+    snapshot: initialGame(map.board, connectedMembers.length),
   })
+  const players = game.players
+  if (players.length !== connectedMembers.length) {
+    throw new Error('The new game seated a different number of players than the lobby holds')
+  }
+  const assignments = connectedMembers.map(({ user, robotDesignId, colorHex, socket }, index) => ({
+    user, player: players[index]!, robotDesignId, colorHex, socket,
+  }))
   const gameSession = new GameSession(context.io, game, context.gameRepository, map.id)
   gameSession.attach(assignments)
   return { gameSession, assignments }
@@ -190,9 +199,9 @@ export function handleStartLobby(
       return ok({ lobbySession, connectedMembers: connectedResult.value })
     },
     run: ({ lobbySession, connectedMembers }, ack) => {
-      const { gameSession, assignments } = startGame(context, lobbySession, connectedMembers)
+      const { gameSession, assignments } = startNewGame(context, lobbySession, connectedMembers)
       for (const { socket: seated } of assignments) lobbySession.leaveRoom(seated)
-      context.membershipRegistry.promoteLobbyToGame(lobbySession, gameSession)
+      context.membershipRegistry.replaceLobbyWithGame(lobbySession, gameSession)
       ack({ outcome: 'STARTED', gameId: gameSession.game.id })
     },
   })

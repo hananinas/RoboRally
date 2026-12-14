@@ -30,15 +30,17 @@ function restoredPlayer(game: Game, playerId: PlayerId) {
   return player
 }
 
-function continueGame(context: SocketContext, assembly: AssemblySession): GameSession {
+function startStoredGame(context: SocketContext, assembly: AssemblySession): GameSession {
   const { storedGame, map } = assembly
   const connected = assembly.connectedSeats()
-  const game = Game.restore({
+  const game = Game.fromSnapshot({
     id: storedGame.id,
     name: storedGame.name,
     board: map.board,
-    completedRounds: storedGame.completedRounds,
-    players: connected.map(({ seat }) => seat.player),
+    snapshot: {
+      completedRounds: storedGame.completedRounds,
+      players: connected.map(({ seat }) => seat.player),
+    },
   })
   const gameSession = new GameSession(context.io, game, context.gameRepository, map.id)
   gameSession.attach(connected.map(({ seat, socket }) => ({
@@ -68,11 +70,11 @@ export function handleStartGame(
       return ok({ assembly })
     },
     run: ({ assembly }, ack) => {
+      const gameSession = startStoredGame(context, assembly)
       for (const seat of assembly.absentSeats()) {
         context.gameRepository.markPlayerLeft(assembly.gameId, seat.player.playerId)
       }
-      const gameSession = continueGame(context, assembly)
-      context.membershipRegistry.promoteAssemblyToGame(assembly, gameSession)
+      context.membershipRegistry.replaceAssemblyWithGame(assembly, gameSession)
       ack({ outcome: 'STARTED' })
     },
   })

@@ -43,7 +43,7 @@ export type GameLibrary = Readonly<{
   loadPastGameDetail: (userId: string, gameId: GameId) => PastGameDetail | undefined
 }>
 
-type Pile = 'hand' | 'draw' | 'discard'
+type Pile = 'draw' | 'discard'
 
 type GameStatus = 'in_progress' | 'finished' | 'abandoned' | 'aborted'
 
@@ -167,7 +167,6 @@ function createStorage(database: DatabaseSync): GameRepository {
       })
       deleteCardsQuery.run({ playerId: player.playerId })
       const piles = [
-        ['hand', player.hand],
         ['draw', player.deck.drawPile],
         ['discard', player.deck.discardPile],
       ] as const
@@ -210,7 +209,6 @@ function createStorage(database: DatabaseSync): GameRepository {
             position: { x: seat.position_x, y: seat.position_y },
             orientation: seat.orientation,
             lastCheckpoint: seat.last_checkpoint,
-            hand: cardsInPile(seat.player_id, 'hand'),
             deck: {
               drawPile: cardsInPile(seat.player_id, 'draw'),
               discardPile: cardsInPile(seat.player_id, 'discard'),

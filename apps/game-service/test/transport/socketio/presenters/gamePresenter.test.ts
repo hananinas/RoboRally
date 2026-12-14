@@ -16,7 +16,6 @@ import {
   GearTile,
   PitTile,
   createBoard,
-  createGame,
   type Player,
   type TileKind,
 } from '@/domain/game/index.ts'
@@ -27,7 +26,7 @@ import {
   presentRobotActionResolved,
 } from '@/transport/socketio/presenters/gamePresenter.ts'
 import { Integer } from '@/numbers'
-import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, createTestPlayer, instructionsOf } from '../../../fixtures.ts'
+import { createStandardTestGame, createTestBoard, createTestGame, createTestPlayer, createTestPlayerSnapshot } from '../../../fixtures.ts'
 import { EMPTY_MAP_LAYOUT } from '../../../fixtures/boardLayouts.ts'
 
 const COLOUR = '#e55f5f'
@@ -43,8 +42,8 @@ function seatFor(player: Player) {
 }
 
 function createGameWithPlayer() {
-  const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
-  const player = addTestPlayer(game)
+  const game = createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 1)
+  const player = game.players[0]!
   return { gameId: game.id, game, player, seat: seatFor(player) }
 }
 
@@ -114,8 +113,7 @@ describe('game presenter', () => {
       new PitTile([Direction.NORTH, Direction.WEST]),
       new EmptyTile([Direction.SOUTH], 1),
     ]], { x: Integer(2), y: Integer(0), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(0) })
-    const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'MOVE_1'))
-    const game = createTestGame({ board, players: [], deck: instructionsOf(cards) })
+    const game = createTestGame({ board, players: [] })
     const state = presentPublicGameState(game, { status: 'IDLE' }, [], null)
 
     expect(state.checkpointCount).toBe(1)
@@ -134,8 +132,7 @@ describe('game presenter', () => {
       new GearTile('COUNTERCLOCKWISE', [Direction.SOUTH, Direction.WEST]),
       new PitTile(),
     ]], { x: Integer(3), y: Integer(0), angle: 0 }, { x: Integer(0), y: Integer(0) })
-    const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'MOVE_1'))
-    const game = createTestGame({ board, players: [], deck: instructionsOf(cards) })
+    const game = createTestGame({ board, players: [] })
 
     expect(presentPublicGameState(game, { status: 'IDLE' }, [], null).board.tiles).toEqual([
       { position: { x: 0, y: 0 }, type: 'REBOOT', clearanceDirection: 'EAST' },
@@ -195,9 +192,9 @@ describe('game presenter', () => {
       { length: 5 },
       (_, index) => new Card(`card-${index}`, 'MOVE_1'),
     )
-    const placement = createTestPlacement({ x: Integer(0), y: Integer(0) }, { direction: Direction.EAST, deck: new Deck(cards) })
-    const { player } = placement
-    const game = createTestGame({ board, players: [placement], deck: instructionsOf(cards) })
+    const placement = createTestPlayerSnapshot({ x: Integer(0), y: Integer(0) }, { direction: Direction.EAST, deck: new Deck(cards) })
+    const game = createTestGame({ board, players: [placement] })
+    const player = game.players[0]!
     game.submitProgram(player.id, cards.map((card) => card.id))
 
     const state = presentPublicGameState(game, { status: 'CLOSED' }, [seatFor(player)], null)
@@ -224,15 +221,15 @@ describe('game presenter', () => {
     ], { x: Integer(1), y: Integer(0), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(1) })
     const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'TURN_LEFT'))
     const placements = [{ x: Integer(0), y: Integer(0) }, { x: Integer(1), y: Integer(1) }].map((position) =>
-      createTestPlacement(position, { direction: Direction.EAST, deck: new Deck(cards) }))
-    const game = createTestGame({ board, players: placements, deck: instructionsOf(cards) })
-    const seats = placements.map(({ player }, index) => ({
+      createTestPlayerSnapshot(position, { direction: Direction.EAST, deck: new Deck(cards) }))
+    const game = createTestGame({ board, players: placements })
+    const seats = game.players.map((player, index) => ({
       user: { userId: `user-${index}`, username: `Player ${index}` }, player,
       colorHex: COLOUR, robotDesignId: 'tank', connectionId: `connection-${index}`,
     }))
-    for (const { player } of placements) game.submitProgram(player.id, cards.map((card) => card.id))
+    for (const player of game.players) game.submitProgram(player.id, cards.map((card) => card.id))
     while (!resolveRobotAction(game).roundConcluded) { /* resolve every register */ }
-    game.markUpgradeDone(placements[0].player.id)._unsafeUnwrap()
+    game.markUpgradeDone(game.players[0]!.id)._unsafeUnwrap()
 
     const state = presentPublicGameState(game, { status: 'CLOSED' }, seats, null)
 
@@ -246,9 +243,9 @@ describe('game presenter', () => {
       [new EmptyTile(), new EmptyTile([], 1), new EmptyTile()],
     ], { x: Integer(2), y: Integer(0), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(0) })
     const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'MOVE_1'))
-    const placement = createTestPlacement({ x: Integer(0), y: Integer(0) }, { direction: Direction.EAST, deck: new Deck(cards) })
-    const { player } = placement
-    const game = createTestGame({ board, players: [placement], deck: instructionsOf(cards) })
+    const placement = createTestPlayerSnapshot({ x: Integer(0), y: Integer(0) }, { direction: Direction.EAST, deck: new Deck(cards) })
+    const game = createTestGame({ board, players: [placement] })
+    const player = game.players[0]!
     game.submitProgram(player.id, cards.map((card) => card.id))
     expect(presentPublicGameState(game, { status: 'CLOSED' }, [], null).winner).toBeNull()
 

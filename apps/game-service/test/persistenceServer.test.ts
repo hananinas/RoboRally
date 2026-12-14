@@ -9,7 +9,6 @@ import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionStore } from '@/auth/sessionStore'
 import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
-import { HAND_SIZE } from '@/domain/game/Deck'
 import { DATABASE_FILE_NAME, openDatabase } from '@/infra/database'
 import { createGameRepository } from '@/infra/GameRepository'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
@@ -115,8 +114,7 @@ describe('a game played over Socket.IO', () => {
     expect(seats.every((row) => row.left_at === null)).toBe(true)
     for (const seat of seats) {
       expect(pileCounts(seat.player_id as string)).toEqual([
-        { pile: 'draw', total: DECK_INSTRUCTIONS.length - HAND_SIZE },
-        { pile: 'hand', total: HAND_SIZE },
+        { pile: 'draw', total: DECK_INSTRUCTIONS.length },
       ])
     }
   })

@@ -1,7 +1,8 @@
 import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.ts'
 import { describe, expect, it } from 'vitest'
-import { Card, Deck, createBoard, createGame } from '@/domain/game/index'
-import { addTestPlayer, createTestPlayer } from '../../fixtures.ts'
+import { randomUUID } from 'node:crypto'
+import { Card, Deck, Game, createBoard, initialGame } from '@/domain/game/index'
+import { createTestPlayer } from '../../fixtures.ts'
 import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 
 describe('Player', () => {
@@ -105,8 +106,9 @@ describe('Player', () => {
   )
 
   it('preserves checkpoint progress across rounds and program clearing', () => {
-    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
-    const player = addTestPlayer(game)
+    const board = createBoard(EMPTY_MAP_LAYOUT)
+    const game = Game.fromSnapshot({ id: randomUUID(), name: 'Test game', board, snapshot: initialGame(board, 1) })
+    const player = game.players[0]!
     player.completeCheckpoint(1)
 
     for (let round = 0; round < 2; round++) {

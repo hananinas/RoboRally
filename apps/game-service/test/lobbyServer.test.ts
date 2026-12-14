@@ -1,7 +1,7 @@
 import type { ClientToServerEvents, GameInitialization, LobbyState, ServerToClientEvents } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import * as GameFactory from '@/domain/game/GameFactory'
+import * as InitialGame from '@/domain/game/initialGame'
 import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
@@ -16,10 +16,10 @@ describe('lobby lifecycle over Socket.IO', () => {
   let url: string
   let clients: Client[]
   let maps: FakeMapCatalog
-  let createGame: MockInstance<typeof GameFactory.createGame>
+  let createGame: MockInstance<typeof InitialGame.initialGame>
   beforeEach(async () => {
     clients = []
-    createGame = vi.spyOn(GameFactory, 'createGame')
+    createGame = vi.spyOn(InitialGame, 'initialGame')
     maps = withAddableMaps()
     ;({ server, sessionStore, url } = await startTestSocketServer({ mapCatalog: maps.catalog }))
   })
@@ -292,7 +292,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     const ready = started(owner)
     expect((await owner.emitWithAck('lobby.start', {})).outcome).toBe('STARTED')
     const initialization = await ready
-    expect(createGame).toHaveBeenCalledWith(expect.objectContaining({ width: 21, height: 15 }), expect.any(String))
+    expect(createGame).toHaveBeenCalledWith(expect.objectContaining({ width: 21, height: 15 }), expect.any(Number))
     expect(initialization.state.board.width).toBe(21)
     expect(initialization.state.board.height).toBe(15)
   })

@@ -6,7 +6,7 @@ import { Card, Direction, EmptyTile, PitTile, type Player, type Position, type T
 import { Deck } from '@/domain/game/Deck'
 import { createBoard } from '@/domain/game/board/BoardFactory'
 import { TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
-import { addTestPlayer, createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf, programLeadingWith } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot, programLeadingWith } from '../../fixtures.ts'
 
 function createGame(
   pit = { x: Integer(1), y: Integer(1) },
@@ -26,13 +26,15 @@ function createGame(
     TURN_RIGHT: new Card('right', 'TURN_RIGHT'),
     U_TURN: new Card('uturn', 'U_TURN'),
   }
-  const placement = createTestPlacement({ x: Integer(0), y: Integer(1) }, {
+  const placement = createTestPlayerSnapshot({ x: Integer(0), y: Integer(1) }, {
     direction: Direction.EAST, deck: new Deck(Object.values(cards)),
   })
-  const { player } = placement
-  const robot = player.robot
-  const game = createTestGame({ board, players: [placement], deck: instructionsOf(Object.values(cards)) })
-  return { robot, player, cards, game }
+  const extras = (startTiles ?? []).map((position, index) => createTestPlayerSnapshot(position, {
+    deck: new Deck(Object.values(cards).map((card) => new Card(`extra-${index}-${card.id}`, card.instruction))),
+  }))
+  const game = createTestGame({ board, players: [placement, ...extras] })
+  const player = game.players[0]!
+  return { robot: player.robot, player, cards, game, others: game.players.slice(1) }
 }
 
 describe('pit entry and rebooting', () => {
@@ -74,13 +76,13 @@ describe('pit entry and rebooting', () => {
   })
 
   it('pushes another robot into a pit and resolves a later fall during the same move', () => {
-    const { robot, player, cards: c, game } = createGame(
+    const { robot, player, cards: c, game, others } = createGame(
       { x: Integer(3), y: Integer(1) },
       undefined,
       undefined,
       [{ x: Integer(2), y: Integer(1) }],
     )
-    const other = addTestPlayer(game)
+    const other = others[0]!
     game.submitProgram(player.id, [c.MOVE_3, c.MOVE_1, c.TURN_LEFT, c.TURN_RIGHT, c.BACK_UP].map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(other.id, programLeadingWith(other.hand, 'TURN_LEFT').map((card) => card.id))._unsafeUnwrap()
 
@@ -156,10 +158,10 @@ describe('pit entry and rebooting', () => {
       { x: Integer(0), y: Integer(2), clearanceDirection: Direction.WEST },
       { x: Integer(4), y: Integer(2), clearanceDirection: Direction.EAST },
     ]
-    const { player, cards: c, game } = createGame(
+    const { player, cards: c, game, others } = createGame(
       { x: Integer(1), y: Integer(1) }, rebootTiles, undefined, [{ x: Integer(2), y: Integer(1) }],
     )
-    const earlier = addTestPlayer(game)
+    const earlier = others[0]!
     earlier.robot.turn(1) // NORTH -> WEST, also facing the pit
     game.submitProgram(player.id, programLeadingWith(Object.values(c), 'MOVE_1').map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(earlier.id, programLeadingWith(earlier.hand, 'MOVE_1').map((card) => card.id))._unsafeUnwrap()
@@ -174,11 +176,12 @@ describe('pit entry and rebooting', () => {
       { x: Integer(0), y: Integer(2), clearanceDirection: Direction.WEST },
       { x: Integer(4), y: Integer(2), clearanceDirection: Direction.EAST },
     ]
-    const { game } = createGame(
+    const { game, others } = createGame(
       { x: Integer(1), y: Integer(1) }, rebootTiles, undefined,
       [{ x: Integer(2), y: Integer(1) }, { x: Integer(1), y: Integer(0) }],
     )
-    const [fromEast, fromNorth] = [addTestPlayer(game), addTestPlayer(game)]
+    const fromEast = others[0]!
+    const fromNorth = others[1]!
     fromEast.robot.turn(1) // NORTH -> WEST
     fromNorth.robot.turn(2) // NORTH -> SOUTH
     for (const each of game.players) {
@@ -193,11 +196,11 @@ describe('pit entry and rebooting', () => {
   })
 
   it('skips the antenna when choosing a fallback for an occupied reboot tile', () => {
-    const { robot, player, cards: c, game } = createGame(
+    const { robot, player, cards: c, game, others } = createGame(
       { x: Integer(1), y: Integer(1) }, [{ x: Integer(2), y: Integer(1), clearanceDirection: Direction.NORTH }],
       undefined, [{ x: Integer(1), y: Integer(0) }],
     )
-    const other = addTestPlayer(game)
+    const other = others[0]!
     other.robot.turn(2) // NORTH -> SOUTH, facing the pit
     game.submitProgram(player.id, [c.MOVE_3, c.MOVE_1, c.TURN_LEFT, c.TURN_RIGHT, c.BACK_UP].map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(other.id, programLeadingWith(other.hand, 'MOVE_1').map((card) => card.id))._unsafeUnwrap()
@@ -224,12 +227,12 @@ describe('pit entry and rebooting', () => {
     ], { x: Integer(2), y: Integer(1), angle: Math.PI / 2 }, rebootTile)
     const instructions: Instruction[] = ['MOVE_3', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN', 'BACK_UP']
     const program = instructions.map((instruction, index) => new Card(`card-${index}`, instruction))
-    const placement = createTestPlacement({ x: Integer(0), y: Integer(0) }, {
+    const placement = createTestPlayerSnapshot({ x: Integer(0), y: Integer(0) }, {
       direction: Direction.EAST, deck: new Deck(program),
     })
-    const { player } = placement
+    const game = createTestGame({ board, players: [placement] })
+    const player = game.players[0]!
     player.completeCheckpoint(1)
-    const game = createTestGame({ board, players: [placement], deck: instructionsOf(program) })
     game.submitProgram(player.id, program.map((card) => card.id))._unsafeUnwrap()
 
     expect(resolveRobotAction(game).action.position).toEqual(rebootTile)
@@ -243,11 +246,11 @@ function createRoundGame(instructions: readonly Instruction[]) {
   tiles[2][0] = new PitTile()
   const board = createTestBoard(tiles, { x: Integer(4), y: Integer(4), angle: 0 }, { x: Integer(1), y: Integer(0) })
   const deck = instructions.map((instruction, index) => new Card(`card-${index}`, instruction))
-  const placement = createTestPlacement({ x: Integer(1), y: Integer(2) }, {
-    id: 'robot', direction: Direction.EAST, deck: new Deck(deck),
+  const placement = createTestPlayerSnapshot({ x: Integer(1), y: Integer(2) }, {
+    direction: Direction.EAST, deck: new Deck(deck),
   })
-  const { player } = placement
-  const game = createTestGame({ board, players: [placement], deck: instructionsOf(deck) })
+  const game = createTestGame({ board, players: [placement] })
+  const player = game.players[0]!
   return { robot: player.robot, player, deck, game }
 }
 
@@ -287,17 +290,17 @@ describe('reboot cancels the rest of the round', () => {
     const board = createTestBoard(tiles, { x: Integer(4), y: Integer(4), angle: 0 }, { x: Integer(1), y: Integer(0) })
     const instructions: Instruction[] = ['TURN_LEFT', 'TURN_RIGHT', 'TURN_LEFT', 'TURN_RIGHT', 'MOVE_1']
     const cardsFor = (owner: string) => instructions.map((instruction, index) => new Card(`${owner}-${index}`, instruction))
-    const fallerPlacement = createTestPlacement({ x: Integer(1), y: Integer(2) }, {
+    const fallerPlacement = createTestPlayerSnapshot({ x: Integer(1), y: Integer(2) }, {
       id: 'faller', direction: Direction.EAST, deck: new Deck(cardsFor('faller')),
     })
-    const otherPlacement = createTestPlacement({ x: Integer(3), y: Integer(3) }, {
+    const otherPlacement = createTestPlayerSnapshot({ x: Integer(3), y: Integer(3) }, {
       id: 'other', direction: Direction.EAST, deck: new Deck(cardsFor('other')),
     })
-    const fallerPlayer = fallerPlacement.player
-    const otherPlayer = otherPlacement.player
+    const game = createTestGame({ board, players: [fallerPlacement, otherPlacement] })
+    const fallerPlayer = game.players[0]!
+    const otherPlayer = game.players[1]!
     const faller = fallerPlayer.robot
     const other = otherPlayer.robot
-    const game = createTestGame({ board, players: [fallerPlacement, otherPlacement], deck: instructions })
     const programFor = (player: Player, program: readonly Instruction[]) => {
       const hand = [...player.hand]
       return program.map((instruction) => hand.splice(hand.findIndex((card) => card.instruction === instruction), 1)[0])
@@ -342,17 +345,17 @@ describe('reboots reported in action results', () => {
   it('reports the fall when MOVE_3 crosses a reboot tile into a pit on Test Map', () => {
     const board = createBoard(TEST_MAP_LAYOUT)
     const cards = moveCards()
-    const placement = createTestPlacement({ x: Integer(13), y: Integer(1) }, {
-      id: 'robot', direction: Direction.SOUTH, deck: new Deck(cards),
+    const placement = createTestPlayerSnapshot({ x: Integer(13), y: Integer(1) }, {
+      direction: Direction.SOUTH, deck: new Deck(cards),
     })
-    const { player } = placement
-    const game = createTestGame({ board, players: [placement], deck: instructionsOf(cards) })
+    const game = createTestGame({ board, players: [placement] })
+    const player = game.players[0]!
     game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
 
     const result = resolveRobotAction(game)
 
     expect(result.action.position).toEqual({ x: 13, y: 2 })
-    expect(result.reboots).toEqual([{ robotId: 'robot', fellAt: { x: 13, y: 4 }, landedAt: { x: 13, y: 2 }, direction: Direction.SOUTH }])
+    expect(result.reboots).toEqual([{ robotId: player.robot.id, fellAt: { x: 13, y: 4 }, landedAt: { x: 13, y: 2 }, direction: Direction.SOUTH }])
   })
 
   it('reports the square just outside the board when a robot drives off the edge', () => {
@@ -376,15 +379,15 @@ describe('reboots reported in action results', () => {
     const pusherCards = moveCards()
     const pushedCards = moveCards().map((card) => new Card(`pushed-${card.id}`, card.instruction))
     // The pusher at (0,1) is closer to the antenna (0,0), so it acts first.
-    const pusherPlacement = createTestPlacement({ x: Integer(0), y: Integer(1) }, {
+    const pusherPlacement = createTestPlayerSnapshot({ x: Integer(0), y: Integer(1) }, {
       id: 'pusher', direction: Direction.EAST, deck: new Deck(pusherCards),
     })
-    const pushedPlacement = createTestPlacement({ x: Integer(1), y: Integer(1) }, {
+    const pushedPlacement = createTestPlayerSnapshot({ x: Integer(1), y: Integer(1) }, {
       id: 'pushed', direction: Direction.NORTH, deck: new Deck(pushedCards),
     })
-    const pusher = pusherPlacement.player
-    const pushed = pushedPlacement.player
-    const game = createTestGame({ board, players: [pusherPlacement, pushedPlacement], deck: instructionsOf([...pusherCards, ...pushedCards]) })
+    const game = createTestGame({ board, players: [pusherPlacement, pushedPlacement] })
+    const pusher = game.players[0]!
+    const pushed = game.players[1]!
     game.submitProgram(pusher.id, pusherCards.map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(pushed.id, programLeadingWith(pushedCards, 'TURN_LEFT').map((card) => card.id))._unsafeUnwrap()
 
@@ -402,15 +405,15 @@ describe('reboots reported in action results', () => {
     const step = game.executeNextStep()
     if (step.type !== 'robot') throw new Error('Expected the resolved robot action')
     const { result } = step
-    expect(result.action.robotId).toBe('pusher')
+    expect(result.action.robotId).toBe(pusher.robot.id)
     expect(result.reboots).toEqual([
-      { robotId: 'pushed', fellAt: { x: 2, y: 1 }, landedAt: { x: 0, y: 2 }, direction: Direction.WEST },
+      { robotId: pushed.robot.id, fellAt: { x: 2, y: 1 }, landedAt: { x: 0, y: 2 }, direction: Direction.WEST },
       {
-        robotId: 'pusher', fellAt: { x: 2, y: 1 }, landedAt: { x: 0, y: 2 }, direction: Direction.SOUTH,
-        clearance: { robotId: 'pushed', from: { x: 0, y: 2 }, to: { x: 1, y: 2 }, direction: Direction.WEST },
+        robotId: pusher.robot.id, fellAt: { x: 2, y: 1 }, landedAt: { x: 0, y: 2 }, direction: Direction.SOUTH,
+        clearance: { robotId: pushed.robot.id, from: { x: 0, y: 2 }, to: { x: 1, y: 2 }, direction: Direction.WEST },
       },
     ])
-    expect(result.pushedRobots).toEqual([{ robotId: 'pushed', position: { x: 1, y: 2 }, direction: Direction.WEST }])
+    expect(result.pushedRobots).toEqual([{ robotId: pushed.robot.id, position: { x: 1, y: 2 }, direction: Direction.WEST }])
   })
 
   // A pushed robot can land back where it started. pushedRobots then leaves it out, and only
@@ -426,15 +429,15 @@ describe('reboots reported in action results', () => {
     )
     const pusherCards = moveCards()
     const pushedCards = moveCards().map((card) => new Card(`pushed-${card.id}`, card.instruction))
-    const pusherPlacement = createTestPlacement({ x: Integer(0), y: Integer(1) }, {
+    const pusherPlacement = createTestPlayerSnapshot({ x: Integer(0), y: Integer(1) }, {
       id: 'pusher', direction: Direction.EAST, deck: new Deck(pusherCards),
     })
-    const pushedPlacement = createTestPlacement({ x: Integer(1), y: Integer(1) }, {
+    const pushedPlacement = createTestPlayerSnapshot({ x: Integer(1), y: Integer(1) }, {
       id: 'pushed', direction: Direction.NORTH, deck: new Deck(pushedCards),
     })
-    const pusher = pusherPlacement.player
-    const pushed = pushedPlacement.player
-    const game = createTestGame({ board, players: [pusherPlacement, pushedPlacement], deck: instructionsOf([...pusherCards, ...pushedCards]) })
+    const game = createTestGame({ board, players: [pusherPlacement, pushedPlacement] })
+    const pusher = game.players[0]!
+    const pushed = game.players[1]!
     game.submitProgram(pusher.id, pusherCards.map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(pushed.id, programLeadingWith(pushedCards, 'TURN_LEFT').map((card) => card.id))._unsafeUnwrap()
 
@@ -445,8 +448,8 @@ describe('reboots reported in action results', () => {
     expect(result.action.position).toEqual({ x: 4, y: 2 })
     expect(result.pushedRobots).toEqual([])
     expect(result.reboots).toEqual([
-      { robotId: 'pushed', fellAt: { x: 3, y: 1 }, landedAt: { x: 1, y: 1 }, direction: Direction.NORTH },
-      { robotId: 'pusher', fellAt: { x: 3, y: 1 }, landedAt: { x: 4, y: 2 }, direction: Direction.EAST },
+      { robotId: pushed.robot.id, fellAt: { x: 3, y: 1 }, landedAt: { x: 1, y: 1 }, direction: Direction.NORTH },
+      { robotId: pusher.robot.id, fellAt: { x: 3, y: 1 }, landedAt: { x: 4, y: 2 }, direction: Direction.EAST },
     ])
   })
 

@@ -4,9 +4,7 @@ import type { Board } from '@/domain/game/board/Board'
 import { effects, ORIENTATIONS, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type SubmitDecisions } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
-import { Deck } from '@/domain/game/Deck'
-import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
-import type { GameSnapshot, PlayerSnapshot } from '@/domain/game/GameSnapshot'
+import type { GameSnapshot } from '@/domain/game/GameSnapshot'
 import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
 import { Player } from '@/domain/game/Player'
 import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
@@ -112,8 +110,6 @@ type ResolvedActivationStep =
 
 export type ActivationStep = ResolvedActivationStep | Readonly<{ type: 'reboot'; result: GameProgress; startedAction?: StartedAction }>
 
-export type AddPlayerError = 'NO_SPAWN_AVAILABLE'
-
 export type SubmitProgramError =
   | PhaseError
   | 'PLAYER_NOT_IN_GAME'
@@ -139,16 +135,13 @@ export type RestoreOptions = Readonly<{
   id: GameId
   name: string
   board: Board
-  completedRounds: number
-  players: readonly PlayerSnapshot[]
+  snapshot: GameSnapshot
 }>
 
-export type GameOptions = Readonly<{
+type GameOptions = Readonly<{
   id: GameId
   board: Board
   players: readonly PlayerPlacement[]
-  // Composition of each private deck created by addPlayer.
-  deck: readonly Instruction[]
   name: string
 }>
 
@@ -163,7 +156,6 @@ export class Game {
   readonly board: Board
   private readonly robotPlacements: RobotPlacements
   private readonly roster: Roster
-  private readonly deck: readonly Instruction[]
   private readonly lifecycle = new GameLifecycle(GAME_PHASES.PROGRAMMING)
   private registerIndex = 0
   #completedRounds = 0
@@ -175,38 +167,37 @@ export class Game {
   private readonly activatedRobotIds = new Set<RobotId>()
   private readonly cancelledRobotIds = new Set<RobotId>()
 
-  constructor({
+  private constructor({
     id,
     board,
     players,
-    deck,
     name,
   }: GameOptions) {
-    if (deck.length < REGISTER_COUNT) {
-      throw new RangeError('The deck must contain at least five cards')
-    }
-
     this.id = id
     this.board = board
     this.robotPlacements = new RobotPlacements(board)
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
-    this.deck = [...deck]
     for (const { player, position } of players) this.robotPlacements.place(player.robot.id, position)
+    this.openProgrammingPhase()
   }
 
-  static restore({ id, name, board, completedRounds, players }: RestoreOptions): Game {
+  static fromSnapshot({ id, name, board, snapshot }: RestoreOptions): Game {
+    for (const { deck } of snapshot.players) {
+      if (deck.drawPile.length + deck.discardPile.length < REGISTER_COUNT) {
+        throw new RangeError(`Every player must hold at least ${REGISTER_COUNT} cards`)
+      }
+    }
     const game = new Game({
       id,
       name,
       board,
-      deck: DECK_INSTRUCTIONS,
-      players: players.map((state) => ({
+      players: snapshot.players.map((state) => ({
         player: Player.restore(state),
         position: { x: Integer(state.position.x), y: Integer(state.position.y) },
       })),
     })
-    game.#completedRounds = completedRounds
+    game.#completedRounds = snapshot.completedRounds
     return game
   }
 
@@ -322,23 +313,6 @@ export class Game {
       this.registerIndex,
       this.activatedRobotIds.has(player.robot.id) || this.decisionState?.group.playerId === player.id,
     )
-  }
-
-  private findSpawn(): Result<Position, 'NO_SPAWN_AVAILABLE'> {
-    const free = this.board.startTiles.filter((position) => this.robotPlacements.occupantAt(position) === undefined)
-    if (free.length === 0) return err('NO_SPAWN_AVAILABLE')
-    return ok({ ...free[0] })
-  }
-
-  addPlayer(): Result<Player, AddPlayerError> {
-    return this.findSpawn().map((position) => {
-      const robot = new Robot(randomUUID(), Direction.NORTH)
-      const player = new Player(randomUUID(), robot, Deck.fromTemplate(this.deck))
-      player.drawHand()
-      this.robotPlacements.place(robot.id, position)
-      this.roster.add(player)
-      return player
-    })
   }
 
   removePlayer(playerId: PlayerId): GameProgress {
@@ -480,9 +454,8 @@ export class Game {
   }
 
   private startProgrammingPhase(): GameProgress {
-    this.dealNewHands()
-    this.upgradeDonePlayerIds.clear()
     this.lifecycle.enterPhase(GAME_PHASES.PROGRAMMING)
+    this.openProgrammingPhase()
     return { ...NO_PROGRESS, programmingStarted: true }
   }
 
@@ -785,11 +758,12 @@ export class Game {
     })
   }
 
-  private dealNewHands(): void {
+  private openProgrammingPhase(): void {
     for (const player of this.players) {
       player.drawHand()
       player.resetRegisters()
     }
+    this.upgradeDonePlayerIds.clear()
   }
 
   private startActivationPhase(): void {

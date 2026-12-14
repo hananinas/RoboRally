@@ -1,6 +1,7 @@
 import { PROGRAMMING_DURATION_MS } from '@robo-rally/game-events'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { createBoard, createGame } from '@/domain/game/index'
+import { createBoard } from '@/domain/game/index'
+import { createStandardTestGame } from '../../../fixtures.ts'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import { GameSession, UNATTENDED_GRACE_MS } from '@/transport/socketio/gameSession/GameSession'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_ID } from '../../../fixtures/boardLayouts.ts'
@@ -15,7 +16,7 @@ describe('GameSession with nobody connected', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     io = createTestSocketServer()
-    session = new GameSession(io, createGame(createBoard(EMPTY_MAP_LAYOUT), 'Idle game'), createFakeGameRepository(), TEST_MAP_ID)
+    session = new GameSession(io, createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2), createFakeGameRepository(), TEST_MAP_ID)
     close = vi.fn()
     session.setHandlers({ onUnattended: close })
   })
@@ -39,9 +40,9 @@ describe('GameSession with nobody connected', () => {
 
   function seatTwo(): readonly GameSocket[] {
     const sockets = [socketFor(0), socketFor(1)]
-    session.attach(sockets.map((socket) => ({
+    session.attach(sockets.map((socket, index) => ({
       user: socket.data.user,
-      player: session.game.addPlayer()._unsafeUnwrap(),
+      player: session.game.players[index]!,
       robotDesignId: 'tank',
       colorHex: '#e55f5f',
       socket,
@@ -107,8 +108,8 @@ describe('GameSession at the programming deadline', () => {
   // One player submits and the other does not, so the round stays open and the timer runs.
   function startProgramming() {
     io = createTestSocketServer()
-    session = new GameSession(io, createGame(createBoard(EMPTY_MAP_LAYOUT), 'Deadline game'), createFakeGameRepository(), TEST_MAP_ID)
-    const seated = [0, 1].map((index) => ({ index, player: session.game.addPlayer()._unsafeUnwrap() }))
+    session = new GameSession(io, createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2), createFakeGameRepository(), TEST_MAP_ID)
+    const seated = [0, 1].map((index) => ({ index, player: session.game.players[index]! }))
     session.attach(seated.map(({ index, player }) => ({
       user: { userId: `user-${index}`, username: `Player ${index}` },
       player,

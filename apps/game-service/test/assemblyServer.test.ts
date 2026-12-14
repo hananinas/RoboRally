@@ -6,6 +6,7 @@ import type {
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionStore } from '@/auth/sessionStore'
+import { DECK_INSTRUCTIONS } from '@/domain/game/index'
 import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { authCookieHeader } from './authTestHelper.ts'
@@ -28,8 +29,10 @@ function storedSeat(userId: string, lastCheckpoint: number, x: number): StoredSe
       position: { x, y: 2 },
       orientation: 'NORTH',
       lastCheckpoint,
-      hand: [],
-      deck: { drawPile: [], discardPile: [] },
+      deck: {
+        drawPile: DECK_INSTRUCTIONS.map((instruction, index) => ({ id: `${userId}-${index}`, instruction })),
+        discardPile: [],
+      },
     },
   }
 }
