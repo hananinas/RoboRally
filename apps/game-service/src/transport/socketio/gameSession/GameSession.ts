@@ -1,7 +1,7 @@
 import type { GameInitialization, PublicGameState, RobotDesignId, User, VoteAction, Winner } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
-import { mergeProgress, NO_PROGRESS, type Game, type GameProgress, type Player, type PlayerId } from '@/domain/game/index'
+import { GAME_PHASES, mergeProgress, NO_PROGRESS, type Game, type GameProgress, type Player, type PlayerId } from '@/domain/game/index'
 import type { GameRepository } from '@/infra/GameRepository'
 import {
   presentInitialization, presentPlayerConnectionChanged, presentProgrammingTimer, presentPublicGameState, presentWinner,
@@ -88,7 +88,8 @@ export class GameSession {
 
   private onProgrammingTimerChanged(timer: ProgrammingTimerState): void {
     this.io.to(this.publicRoom).emit('program.timerChanged', presentProgrammingTimer(this.game.id, timer))
-    if (timer.status !== 'CLOSED' || this.game.requirePhase('activation').isErr()) return
+    if (timer.status !== 'CLOSED' || this.game.requireActive().isErr()
+      || this.game.requirePhase(GAME_PHASES.ACTIVATION).isErr()) return
     this.actionScheduler.scheduleNextAction()
   }
 
@@ -203,7 +204,7 @@ export class GameSession {
   }
 
   expireProgrammingIfDue(): Result<void, 'WRONG_PHASE'> {
-    if (this.game.aborted || this.game.winner !== undefined || this.game.paused) return ok(undefined)
+    if (this.game.requireActive().isErr()) return ok(undefined)
 
     const expired = this.programmingTimer.expireIfDue()
     // Let the game operation report GAME_ABORTED if automatic completion failed.
@@ -221,8 +222,7 @@ export class GameSession {
   }
 
   private closeTimerIfRoundConcluded(): boolean {
-    const concluded = this.game.requirePhase('activation').isOk() ||
-      (this.game.paused && this.game.lastActivePhase === 'activation')
+    const concluded = this.game.requirePhase(GAME_PHASES.ACTIVATION).isOk()
     if (concluded) this.programmingTimer.close()
     return concluded
   }

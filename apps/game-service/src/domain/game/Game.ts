@@ -18,14 +18,17 @@ import { RebootTile } from '@/domain/game/board/Tile'
 import { Integer, PositiveInteger, UnsignedInteger } from '@/numbers'
 import {
   GameLifecycle,
+  GAME_PHASES,
   type AbortError,
+  type ActiveError,
   type GamePhase,
   type PauseError,
   type PhaseError,
   type ResumeError,
 } from '@/domain/game/GameLifecycle'
 
-export type { GamePhase, PauseError, ResumeError, AbortError, PhaseError }
+export { GAME_PHASES }
+export type { GamePhase, PauseError, ResumeError, AbortError, ActiveError, PhaseError }
 
 export type RobotActionResult = Readonly<{
   robotId: RobotId
@@ -161,7 +164,7 @@ export class Game {
   private readonly robotPlacements: RobotPlacements
   private readonly roster: Roster
   private readonly deck: readonly Instruction[]
-  private readonly lifecycle = new GameLifecycle('programming')
+  private readonly lifecycle = new GameLifecycle(GAME_PHASES.PROGRAMMING)
   private registerIndex = 0
   #completedRounds = 0
   private decisionState: { group: ActivationDecisionGroup; answer?: ResolvedInstruction } | null = null
@@ -244,7 +247,11 @@ export class Game {
     return Object.freeze([...this.roster.players])
   }
 
-  requirePhase(phase: GamePhase): Result<void, PhaseError> {
+  requireActive(): Result<void, ActiveError> {
+    return this.lifecycle.requireActive()
+  }
+
+  requirePhase(phase: GamePhase): Result<void, 'WRONG_PHASE'> {
     return this.lifecycle.requirePhase(phase)
   }
 
@@ -362,7 +369,8 @@ export class Game {
   private checkCanSubmitProgram(
     playerId: PlayerId,
   ): Result<Player, Exclude<SubmitProgramError, 'INVALID_PROGRAM'>> {
-    return this.requirePhase('programming')
+    return this.requireActive()
+      .andThen(() => this.requirePhase(GAME_PHASES.PROGRAMMING))
       .andThen(() => this.roster.getPlayer(playerId))
       .andThen((player) => this.submittedPlayerIds.has(player.id) ? err('ALREADY_SUBMITTED') : ok(player))
   }
@@ -398,10 +406,10 @@ export class Game {
   }
 
   completePrograms(): Result<readonly CompletedProgram[], SubmitProgramError> {
-    const phase = this.requirePhase('programming')
-    if (phase.isErr() && (phase.error !== 'GAME_PAUSED' || this.lastActivePhase !== 'programming')) {
-      return err(phase.error)
-    }
+    const active = this.requireActive()
+    if (active.isErr() && active.error !== 'GAME_PAUSED') return err(active.error)
+    const phase = this.requirePhase(GAME_PHASES.PROGRAMMING)
+    if (phase.isErr()) return err(phase.error)
 
     // The deadline can finalize programs while gameplay remains paused.
     const validatedPrograms: { player: Player; cards: readonly Card[] }[] = []
@@ -439,7 +447,8 @@ export class Game {
 
   private recheckProgrammingPhase(): void {
     if (
-      this.requirePhase('programming').isOk() &&
+      this.requireActive().isOk() &&
+      this.requirePhase(GAME_PHASES.PROGRAMMING).isOk() &&
       this.players.length > 0 &&
       this.players.every((player) => this.submittedPlayerIds.has(player.id))
     ) {
@@ -448,7 +457,8 @@ export class Game {
   }
 
   markUpgradeDone(playerId: PlayerId): Result<GameProgress, UpgradeDoneError> {
-    return this.requirePhase('upgrade')
+    return this.requireActive()
+      .andThen(() => this.requirePhase(GAME_PHASES.UPGRADE))
       .andThen(() => this.roster.getPlayer(playerId))
       .andThen((player) => this.upgradeDonePlayerIds.has(player.id) ? err('ALREADY_DONE' as const) : ok(player))
       .map((player) => {
@@ -460,7 +470,8 @@ export class Game {
   // An empty roster leaves the phase too: nobody is left to press Done.
   private recheckUpgradePhase(): GameProgress {
     if (
-      this.requirePhase('upgrade').isOk() &&
+      this.requireActive().isOk() &&
+      this.requirePhase(GAME_PHASES.UPGRADE).isOk() &&
       this.players.every((player) => this.upgradeDonePlayerIds.has(player.id))
     ) {
       return this.startProgrammingPhase()
@@ -471,7 +482,7 @@ export class Game {
   private startProgrammingPhase(): GameProgress {
     this.dealNewHands()
     this.upgradeDonePlayerIds.clear()
-    this.lifecycle.enterProgramming()
+    this.lifecycle.enterPhase(GAME_PHASES.PROGRAMMING)
     return { ...NO_PROGRESS, programmingStarted: true }
   }
 
@@ -480,7 +491,7 @@ export class Game {
   }
 
   private recheckActivationPhase(): GameProgress {
-    if (this.requirePhase('activation').isErr()) {
+    if (this.requireActive().isErr() || this.requirePhase(GAME_PHASES.ACTIVATION).isErr()) {
       return NO_PROGRESS
     }
     if (!this.hasPendingEnvironment && this.roster.players.every(({ robot }) =>
@@ -491,7 +502,9 @@ export class Game {
   }
 
   executeNextStep(): ActivationStep {
-    if (this.requirePhase('activation').isErr()) throw new Error('Game is not executing')
+    if (this.requireActive().isErr() || this.requirePhase(GAME_PHASES.ACTIVATION).isErr()) {
+      throw new Error('Game is not executing')
+    }
     if (this.pendingRebootAction) return this.continueRebootAction(this.pendingRebootAction)
     const before = new Map(this.roster.players.map(({ robot }) => [robot.id, this.robotSnapshot(robot)]))
     const environment = this.environment
@@ -723,7 +736,7 @@ export class Game {
   }
 
   prepareNextDecisions(): DecisionGroup | null {
-    if (this.requirePhase('activation').isErr()) return null
+    if (this.requireActive().isErr() || this.requirePhase(GAME_PHASES.ACTIVATION).isErr()) return null
     if (this.pendingRebootAction || this.decisionState) return this.pendingDecisions
     if (this.hasPendingEnvironment) return null
 
@@ -752,7 +765,7 @@ export class Game {
   }
 
   submitDecisions(playerId: PlayerId, payload: SubmitDecisions): Result<RebootResult | undefined, PhaseError | 'INVALID_DECISIONS'> {
-    return this.requirePhase('activation').andThen(() => {
+    return this.requireActive().andThen(() => this.requirePhase(GAME_PHASES.ACTIVATION)).andThen(() => {
       const [submission] = payload.answers
       if (payload.answers.length !== 1) return err('INVALID_DECISIONS')
       const group = this.pendingDecisions
@@ -780,7 +793,7 @@ export class Game {
   }
 
   private startActivationPhase(): void {
-    this.lifecycle.enterActivation()
+    this.lifecycle.enterPhase(GAME_PHASES.ACTIVATION)
     this.registerIndex = 0
     this.activatedRobotIds.clear()
     this.cancelledRobotIds.clear()
@@ -932,7 +945,7 @@ export class Game {
     this.registerIndex = 0
     this.#completedRounds++
     this.upgradeDonePlayerIds.clear()
-    this.lifecycle.enterUpgrade()
+    this.lifecycle.enterPhase(GAME_PHASES.UPGRADE)
     return this.recheckUpgradePhase()
   }
 }

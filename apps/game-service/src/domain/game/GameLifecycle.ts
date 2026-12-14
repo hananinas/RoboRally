@@ -1,7 +1,13 @@
 import { err, ok, type Result } from 'neverthrow'
 import type { PlayerId } from '@/domain/game/ids'
 
-export type GamePhase = 'programming' | 'activation' | 'upgrade'
+export const GAME_PHASES = {
+  PROGRAMMING: 'programming',
+  ACTIVATION: 'activation',
+  UPGRADE: 'upgrade',
+} as const
+
+export type GamePhase = typeof GAME_PHASES[keyof typeof GAME_PHASES]
 
 export type LifecycleState =
   | { kind: 'active'; phase: GamePhase }
@@ -10,11 +16,26 @@ export type LifecycleState =
   | { kind: 'aborted'; lastPhase: GamePhase }
   | { kind: 'finished'; winnerId: PlayerId; lastPhase: GamePhase }
 
-export type PauseError = 'ALREADY_PAUSED' | 'GAME_ABANDONED' | 'GAME_ABORTED' | 'GAME_FINISHED'
-export type ResumeError = 'NOT_PAUSED' | 'GAME_ABANDONED' | 'GAME_ABORTED' | 'GAME_FINISHED'
-export type AbortError = 'ALREADY_ABORTED' | 'GAME_ABANDONED' | 'GAME_FINISHED'
-export type AbandonError = 'ALREADY_ABANDONED' | 'GAME_ABORTED' | 'GAME_FINISHED'
-export type PhaseError = 'GAME_ABANDONED' | 'GAME_ABORTED' | 'GAME_FINISHED' | 'GAME_PAUSED' | 'WRONG_PHASE'
+const NEXT_PHASES: Readonly<Record<GamePhase, readonly GamePhase[]>> = {
+  [GAME_PHASES.PROGRAMMING]: [GAME_PHASES.ACTIVATION],
+  [GAME_PHASES.ACTIVATION]: [GAME_PHASES.UPGRADE, GAME_PHASES.PROGRAMMING],
+  [GAME_PHASES.UPGRADE]: [GAME_PHASES.PROGRAMMING],
+}
+
+const ENDED_ERRORS = {
+  abandoned: 'GAME_ABANDONED',
+  aborted: 'GAME_ABORTED',
+  finished: 'GAME_FINISHED',
+} as const
+
+type EndedError = typeof ENDED_ERRORS[keyof typeof ENDED_ERRORS]
+
+export type PauseError = 'ALREADY_PAUSED' | EndedError
+export type ResumeError = 'NOT_PAUSED' | EndedError
+export type AbortError = 'ALREADY_ABORTED' | Exclude<EndedError, 'GAME_ABORTED'>
+export type AbandonError = 'ALREADY_ABANDONED' | Exclude<EndedError, 'GAME_ABANDONED'>
+export type ActiveError = 'GAME_PAUSED' | EndedError
+export type PhaseError = ActiveError | 'WRONG_PHASE'
 
 export class GameLifecycle {
   #state: LifecycleState
@@ -51,110 +72,57 @@ export class GameLifecycle {
     }
   }
 
-  requirePhase(phase: GamePhase): Result<void, PhaseError> {
-    switch (this.#state.kind) {
-      case 'active':
-        return this.#state.phase === phase ? ok(undefined) : err('WRONG_PHASE')
-      case 'paused':
-        return err('GAME_PAUSED')
-      case 'abandoned':
-        return err('GAME_ABANDONED')
-      case 'aborted':
-        return err('GAME_ABORTED')
-      case 'finished':
-        return err('GAME_FINISHED')
-    }
+  requireActive(): Result<void, ActiveError> {
+    if (this.#state.kind === 'paused') return err('GAME_PAUSED')
+    if (this.#state.kind !== 'active') return err(ENDED_ERRORS[this.#state.kind])
+    return ok(undefined)
+  }
+
+  requirePhase(phase: GamePhase): Result<void, 'WRONG_PHASE'> {
+    return this.lastPhase === phase ? ok(undefined) : err('WRONG_PHASE')
   }
 
   pause(): Result<void, PauseError> {
-    switch (this.#state.kind) {
-      case 'active':
-        this.#state = { kind: 'paused', lastPhase: this.#state.phase }
-        return ok(undefined)
-      case 'paused':
-        return err('ALREADY_PAUSED')
-      case 'abandoned':
-        return err('GAME_ABANDONED')
-      case 'aborted':
-        return err('GAME_ABORTED')
-      case 'finished':
-        return err('GAME_FINISHED')
-    }
+    if (this.#state.kind === 'paused') return err('ALREADY_PAUSED')
+    if (this.#state.kind !== 'active') return err(ENDED_ERRORS[this.#state.kind])
+    this.#state = { kind: 'paused', lastPhase: this.#state.phase }
+    return ok(undefined)
   }
 
   resume(): Result<void, ResumeError> {
-    switch (this.#state.kind) {
-      case 'paused':
-        this.#state = { kind: 'active', phase: this.#state.lastPhase }
-        return ok(undefined)
-      case 'active':
-        return err('NOT_PAUSED')
-      case 'abandoned':
-        return err('GAME_ABANDONED')
-      case 'aborted':
-        return err('GAME_ABORTED')
-      case 'finished':
-        return err('GAME_FINISHED')
-    }
+    if (this.#state.kind === 'active') return err('NOT_PAUSED')
+    if (this.#state.kind !== 'paused') return err(ENDED_ERRORS[this.#state.kind])
+    this.#state = { kind: 'active', phase: this.#state.lastPhase }
+    return ok(undefined)
   }
 
   abandon(): Result<void, AbandonError> {
-    switch (this.#state.kind) {
-      case 'active':
-        this.#state = { kind: 'abandoned', lastPhase: this.#state.phase }
-        return ok(undefined)
-      case 'paused':
-        this.#state = { kind: 'abandoned', lastPhase: this.#state.lastPhase }
-        return ok(undefined)
-      case 'abandoned':
-        return err('ALREADY_ABANDONED')
-      case 'aborted':
-        return err('GAME_ABORTED')
-      case 'finished':
-        return err('GAME_FINISHED')
+    if (this.#state.kind === 'abandoned') return err('ALREADY_ABANDONED')
+    if (this.#state.kind === 'aborted' || this.#state.kind === 'finished') {
+      return err(ENDED_ERRORS[this.#state.kind])
     }
+    this.#state = { kind: 'abandoned', lastPhase: this.lastPhase }
+    return ok(undefined)
   }
 
   abort(): Result<void, AbortError> {
-    switch (this.#state.kind) {
-      case 'active':
-        this.#state = { kind: 'aborted', lastPhase: this.#state.phase }
-        return ok(undefined)
-      case 'paused':
-        this.#state = { kind: 'aborted', lastPhase: this.#state.lastPhase }
-        return ok(undefined)
-      case 'abandoned':
-        return err('GAME_ABANDONED')
-      case 'aborted':
-        return err('ALREADY_ABORTED')
-      case 'finished':
-        return err('GAME_FINISHED')
+    if (this.#state.kind === 'aborted') return err('ALREADY_ABORTED')
+    if (this.#state.kind === 'abandoned' || this.#state.kind === 'finished') {
+      return err(ENDED_ERRORS[this.#state.kind])
     }
+    this.#state = { kind: 'aborted', lastPhase: this.lastPhase }
+    return ok(undefined)
   }
 
-  enterActivation(): void {
-    if (this.#state.kind !== 'active' || this.#state.phase !== 'programming') {
-      throw new Error(`Cannot enter activation from ${JSON.stringify(this.#state)}`)
+  enterPhase(next: GamePhase): void {
+    if (this.#state.kind !== 'active' || !NEXT_PHASES[this.#state.phase].includes(next)) {
+      throw new Error(`Cannot enter ${next} from ${JSON.stringify(this.#state)}`)
     }
-    this.#state = { kind: 'active', phase: 'activation' }
-  }
-
-  enterUpgrade(): void {
-    if (this.#state.kind !== 'active' || this.#state.phase !== 'activation') {
-      throw new Error(`Cannot enter upgrade from ${JSON.stringify(this.#state)}`)
-    }
-    this.#state = { kind: 'active', phase: 'upgrade' }
-  }
-
-  enterProgramming(): void {
-    if (this.#state.kind !== 'active' || (this.#state.phase !== 'activation' && this.#state.phase !== 'upgrade')) {
-      throw new Error(`Cannot enter programming from ${JSON.stringify(this.#state)}`)
-    }
-    this.#state = { kind: 'active', phase: 'programming' }
+    this.#state = { kind: 'active', phase: next }
   }
 
   finish(winnerId: PlayerId): void {
-    if (this.#state.kind !== 'active' || this.#state.phase !== 'activation') {
+    if (this.#state.kind !== 'active' || this.#state.phase !== GAME_PHASES.ACTIVATION) {
       throw new Error(`Cannot finish from ${JSON.stringify(this.#state)}`)
     }
     this.#state = { kind: 'finished', winnerId, lastPhase: this.#state.phase }

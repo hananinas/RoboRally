@@ -1,7 +1,7 @@
 export { Board } from '@/domain/game/board/Board'
 export type { Antenna } from '@/domain/game/board/Board'
 export { Card } from '@/domain/game/Card'
-export { Game, NO_PROGRESS, mergeProgress } from '@/domain/game/Game'
+export { Game, GAME_PHASES, NO_PROGRESS, mergeProgress } from '@/domain/game/Game'
 export type { AddPlayerError, CompletedProgram, GamePhase, GameProgress, NextActionResult, PlayerPlacement, RebootResult, RobotActionResult, SubmitProgramError, UpdateRegistersError, UpgradeDoneError } from '@/domain/game/Game'
 export { Player } from '@/domain/game/Player'
 export { Registers, REGISTER_COUNT } from '@/domain/game/Registers'
