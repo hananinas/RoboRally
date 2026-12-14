@@ -4,7 +4,8 @@ import type { PastGame, PastGameDetail, ResumableGame } from '@robo-rally/game-e
 import express from 'express'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
-import type { GameLibrary } from '@/infra/GameRepository'
+import type { GameLibrary, StoredResumableGame } from '@/infra/GameRepository'
+import type { AssemblySession } from '@/transport/socketio/AssemblySession'
 import { MembershipRegistry } from '@/membership/MembershipRegistry'
 import { API_ROOT } from '@/config'
 import { createGameRoutes } from '@/transport/http/gameRoutes'
@@ -12,12 +13,20 @@ import { authCookieHeader } from '../../authTestHelper.ts'
 
 const ME = 'user-me'
 
-const RESUMABLE: ResumableGame = {
+const RESUMABLE: StoredResumableGame = {
   gameId: 'resumable', name: 'Friday night', mapId: 'map-1',
   roundCount: 3, lastPlayedAt: 1_000, playerCount: 2,
 }
 
-const ATTACHED: ResumableGame = { ...RESUMABLE, gameId: 'attached' }
+const ATTACHED: StoredResumableGame = { ...RESUMABLE, gameId: 'attached' }
+
+function served(game: StoredResumableGame, assembling = false): ResumableGame {
+  return { ...game, assembling }
+}
+
+function fakeAssembly(gameId: string): AssemblySession {
+  return { gameId, setHandlers: () => {}, announceClosed: () => {} } as unknown as AssemblySession
+}
 
 const PAST: PastGame = {
   gameId: 'past', name: 'Tuesday chaos', mapId: 'map-1',
@@ -33,7 +42,7 @@ const DETAIL: PastGameDetail = {
 
 function createFakeGameLibrary() {
   return {
-    loadResumableGames: vi.fn((_userId: string): readonly ResumableGame[] => [RESUMABLE, ATTACHED]),
+    loadResumableGames: vi.fn((_userId: string): readonly StoredResumableGame[] => [RESUMABLE, ATTACHED]),
     loadPastGames: vi.fn((_userId: string): readonly PastGame[] => [PAST]),
     loadPastGameDetail: vi.fn((_userId: string, _gameId: string): PastGameDetail | undefined => DETAIL),
   } satisfies GameLibrary
@@ -81,14 +90,21 @@ describe('the game routes', () => {
     const response = await get('/games/resumable')
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual([RESUMABLE])
+    expect(await response.json()).toEqual([served(RESUMABLE)])
     expect(gameLibrary.loadResumableGames).toHaveBeenCalledWith(ME)
   })
 
   it('keeps every resumable game while the user is only in a lobby', async () => {
     membershipRegistry.enterMembership(ME, { kind: 'lobby', lobbyId: 'lobby-1' })
 
-    expect(await (await get('/games/resumable')).json()).toEqual([RESUMABLE, ATTACHED])
+    expect(await (await get('/games/resumable')).json()).toEqual([served(RESUMABLE), served(ATTACHED)])
+  })
+
+  it('marks a row whose game is being assembled', async () => {
+    membershipRegistry.addAssembly(fakeAssembly('resumable'))
+
+    expect(await (await get('/games/resumable')).json())
+      .toEqual([served(RESUMABLE, true), served(ATTACHED)])
   })
 
   it('serves the past games of the session user', async () => {

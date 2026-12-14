@@ -9,7 +9,7 @@ import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID, TEST_MAP_LAYOUT } from './
 import * as GameFactory from '@/domain/game/GameFactory'
 import { HAND_SIZE } from '@/domain/game/Deck'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
-import { startTestSocketServer } from './gameServerTestHelper.ts'
+import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
 import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession'
 import type { SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
@@ -134,11 +134,20 @@ describe('started game membership over Socket.IO', () => {
     expect(broadcasts).toEqual([])
   })
 
+  it('joins every connection to a room naming its own user', async () => {
+    const dane = await connect('Dane')
+    const bence = await connect('Bence')
+
+    expect(server.sockets.sockets.get(dane.id!)!.rooms).toContain('user:Dane')
+    expect(server.sockets.sockets.get(bence.id!)!.rooms).toContain('user:Bence')
+    expect(server.sockets.sockets.get(dane.id!)!.rooms).not.toContain('user:Bence')
+  })
+
   it('rejects malformed session requests and starts with no session', async () => {
     const client = await connect('Dane')
     expect(await raw(client, 'membership.get', { gameId: 'irrelevant' })).toEqual({ outcome: 'INVALID_REQUEST' })
     expect(await client.emitWithAck('membership.get', {})).toEqual({ outcome: 'NO_MEMBERSHIP', user: { userId: 'Dane', username: 'Dane' } })
-    expect(server.sockets.sockets.get(client.id!)!.rooms).toEqual(new Set([client.id]))
+    expect(sessionRooms(server.sockets.sockets.get(client.id!)!)).toEqual(new Set([client.id]))
   })
   it('returns the same assignment and hand on repeated session discovery', async () => {
     const { members: [first], initializations: [initial] } = await startGame(['First', 'Second'])
@@ -219,7 +228,7 @@ describe('started game membership over Socket.IO', () => {
     expect(await first.emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
     expect(await left).toEqual({ gameId: game.id, playerId: initial.assignment.playerId, robotId: initial.assignment.robotId })
     expect(() => game.getRobotPosition(initial.assignment.robotId)).toThrow()
-    expect(server.sockets.sockets.get(first.id!)!.rooms).toEqual(new Set([first.id]))
+    expect(sessionRooms(server.sockets.sockets.get(first.id!)!)).toEqual(new Set([first.id]))
     expect(await first.emitWithAck('membership.get', {})).toEqual({ outcome: 'NO_MEMBERSHIP', user: { userId: 'First', username: 'First' } })
     expect(await first.emitWithAck('program.submit', submission(initial))).toEqual({ outcome: 'NOT_A_MEMBER' })
   })
@@ -549,7 +558,7 @@ describe('started game membership over Socket.IO', () => {
     vi.spyOn(game.board, 'getTile').mockImplementationOnce(() => { throw new Error('Snapshot failed') })
     expect(await replacement.emitWithAck('membership.get', {})).toEqual({ outcome: 'INTERNAL_ERROR' })
     expect(game.paused).toBe(true)
-    expect(server.sockets.sockets.get(replacement.id!)!.rooms).toEqual(new Set([replacement.id]))
+    expect(sessionRooms(server.sockets.sockets.get(replacement.id!)!)).toEqual(new Set([replacement.id]))
     expect((await getSnapshot(replacement)).assignment).toEqual(initial.assignment)
     expect(game.paused).toBe(false)
   })

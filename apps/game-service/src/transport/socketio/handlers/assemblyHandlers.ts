@@ -116,7 +116,10 @@ export function handleReopenGame(
       const reopened = assembly ?? new AssemblySession(context.io, storedGame, map, user.userId)
       const attached = reopened.attach(socket)
       if (attached.isErr()) return ack({ outcome: attached.error })
-      if (assembly === undefined) context.membershipRegistry.addAssembly(reopened)
+      if (assembly === undefined) {
+        context.membershipRegistry.addAssembly(reopened)
+        reopened.announceOpened(user.username)
+      }
       context.membershipRegistry.enterMembership(user.userId, { kind: 'assembly', gameId })
       ack({ outcome: 'ASSEMBLING', assembly: presentAssembly(reopened) })
     },

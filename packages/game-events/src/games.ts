@@ -12,6 +12,7 @@ export type ResumableGame = Readonly<{
   roundCount: number
   lastPlayedAt: number
   playerCount: number
+  assembling: boolean
 }>
 
 export type GameEnding = 'FINISHED' | 'ABANDONED' | 'ABORTED'
@@ -62,6 +63,15 @@ export type AssemblyView = Readonly<{
 }>
 
 export type AssemblyUpdated = Readonly<{ assembly: AssemblyView }>
+
+export type AssemblyOpened = Readonly<{
+  gameId: GameId
+  name: string
+  mapId: MapId
+  openedByUsername: string
+}>
+
+export type AssemblyClosed = Readonly<{ gameId: GameId }>
 
 export type StartResult = Readonly<{
   outcome: 'STARTED' | 'MEMBER_RECONNECTING' | 'NOT_OWNER' | 'NOT_A_MEMBER'

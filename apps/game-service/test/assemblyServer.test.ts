@@ -1,6 +1,7 @@
 import { err, ok } from 'neverthrow'
 import type {
-  AssemblyView, ClientToServerEvents, GameInitialization, ServerToClientEvents,
+  AssemblyClosed, AssemblyOpened, AssemblyView,
+  ClientToServerEvents, GameInitialization, ServerToClientEvents,
 } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -115,6 +116,32 @@ describe('reopening a game over Socket.IO', () => {
     expect(second.ownerUserId).toBe('red')
     expect(second.seats.every((seat) => seat.presence === 'CONNECTED')).toBe(true)
     expect((await updated).seats.every((seat) => seat.presence === 'CONNECTED')).toBe(true)
+  })
+
+  it('tells the other seat-holders an assembly opened, and the opener nothing', async () => {
+    const blue = await connect('blue')
+    const opened = new Promise<AssemblyOpened>((resolve) => blue.once('game.assemblyOpened', resolve))
+    const red = await connect('red')
+    const openerHeard = vi.fn()
+    red.on('game.assemblyOpened', openerHeard)
+
+    await reopen(red)
+
+    expect(await opened).toEqual({
+      gameId: GAME_ID, name: 'Friday night', mapId: TEST_MAP_ID, openedByUsername: 'red',
+    })
+    expect(openerHeard).not.toHaveBeenCalled()
+  })
+
+  it('tells the other seat-holders when the assembly closes', async () => {
+    const blue = await connect('blue')
+    const closed = new Promise<AssemblyClosed>((resolve) => blue.once('game.assemblyClosed', resolve))
+    const red = await connect('red')
+    await reopen(red)
+
+    expect((await red.emitWithAck('game.detach', {})).outcome).toBe('DETACHED')
+
+    expect(await closed).toEqual({ gameId: GAME_ID })
   })
 
   it('tells a reconnecting member they are in an assembly', async () => {

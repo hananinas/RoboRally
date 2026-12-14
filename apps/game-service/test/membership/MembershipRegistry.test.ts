@@ -41,7 +41,7 @@ function fakeGameSession(gameId: string, memberUserIds: readonly string[] = []):
 }
 
 function fakeAssemblySession(gameId: string): AssemblySession {
-  return { gameId, setHandlers: () => {} } as unknown as AssemblySession
+  return { gameId, setHandlers: () => {}, announceClosed: () => {} } as unknown as AssemblySession
 }
 
 // The registry only stores sessions, so it never reaches the server these are built with.

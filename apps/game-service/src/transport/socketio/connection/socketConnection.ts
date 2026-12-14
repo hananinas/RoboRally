@@ -29,10 +29,14 @@ export function rejectExpiredSession(sessionStore: SessionStore, socket: GameSoc
   next(new Error('UNAUTHENTICATED'))
 }
 
+export function userRoom(userId: string): string {
+  return `user:${userId}`
+}
+
 export function recoveryError(registry: MembershipRegistry, userId: string, socketId: string, rooms: Iterable<string>) {
   const gameSession = registry.getCurrentGame(userId)
   if (gameSession?.heldByAnotherConnection(userId, socketId)) return 'USER_ALREADY_IN_GAME'
-  const expectedRooms = new Set([socketId, ...(gameSession?.roomsFor(userId) ?? [])])
+  const expectedRooms = new Set([socketId, userRoom(userId), ...(gameSession?.roomsFor(userId) ?? [])])
   if ([...rooms].some((room) => !expectedRooms.has(room))) return 'SOCKET_SESSION_EXPIRED'
   return undefined
 }
@@ -43,6 +47,7 @@ export function validateSocketSession(context: SocketContext, socket: GameSocket
 }
 
 export function recoverSocketSession(context: SocketContext, socket: GameSocket): void {
+  void socket.join(userRoom(socket.data.user.userId))
   const gameSession = context.membershipRegistry.getCurrentGame(socket.data.user.userId)
   if (!gameSession) return
   try {

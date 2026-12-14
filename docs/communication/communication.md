@@ -66,7 +66,11 @@ Socket.IO delivers events to a connection in the order the service emitted them.
 
 A **room** is a named set of connections, kept on the server. When the service needs several connections to receive the same event, it emits to the room rather than addressing each socket itself. Rooms are also how the service enforces privacy: a card that has not been played yet is only ever emitted to a room no other connection occupies.
 
-There are three kinds.
+There are four kinds.
+
+### The user room
+
+`user:{userId}` holds every connection that user has open. It carries news about games they hold a seat in but are not attached to: `game.assemblyOpened` when another seat-holder reopens one, and `game.assemblyClosed` once that assembly is gone.
 
 ### The lobby room
 
@@ -502,7 +506,7 @@ The service saves a game whenever a round's programming phase opens, once that r
 
 Two [HTTP](#two-channels) requests list the signed-in user's own games:
 
-- `GET /api/games/resumable` — unfinished games the user holds a seat in but is not a member of.
+- `GET /api/games/resumable` — unfinished games the user holds a seat in but is not a member of. Each row's `assembling` says whether another seat-holder has it open right now.
 - `GET /api/games/past` — games they held a seat in that have finished or been aborted.
 
 A game the user left, or was removed from, is in neither list while the others keep playing it, and in the past list once it ends.
@@ -510,6 +514,8 @@ A game the user left, or was removed from, is in neither list while the others k
 ### Assembling
 
 `game.reopen {gameId}` loads a game back into memory and makes the sender a member of it, or a member of an assembly another member has already opened. It answers `ASSEMBLING {assembly}`, and every other member of the [public room](#the-public-game-room) receives `game.assemblyUpdated`. A client that reconnects into one is answered `IN_ASSEMBLY` by `membership.get`.
+
+Opening an assembly also sends `game.assemblyOpened` to every seat-holder who is not in it, through their [user room](#the-user-room), and `game.assemblyClosed` follows once it is gone.
 
 An assembly is lobby-shaped: the roster, each seat-holder's robot design, colour and checkpoint progress, how many rounds the game has completed, and each seat's presence.
 

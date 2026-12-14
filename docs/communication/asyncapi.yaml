@@ -130,6 +130,17 @@ channels:
       updated:
         $ref: '#/components/messages/LobbyUpdated'
 
+  user:
+    address: 'user:{userId}'
+    parameters:
+      userId:
+        description: Authenticated identity
+    messages:
+      assemblyOpened:
+        $ref: '#/components/messages/AssemblyOpened'
+      assemblyClosed:
+        $ref: '#/components/messages/AssemblyClosed'
+
   leaveReplies:
     address: null
     description: |
@@ -606,6 +617,18 @@ components:
       name: game.assemblyUpdated
       payload:
         $ref: '#/components/schemas/AssemblyUpdated'
+    AssemblyOpened:
+      name: game.assemblyOpened
+      description: |
+        Sent to each seat-holder of the game who is not in the assembly, when one is opened.
+      payload:
+        $ref: '#/components/schemas/AssemblyOpened'
+    AssemblyClosed:
+      name: game.assemblyClosed
+      description: |
+        Sent to the same seat-holders once the assembly is gone, whether it started the game or was given up.
+      payload:
+        $ref: '#/components/schemas/AssemblyClosed'
     LobbyUpdated:
       name: lobby.updated
       payload:
@@ -1776,6 +1799,30 @@ components:
       properties:
         assembly:
           $ref: '#/components/schemas/AssemblyView'
+
+    AssemblyOpened:
+      type: object
+      additionalProperties: false
+      description: A game the recipient holds a seat in has been reopened by another seat-holder.
+      required: [ gameId, name, mapId, openedByUsername ]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        name:
+          type: string
+        mapId:
+          $ref: '#/components/schemas/MapId'
+        openedByUsername:
+          $ref: '#/components/schemas/Username'
+
+    AssemblyClosed:
+      type: object
+      additionalProperties: false
+      description: The assembly for this game is no longer open.
+      required: [ gameId ]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
 
     ReopenResult:
       oneOf:

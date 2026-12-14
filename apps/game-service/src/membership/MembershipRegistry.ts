@@ -101,6 +101,7 @@ export class MembershipRegistry {
   }
 
   removeAssembly(gameId: string): void {
+    this.assembliesById.get(gameId)?.announceClosed()
     this.assembliesById.delete(gameId)
     this.releaseMembershipsMatching((membership) => membership.kind === 'assembly' && membership.gameId === gameId)
   }

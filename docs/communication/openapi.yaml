@@ -375,7 +375,7 @@ components:
     ResumableGame:
       type: object
       additionalProperties: false
-      required: [gameId, name, mapId, roundCount, lastPlayedAt, playerCount]
+      required: [gameId, name, mapId, roundCount, lastPlayedAt, playerCount, assembling]
       properties:
         gameId: { $ref: '#/components/schemas/GameId' }
         name:
@@ -392,6 +392,10 @@ components:
           type: integer
           minimum: 1
           description: Seats still held, counting the user's own.
+        assembling:
+          type: boolean
+          description: |-
+            True while another seat-holder has the game open in an assembly. Live state, so it is current as of this response; `game.assemblyOpened` and `game.assemblyClosed` carry later changes.
 
     PastGame:
       type: object

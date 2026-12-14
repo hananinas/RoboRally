@@ -20,7 +20,9 @@ export function createGameRoutes({ gameLibrary, sessionStore, membershipRegistry
     const membership = membershipRegistry.getActiveMembership(userId)
     const attachedGameId = membership?.kind === 'game' ? membership.gameId : undefined
     res.set('Cache-Control', 'private, no-cache')
-    res.json(gameLibrary.loadResumableGames(userId).filter((game) => game.gameId !== attachedGameId))
+    res.json(gameLibrary.loadResumableGames(userId)
+      .filter((game) => game.gameId !== attachedGameId)
+      .map((game) => ({ ...game, assembling: membershipRegistry.getAssembly(game.gameId) !== undefined })))
   })
 
   routes.get('/games/past', (_req, res) => {

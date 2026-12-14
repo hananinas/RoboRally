@@ -4,11 +4,12 @@ import { fetchJson } from '../../api.ts'
 
 type Props = {
   maps: readonly MapSummary[]
+  assemblingByGameId: ReadonlyMap<string, boolean>
   disabled: boolean
   onReopen: (gameId: string) => void
 }
 
-export default function ResumableGamesScreen({ maps, disabled, onReopen }: Props) {
+export default function ResumableGamesScreen({ maps, assemblingByGameId, disabled, onReopen }: Props) {
   const [games, setGames] = useState<readonly ResumableGame[] | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -33,6 +34,7 @@ export default function ResumableGamesScreen({ maps, disabled, onReopen }: Props
             {game.name} · {maps.find((map) => map.id === game.mapId)?.name} · {game.roundCount} rounds played
             · {game.playerCount} {game.playerCount === 1 ? 'seat' : 'seats'} held
             · last played {new Date(game.lastPlayedAt).toLocaleString()}
+            {(assemblingByGameId.get(game.gameId) ?? game.assembling) && ' · being assembled now'}
           </button>
         </li>
       ))}

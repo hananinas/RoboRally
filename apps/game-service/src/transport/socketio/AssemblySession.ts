@@ -3,6 +3,7 @@ import type { SeatPresence, User } from '@robo-rally/game-events'
 import type { GameId } from '@/domain/game/index'
 import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
 import type { CatalogMap } from '@/maps/MapCatalog'
+import { userRoom } from '@/transport/socketio/connection/socketConnection'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { Seats, type SessionHandlers } from '@/transport/socketio/seats'
@@ -110,6 +111,24 @@ export class AssemblySession {
     if (userId !== this.#ownerUserId) return
     const next = this.#seats.values().find((seat) => seat.connectionId !== null)
     if (next) this.#ownerUserId = next.user.userId
+  }
+
+  announceOpened(openedByUsername: string): void {
+    const payload = {
+      gameId: this.gameId, name: this.storedGame.name, mapId: this.map.id, openedByUsername,
+    }
+    for (const room of this.#absentHolderRooms()) this.#io.to(room).emit('game.assemblyOpened', payload)
+  }
+
+  announceClosed(): void {
+    const payload = { gameId: this.gameId }
+    for (const room of this.#absentHolderRooms()) this.#io.to(room).emit('game.assemblyClosed', payload)
+  }
+
+  #absentHolderRooms(): readonly string[] {
+    return this.storedGame.seats
+      .filter((seat) => this.#seats.presenceOf(seat.userId) !== 'CONNECTED')
+      .map((seat) => userRoom(seat.userId))
   }
 
   #announceAssembly(): void {

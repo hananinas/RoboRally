@@ -35,8 +35,10 @@ export type GameRepository = Readonly<{
   markPlayerLeft: (gameId: GameId, playerId: PlayerId) => void
 }>
 
+export type StoredResumableGame = Omit<ResumableGame, 'assembling'>
+
 export type GameLibrary = Readonly<{
-  loadResumableGames: (userId: string) => readonly ResumableGame[]
+  loadResumableGames: (userId: string) => readonly StoredResumableGame[]
   loadPastGames: (userId: string) => readonly PastGame[]
   loadPastGameDetail: (userId: string, gameId: GameId) => PastGameDetail | undefined
 }>
