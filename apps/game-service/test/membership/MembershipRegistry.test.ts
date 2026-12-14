@@ -67,7 +67,7 @@ describe('MembershipRegistry', () => {
     const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), DESIGNS, PALETTE)
     const session = new LobbySession(io, lobby, catalogMap())
     registry.addLobby(session)
-    registry.setActiveMembership('owner', { kind: 'lobby', lobbyId: lobby.lobbyId })
+    registry.enterMembership('owner', { kind: 'lobby', lobbyId: lobby.lobbyId })
 
     expect(registry.getActiveMembership('owner')).toEqual({ kind: 'lobby', lobbyId: lobby.lobbyId })
     expect(registry.getCurrentLobby('owner')).toBe(session)
@@ -79,14 +79,33 @@ describe('MembershipRegistry', () => {
     expect(registry.getCurrentLobby('owner')).toBeUndefined()
   })
 
+  it('refuses a second membership but accepts re-entering the one already held', () => {
+    const registry = new MembershipRegistry()
+    registry.enterMembership('owner', { kind: 'lobby', lobbyId: 'lobby-1' })
+
+    registry.enterMembership('owner', { kind: 'lobby', lobbyId: 'lobby-1' })
+    expect(registry.getActiveMembership('owner')).toEqual({ kind: 'lobby', lobbyId: 'lobby-1' })
+
+    expect(() => registry.enterMembership('owner', { kind: 'lobby', lobbyId: 'lobby-2' })).toThrow()
+    expect(() => registry.enterMembership('owner', { kind: 'assembly', gameId: 'game-1' })).toThrow()
+    expect(registry.getActiveMembership('owner')).toEqual({ kind: 'lobby', lobbyId: 'lobby-1' })
+  })
+
+  it('refuses a membership of another kind carrying the same id', () => {
+    const registry = new MembershipRegistry()
+    registry.enterMembership('owner', { kind: 'assembly', gameId: 'game-1' })
+
+    expect(() => registry.enterMembership('owner', { kind: 'game', gameId: 'game-1' })).toThrow()
+  })
+
   it('promotes a lobby to a game, moving every member, then removes the game by id', () => {
     const registry = new MembershipRegistry()
     const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), DESIGNS, PALETTE)
     lobby.addMember(user('second'))
     const session = new LobbySession(io, lobby, catalogMap())
     registry.addLobby(session)
-    registry.setActiveMembership('owner', { kind: 'lobby', lobbyId: lobby.lobbyId })
-    registry.setActiveMembership('second', { kind: 'lobby', lobbyId: lobby.lobbyId })
+    registry.enterMembership('owner', { kind: 'lobby', lobbyId: lobby.lobbyId })
+    registry.enterMembership('second', { kind: 'lobby', lobbyId: lobby.lobbyId })
 
     const gameSession = fakeGameSession('game-1', ['owner', 'second'])
     registry.promoteLobbyToGame(session, gameSession)
@@ -108,7 +127,7 @@ describe('MembershipRegistry', () => {
     const registry = new MembershipRegistry()
     const assembly = fakeAssemblySession('game-1')
     registry.addAssembly(assembly)
-    registry.setActiveMembership('owner', { kind: 'assembly', gameId: 'game-1' })
+    registry.enterMembership('owner', { kind: 'assembly', gameId: 'game-1' })
     const gameSession = fakeGameSession('game-1', ['owner'])
     registry.promoteAssemblyToGame(assembly, gameSession)
 
@@ -124,7 +143,7 @@ describe('MembershipRegistry', () => {
     const assembly = fakeAssemblySession('game-1')
     registry.addAssembly(assembly)
     for (const userId of ['owner', 'absent']) {
-      registry.setActiveMembership(userId, { kind: 'assembly', gameId: 'game-1' })
+      registry.enterMembership(userId, { kind: 'assembly', gameId: 'game-1' })
     }
 
     const gameSession = fakeGameSession('game-1', ['owner'])

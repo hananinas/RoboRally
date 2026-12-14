@@ -76,7 +76,7 @@ describe('the game routes', () => {
   })
 
   it('serves the resumable games of the session user, less the one they are playing', async () => {
-    membershipRegistry.setActiveMembership(ME, { kind: 'game', gameId: 'attached' })
+    membershipRegistry.enterMembership(ME, { kind: 'game', gameId: 'attached' })
 
     const response = await get('/games/resumable')
 
@@ -86,7 +86,7 @@ describe('the game routes', () => {
   })
 
   it('keeps every resumable game while the user is only in a lobby', async () => {
-    membershipRegistry.setActiveMembership(ME, { kind: 'lobby', lobbyId: 'lobby-1' })
+    membershipRegistry.enterMembership(ME, { kind: 'lobby', lobbyId: 'lobby-1' })
 
     expect(await (await get('/games/resumable')).json()).toEqual([RESUMABLE, ATTACHED])
   })

@@ -80,7 +80,7 @@ export function handleCreateLobby(
       const lobbySession = new LobbySession(context.io, lobby, map)
       lobbySession.attach(socket)
       context.membershipRegistry.addLobby(lobbySession)
-      context.membershipRegistry.setActiveMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
+      context.membershipRegistry.enterMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
       ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
     },
   })
@@ -107,7 +107,7 @@ export function handleJoinLobby(
           : { outcome: 'ALREADY_HAS_MEMBERSHIP' })
       }
       if (lobbySession.join(socket).isErr()) return ack({ outcome: 'LOBBY_FULL' })
-      context.membershipRegistry.setActiveMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
+      context.membershipRegistry.enterMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
       ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
     },
   })

@@ -7,6 +7,14 @@ export type ActiveMembership =
   | { kind: 'game'; gameId: string }
   | { kind: 'assembly'; gameId: string }
 
+function membershipId(membership: ActiveMembership): string {
+  return membership.kind === 'lobby' ? membership.lobbyId : membership.gameId
+}
+
+function sameMembership(held: ActiveMembership, entering: ActiveMembership): boolean {
+  return held.kind === entering.kind && membershipId(held) === membershipId(entering)
+}
+
 export class MembershipRegistry {
   private readonly gamesById = new Map<string, GameSession>()
   private readonly lobbiesById = new Map<string, LobbySession>()
@@ -40,7 +48,11 @@ export class MembershipRegistry {
     return this.activeMembershipsByUser.get(userId)
   }
 
-  setActiveMembership(userId: string, membership: ActiveMembership): void {
+  enterMembership(userId: string, membership: ActiveMembership): void {
+    const held = this.activeMembershipsByUser.get(userId)
+    if (held && !sameMembership(held, membership)) {
+      throw new Error(`${userId} already holds a ${held.kind} membership`)
+    }
     this.activeMembershipsByUser.set(userId, membership)
   }
 
