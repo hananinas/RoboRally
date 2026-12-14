@@ -93,7 +93,7 @@ describe('reopening a game over Socket.IO', () => {
     expect(assembly).toMatchObject({
       gameId: GAME_ID,
       name: 'Friday night',
-      map: { id: TEST_MAP_ID, name: 'Test Map' },
+      mapId: TEST_MAP_ID,
       roundCount: 4,
       ownerUserId: 'red',
     })

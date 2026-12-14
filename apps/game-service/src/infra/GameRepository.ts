@@ -263,7 +263,6 @@ type ResumableRow = Readonly<{
   id: string
   name: string
   map_id: string
-  map_name: string
   round_count: number
   updated_at: number
   player_count: number
@@ -273,7 +272,6 @@ type PastRow = Readonly<{
   id: string
   name: string
   map_id: string
-  map_name: string
   round_count: number
   finished_at: number
   status: GameStatus
@@ -293,21 +291,19 @@ type RosterRow = Readonly<{
 
 function createLibrary(database: DatabaseSync): GameLibrary {
   const resumableQuery = database.prepare(`
-    SELECT g.id, g.name, g.map_id, m.name AS map_name, g.round_count, g.updated_at,
+    SELECT g.id, g.name, g.map_id, g.round_count, g.updated_at,
       (SELECT COUNT(*) FROM seat held WHERE held.game_id = g.id AND held.left_at IS NULL) AS player_count
     FROM seat s
     JOIN game g ON g.id = s.game_id
-    JOIN map m ON m.id = g.map_id
     WHERE s.user_id = $userId AND s.left_at IS NULL AND g.status = $status
     ORDER BY g.updated_at DESC
   `)
   const pastQuery = database.prepare(`
-    SELECT g.id, g.name, g.map_id, m.name AS map_name, g.round_count,
+    SELECT g.id, g.name, g.map_id, g.round_count,
       g.finished_at, g.status, g.winner_player_id,
       s.player_id AS my_player_id, w.username AS winner_username
     FROM seat s
     JOIN game g ON g.id = s.game_id
-    JOIN map m ON m.id = g.map_id
     LEFT JOIN seat w ON w.player_id = g.winner_player_id
     WHERE s.user_id = $userId AND g.status <> $status
       AND ($gameId IS NULL OR g.id = $gameId)
@@ -326,7 +322,7 @@ function createLibrary(database: DatabaseSync): GameLibrary {
     return (pastQuery.all({ userId, gameId, status: IN_PROGRESS }) as PastRow[]).map((row) => ({
       gameId: row.id,
       name: row.name,
-      map: { id: row.map_id, name: row.map_name },
+      mapId: row.map_id,
       roundCount: row.round_count,
       endedAt: row.finished_at,
       ending: endingOf(row.status),
@@ -351,7 +347,7 @@ function createLibrary(database: DatabaseSync): GameLibrary {
       return (resumableQuery.all({ userId, status: IN_PROGRESS }) as ResumableRow[]).map((row) => ({
         gameId: row.id,
         name: row.name,
-        map: { id: row.map_id, name: row.map_name },
+        mapId: row.map_id,
         roundCount: row.round_count,
         lastPlayedAt: row.updated_at,
         playerCount: row.player_count,

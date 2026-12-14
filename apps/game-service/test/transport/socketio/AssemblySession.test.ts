@@ -71,9 +71,8 @@ describe('AssemblySession', () => {
     expect(assembly).toMatchObject({
       gameId: 'game-1',
       name: 'Friday night',
-      map: { id: EMPTY_MAP_ID, name: 'Empty Map' },
+      mapId: EMPTY_MAP_ID,
       roundCount: 4,
-      checkpointCount: map.board.checkpointCount,
       ownerUserId: 'user-red',
     })
     expect(assembly.seats).toEqual([

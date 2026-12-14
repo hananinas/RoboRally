@@ -1,17 +1,13 @@
-import type { LobbyState, LobbySummary, MapReference } from '@robo-rally/game-events'
+import type { LobbyState, LobbySummary } from '@robo-rally/game-events'
 import { Lobby } from '@/domain/lobby/Lobby'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import type { LobbySession } from '@/transport/socketio/LobbySession'
-
-function presentMap(map: CatalogMap): MapReference {
-  return { id: map.id, name: map.name }
-}
 
 export function presentLobbySummary(lobby: Lobby, map: CatalogMap): LobbySummary {
   return {
     lobbyId: lobby.lobbyId,
     name: lobby.name,
-    map: presentMap(map),
+    mapId: map.id,
     playerCount: lobby.size,
     maxPlayers: lobby.maxPlayers,
   }

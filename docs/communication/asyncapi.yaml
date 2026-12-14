@@ -1492,32 +1492,21 @@ components:
           type: string
           minLength: 1
           maxLength: 50
-    MapReference:
-      type: object
+    MapId:
+      type: string
+      format: uuid
       description: |-
-        Identifies the map a lobby is on. The icon is fetched from
-        GET /maps/{mapId}/icon, and the map picker's listing from GET /maps.
-        See openapi.yaml.
-      additionalProperties: false
-      required:
-        - id
-        - name
+        Names a map without describing it. The catalogue is fetched from
+        GET /maps and the icon from GET /maps/{mapId}/icon. See openapi.yaml.
       examples:
-        - id: d04a8035-abc8-4a5e-bffb-18f968043095
-          name: Test Map
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
+        - d04a8035-abc8-4a5e-bffb-18f968043095
     LobbySummary:
       type: object
       additionalProperties: false
       required:
         - lobbyId
         - name
-        - map
+        - mapId
         - playerCount
         - maxPlayers
       properties:
@@ -1526,8 +1515,8 @@ components:
           format: uuid
         name:
           type: string
-        map:
-          $ref: '#/components/schemas/MapReference'
+        mapId:
+          $ref: '#/components/schemas/MapId'
         playerCount:
           type: integer
           minimum: 0
@@ -1540,9 +1529,7 @@ components:
       examples:
         - lobbyId: 00000000-0000-4000-8000-000000000001
           name: Lobby 1
-          map:
-            id: d04a8035-abc8-4a5e-bffb-18f968043095
-            name: Test Map
+          mapId: d04a8035-abc8-4a5e-bffb-18f968043095
           playerCount: 1
           maxPlayers: 6
           ownerUserId: 00000000-0000-4000-8000-000000000004
@@ -1555,7 +1542,7 @@ components:
       required:
         - lobbyId
         - name
-        - map
+        - mapId
         - playerCount
         - maxPlayers
         - ownerUserId
@@ -1566,8 +1553,8 @@ components:
           format: uuid
         name:
           type: string
-        map:
-          $ref: '#/components/schemas/MapReference'
+        mapId:
+          $ref: '#/components/schemas/MapId'
         playerCount:
           type: integer
           minimum: 0
@@ -1757,20 +1744,18 @@ components:
       type: object
       additionalProperties: false
       description: A reopened game waiting to continue.
-      required: [ gameId, name, map, roundCount, checkpointCount, ownerUserId, seats ]
+      required: [ gameId, name, mapId, roundCount, ownerUserId, seats ]
       properties:
         gameId:
           $ref: '#/components/schemas/GameId'
         name:
           type: string
-        map:
-          $ref: '#/components/schemas/MapReference'
+        mapId:
+          $ref: '#/components/schemas/MapId'
         roundCount:
           type: integer
           minimum: 0
           description: Rounds completed at the last save.
-        checkpointCount:
-          $ref: '#/components/schemas/CheckpointCount'
         ownerUserId:
           description: >-
             The only member who may start. The member who reopened the game, or the next connected

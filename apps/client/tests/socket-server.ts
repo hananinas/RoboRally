@@ -328,8 +328,14 @@ const httpServer = createServer(async (request, response) => {
   }
   if (url.pathname === '/maps') {
     send(200, [
-      { id: EMPTY_MAP_ID, name: 'Empty Map', difficulty: 'Beginner', gameLength: 'Short', width: 21, height: 15 },
-      { id: TEST_MAP_ID, name: 'Test Map', difficulty: 'Beginner', gameLength: 'Medium', width: 16, height: 15 },
+      {
+        id: EMPTY_MAP_ID, name: 'Empty Map', difficulty: 'Beginner', gameLength: 'Short',
+        width: 21, height: 15, checkpointCount: 2, retired: false,
+      },
+      {
+        id: TEST_MAP_ID, name: 'Test Map', difficulty: 'Beginner', gameLength: 'Medium',
+        width: 16, height: 15, checkpointCount: 2, retired: false,
+      },
     ])
     return
   }
@@ -407,9 +413,8 @@ io.on('connection', (socket) => {
     { id: TEST_MAP_ID, name: 'Test Map' },
   ]
   const lobbyState = (mapId = maps[1]!.id, lobbyName = 'Lobby 1'): LobbyState => {
-    const map = maps.find((candidate) => candidate.id === mapId) ?? maps[1]!
     return {
-      lobbyId: GAME_ID, name: lobbyName, map, ownerUserId: user.userId,
+      lobbyId: GAME_ID, name: lobbyName, mapId, ownerUserId: user.userId,
       playerCount: 1, maxPlayers: 6, players: [{ ...user, robotDesignId: 'fork-clamp', colorHex: '#4d8deb', connected: true }],
     }
   }

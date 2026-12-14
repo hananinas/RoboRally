@@ -75,13 +75,13 @@ function App() {
         onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies}
       />}
       {tab === 'resumable' && <ResumableGamesScreen
-        disabled={busy || connection.status !== 'connected'} onReopen={reopenGame}
+        maps={maps} disabled={busy || connection.status !== 'connected'} onReopen={reopenGame}
       />}
-      {tab === 'past' && <PastGamesScreen />}
+      {tab === 'past' && <PastGamesScreen maps={maps} />}
     </>
   } else if (membership.status === 'assembling') {
     content = <AssemblyScreen
-      assembly={membership.assembly} robots={robots} userId={membership.user.userId}
+      assembly={membership.assembly} maps={maps} robots={robots} userId={membership.user.userId}
       disabled={busy || connection.status !== 'connected'}
       onStart={startAssembly} onBackOut={leaveMembership}
     />
@@ -104,7 +104,7 @@ function App() {
       onSettings={openSettings}
       aside={membership.status === 'waiting' ? (
         <>
-          <LobbyMapPanel lobby={membership.lobby} />
+          <LobbyMapPanel mapId={membership.lobby.mapId} maps={maps} />
           <aside className="entry-panel" aria-label="Your robot">
             <RobotPicker
               robots={offeredRobots}

@@ -6,9 +6,8 @@ export function presentAssembly(assemblySession: AssemblySession): AssemblyView 
   return {
     gameId: storedGame.id,
     name: storedGame.name,
-    map: { id: map.id, name: map.name },
+    mapId: map.id,
     roundCount: storedGame.completedRounds,
-    checkpointCount: map.board.checkpointCount,
     ownerUserId: assemblySession.ownerUserId,
     seats: storedGame.seats.map((seat) => ({
       userId: seat.userId,

@@ -19,7 +19,7 @@ function user(userId: string): User {
 function catalogMap(): CatalogMap {
   return {
     id: TEST_MAP_ID, name: 'Test Map', icon: 'icon',
-    difficulty: 'Ungraded', gameLength: 'Ungraded',
+    difficulty: 'Ungraded', gameLength: 'Ungraded', retired: false,
     board: {} as CatalogMap['board'],
   }
 }

@@ -7,8 +7,11 @@ const ICON_MAX_AGE_SECONDS = 3600
 
 const DATA_URI = /^data:([\w.+-]+\/[\w.+-]+);base64,(.+)$/
 
-function offer({ id, name, difficulty, gameLength, board }: CatalogMap): MapSummary {
-  return { id, name, difficulty, gameLength, width: board.width, height: board.height }
+function offer({ id, name, difficulty, gameLength, retired, board }: CatalogMap): MapSummary {
+  return {
+    id, name, difficulty, gameLength, retired,
+    width: board.width, height: board.height, checkpointCount: board.checkpointCount,
+  }
 }
 
 export function createMapRoutes(catalog: MapCatalog): Router {
@@ -16,9 +19,9 @@ export function createMapRoutes(catalog: MapCatalog): Router {
 
   routes.get('/maps', (_req, res) => {
     catalog.refresh()
-    const offered: readonly MapSummary[] = catalog.offered.map(offer)
+    const maps: readonly MapSummary[] = catalog.all.map(offer)
     res.set('Cache-Control', 'no-cache')
-    res.json(offered)
+    res.json(maps)
   })
 
   routes.get('/maps/:mapId/icon', (req, res) => {

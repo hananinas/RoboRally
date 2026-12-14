@@ -12,14 +12,14 @@ import { authCookieHeader } from '../../authTestHelper.ts'
 const ME = 'user-me'
 
 const RESUMABLE: ResumableGame = {
-  gameId: 'resumable', name: 'Friday night', map: { id: 'map-1', name: 'Test Map' },
+  gameId: 'resumable', name: 'Friday night', mapId: 'map-1',
   roundCount: 3, lastPlayedAt: 1_000, playerCount: 2,
 }
 
 const ATTACHED: ResumableGame = { ...RESUMABLE, gameId: 'attached' }
 
 const PAST: PastGame = {
-  gameId: 'past', name: 'Tuesday chaos', map: { id: 'map-1', name: 'Test Map' },
+  gameId: 'past', name: 'Tuesday chaos', mapId: 'map-1',
   roundCount: 7, endedAt: 2_000, ending: 'FINISHED', won: true, winnerUsername: 'Malte',
 }
 

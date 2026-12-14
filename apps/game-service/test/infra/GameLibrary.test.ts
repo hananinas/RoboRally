@@ -64,11 +64,11 @@ describe('GameLibrary', () => {
 
       expect(repository.loadResumableGames(ME)).toEqual([
         {
-          gameId: 'newer', name: 'Tuesday chaos', map: { id: EMPTY_MAP_ID, name: expect.any(String) },
+          gameId: 'newer', name: 'Tuesday chaos', mapId: EMPTY_MAP_ID,
           roundCount: 7, lastPlayedAt: 2_000, playerCount: 2,
         },
         {
-          gameId: 'older', name: 'Friday night', map: { id: TEST_MAP_ID, name: expect.any(String) },
+          gameId: 'older', name: 'Friday night', mapId: TEST_MAP_ID,
           roundCount: 7, lastPlayedAt: 1_000, playerCount: 2,
         },
       ])
@@ -108,7 +108,7 @@ describe('GameLibrary', () => {
       endedAt('won', 5_000)
 
       expect(repository.loadPastGames(ME)).toEqual([{
-        gameId: 'won', name: 'Friday night', map: { id: TEST_MAP_ID, name: expect.any(String) },
+        gameId: 'won', name: 'Friday night', mapId: TEST_MAP_ID,
         roundCount: 7, endedAt: 5_000, ending: 'FINISHED', won: true, winnerUsername: 'Malte',
       }])
     })

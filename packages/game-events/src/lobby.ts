@@ -18,15 +18,15 @@ export type RobotSelectionRequest = z.infer<typeof robotSelectionRequestSchema>
 export type MapId = string
 export type CreateLobbyRequest = z.infer<typeof createLobbyRequestSchema>
 
-export type MapReference = Readonly<{
+export type MapSummary = Readonly<{
   id: MapId
   name: string
-}>
-export type MapSummary = MapReference & Readonly<{
   difficulty: string
   gameLength: string
   width: number
   height: number
+  checkpointCount: number
+  retired: boolean
 }>
 export type ColorOption = Readonly<{
   hex: string
@@ -42,7 +42,7 @@ export type RobotDesign = Readonly<{
 export type LobbySummary = Readonly<{
   lobbyId: string
   name: string
-  map: MapReference
+  mapId: MapId
   playerCount: number
   maxPlayers: number
 }>

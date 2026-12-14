@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { MapReference, RobotDesignId } from './lobby.js'
+import type { MapId, RobotDesignId } from './lobby.js'
 import type { GameId, UserId } from './payloads.js'
 
 export const gameRequestSchema = z.strictObject({ gameId: z.uuid() }).readonly()
@@ -8,7 +8,7 @@ export type GameRequest = z.infer<typeof gameRequestSchema>
 export type ResumableGame = Readonly<{
   gameId: GameId
   name: string
-  map: MapReference
+  mapId: MapId
   roundCount: number
   lastPlayedAt: number
   playerCount: number
@@ -19,7 +19,7 @@ export type GameEnding = 'FINISHED' | 'ABANDONED' | 'ABORTED'
 export type PastGame = Readonly<{
   gameId: GameId
   name: string
-  map: MapReference
+  mapId: MapId
   roundCount: number
   endedAt: number
   ending: GameEnding
@@ -55,9 +55,8 @@ export type AssemblySeat = Readonly<{
 export type AssemblyView = Readonly<{
   gameId: GameId
   name: string
-  map: MapReference
+  mapId: MapId
   roundCount: number
-  checkpointCount: number
   ownerUserId: UserId
   seats: readonly AssemblySeat[]
 }>

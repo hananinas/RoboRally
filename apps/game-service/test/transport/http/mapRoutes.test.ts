@@ -40,21 +40,33 @@ describe('the map routes', () => {
 
   afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())))
 
-  it('lists the offered maps with their grades and board size, but without their icons', async () => {
+  it('lists every map with its grades, board size and checkpoint count, but without its icon', async () => {
     const response = await fetch(`${baseUrl}/maps`)
 
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual([
-      { id: 'offered-map', name: 'Offered Map', difficulty: 'Beginner', gameLength: 'Short', width: 16, height: 15 },
-      { id: 'bad-icon', name: 'Bad Icon', difficulty: 'Beginner', gameLength: 'Short', width: 16, height: 15 },
+      {
+        id: 'offered-map', name: 'Offered Map', difficulty: 'Beginner', gameLength: 'Short',
+        width: 16, height: 15, checkpointCount: 2, retired: false,
+      },
+      {
+        id: 'retired-map', name: 'Retired Map', difficulty: 'Beginner', gameLength: 'Short',
+        width: 21, height: 15, checkpointCount: 2, retired: true,
+      },
+      {
+        id: 'bad-icon', name: 'Bad Icon', difficulty: 'Beginner', gameLength: 'Short',
+        width: 16, height: 15, checkpointCount: 2, retired: false,
+      },
     ])
   })
 
-  // The picker must not offer a board a new lobby cannot be created on.
-  it('leaves a retired map out of the listing', async () => {
-    const listed = await (await fetch(`${baseUrl}/maps`)).json() as readonly { id: string }[]
+  // A game may have been played on a map that is no longer offered, so its name
+  // still has to be resolvable.
+  it('marks a retired map rather than leaving it out', async () => {
+    const listed = await (await fetch(`${baseUrl}/maps`)).json() as readonly { id: string; retired: boolean }[]
 
-    expect(listed.map((map) => map.id)).not.toContain('retired-map')
+    expect(listed.find((map) => map.id === 'retired-map')?.retired).toBe(true)
+    expect(listed.filter((map) => !map.retired).map((map) => map.id)).toEqual(['offered-map', 'bad-icon'])
   })
 
   // Maps can be written straight into the database, so a listing has to go and

@@ -157,11 +157,11 @@ A client that received `NO_MEMBERSHIP` shows the lobby browser.
 
 `lobby.list {}` answers with `LOBBIES_FOUND {lobbies}`.
 
-Each entry in `lobbies` is a summary rather than a full lobby: `{lobbyId, name, map, playerCount, maxPlayers}`, where `map` is `{id, name}`.
+Each entry in `lobbies` is a summary rather than a full lobby: `{lobbyId, name, mapId, playerCount, maxPlayers}`.
 
 The maps, the colours and the robots are served via [HTTP](#two-channels):
 
-- `GET /maps` lists the maps a lobby may be created on, and `GET /maps/{mapId}/icon` serves one map's picker icon.
+- `GET /maps` lists every map, retired ones included, and `GET /maps/{mapId}/icon` serves one map's picker icon. A lobby may only be created on a map whose `retired` is false.
 - `GET /colors` lists the colours a member may choose from, each `{hex, name}`.
 - `GET /robot-designs` lists the robot designs a member may choose from, each with its name and the artwork it is drawn from.
 

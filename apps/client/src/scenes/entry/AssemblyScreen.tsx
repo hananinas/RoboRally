@@ -1,4 +1,4 @@
-import type { AssemblyView, RobotDesign } from '@robo-rally/game-events'
+import type { AssemblyView, MapSummary, RobotDesign } from '@robo-rally/game-events'
 import RobotPreview from './RobotPreview.tsx'
 import { useRobotSprites } from '../../robotSprites.tsx'
 import { placeholderPreview } from './robotPreviews.ts'
@@ -6,6 +6,7 @@ import './WaitingLobby.css'
 
 type Props = {
   assembly: AssemblyView
+  maps: readonly MapSummary[]
   robots: readonly RobotDesign[]
   userId: string
   disabled: boolean
@@ -19,8 +20,9 @@ const PRESENCE_LABELS = {
   ABSENT: 'Away',
 } as const
 
-export default function AssemblyScreen({ assembly, robots, userId, disabled, onStart, onBackOut }: Props) {
+export default function AssemblyScreen({ assembly, maps, robots, userId, disabled, onStart, onBackOut }: Props) {
   const sprites = useRobotSprites()
+  const map = maps.find((candidate) => candidate.id === assembly.mapId)
   const owner = assembly.ownerUserId === userId
   const waitingFor = assembly.seats.filter((seat) => seat.presence === 'RECONNECTING').map((seat) => seat.username)
   const leftBehind = assembly.seats.filter((seat) => seat.presence === 'ABSENT').map((seat) => seat.username)
@@ -38,7 +40,7 @@ export default function AssemblyScreen({ assembly, robots, userId, disabled, onS
       <div aria-live="polite" aria-atomic="true">
         <p className="waiting-lobby__heading">
           <span>Players</span>
-          <span>{assembly.map.name} · {assembly.roundCount} {assembly.roundCount === 1 ? 'round' : 'rounds'} played</span>
+          <span>{map?.name} · {assembly.roundCount} {assembly.roundCount === 1 ? 'round' : 'rounds'} played</span>
         </p>
         <ul className="waiting-lobby__players" aria-label="Assembly seats">
           {assembly.seats.map((seat) => {
@@ -58,7 +60,7 @@ export default function AssemblyScreen({ assembly, robots, userId, disabled, onS
                   {seatIsOwner && <span className="waiting-lobby__badge waiting-lobby__badge--owner">Owner</span>}
                   <span className="waiting-lobby__badge">{PRESENCE_LABELS[seat.presence]}</span>
                   <span className="waiting-lobby__badge">
-                    {seat.lastCheckpoint}/{assembly.checkpointCount} checkpoints
+                    {seat.lastCheckpoint}/{map?.checkpointCount} checkpoints
                   </span>
                 </span>
               </li>

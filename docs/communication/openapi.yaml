@@ -125,13 +125,13 @@ paths:
   /maps:
     get:
       tags: [Maps]
-      summary: List the maps a lobby may be created on
+      summary: List the map catalogue
       description: |-
-        Retired maps are left out: a new lobby cannot be created on one. 
+        Every map, retired ones included. A new lobby may only be created on a map whose `retired` is false.
       responses:
         '200':
           description: |-
-            The offered maps, ordered by the rulebook's difficulty and then by name. Each difficulty arrives as one contiguous run, which is how the picker groups them.
+            Every map, ordered by the rulebook's difficulty and then by name.
           headers:
             Cache-Control:
               description: Always `no-cache`.
@@ -144,8 +144,9 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/MapSummary' }
               example:
-                - { id: d16dc2b7-82db-4c0d-8523-2ae1d668a90b, name: Dizzy Highway, difficulty: Beginner, gameLength: Short, width: 12, height: 12 }
-                - { id: 0d3f9e5c-5a41-4c7e-9b2a-6f8d1c4e7a05, name: Corridor Blitz, difficulty: Intermediate, gameLength: Medium, width: 24, height: 12 }
+                - { id: d16dc2b7-82db-4c0d-8523-2ae1d668a90b, name: Dizzy Highway, difficulty: Beginner, gameLength: Short, width: 12, height: 12, checkpointCount: 2, retired: false }
+                - { id: 0d3f9e5c-5a41-4c7e-9b2a-6f8d1c4e7a05, name: Corridor Blitz, difficulty: Intermediate, gameLength: Medium, width: 24, height: 12, checkpointCount: 4, retired: false }
+                - { id: 6b1f4c82-9d37-4a51-8e0c-2f5a7b3d9e16, name: Burnout Alley, difficulty: Expert, gameLength: Long, width: 24, height: 24, checkpointCount: 6, retired: true }
         '304':
           $ref: '#/components/responses/NotModified'
 
@@ -373,12 +374,12 @@ components:
     ResumableGame:
       type: object
       additionalProperties: false
-      required: [gameId, name, map, roundCount, lastPlayedAt, playerCount]
+      required: [gameId, name, mapId, roundCount, lastPlayedAt, playerCount]
       properties:
         gameId: { $ref: '#/components/schemas/GameId' }
         name:
           type: string
-        map: { $ref: '#/components/schemas/MapReference' }
+        mapId: { $ref: '#/components/schemas/MapId' }
         roundCount:
           type: integer
           minimum: 0
@@ -394,12 +395,12 @@ components:
     PastGame:
       type: object
       additionalProperties: false
-      required: [gameId, name, map, roundCount, endedAt, ending, won, winnerUsername]
+      required: [gameId, name, mapId, roundCount, endedAt, ending, won, winnerUsername]
       properties:
         gameId: { $ref: '#/components/schemas/GameId' }
         name:
           type: string
-        map: { $ref: '#/components/schemas/MapReference' }
+        mapId: { $ref: '#/components/schemas/MapId' }
         roundCount:
           type: integer
           minimum: 0
@@ -456,25 +457,13 @@ components:
           description: The roster as it last stood, ordered by username, including those who left.
           items: { $ref: '#/components/schemas/PastGamePlayer' }
 
-    MapReference:
-      type: object
-      description: |-
-        The map a game is on, by id and name alone.
-      additionalProperties: false
-      required: [id, name]
-      properties:
-        id: { $ref: '#/components/schemas/MapId' }
-        name:
-          type: string
-
     MapSummary:
       type: object
       description: |-
-        What the picker needs to choose between maps. The icon is not part of it:
-        it is fetched from `/maps/{mapId}/icon`. A lobby's own map is described by
-        `MapReference`, which carries the id and name alone.
+        One map in the catalogue. The icon is not part of it: it is fetched from
+        `/maps/{mapId}/icon`.
       additionalProperties: false
-      required: [id, name, difficulty, gameLength, width, height]
+      required: [id, name, difficulty, gameLength, width, height, checkpointCount, retired]
       properties:
         id: { $ref: '#/components/schemas/MapId' }
         name:
@@ -494,6 +483,13 @@ components:
           type: integer
           minimum: 1
           description: The board's height in cells.
+        checkpointCount:
+          type: integer
+          minimum: 1
+          description: How many checkpoints a player must reach to win.
+        retired:
+          type: boolean
+          description: True once no new lobby may be created on the map.
 
   responses:
     NotModified:
