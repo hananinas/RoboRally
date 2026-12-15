@@ -64,6 +64,8 @@ describe('energy tiles', () => {
     for (const _player of players) game.executeNextStep()
     for (let pass = 0; pass < 4; pass++) game.executeNextStep()
 
+    expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: { kind: 'ROBOT_LASERS' } })
+
     expect(game.executeNextStep()).toEqual({
       type: 'environment', result: {
         kind: 'ENERGY', roundConcluded: false, declaredWinner: null, programmingStarted: false,
