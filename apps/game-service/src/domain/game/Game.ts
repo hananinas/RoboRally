@@ -1084,6 +1084,7 @@ export class Game {
     this.cancelledRobotIds.add(robot.id)
     const player = this.roster.requireOwner(robot.id)
     player.discardProgram()
+    player.resetRegisters()
     return {
       robotId: robot.id, fellAt: { ...fellAt }, landedAt: { ...destination },
       ...(clearance ? { clearance } : {}),

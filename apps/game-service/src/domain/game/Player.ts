@@ -8,9 +8,10 @@ import { Registers } from '@/domain/game/Registers'
 import { Robot } from '@/domain/game/Robot'
 import { directionOf, orientationOf, type Position } from '@/domain/game/spatial'
 
+import type { UnsignedInteger } from '@/numbers'
+
 // 2016 Game Guide: every player starts the game with five energy cubes.
 export const STARTING_ENERGY = 5
-import type { UnsignedInteger } from '@/numbers'
 
 export class Player {
   #hand: readonly Card[] = []
@@ -124,7 +125,6 @@ export class Player {
   discardProgram(): void {
     const program = this.#registers.program.filter((card) => !this.#spentDamage.has(card))
     this.discard([...program, ...this.#replacements])
-    this.resetRegisters()
   }
 
   resetRegisters(): void {
