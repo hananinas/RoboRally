@@ -2,6 +2,7 @@ import { playRobotAction, resolveRobotAction } from '../../activationTestHelper.
 import { describe, expect, it } from 'vitest'
 import { Card, Direction, EmptyTile, EnergyTile, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
+import { Game } from '@/domain/game/Game'
 import { Integer } from '@/numbers'
 import { createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
@@ -128,6 +129,27 @@ describe('energy tiles', () => {
 
     expect(game.getRobotPosition(pushed.robot.id)).toEqual(at(2))
     expect([pusher.energy, pushed.energy]).toEqual([5, 6])
+  })
+
+  it('come back from a snapshot as they were saved, with each player energy', () => {
+    const { board, game, players: [player] } = createGame(lane(1, 3))
+    const saved = { ...game.snapshot, energyCubes: [{ x: 3, y: 1 }] }
+
+    const restored = Game.fromSnapshot({ id: 'restored', name: 'Restored', board, snapshot: {
+      ...saved, players: [{ ...saved.players[0], energy: 8 }],
+    } })
+
+    expect([restored.hasEnergyCube(at(1)), restored.hasEnergyCube(at(3))]).toEqual([false, true])
+    expect(restored.players[0]).toMatchObject({ id: player.id, energy: 8 })
+    expect(restored.snapshot.energyCubes).toEqual([{ x: 3, y: 1 }])
+  })
+
+  it('refuse a snapshot that puts a cube where there is no energy tile', () => {
+    const { board, game } = createGame(lane(1))
+
+    expect(() => Game.fromSnapshot({ id: 'restored', name: 'Restored', board, snapshot: {
+      ...game.snapshot, energyCubes: [{ x: 2, y: 1 }],
+    } })).toThrow('Every energy cube must sit on an energy tile')
   })
 
   it('are recorded in the snapshot along with every player energy', () => {

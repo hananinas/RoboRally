@@ -217,14 +217,12 @@ export class Game {
       })),
     })
     game.#completedRounds = snapshot.completedRounds
-    if (snapshot.energyCubes !== undefined) {
-      const cubes = snapshot.energyCubes.map(({ x, y }) => energyKey({ x: Integer(x), y: Integer(y) }))
-      if (!cubes.every((key) => game.#energyCubes.has(key))) {
-        throw new RangeError('Every energy cube must sit on an energy tile')
-      }
-      game.#energyCubes.clear()
-      for (const key of cubes) game.#energyCubes.add(key)
+    const cubes = snapshot.energyCubes.map(({ x, y }) => energyKey({ x: Integer(x), y: Integer(y) }))
+    if (!cubes.every((key) => game.#energyCubes.has(key))) {
+      throw new RangeError('Every energy cube must sit on an energy tile')
     }
+    game.#energyCubes.clear()
+    for (const key of cubes) game.#energyCubes.add(key)
     return game
   }
 

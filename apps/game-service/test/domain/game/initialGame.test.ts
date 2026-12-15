@@ -68,6 +68,14 @@ describe('initial game', () => {
     })).toMatchObject({ cardIds: cardIds.slice(0, 5) })
   })
 
+  it('starts every player with five energy and every energy tile with its cube', () => {
+    const board = createBoard({ ...TEST_MAP_LAYOUT, energySpaces: [[1, 2], [4, 1]] })
+    const snapshot = initialGame(board, 2)
+
+    expect(snapshot.players.map((player) => player.energy)).toEqual([5, 5])
+    expect(snapshot.energyCubes).toEqual([{ x: 4, y: 1 }, { x: 1, y: 2 }])
+  })
+
   it('gives each player a hand with distinct card ids', () => {
     const game = newGame(createBoard(TEST_MAP_LAYOUT), 2)
     const [first, second] = game.players

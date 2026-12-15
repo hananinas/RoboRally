@@ -81,10 +81,12 @@ describe('started game membership over Socket.IO', () => {
             position: { x, y },
             orientation: 'NORTH' as const,
             lastCheckpoint: 0,
+            energy: 5,
             hand: hand.map((card) => ({ id: card.id, instruction: card.instruction })),
             deck: deck.snapshot,
           }
         }),
+        energyCubes: [],
       },
     }))
   }

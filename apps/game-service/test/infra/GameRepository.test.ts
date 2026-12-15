@@ -12,6 +12,7 @@ type SeatOverrides = Partial<{
   position: Readonly<{ x: number; y: number }>
   orientation: Orientation
   lastCheckpoint: number
+  energy: number
 }>
 
 function seatFor(playerId: string, overrides: SeatOverrides = {}): StoredSeat {
@@ -25,6 +26,7 @@ function seatFor(playerId: string, overrides: SeatOverrides = {}): StoredSeat {
       position: overrides.position ?? { x: 1, y: 2 },
       orientation: overrides.orientation ?? 'NORTH',
       lastCheckpoint: overrides.lastCheckpoint ?? 0,
+      energy: overrides.energy ?? 5,
       hand: [{ id: `hand-${playerId}`, instruction: 'MOVE_1' }],
       deck: {
         drawPile: [{ id: `draw-${playerId}`, instruction: 'TURN_LEFT' }],
@@ -34,8 +36,12 @@ function seatFor(playerId: string, overrides: SeatOverrides = {}): StoredSeat {
   }
 }
 
-function gameOf(completedRounds: number, seats: readonly StoredSeat[]): StoredGame {
-  return { id: 'game-1', name: 'Friday night', mapId: TEST_MAP_ID, completedRounds, seats }
+function gameOf(
+  completedRounds: number,
+  seats: readonly StoredSeat[],
+  energyCubes: StoredGame['energyCubes'] = [{ x: 3, y: 4 }],
+): StoredGame {
+  return { id: 'game-1', name: 'Friday night', mapId: TEST_MAP_ID, completedRounds, seats, energyCubes }
 }
 
 describe('GameRepository', () => {
@@ -84,12 +90,12 @@ describe('GameRepository', () => {
       {
         player_id: 'blue', game_id: 'game-1', user_id: 'user-blue', username: 'name-blue',
         color_hex: '#4d8deb', robot_design_id: 'fork-clamp',
-        position_x: 1, position_y: 2, orientation: 'NORTH', last_checkpoint: 0, left_at: null,
+        position_x: 1, position_y: 2, orientation: 'NORTH', last_checkpoint: 0, left_at: null, energy: 5,
       },
       {
         player_id: 'red', game_id: 'game-1', user_id: 'user-red', username: 'name-red',
         color_hex: '#e55f5f', robot_design_id: 'tank',
-        position_x: 3, position_y: 4, orientation: 'NORTH', last_checkpoint: 0, left_at: null,
+        position_x: 3, position_y: 4, orientation: 'NORTH', last_checkpoint: 0, left_at: null, energy: 5,
       },
     ])
     expect(cardRows('red')).toEqual([
@@ -116,6 +122,25 @@ describe('GameRepository', () => {
       position_x: 7, position_y: 8, orientation: 'WEST', last_checkpoint: 2,
       username: 'name-red', color_hex: '#e55f5f', robot_design_id: 'tank',
     })
+  })
+
+  it('keeps each player energy and replaces the cubes left on the board every round', () => {
+    repository.saveRound(gameOf(0, [red, blue], [{ x: 2, y: 1 }, { x: 3, y: 4 }]))
+
+    repository.saveRound(gameOf(1, [seatFor('red', { energy: 7 }), blue], [{ x: 3, y: 4 }]))
+
+    expect(seatRows().map(({ player_id, energy }) => [player_id, energy])).toEqual([['blue', 5], ['red', 7]])
+    expect(database.prepare('SELECT game_id, x, y FROM energy_cube').all()).toEqual([{ game_id: 'game-1', x: 3, y: 4 }])
+  })
+
+  it('stores a Power Up card', () => {
+    const powered = seatFor('red')
+    repository.saveRound(gameOf(0, [{
+      ...powered,
+      player: { ...powered.player, hand: [{ id: 'hand-red', instruction: 'POWER_UP' }] },
+    }]))
+
+    expect(cardRows('red')).toContainEqual({ card_id: 'hand-red', instruction: 'POWER_UP', pile: 'hand' })
   })
 
   it('leaves the name, the map and the creation time to the first write', () => {
@@ -192,6 +217,17 @@ describe('GameRepository', () => {
       const loaded = repository.loadGame('game-1')._unsafeUnwrap()
 
       expect(bySeat(loaded)).toEqual(bySeat(stored))
+    })
+
+    it('returns every player energy and the cubes left, with no cube once all are taken', () => {
+      repository.saveRound(gameOf(2, [seatFor('red', { energy: 9 }), blue], [{ x: 8, y: 4 }, { x: 5, y: 2 }]))
+      const loaded = repository.loadGame('game-1')._unsafeUnwrap()
+
+      expect(loaded.seats.map(({ player }) => [player.playerId, player.energy])).toEqual([['blue', 5], ['red', 9]])
+      expect(loaded.energyCubes).toEqual([{ x: 5, y: 2 }, { x: 8, y: 4 }])
+
+      repository.saveRound(gameOf(3, [red, blue], []))
+      expect(repository.loadGame('game-1')._unsafeUnwrap().energyCubes).toEqual([])
     })
 
     it('leaves a departed seat out of the rebuilt game', () => {

@@ -7,7 +7,7 @@ import { Game } from '@/domain/game/Game'
 import { cardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
 import { initialGame } from '@/domain/game/initialGame'
 import { Board, type Antenna } from '@/domain/game/board/Board'
-import { Player } from '@/domain/game/Player'
+import { Player, STARTING_ENERGY } from '@/domain/game/Player'
 import { Robot } from '@/domain/game/Robot'
 import { Direction, orientationOf, type Position } from '@/domain/game/spatial'
 import { EmptyTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
@@ -49,7 +49,11 @@ export function createTestGame(options: {
     id: randomUUID(),
     name: options.name ?? 'Test game',
     board: options.board,
-    snapshot: { completedRounds: 0, players: options.players ?? [] },
+    snapshot: {
+      completedRounds: 0,
+      players: options.players ?? [],
+      energyCubes: options.board.energyTiles.map(({ x, y }) => ({ x, y })),
+    },
   })
 }
 
@@ -69,6 +73,7 @@ export function createTestPlayerSnapshot(
     position: { x: position.x, y: position.y },
     orientation: orientationOf(overrides.direction ?? Direction.NORTH),
     lastCheckpoint: 0,
+    energy: STARTING_ENERGY,
     hand: hand.map(cardSnapshot),
     deck: deck.snapshot,
   }

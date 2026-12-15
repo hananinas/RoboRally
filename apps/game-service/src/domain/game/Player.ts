@@ -27,7 +27,7 @@ export class Player {
     const player = new Player(state.playerId, robot, Deck.restore(state.deck))
     player.#hand = state.hand.map((card) => new Card(card.id, card.instruction))
     player.completedCheckpoint = state.lastCheckpoint
-    player.#energy = state.energy ?? STARTING_ENERGY
+    player.#energy = state.energy
     return player
   }
 

@@ -29,6 +29,7 @@ function storedSeat(userId: string, lastCheckpoint: number, x: number): StoredSe
       position: { x, y: 2 },
       orientation: 'NORTH',
       lastCheckpoint,
+      energy: 5,
       hand: DECK_INSTRUCTIONS.slice(0, HAND_SIZE)
         .map((instruction, index) => ({ id: `${userId}-hand-${index}`, instruction })),
       deck: {
@@ -47,6 +48,7 @@ function storedGame(overrides: Partial<StoredGame> = {}): StoredGame {
     mapId: TEST_MAP_ID,
     completedRounds: 4,
     seats: [storedSeat('red', 2, 1), storedSeat('blue', 1, 3)],
+    energyCubes: [],
     ...overrides,
   }
 }
@@ -186,6 +188,26 @@ describe('reopening a game over Socket.IO', () => {
     expect(initialization.assignment.playerId).toBe('player-blue')
     expect(initialization.state.robots.map((robot) => robot.playerId)).toEqual(['player-red', 'player-blue'])
     expect(gameRepository.markPlayerLeft).not.toHaveBeenCalled()
+  })
+
+  it('resumes each player with the energy they had saved', async () => {
+    const red = storedSeat('red', 2, 1)
+    gameRepository.loadGame.mockReturnValue(ok(storedGame({
+      seats: [{ ...red, player: { ...red.player, energy: 8 } }, storedSeat('blue', 1, 3)],
+    })))
+    const redClient = await connect('red')
+    const blueClient = await connect('blue')
+    await reopen(redClient)
+    await reopen(blueClient)
+    const startedForBlue = new Promise<GameInitialization>((resolve) =>
+      blueClient.once('game.started', ({ initialization }) => resolve(initialization)))
+
+    expect((await redClient.emitWithAck('game.start', {})).outcome).toBe('STARTED')
+
+    const initialization = await startedForBlue
+    if (initialization.outcome !== 'JOINED') throw new Error(initialization.outcome)
+    expect(initialization.state.players.map(({ playerId, energy }) => [playerId, energy]))
+      .toEqual(expect.arrayContaining([['player-red', 8], ['player-blue', 5]]))
   })
 
   it('leaves behind a member who is not connected when the owner starts', async () => {
