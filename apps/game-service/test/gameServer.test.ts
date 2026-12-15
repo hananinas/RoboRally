@@ -848,7 +848,10 @@ describe('started game membership over Socket.IO', () => {
 
     it('broadcasts rebooted positions before progress and hands and restores them on rejoining', async () => {
       // (3,2) is one tile north of the pit at (3,3).
-      stageNextGame({ startTiles: [[3, 2]], layout: TEST_MAP_LAYOUT })
+      stageNextGame({
+        startTiles: [[3, 2]], layout: TEST_MAP_LAYOUT,
+        deck: ['MOVE_1', 'MOVE_1', 'MOVE_1', 'MOVE_1', 'MOVE_1'],
+      })
       const { members: [client], initializations: [initial] } = await startGame(['First'], TEST_MAP_ID)
       keepRebootFacing(client, initial)
       expect(initial.state.board.tiles.find((tile) => tile.type === 'PIT'))
@@ -878,10 +881,13 @@ describe('started game membership over Socket.IO', () => {
       await upgrade
       expect(game.lastActivePhase).toBe('upgrade')
       const hand = new Promise<CardsDealt>((resolve) => client.once('cards.dealt', resolve))
+      const redealtDamage = new Promise<Parameters<ServerToClientEvents['cards.damageChanged']>[0]>((resolve) =>
+        client.once('cards.damageChanged', resolve))
       await finishUpgrade([client])
       const dealtHand = await hand
       expect(dealtHand).toMatchObject({ gameId: game.id, playerId: initial.assignment.playerId })
-      expect(dealtHand.cards).toHaveLength(HAND_SIZE)
+      expect(dealtHand.cards.filter(({ instruction }) => instruction === 'SPAM')).toHaveLength(2)
+      expect(await redealtDamage).toEqual({ gameId: game.id, drawPile: 0, discardPile: 0 })
       expect(actions[0]).toEqual({
         gameId: game.id, registerIndex: 0, robotId, playerId: initial.assignment.playerId,
         pushedRobots: [], instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1',
@@ -896,7 +902,7 @@ describe('started game membership over Socket.IO', () => {
       expect(events).toEqual([
         'program.finalized', 'game.registersChanged', 'program.submitted',
         'cards.damageChanged', 'game.decisionsChanged', 'game.decisionsChanged',
-        'robot.actionResolved', 'upgrade.started', 'upgrade.playerDone', 'cards.dealt',
+        'robot.actionResolved', 'upgrade.started', 'upgrade.playerDone', 'cards.dealt', 'cards.damageChanged',
       ])
       const snapshot = await getSnapshot(client)
       expect(snapshot.outcome).toBe('JOINED')

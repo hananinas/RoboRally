@@ -50,6 +50,7 @@ export function createActionScheduler(
     for (const player of game.players) {
       io.to(playerRoom(player.id)).emit('cards.dealt', presentCardsDealt(game.id, player))
     }
+    announceDamage()
     onProgrammingStarted()
   }
 

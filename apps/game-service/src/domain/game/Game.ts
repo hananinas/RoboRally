@@ -593,6 +593,7 @@ export class Game {
         applied = changes
         break
       case 'LASERS':
+        yield* this.awardLaserDamage(changes.beams)
         applied = changes
         break
       case 'ENERGY':
@@ -962,6 +963,14 @@ export class Game {
     }
     if (repeatedDamage) player.rememberRepeatSource(this.registerIndex, undefined)
     return undefined
+  }
+
+  private *awardLaserDamage(beams: Extract<EnvironmentChanges, { kind: 'LASERS' }>['beams']): Resolution<void> {
+    for (const { robotId, strength } of beams) {
+      if (robotId === undefined) continue
+      const target = this.roster.getOwner(robotId)
+      if (target.isOk()) yield* this.awardDamage(target.value, 'SPAM', strength)
+    }
   }
 
   private *awardDamage(player: Player, preferred: DamageInstruction, count: number): Resolution<void> {
