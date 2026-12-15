@@ -65,10 +65,10 @@ export class MembershipRegistry {
   }
 
   addLobby(lobbySession: LobbySession): void {
-    this.lobbiesById.set(lobbySession.lobby.lobbyId, lobbySession)
+    this.lobbiesById.set(lobbySession.lobbyId, lobbySession)
     lobbySession.setHandlers({
       onSeatReleased: (userId) => this.clearActiveMembership(userId),
-      onUnattended: () => this.removeLobby(lobbySession.lobby.lobbyId),
+      onUnattended: () => this.removeLobby(lobbySession.lobbyId),
     })
   }
 
@@ -119,17 +119,17 @@ export class MembershipRegistry {
 
   replaceLobbyWithGame(lobbySession: LobbySession, gameSession: GameSession): void {
     this.addGame(gameSession)
-    this.removeLobby(lobbySession.lobby.lobbyId)
+    this.removeLobby(lobbySession.lobbyId)
   }
 
   private addGame(gameSession: GameSession): void {
-    this.gamesById.set(gameSession.game.id, gameSession)
+    this.gamesById.set(gameSession.gameId, gameSession)
     for (const userId of gameSession.memberUserIds) {
-      this.activeMembershipsByUser.set(userId, { kind: 'game', gameId: gameSession.game.id })
+      this.activeMembershipsByUser.set(userId, { kind: 'game', gameId: gameSession.gameId })
     }
     const evict = () => {
-      if (this.getGame(gameSession.game.id) !== gameSession) return
-      this.removeGame(gameSession.game.id)
+      if (this.getGame(gameSession.gameId) !== gameSession) return
+      this.removeGame(gameSession.gameId)
       gameSession.dispose()
     }
     gameSession.setHandlers({ onUnattended: evict, onAdjourned: evict })

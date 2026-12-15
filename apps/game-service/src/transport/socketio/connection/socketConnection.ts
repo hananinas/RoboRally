@@ -59,7 +59,7 @@ export function recoverSocketSession(context: SocketContext, socket: GameSocket)
     gameSession.reconnect(socket.data.user.userId, socket.id)
   } catch (error) {
     logError('Failed to recover socket session', error, {
-      userId: socket.data.user.userId, gameId: gameSession.game.id,
+      userId: socket.data.user.userId, gameId: gameSession.gameId,
     })
   }
 }

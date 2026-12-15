@@ -88,7 +88,7 @@ export function handleCreateLobby(
       lobbySession.attach(user, socket.id)
       void socket.join(lobbySession.room)
       context.membershipRegistry.addLobby(lobbySession)
-      context.membershipRegistry.enterMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
+      context.membershipRegistry.enterMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobbyId })
       ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
     },
   })
@@ -109,7 +109,7 @@ export function handleJoinLobby(
     run: ({ user, lobbySession }, ack) => {
       const membership = context.membershipRegistry.getActiveMembership(user.userId)
       if (membership) {
-        return ack(membership.kind === 'lobby' && membership.lobbyId === lobbySession.lobby.lobbyId
+        return ack(membership.kind === 'lobby' && membership.lobbyId === lobbySession.lobbyId
           && lobbySession.requireActiveSeat(user.userId, socket.id).isOk()
           ? { outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) }
           : { outcome: 'ALREADY_HAS_MEMBERSHIP' })
@@ -117,7 +117,7 @@ export function handleJoinLobby(
       if (lobbySession.join(user, socket.id).isErr()) return ack({ outcome: 'LOBBY_FULL' })
       void socket.join(lobbySession.room)
       lobbySession.announceLobby()
-      context.membershipRegistry.enterMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobby.lobbyId })
+      context.membershipRegistry.enterMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobbyId })
       ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
     },
   })
@@ -139,19 +139,12 @@ export function handleSelectRobot(
       return ok({ user, lobbySession, robotDesignId: data.robotDesignId, colorHex: data.colorHex })
     },
     run: ({ user, lobbySession, robotDesignId, colorHex }, ack) => {
-      if (lobbySession.lobby.selectRobot(user.userId, robotDesignId) === 'NOT_OFFERED') {
-        return ack({ outcome: 'INVALID_REQUEST' })
-      }
-      if (colorHex !== undefined) {
-        const selectColorResult = lobbySession.lobby.selectColor(user.userId, colorHex)
-        if (selectColorResult === 'TAKEN') {
-          const lobby = presentLobby(lobbySession)
-          return ack({ outcome: 'COLOUR_TAKEN', lobby })
-        }
-      }
-      const lobby = presentLobby(lobbySession)
-      ack({ outcome: 'ROBOT_SELECTED', lobby })
-      socket.to(lobbySession.room).emit('lobby.updated', { lobby })
+      lobbySession.selectRobot(user.userId, socket.id, robotDesignId, colorHex).match((announce) => {
+        ack({ outcome: 'ROBOT_SELECTED', lobby: presentLobby(lobbySession) })
+        announce()
+      }, (error) => ack(error === 'NOT_OFFERED'
+        ? { outcome: 'INVALID_REQUEST' }
+        : { outcome: 'COLOUR_TAKEN', lobby: presentLobby(lobbySession) }))
     },
   })
 }
@@ -205,7 +198,7 @@ export function handleStartLobby(
       if (!lobbySession || lobbySession.requireActiveSeat(user.userId, socket.id).isErr()) {
         return err({ outcome: 'NOT_A_MEMBER' as const })
       }
-      if (lobbySession.lobby.ownerUserId !== user.userId) return err({ outcome: 'NOT_LOBBY_OWNER' as const })
+      if (!lobbySession.isOwner(user.userId)) return err({ outcome: 'NOT_LOBBY_OWNER' as const })
       const connectedResult = lobbySession.resolveConnectedMembers()
       if (connectedResult.isErr()) return err({ outcome: connectedResult.error })
       return ok({ lobbySession, connectedMembers: connectedResult.value })
@@ -220,7 +213,7 @@ export function handleStartLobby(
       }
       gameSession.announceStarted()
       context.membershipRegistry.replaceLobbyWithGame(lobbySession, gameSession)
-      ack({ outcome: 'STARTED', gameId: gameSession.game.id })
+      ack({ outcome: 'STARTED', gameId: gameSession.gameId })
     },
   })
 }

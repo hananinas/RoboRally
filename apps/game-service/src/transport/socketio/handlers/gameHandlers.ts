@@ -20,8 +20,6 @@ import { err, ok } from 'neverthrow'
 import { z } from 'zod'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
-import { publishProgramFinalized } from '@/transport/socketio/gameSession/programFinalization'
-import { presentRegistersChanged } from '@/transport/socketio/presenters/gamePresenter'
 
 function excludeAbandoned<T extends string>(error: T): Exclude<T, 'GAME_ABANDONED'> {
   if (error === 'GAME_ABANDONED') throw new Error('A member cannot act on an abandoned game')
@@ -46,11 +44,10 @@ export function handleSubmitProgram(
     socket, command: 'program.submit', schema: submitProgramSchema, payload, acknowledge,
     resolve: (user) => resolveActiveMember(context, socket, user),
     run: ({ gameSession, player }, ack) => {
-      const result = gameSession.expireProgrammingIfDue().andThen(() => gameSession.game.submitProgram(player.id, payload.cardIds))
-      if (result.isErr()) return ack({ outcome: excludeAbandoned(result.error) })
-      ack({ outcome: 'ACCEPTED' })
-      publishProgramFinalized(gameSession, result.value, 'SUBMITTED')
-      gameSession.noteProgramSubmitted()
+      gameSession.submitProgram(player, payload.cardIds).match((announce) => {
+        ack({ outcome: 'ACCEPTED' })
+        announce()
+      }, (error) => ack({ outcome: excludeAbandoned(error) }))
     },
   })
 }
@@ -65,11 +62,10 @@ export function handleUpgradeDone(
     socket, command: 'upgrade.done', schema: emptyRequestSchema, payload, acknowledge,
     resolve: (user) => resolveActiveMember(context, socket, user),
     run: ({ gameSession, player }, ack) => {
-      const result = gameSession.game.markUpgradeDone(player.id)
-      if (result.isErr()) return ack({ outcome: excludeAbandoned(result.error) })
-      ack({ outcome: 'ACCEPTED' })
-      gameSession.io.to(gameSession.publicRoom).emit('upgrade.playerDone', { gameId: gameSession.game.id, playerId: player.id })
-      gameSession.noteUpgradeDone(result.value)
+      gameSession.markUpgradeDone(player.id).match((announce) => {
+        ack({ outcome: 'ACCEPTED' })
+        announce()
+      }, (error) => ack({ outcome: excludeAbandoned(error) }))
     },
   })
 }
@@ -84,12 +80,11 @@ export function handleVote(
     socket, command: 'game.vote', schema: voteSchema, payload, acknowledge,
     resolve: (user) => resolveActiveMember(context, socket, user),
     run: ({ gameSession, player }, ack) => {
-      const result = gameSession.castVote(player, payload.proposalId, payload.inFavour)
-      if (result.isErr()) return ack({ outcome: result.error })
-      const change = result.value
-      for (const userId of change?.removedUserIds ?? []) context.membershipRegistry.clearActiveMembership(userId)
-      ack({ outcome: 'ACCEPTED' })
-      change?.announce()
+      gameSession.castVote(player, payload.proposalId, payload.inFavour).match((change) => {
+        for (const userId of change?.removedUserIds ?? []) context.membershipRegistry.clearActiveMembership(userId)
+        ack({ outcome: 'ACCEPTED' })
+        change?.announce()
+      }, (error) => ack({ outcome: error }))
     },
   })
 }
@@ -109,17 +104,16 @@ export function handleLeaveGame(
     run: (gameSession, ack) => {
       const { userId } = socket.data.user
       const rooms = gameSession.roomsFor(userId)
-      const result = gameSession.leave(userId, socket.id)
-      if (result.isErr()) return ack({ outcome: 'GAME_NOT_FOUND' })
-      for (const room of rooms) void socket.leave(room)
-      const departures = result.value
-      for (const userId of departures.removedUserIds) context.membershipRegistry.clearActiveMembership(userId)
-      ack({ outcome: 'LEFT' })
-      if (gameSession.seatCount === 0) {
-        gameSession.dispose()
-        context.membershipRegistry.removeGame(gameSession.game.id)
-      }
-      departures.announce()
+      gameSession.leave(userId, socket.id).match((departures) => {
+        for (const room of rooms) void socket.leave(room)
+        for (const left of departures.removedUserIds) context.membershipRegistry.clearActiveMembership(left)
+        ack({ outcome: 'LEFT' })
+        if (gameSession.seatCount === 0) {
+          gameSession.dispose()
+          context.membershipRegistry.removeGame(gameSession.gameId)
+        }
+        departures.announce()
+      }, () => ack({ outcome: 'GAME_NOT_FOUND' }))
     },
   })
 }
@@ -134,10 +128,10 @@ export function handleUpdateRegisters(
     socket, command: 'game.updateRegisters', schema: updateRegistersSchema, payload, acknowledge,
     resolve: (user) => resolveActiveMember(context, socket, user),
     run: ({ gameSession, player }, ack) => {
-      const result = gameSession.expireProgrammingIfDue().andThen(() => gameSession.game.updateRegisters(player.id, payload.cardIds))
-      if (result.isErr()) return ack({ outcome: excludeAbandoned(result.error) })
-      ack({ outcome: 'ACCEPTED' })
-      gameSession.io.to(gameSession.publicRoom).emit('game.registersChanged', presentRegistersChanged(gameSession.game, player))
+      gameSession.updateRegisters(player, payload.cardIds).match((announce) => {
+        ack({ outcome: 'ACCEPTED' })
+        announce()
+      }, (error) => ack({ outcome: excludeAbandoned(error) }))
     },
   })
 }
@@ -158,10 +152,10 @@ export function handleSubmitDecisions(
     resolve: (user, choice) => resolveActiveMember(context, socket, user)
       .map((member) => ({ ...member, choice })),
     run: ({ gameSession, player, choice }, ack) => {
-      const result = gameSession.game.submitDecisions(player.id, choice)
-      if (result.isErr()) return ack({ outcome: excludeAbandoned(result.error) })
-      ack({ outcome: 'ACCEPTED' })
-      gameSession.actionScheduler.scheduleNextAction(result.value)
+      gameSession.submitDecisions(player.id, choice).match((announce) => {
+        ack({ outcome: 'ACCEPTED' })
+        announce()
+      }, (error) => ack({ outcome: excludeAbandoned(error) }))
     },
   })
 }

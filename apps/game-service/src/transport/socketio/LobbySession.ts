@@ -1,5 +1,5 @@
 import { err, ok, type Result } from 'neverthrow'
-import type { SeatPresence, User } from '@robo-rally/game-events'
+import type { RobotDesignId, SeatPresence, User } from '@robo-rally/game-events'
 import { Lobby, type LobbyMember } from '@/domain/lobby/Lobby'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
@@ -36,6 +36,14 @@ export class LobbySession {
     this.handlers = handlers
   }
 
+  get lobbyId(): string {
+    return this.lobby.lobbyId
+  }
+
+  isOwner(userId: string): boolean {
+    return this.lobby.ownerUserId === userId
+  }
+
   requireActiveSeat(userId: string, connectionId: string): Result<void, 'NOT_A_MEMBER'> {
     return this.seats.requireActiveSeat(userId, connectionId).map(() => undefined)
   }
@@ -43,6 +51,17 @@ export class LobbySession {
   /** Whether this member has a connection bound to their seat, rather than one being held for them. */
   isConnected(userId: string): boolean {
     return this.seats.presenceOf(userId) === 'CONNECTED'
+  }
+
+  selectRobot(
+    userId: string,
+    connectionId: string,
+    robotDesignId: RobotDesignId,
+    colorHex: string | undefined,
+  ): Result<() => void, 'NOT_OFFERED' | 'TAKEN'> {
+    if (this.lobby.selectRobot(userId, robotDesignId) === 'NOT_OFFERED') return err('NOT_OFFERED')
+    if (colorHex !== undefined && this.lobby.selectColor(userId, colorHex) === 'TAKEN') return err('TAKEN')
+    return ok(() => this.announceLobby(connectionId))
   }
 
   /** Seats the member against this connection. */
@@ -96,7 +115,10 @@ export class LobbySession {
     this.announceLobby()
   }
 
-  announceLobby(): void {
-    this.io.to(this.room).emit('lobby.updated', { lobby: presentLobby(this) })
+  announceLobby(exceptConnectionId?: string): void {
+    const audience = this.io.to(this.room)
+    const lobby = presentLobby(this)
+    if (exceptConnectionId === undefined) audience.emit('lobby.updated', { lobby })
+    else audience.except(exceptConnectionId).emit('lobby.updated', { lobby })
   }
 }

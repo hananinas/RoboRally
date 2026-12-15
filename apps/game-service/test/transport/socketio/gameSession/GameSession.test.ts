@@ -108,8 +108,8 @@ describe('GameSession at the programming deadline', () => {
       connectionId: `connection-${index}`,
     })))
     const [submitter, waiter] = seated.map(({ player }) => player)
-    session.game.submitProgram(submitter.id, submitter.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
-    session.noteProgramSubmitted()
+    const announce = session.submitProgram(submitter!, submitter!.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
+    announce()
     return { submitter, waiter }
   }
 

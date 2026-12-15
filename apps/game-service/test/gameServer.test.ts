@@ -11,6 +11,7 @@ import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
 import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession'
+import * as actionSchedulerModule from '@/transport/socketio/gameSession/actionScheduler'
 import type { SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
@@ -488,16 +489,21 @@ describe('started game membership over Socket.IO', () => {
     expect(await witness.emitWithAck('program.submit', submission(observer))).toEqual({ outcome: 'ACCEPTED' })
   })
   it('skips an action queued before disconnect and executes it once after reconnect', async () => {
+    const createScheduler = actionSchedulerModule.createActionScheduler
+    let scheduler: actionSchedulerModule.ActionScheduler | undefined
+    vi.spyOn(actionSchedulerModule, 'createActionScheduler').mockImplementation((deps) => {
+      scheduler = createScheduler(deps)
+      return scheduler
+    })
     const { members: [first, second] } = await startGame(['First', 'Second'])
     const game = currentGame()
-    const ctx = contexts.mock.results.at(-1)!.value as gameSessionModule.GameSession
     for (const player of game.players) game.submitProgram(player.id, player.hand.slice(0, 5).map((card) => card.id))
     for (let action = 0; action < 9; action++) resolveRobotAction(game)
     const execute = vi.spyOn(game, 'executeNextStep')
     const actions: unknown[] = []
     second.on('robot.actionResolved', (payload) => actions.push(payload))
 
-    ctx.actionScheduler.scheduleNextAction()
+    scheduler!.scheduleNextAction()
     // Disconnect synchronously so the game pauses before the queued callback runs.
     server.sockets.sockets.get(first.id!)!.disconnect(true)
     expect(game.paused).toBe(true)

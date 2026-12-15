@@ -30,6 +30,7 @@ type FakeGameSession = GameSession & { goIdle: () => void; dispose: Mock }
 function fakeGameSession(gameId: string, memberUserIds: readonly string[] = []): FakeGameSession {
   const fake = {
     game: { id: gameId },
+    gameId,
     memberUserIds,
     dispose: vi.fn(),
     goIdle: () => {},

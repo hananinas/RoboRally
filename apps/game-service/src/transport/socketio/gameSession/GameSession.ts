@@ -1,10 +1,17 @@
-import type { GameInitialization, PublicGameState, RobotDesignId, User, VoteAction, Winner } from '@robo-rally/game-events'
+import type {
+  GameInitialization, PublicGameState, RobotDesignId, SubmitDecisions, User, VoteAction, Winner,
+} from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
-import { GAME_PHASES, mergeProgress, NO_PROGRESS, type Game, type GameProgress, type Player, type PlayerId } from '@/domain/game/index'
+import {
+  GAME_PHASES, mergeProgress, NO_PROGRESS,
+  type CardId, type Game, type GameId, type GameProgress, type PhaseError, type Player, type PlayerId,
+  type SubmitProgramError, type UpdateRegistersError, type UpgradeDoneError,
+} from '@/domain/game/index'
 import type { GameRepository } from '@/infra/GameRepository'
 import {
-  presentInitialization, presentPlayerConnectionChanged, presentProgrammingTimer, presentPublicGameState, presentWinner,
+  presentInitialization, presentPlayerConnectionChanged, presentProgrammingTimer, presentPublicGameState,
+  presentRegistersChanged, presentWinner,
 } from '@/transport/socketio/presenters/gamePresenter'
 import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
 import { createGameRecorder, type GameRecorder } from '@/transport/socketio/gameSession/gameRecorder'
@@ -42,7 +49,7 @@ export class GameSession {
   private unattendedTimer: ReturnType<typeof setTimeout> | undefined
   private onUnattended: (() => void) | undefined
   private onAdjourned: (() => void) | undefined
-  readonly actionScheduler: ActionScheduler
+  private readonly actionScheduler: ActionScheduler
   private readonly programmingTimer: ProgrammingTimer
   private readonly recorder: GameRecorder
   private declaredWinner: Winner | null = null
@@ -95,6 +102,10 @@ export class GameSession {
     if (timer.status !== 'CLOSED' || this.game.requireActive().isErr()
       || this.game.requirePhase(GAME_PHASES.ACTIVATION).isErr()) return
     this.actionScheduler.scheduleNextAction()
+  }
+
+  get gameId(): GameId {
+    return this.game.id
   }
 
   playerRoom(playerId: string): string {
@@ -239,7 +250,7 @@ export class GameSession {
     return this.seats.requireActiveSeat(userId, connectionId)
   }
 
-  expireProgrammingIfDue(): Result<void, 'WRONG_PHASE'> {
+  private expireProgrammingIfDue(): Result<void, 'WRONG_PHASE'> {
     if (this.game.requireActive().isErr()) return ok(undefined)
 
     const expired = this.programmingTimer.expireIfDue()
@@ -249,12 +260,37 @@ export class GameSession {
     return expired ? err('WRONG_PHASE') : ok(undefined)
   }
 
-  noteProgramSubmitted(): void {
+  private noteProgramSubmitted(): void {
     if (!this.closeTimerIfRoundConcluded()) this.programmingTimer.start()
   }
 
-  noteUpgradeDone(progress: GameProgress): void {
-    this.actionScheduler.announceProgress(progress)
+  submitProgram(player: Player, cardIds: readonly CardId[]): Result<() => void, SubmitProgramError> {
+    return this.expireProgrammingIfDue()
+      .andThen(() => this.game.submitProgram(player.id, cardIds))
+      .map((program) => () => {
+        publishProgramFinalized(this, program, 'SUBMITTED')
+        this.noteProgramSubmitted()
+      })
+  }
+
+  submitDecisions(playerId: PlayerId, choice: SubmitDecisions): Result<() => void, PhaseError | 'INVALID_DECISIONS'> {
+    return this.game.submitDecisions(playerId, choice)
+      .map((completed) => () => this.actionScheduler.scheduleNextAction(completed))
+  }
+
+  markUpgradeDone(playerId: PlayerId): Result<() => void, UpgradeDoneError> {
+    return this.game.markUpgradeDone(playerId).map((progress) => () => {
+      this.io.to(this.publicRoom).emit('upgrade.playerDone', { gameId: this.game.id, playerId })
+      this.actionScheduler.announceProgress(progress)
+    })
+  }
+
+  updateRegisters(player: Player, cardIds: readonly (CardId | null)[]): Result<() => void, UpdateRegistersError> {
+    return this.expireProgrammingIfDue()
+      .andThen(() => this.game.updateRegisters(player.id, cardIds))
+      .map(() => () => {
+        this.io.to(this.publicRoom).emit('game.registersChanged', presentRegistersChanged(this.game, player))
+      })
   }
 
   private closeTimerIfRoundConcluded(): boolean {
