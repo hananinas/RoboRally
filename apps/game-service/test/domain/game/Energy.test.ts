@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Card, Direction, EmptyTile, EnergyTile, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
 import { Integer } from '@/numbers'
-import { createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
+import { createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
 const at = (x: number, y = 1) => ({ x: Integer(x), y: Integer(y) })
 
@@ -25,11 +25,10 @@ function createGame(lane: readonly Tile[], starts: readonly { x: number; directi
     uturn: new Card('uturn', 'U_TURN'),
     uturnAgain: new Card('uturn-again', 'U_TURN'),
   }
-  const placements = starts.map(({ x, direction = Direction.EAST }) =>
-    createTestPlacement(at(x), { direction, deck: new Deck(Object.values(cards)) }))
-  const players = placements.map(({ player }) => player)
-  const game = createTestGame({ board, players: placements, deck: instructionsOf(Object.values(cards)) })
-  return { board, cards, game, players }
+  const snapshots = starts.map(({ x, direction = Direction.EAST }) =>
+    createTestPlayerSnapshot(at(x), { direction, deck: new Deck(Object.values(cards)) }))
+  const game = createTestGame({ board, players: snapshots })
+  return { board, cards, game, players: game.players }
 }
 
 function lane(...energyAt: number[]): Tile[] {
@@ -155,9 +154,9 @@ describe('the Power Up card', () => {
       right: new Card('right', 'TURN_RIGHT'),
       uturn: new Card('uturn', 'U_TURN'),
     }
-    const placement = createTestPlacement(at(1), { direction: Direction.EAST, deck: new Deck(Object.values(cards)) })
-    const game = createTestGame({ board, players: [placement], deck: instructionsOf(Object.values(cards)) })
-    return { cards, game, player: placement.player }
+    const snapshot = createTestPlayerSnapshot(at(1), { direction: Direction.EAST, deck: new Deck(Object.values(cards)) })
+    const game = createTestGame({ board, players: [snapshot] })
+    return { cards, game, player: game.players[0] }
   }
 
   it('gives the acting player one energy without moving the robot, and reports the new total', () => {

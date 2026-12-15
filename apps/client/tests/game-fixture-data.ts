@@ -40,6 +40,7 @@ export function createPublicState(): PublicGameState {
     paused: false,
     aborted: false,
     checkpointCount: 0,
+    currentRound: 1,
     winner: null,
     antenna: { x: 5, y: 0, angle: Math.PI / 2 },
     board: {
@@ -52,13 +53,13 @@ export function createPublicState(): PublicGameState {
     },
     robots: [{
       robotId: ROBOT_ID,
-      robotSpriteId: 'tank',
+      robotDesignId: 'tank',
       colour: '#c74f4f',
       playerId: PLAYER_ID,
       position: { coordinate: { x: 5, y: 5 }, orientation: 'NORTH' },
     }, {
       robotId: OTHER_ROBOT_ID,
-      robotSpriteId: 'tank',
+      robotDesignId: 'tank',
       colour: '#4D8DEB',
       playerId: OTHER_PLAYER_ID,
       position: { coordinate: { x: 7, y: 5 }, orientation: 'NORTH' },

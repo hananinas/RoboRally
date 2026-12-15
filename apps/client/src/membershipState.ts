@@ -1,10 +1,13 @@
-import type { GameInitialization, LobbyJoinResult, LobbyState, MembershipResult, User } from '@robo-rally/game-events'
+import type {
+  AssemblyView, GameInitialization, LobbyJoinResult, LobbyState, MembershipResult, ReopenResult, User,
+} from '@robo-rally/game-events'
 
 export type MembershipState =
   | { status: 'resyncing'; user: User | null }
   | { status: 'browsing'; user: User; error: string | null }
   | { status: 'joining'; user: User; lobbyId: string | null }
   | { status: 'waiting'; user: User; lobby: LobbyState; error: string | null }
+  | { status: 'assembling'; user: User; assembly: AssemblyView; error: string | null }
   | { status: 'joined'; user: User; gameId: string }
   | { status: 'sync-failed'; user: User | null; error: string }
 
@@ -12,11 +15,14 @@ export type MembershipEvent =
   | { type: 'lobby-requested'; lobbyId: string | null }
   | { type: 'lobby-result'; result: LobbyJoinResult }
   | { type: 'lobby-updated'; lobby: LobbyState }
-  | { type: 'game-started'; lobbyId: string; initialization: GameInitialization }
+  | { type: 'reopen-result'; result: ReopenResult }
+  | { type: 'assembly-updated'; assembly: AssemblyView }
+  | { type: 'game-started'; initialization: GameInitialization }
   | { type: 'sync-requested' }
   | { type: 'membership-result'; result: MembershipResult }
   | { type: 'error'; error: string }
   | { type: 'left' }
+  | { type: 'adjourned' }
   | { type: 'disconnected' }
 
 export function createMembershipState(): MembershipState {
@@ -35,9 +41,16 @@ export function membershipReducer(state: MembershipState, event: MembershipEvent
     case 'lobby-updated':
       return state.status === 'waiting' && state.lobby.lobbyId === event.lobby.lobbyId
         ? { ...state, lobby: event.lobby } : state
+    case 'reopen-result':
+      if (state.status !== 'browsing' && state.status !== 'joining') return state
+      return event.result.outcome === 'ASSEMBLING'
+        ? { status: 'assembling', user: state.user, assembly: event.result.assembly, error: null }
+        : { status: 'browsing', user: state.user, error: event.result.outcome }
+    case 'assembly-updated':
+      return state.status === 'assembling' && state.assembly.gameId === event.assembly.gameId
+        ? { ...state, assembly: event.assembly } : state
     case 'game-started':
-      return (state.status === 'waiting' && state.lobby.lobbyId === event.lobbyId)
-        || (state.status === 'joining' && state.lobbyId === event.lobbyId)
+      return state.status === 'waiting' || state.status === 'joining' || state.status === 'assembling'
         ? { status: 'joined', user: state.user, gameId: event.initialization.assignment.gameId } : state
     case 'sync-requested':
       return { status: 'resyncing', user: state.user }
@@ -47,13 +60,17 @@ export function membershipReducer(state: MembershipState, event: MembershipEvent
       if (result.outcome === 'NO_MEMBERSHIP') return { status: 'browsing', user: result.user, error: null }
       if (result.outcome === 'IN_LOBBY') return { status: 'waiting', user: result.user, lobby: result.lobby, error: null }
       if (result.outcome === 'IN_GAME') return { status: 'joined', user: result.user, gameId: result.initialization.assignment.gameId }
+      if (result.outcome === 'IN_ASSEMBLY') return { status: 'assembling', user: result.user, assembly: result.assembly, error: null }
       return { status: 'sync-failed', user: state.user, error: result.outcome }
     }
     case 'error':
       if (state.status === 'resyncing') return { status: 'sync-failed', user: state.user, error: event.error }
-      if (state.status === 'waiting' || state.status === 'browsing') return { ...state, error: event.error }
+      if (state.status === 'waiting' || state.status === 'browsing' || state.status === 'assembling') {
+        return { ...state, error: event.error }
+      }
       return state
     case 'left':
+    case 'adjourned':
       return state.user ? { status: 'browsing', user: state.user, error: null } : state
     case 'disconnected':
       return state.status === 'joined' ? state : { status: 'resyncing', user: state.user }

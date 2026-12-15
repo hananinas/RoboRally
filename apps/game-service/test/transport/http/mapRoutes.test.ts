@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http'
 import express from 'express'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { API_ROOT } from '@/config'
 import { MapCatalog } from '@/maps/MapCatalog'
 import { createMapRoutes } from '@/transport/http/mapRoutes'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
@@ -33,28 +34,40 @@ describe('the map routes', () => {
       storedMap({ id: 'retired-map', name: 'Retired Map', layout: EMPTY_MAP_LAYOUT, retiredAt: 1_700_000_000_000 }),
       storedMap({ id: 'bad-icon', name: 'Bad Icon', icon: 'not-a-data-uri' }),
     ]
-    server = createServer(express().use(createMapRoutes(MapCatalog.load(fakeMapRepository(stored)))))
+    server = createServer(express().use(API_ROOT, createMapRoutes(MapCatalog.load(fakeMapRepository(stored)))))
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}${API_ROOT}`
   })
 
   afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())))
 
-  it('lists the offered maps with their grades and board size, but without their icons', async () => {
+  it('lists every map with its grades, board size and checkpoint count, but without its icon', async () => {
     const response = await fetch(`${baseUrl}/maps`)
 
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual([
-      { id: 'offered-map', name: 'Offered Map', difficulty: 'Beginner', gameLength: 'Short', width: 16, height: 15 },
-      { id: 'bad-icon', name: 'Bad Icon', difficulty: 'Beginner', gameLength: 'Short', width: 16, height: 15 },
+      {
+        id: 'offered-map', name: 'Offered Map', difficulty: 'Beginner', gameLength: 'Short',
+        width: 16, height: 15, checkpointCount: 2, retired: false,
+      },
+      {
+        id: 'retired-map', name: 'Retired Map', difficulty: 'Beginner', gameLength: 'Short',
+        width: 21, height: 15, checkpointCount: 2, retired: true,
+      },
+      {
+        id: 'bad-icon', name: 'Bad Icon', difficulty: 'Beginner', gameLength: 'Short',
+        width: 16, height: 15, checkpointCount: 2, retired: false,
+      },
     ])
   })
 
-  // The picker must not offer a board a new lobby cannot be created on.
-  it('leaves a retired map out of the listing', async () => {
-    const listed = await (await fetch(`${baseUrl}/maps`)).json() as readonly { id: string }[]
+  // A game may have been played on a map that is no longer offered, so its name
+  // still has to be resolvable.
+  it('marks a retired map rather than leaving it out', async () => {
+    const listed = await (await fetch(`${baseUrl}/maps`)).json() as readonly { id: string; retired: boolean }[]
 
-    expect(listed.map((map) => map.id)).not.toContain('retired-map')
+    expect(listed.find((map) => map.id === 'retired-map')?.retired).toBe(true)
+    expect(listed.filter((map) => !map.retired).map((map) => map.id)).toEqual(['offered-map', 'bad-icon'])
   })
 
   // Maps can be written straight into the database, so a listing has to go and

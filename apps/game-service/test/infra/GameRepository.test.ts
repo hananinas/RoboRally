@@ -1,31 +1,41 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { Orientation } from '@robo-rally/game-events'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { GameSnapshot, PlayerSnapshot } from '@/domain/game/index'
-import { createGameRepository, SCHEMA_VERSION, type GameRepository, type PlayerIdentity } from '@/infra/GameRepository'
+import { createGameRepository, type GameRepository, type StoredGame, type StoredSeat } from '@/infra/GameRepository'
 import { EMPTY_MAP_ID, TEST_MAP_ID } from '../fixtures/boardLayouts.ts'
 import { createMigratedDatabase } from '../migratedDatabaseHelper.ts'
 
-function identityFor(playerId: string): PlayerIdentity {
-  return { playerId, userId: `user-${playerId}`, username: `name-${playerId}` }
-}
+type SeatOverrides = Partial<{
+  username: string
+  colorHex: string
+  robotDesignId: string
+  position: Readonly<{ x: number; y: number }>
+  orientation: Orientation
+  lastCheckpoint: number
+}>
 
-function playerSnapshot(playerId: string): PlayerSnapshot {
+function seatFor(playerId: string, overrides: SeatOverrides = {}): StoredSeat {
   return {
-    playerId,
-    robotId: `robot-${playerId}`,
-    robotColour: '#c74f4f',
-    robotSpriteId: 'tank',
-    position: { x: 1, y: 2 },
-    orientation: 'NORTH',
-    lastCheckpoint: 0,
-    energy: 0,
-    hand: [{ id: `card-${playerId}`, instruction: 'MOVE_1' }],
-    deck: { drawPile: [], discardPile: [] },
+    userId: `user-${playerId}`,
+    username: overrides.username ?? `name-${playerId}`,
+    colorHex: overrides.colorHex ?? '#e55f5f',
+    robotDesignId: overrides.robotDesignId ?? 'tank',
+    player: {
+      playerId,
+      position: overrides.position ?? { x: 1, y: 2 },
+      orientation: overrides.orientation ?? 'NORTH',
+      lastCheckpoint: overrides.lastCheckpoint ?? 0,
+      hand: [{ id: `hand-${playerId}`, instruction: 'MOVE_1' }],
+      deck: {
+        drawPile: [{ id: `draw-${playerId}`, instruction: 'TURN_LEFT' }],
+        discardPile: [{ id: `discard-${playerId}`, instruction: 'U_TURN' }],
+      },
+    },
   }
 }
 
-function snapshotOf(completedRounds: number, playerIds: readonly string[]): GameSnapshot {
-  return { completedRounds, players: playerIds.map(playerSnapshot), energyCubes: [{ x: 3, y: 4 }] }
+function gameOf(completedRounds: number, seats: readonly StoredSeat[]): StoredGame {
+  return { id: 'game-1', name: 'Friday night', mapId: TEST_MAP_ID, completedRounds, seats }
 }
 
 describe('GameRepository', () => {
@@ -33,8 +43,8 @@ describe('GameRepository', () => {
   let closeDatabase: () => void
   let repository: GameRepository
 
-  const red = identityFor('red')
-  const blue = identityFor('blue')
+  const red = seatFor('red', { position: { x: 3, y: 4 } })
+  const blue = seatFor('blue', { colorHex: '#4d8deb', robotDesignId: 'fork-clamp' })
 
   beforeEach(() => {
     ({ database, close: closeDatabase } = createMigratedDatabase())
@@ -47,19 +57,19 @@ describe('GameRepository', () => {
     return database.prepare('SELECT * FROM game WHERE id = ?').get('game-1')!
   }
 
-  function playerRows() {
-    return database.prepare('SELECT * FROM game_player WHERE game_id = ? ORDER BY player_id').all('game-1')
+  function seatRows() {
+    return database.prepare('SELECT * FROM seat WHERE game_id = ? ORDER BY player_id').all('game-1')
   }
 
-  function storedState() {
-    return JSON.parse(gameRow().state as string)
+  function cardRows(playerId: string) {
+    return database.prepare('SELECT card_id, instruction, pile FROM card WHERE player_id = ? ORDER BY card_id').all(playerId)
   }
 
   function saveFirstRound() {
-    repository.saveRound('game-1', 'Friday night', TEST_MAP_ID, snapshotOf(0, ['red', 'blue']), [red, blue])
+    repository.saveRound(gameOf(0, [red, blue]))
   }
 
-  it('creates the game and a row per player on its first write', () => {
+  it('creates the game, a seat per player and every card', () => {
     saveFirstRound()
 
     expect(gameRow()).toMatchObject({
@@ -67,31 +77,52 @@ describe('GameRepository', () => {
       map_id: TEST_MAP_ID,
       status: 'in_progress',
       round_count: 0,
-      schema_version: SCHEMA_VERSION,
       finished_at: null,
       winner_player_id: null,
     })
-    expect(storedState()).toEqual({ snapshot: snapshotOf(0, ['red', 'blue']), identities: [red, blue] })
-    expect(playerRows()).toEqual([
-      { game_id: 'game-1', player_id: 'blue', user_id: 'user-blue', left_at: null },
-      { game_id: 'game-1', player_id: 'red', user_id: 'user-red', left_at: null },
+    expect(seatRows()).toEqual([
+      {
+        player_id: 'blue', game_id: 'game-1', user_id: 'user-blue', username: 'name-blue',
+        color_hex: '#4d8deb', robot_design_id: 'fork-clamp',
+        position_x: 1, position_y: 2, orientation: 'NORTH', last_checkpoint: 0, left_at: null,
+      },
+      {
+        player_id: 'red', game_id: 'game-1', user_id: 'user-red', username: 'name-red',
+        color_hex: '#e55f5f', robot_design_id: 'tank',
+        position_x: 3, position_y: 4, orientation: 'NORTH', last_checkpoint: 0, left_at: null,
+      },
+    ])
+    expect(cardRows('red')).toEqual([
+      { card_id: 'discard-red', instruction: 'U_TURN', pile: 'discard' },
+      { card_id: 'draw-red', instruction: 'TURN_LEFT', pile: 'draw' },
+      { card_id: 'hand-red', instruction: 'MOVE_1', pile: 'hand' },
     ])
   })
 
-  it('replaces the state and the round count at a round boundary', () => {
+  it('moves the robot and the round count at a round boundary, leaving the seating frozen', () => {
     saveFirstRound()
 
-    repository.saveRound('game-1', 'Friday night', TEST_MAP_ID, snapshotOf(3, ['red', 'blue']), [red, blue])
+    repository.saveRound(gameOf(3, [
+      seatFor('red', {
+        username: 'renamed', colorHex: '#4caf70', robotDesignId: 'fork-clamp',
+        position: { x: 7, y: 8 }, orientation: 'WEST', lastCheckpoint: 2,
+      }),
+      blue,
+    ]))
 
     expect(gameRow()).toMatchObject({ status: 'in_progress', round_count: 3 })
-    expect(storedState().snapshot.completedRounds).toBe(3)
+    expect(seatRows()[1]).toMatchObject({
+      player_id: 'red',
+      position_x: 7, position_y: 8, orientation: 'WEST', last_checkpoint: 2,
+      username: 'name-red', color_hex: '#e55f5f', robot_design_id: 'tank',
+    })
   })
 
   it('leaves the name, the map and the creation time to the first write', () => {
     saveFirstRound()
     const created = gameRow()
 
-    repository.saveRound('game-1', 'Renamed', EMPTY_MAP_ID, snapshotOf(1, ['red', 'blue']), [red, blue])
+    repository.saveRound({ ...gameOf(1, [red, blue]), name: 'Renamed', mapId: EMPTY_MAP_ID })
 
     expect(gameRow()).toMatchObject({
       name: 'Friday night',
@@ -103,36 +134,120 @@ describe('GameRepository', () => {
   it('records the winner and the final state together', () => {
     saveFirstRound()
 
-    repository.saveFinished('game-1', 'Friday night', TEST_MAP_ID, snapshotOf(7, ['red', 'blue']), [red, blue], 'red')
+    repository.saveFinished(gameOf(7, [red, blue]), 'red')
 
     const row = gameRow()
     expect(row).toMatchObject({ status: 'finished', winner_player_id: 'red', round_count: 7 })
     expect(row.finished_at).toEqual(expect.any(Number))
-    expect(storedState().snapshot.completedRounds).toBe(7)
   })
 
-  it('keeps the last good state when a game is aborted', () => {
+  it('marks an abandoned game ended with nobody winning', () => {
     saveFirstRound()
-    const before = storedState()
+
+    repository.saveAbandoned('game-1')
+
+    const row = gameRow()
+    expect(row).toMatchObject({ status: 'abandoned', winner_player_id: null })
+    expect(row.finished_at).toEqual(expect.any(Number))
+  })
+
+  it('keeps every stored row when a game is aborted', () => {
+    saveFirstRound()
+    const seats = seatRows()
+    const cards = cardRows('red')
 
     repository.saveAborted('game-1')
 
     const row = gameRow()
-    expect(row).toMatchObject({ status: 'aborted' })
+    expect(row).toMatchObject({ status: 'aborted', winner_player_id: null })
     expect(row.finished_at).toEqual(expect.any(Number))
-    expect(storedState()).toEqual(before)
+    expect(seatRows()).toEqual(seats)
+    expect(cardRows('red')).toEqual(cards)
   })
 
-  it('never drops a player row when the roster shrinks', () => {
+  it('freezes a departed seat and takes its cards out of the game', () => {
     saveFirstRound()
 
     repository.markPlayerLeft('game-1', 'blue')
-    repository.saveRound('game-1', 'Friday night', TEST_MAP_ID, snapshotOf(1, ['red']), [red])
+    repository.saveRound(gameOf(1, [seatFor('red', { position: { x: 5, y: 6 } })]))
 
-    expect(storedState().identities).toEqual([red])
-    const rows = playerRows()
+    const rows = seatRows()
     expect(rows).toHaveLength(2)
-    expect(rows[0]).toMatchObject({ player_id: 'blue', left_at: expect.any(Number) })
-    expect(rows[1]).toMatchObject({ player_id: 'red', left_at: null })
+    expect(rows[0]).toMatchObject({ player_id: 'blue', position_x: 1, position_y: 2, left_at: expect.any(Number) })
+    expect(rows[1]).toMatchObject({ player_id: 'red', position_x: 5, position_y: 6, left_at: null })
+    expect(cardRows('blue')).toEqual([])
+    expect(cardRows('red')).toHaveLength(3)
+  })
+
+  describe('loadGame', () => {
+    const bySeat = (game: StoredGame) => ({
+      ...game,
+      seats: [...game.seats].sort((a, b) => a.player.playerId.localeCompare(b.player.playerId)),
+    })
+
+    it('returns every seat and pile exactly as it was stored', () => {
+      const stored = gameOf(3, [red, blue])
+      repository.saveRound(stored)
+
+      const loaded = repository.loadGame('game-1')._unsafeUnwrap()
+
+      expect(bySeat(loaded)).toEqual(bySeat(stored))
+    })
+
+    it('leaves a departed seat out of the rebuilt game', () => {
+      repository.saveRound(gameOf(1, [red, blue]))
+
+      repository.markPlayerLeft('game-1', 'blue')
+
+      const loaded = repository.loadGame('game-1')._unsafeUnwrap()
+      expect(loaded.seats.map((seat) => seat.player.playerId)).toEqual(['red'])
+    })
+
+    it('tells an unknown game apart from one that has ended', () => {
+      repository.saveRound(gameOf(1, [red, blue]))
+      repository.saveAbandoned('game-1')
+
+      expect(repository.loadGame('no-such-game')._unsafeUnwrapErr()).toBe('GAME_NOT_FOUND')
+      expect(repository.loadGame('game-1')._unsafeUnwrapErr()).toBe('GAME_ENDED')
+    })
+  })
+
+  describe('requireSeat', () => {
+    it('tells a held seat from a departed one', () => {
+      saveFirstRound()
+
+      repository.markPlayerLeft('game-1', 'blue')
+
+      expect(repository.requireSeat('game-1', 'user-red').isOk()).toBe(true)
+      expect(repository.requireSeat('game-1', 'user-blue')._unsafeUnwrapErr()).toBe('NO_LONGER_A_MEMBER')
+    })
+
+    it('refuses a stranger and an unknown game alike', () => {
+      saveFirstRound()
+
+      expect(repository.requireSeat('game-1', 'user-green')._unsafeUnwrapErr()).toBe('NOT_A_MEMBER')
+      expect(repository.requireSeat('no-such-game', 'user-red')._unsafeUnwrapErr()).toBe('NOT_A_MEMBER')
+    })
+
+    it('still holds the seat once the game has ended', () => {
+      saveFirstRound()
+
+      repository.saveAbandoned('game-1')
+
+      expect(repository.requireSeat('game-1', 'user-red').isOk()).toBe(true)
+    })
+  })
+
+  it('stores every card exactly once, by identity, across the piles', () => {
+    saveFirstRound()
+
+    repository.saveRound(gameOf(1, [red, blue]))
+
+    expect(cardRows('red')).toEqual([
+      { card_id: 'discard-red', instruction: 'U_TURN', pile: 'discard' },
+      { card_id: 'draw-red', instruction: 'TURN_LEFT', pile: 'draw' },
+      { card_id: 'hand-red', instruction: 'MOVE_1', pile: 'hand' },
+    ])
+    expect(database.prepare('SELECT COUNT(*) AS total FROM card').get()!.total).toBe(6)
   })
 })

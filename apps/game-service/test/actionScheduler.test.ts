@@ -1,16 +1,11 @@
-import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { Card, ConveyorTile, Deck, Direction, EmptyTile, EnergyTile, GearTile, NO_PROGRESS } from '@/domain/game/index'
 import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
-import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
-import { createSessionStore } from '@/auth/sessionStore'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { Integer } from '@/numbers'
-import { createTestBoard, createTestGame, createTestPlayer, createTestRobot, instructionsOf } from './fixtures.ts'
+import { createTestBoard, createTestGame, createTestPlayerSnapshot } from './fixtures.ts'
 import { completeUpgrade } from './activationTestHelper.ts'
-import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
-import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
-import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import { createTestSocketServer } from './gameServerTestHelper.ts'
 
 describe('activation scheduler', () => {
   let io: GameSocketServer
@@ -37,18 +32,14 @@ describe('activation scheduler', () => {
       [new EmptyTile(), new EmptyTile([], 2), new EmptyTile()],
     ], { x: Integer(0), y: Integer(0), angle: 0 }, { x: Integer(2), y: Integer(0) })
     const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'TURN_LEFT'))
-    const robot = createTestRobot({ direction: Direction.NORTH })
-    const player = createTestPlayer({ id: 'player', robot, deck: new Deck(cards) })
     const position = { x: Integer(start === 'checkpoint' ? 1 : 0), y: Integer(1) }
-    const game = createTestGame({ board, players: [{ player, position }], deck: instructionsOf(cards) })
+    const game = createTestGame({
+      board,
+      players: [createTestPlayerSnapshot(position, { id: 'player', direction: Direction.NORTH, deck: new Deck(cards) })],
+    })
+    const player = game.players[0]!
     game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
-    io = createGameSocketServer(
-      createServer(),
-      createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 }),
-      createFakeGameRepository(),
-      createFakeMapCatalog(),
-      fakeColorRepository(), fakeRobotRepository(),
-    )
+    io = createTestSocketServer()
     const broadcast = vi.spyOn(io.of('/').adapter, 'broadcast')
     onRoundConcluded = vi.fn()
     scheduler = createActionScheduler({ io, game, publicRoom: 'public', playerRoom: (id) => `private:${id}`, onWinnerDeclared: vi.fn(),
@@ -122,7 +113,7 @@ describe('activation scheduler', () => {
   it('records the round with dealt hands once the upgrade phase ends', () => {
     const { game, events } = createGame('gear')
     const recordedHands: number[] = []
-    onRoundConcluded.mockImplementation(() => recordedHands.push(game.snapshot.players[0].hand.length))
+    onRoundConcluded.mockImplementation(() => recordedHands.push(game.snapshot.players[0]!.hand.length))
     scheduler.scheduleNextAction()
     vi.runAllTimers()
     expect(events().at(-1)?.name).toBe('upgrade.started')
@@ -136,10 +127,10 @@ describe('activation scheduler', () => {
   it('does not announce an upgrade phase when the last player leaves as the round ends', () => {
     const { game, player, events } = createGame('gear')
     const progress = game.removePlayer(player.id)
-    expect(progress.roundConcluded).toBe(true)
+    expect(progress.roundConcluded).toBe(false)
     scheduler.announceProgress(progress)
     expect(events().map(({ name }) => name)).not.toContain('upgrade.started')
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.abandoned).toBe(true)
   })
 
   it('broadcasts energy only in the registers where a robot takes a cube', () => {

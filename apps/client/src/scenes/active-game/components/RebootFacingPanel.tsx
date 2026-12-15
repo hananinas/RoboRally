@@ -25,7 +25,7 @@ function TurnArrow({ right }: { right: boolean }) {
 }
 
 export default function RebootFacingPanel({ choice, robot, disabled, onChoose }: Props) {
-  const sprite = useRobotSprite(robot.robotSpriteId)
+  const sprite = useRobotSprite(robot.robotDesignId)
   const [angle, setAngle] = useState(() => orientationAngle[choice.orientation])
   const facingAt = (rotation: number) => facings[((rotation / 90) % 4 + 4) % 4]
   const facing = facingAt(angle)

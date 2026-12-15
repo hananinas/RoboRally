@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card } from '@/domain/game/Card'
 import { cardSnapshot, type DeckSnapshot } from '@/domain/game/GameSnapshot'
-import type { CardId } from '@/domain/game/ids'
 
 export const HAND_SIZE = 9
 
@@ -19,6 +18,12 @@ export class Deck {
     return new Deck(instructions.map((instruction) => new Card(randomUUID(), instruction)))
   }
 
+  static restore({ drawPile, discardPile }: DeckSnapshot): Deck {
+    const deck = new Deck(drawPile.map((card) => new Card(card.id, card.instruction)))
+    deck.#discardPile = discardPile.map((card) => new Card(card.id, card.instruction))
+    return deck
+  }
+
   get snapshot(): DeckSnapshot {
     return {
       drawPile: this.#drawPile.map(cardSnapshot),
@@ -26,21 +31,8 @@ export class Deck {
     }
   }
 
-  add(cards: readonly Card[]): void {
-    this.#drawPile.push(...cards)
-  }
-
   discard(cards: readonly Card[]): void {
     this.#discardPile.push(...cards)
-  }
-
-  // Removes a card from the game entirely (e.g. a trashed Spam).
-  remove(cardId: CardId): Card | undefined {
-    for (const pile of [this.#drawPile, this.#discardPile]) {
-      const index = pile.findIndex((card) => card.id === cardId)
-      if (index >= 0) return pile.splice(index, 1)[0]
-    }
-    return undefined
   }
 
   // Drawing at random is equivalent to shuffling and drawing from the top, so

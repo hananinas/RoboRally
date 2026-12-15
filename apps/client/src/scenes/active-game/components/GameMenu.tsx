@@ -3,9 +3,10 @@ import { KEYBINDS } from './useGameKeybinds.ts'
 import './GameMenu.css'
 
 // Uses a native popover for Escape, outside-click dismissal, and top-layer display.
-function GameMenu({ onLeave, leaveDisabled, onLogout, onSettings }: {
+function GameMenu({ onLeave, leaveDisabled, onAdjourn, onLogout, onSettings }: {
   onLeave?: () => void
   leaveDisabled?: boolean
+  onAdjourn?: () => void
   onLogout: () => void
   onSettings: () => void
 }) {
@@ -70,6 +71,19 @@ function GameMenu({ onLeave, leaveDisabled, onLogout, onSettings }: {
               <span className="game-menu__icon" aria-hidden="true">↩</span>
               Leave game
             </button>
+            {onAdjourn && (
+              <button
+                className="game-menu__option"
+                type="button"
+                disabled={leaveDisabled}
+                popoverTarget={menuId}
+                popoverTargetAction="hide"
+                onClick={onAdjourn}
+              >
+                <span className="game-menu__icon" aria-hidden="true">⏸</span>
+                Adjourn game
+              </button>
+            )}
           </div>
         )}
 

@@ -43,8 +43,8 @@ describe('MapCatalog', () => {
     ))
 
     expect(catalog.offered.map((map) => map.name)).toEqual(['Test Map', 'Empty Map'])
-    expect(catalog.get('map-1')!.board).toEqual(createBoard(TEST_MAP_LAYOUT))
-    expect(catalog.get('map-2')!.board).toEqual(createBoard(EMPTY_MAP_LAYOUT))
+    expect(catalog.requireMap('map-1')._unsafeUnwrap().board).toEqual(createBoard(TEST_MAP_LAYOUT))
+    expect(catalog.requireMap('map-2')._unsafeUnwrap().board).toEqual(createBoard(EMPTY_MAP_LAYOUT))
   })
 
   // Every game on a map plays on one shared board, so the catalog must hand out
@@ -52,11 +52,11 @@ describe('MapCatalog', () => {
   it('hands out one board per map', () => {
     const catalog = MapCatalog.load(repositoryOf(storedMap()))
 
-    expect(catalog.get('map-1')!.board).toBe(catalog.get('map-1')!.board)
+    expect(catalog.requireMap('map-1')._unsafeUnwrap().board).toBe(catalog.requireMap('map-1')._unsafeUnwrap().board)
   })
 
   it('has nothing for an id it does not hold', () => {
-    expect(MapCatalog.load(repositoryOf(storedMap())).get('absent')).toBeUndefined()
+    expect(MapCatalog.load(repositoryOf(storedMap())).requireMap('absent')._unsafeUnwrapErr()).toBe('NOT_IN_CATALOG')
   })
 
   // A game is rebuilt on the layout it was played on, so retiring a map has to
@@ -68,7 +68,7 @@ describe('MapCatalog', () => {
     ))
 
     expect(catalog.offered.map((map) => map.id)).toEqual(['map-1'])
-    expect(catalog.get('map-2')!.name).toBe('Superseded')
+    expect(catalog.requireMap('map-2')._unsafeUnwrap().name).toBe('Superseded')
   })
 
   it('does not offer a retired map for a new lobby, though it still resolves it', () => {
@@ -77,9 +77,9 @@ describe('MapCatalog', () => {
       storedMap({ id: 'map-2', name: 'Superseded', retiredAt: 1_700_000_000_000 }),
     ))
 
-    expect(catalog.offeredMap('map-1')!.id).toBe('map-1')
-    expect(catalog.offeredMap('map-2')).toBeUndefined()
-    expect(catalog.get('map-2')!.name).toBe('Superseded')
+    expect(catalog.requireOfferedMap('map-1')._unsafeUnwrap().id).toBe('map-1')
+    expect(catalog.requireOfferedMap('map-2')._unsafeUnwrapErr()).toBe('NOT_OFFERED')
+    expect(catalog.requireMap('map-2')._unsafeUnwrap().name).toBe('Superseded')
   })
 
   it('skips a map it cannot build and keeps the rest', () => {
@@ -89,7 +89,7 @@ describe('MapCatalog', () => {
       storedMap({ id: 'intact' }),
     ))
 
-    expect(catalog.get('broken')).toBeUndefined()
+    expect(catalog.requireMap('broken')._unsafeUnwrapErr()).toBe('NOT_IN_CATALOG')
     expect(catalog.offered.map((map) => map.id)).toEqual(['intact'])
   })
 
@@ -100,7 +100,7 @@ describe('MapCatalog', () => {
       load: (id) => id === 'unreadable' ? err('has an unreadable layout: bad shape') : working.load(id),
     })
 
-    expect(catalog.get('unreadable')).toBeUndefined()
+    expect(catalog.requireMap('unreadable')._unsafeUnwrapErr()).toBe('NOT_IN_CATALOG')
     expect(catalog.offered.map((map) => map.id)).toEqual(['intact'])
   })
 
@@ -113,7 +113,7 @@ describe('MapCatalog', () => {
       load: (id) => id === 'vanished' ? err('is no longer stored') : fakeMapRepository([storedMap()]).load(id),
     })
 
-    expect(catalog.get('vanished')).toBeUndefined()
+    expect(catalog.requireMap('vanished')._unsafeUnwrapErr()).toBe('NOT_IN_CATALOG')
     expect(catalog.offered.map((map) => map.id)).toEqual(['map-1'])
   })
 
@@ -130,10 +130,10 @@ describe('MapCatalog', () => {
       const catalog = MapCatalog.load(repository)
       stored.push(storedMap({ id: 'map-2', name: 'Added', layout: EMPTY_MAP_LAYOUT }))
 
-      expect(catalog.get('map-2')).toBeUndefined()
+      expect(catalog.requireMap('map-2')._unsafeUnwrapErr()).toBe('NOT_IN_CATALOG')
       catalog.refresh()
 
-      expect(catalog.get('map-2')!.name).toBe('Added')
+      expect(catalog.requireMap('map-2')._unsafeUnwrap().name).toBe('Added')
       expect(catalog.offered.map((map) => map.id)).toEqual(['map-1', 'map-2'])
     })
 
@@ -142,11 +142,11 @@ describe('MapCatalog', () => {
     it('keeps the board it already built', () => {
       const { repository } = growableRepository(storedMap())
       const catalog = MapCatalog.load(repository)
-      const before = catalog.get('map-1')!.board
+      const before = catalog.requireMap('map-1')._unsafeUnwrap().board
 
       catalog.refresh()
 
-      expect(catalog.get('map-1')!.board).toBe(before)
+      expect(catalog.requireMap('map-1')._unsafeUnwrap().board).toBe(before)
     })
 
     it('reads the content of a map only once, however often it refreshes', () => {
@@ -190,8 +190,8 @@ describe('MapCatalog', () => {
       catalog.refresh()
 
       expect(catalog.offered.map((map) => map.id)).toEqual(['map-1'])
-      expect(catalog.offeredMap('map-2')).toBeUndefined()
-      expect(catalog.get('map-2')!.name).toBe('Other')
+      expect(catalog.requireOfferedMap('map-2')._unsafeUnwrapErr()).toBe('NOT_OFFERED')
+      expect(catalog.requireMap('map-2')._unsafeUnwrap().name).toBe('Other')
     })
 
     it('keeps serving the maps it has when the database fails', () => {

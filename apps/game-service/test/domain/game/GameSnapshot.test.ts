@@ -1,31 +1,84 @@
+import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { DECK_INSTRUCTIONS, HAND_SIZE, createBoard, createGame, type PlayerSnapshot } from '@/domain/game/index'
+import { Board, DECK_INSTRUCTIONS, Game, HAND_SIZE, createBoard, initialGame, type PlayerSnapshot } from '@/domain/game/index'
 import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { resolveRobotAction } from '../../activationTestHelper.ts'
-import { addTestPlayer } from '../../fixtures.ts'
 
 function heldCardIds(player: PlayerSnapshot): Set<string> {
   return new Set([...player.hand, ...player.deck.drawPile, ...player.deck.discardPile].map((card) => card.id))
 }
 
+function newGame(board: Board, playerCount: number): Game {
+  return Game.fromSnapshot({
+    id: randomUUID(), name: 'Snapshot game', board, snapshot: initialGame(board, playerCount),
+  })
+}
+
+function playOneRound(game: Game): void {
+  for (const player of game.players) {
+    game.submitProgram(player.id, player.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
+  }
+  while (game.requirePhase('activation').isOk()) resolveRobotAction(game)
+}
+
+describe('Game.fromSnapshot', () => {
+  it('rebuilds a game that snapshots identically', () => {
+    const board = createBoard(EMPTY_MAP_LAYOUT)
+    const game = newGame(board, 2)
+    playOneRound(game)
+    const snapshot = game.snapshot
+    expect(snapshot.completedRounds).toBe(1)
+
+    const restored = Game.fromSnapshot({ id: game.id, name: game.name, board, snapshot })
+
+    expect(restored.id).toBe(game.id)
+    expect(restored.name).toBe(game.name)
+    expect(restored.board).toBe(board)
+    expect(restored.snapshot).toEqual(snapshot)
+  })
+
+  it('rebuilds a game its players can go on playing', () => {
+    const board = createBoard(EMPTY_MAP_LAYOUT)
+    const game = newGame(board, 2)
+    playOneRound(game)
+    for (const player of game.players) game.markUpgradeDone(player.id)._unsafeUnwrap()
+
+    const restored = Game.fromSnapshot({ id: game.id, name: game.name, board, snapshot: game.snapshot })
+
+    expect(restored.requirePhase('programming').isOk()).toBe(true)
+    for (const player of restored.players) {
+      expect(player.hand).toHaveLength(HAND_SIZE)
+      restored.submitProgram(player.id, player.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
+    }
+    expect(restored.requirePhase('activation').isOk()).toBe(true)
+  })
+
+  it('mints a new robot for every restored player', () => {
+    const board = createBoard(EMPTY_MAP_LAYOUT)
+    const game = newGame(board, 1)
+    const [original] = game.players
+
+    const restored = Game.fromSnapshot({ id: game.id, name: game.name, board, snapshot: game.snapshot })
+
+    const [player] = restored.players
+    expect(player!.id).toBe(original!.id)
+    expect(player!.robot.id).not.toBe(original!.robot.id)
+    expect(player!.robot.direction).toBe(original!.robot.direction)
+    expect(restored.getRobotPosition(player!.robot.id)).toEqual(game.getRobotPosition(original!.robot.id))
+  })
+})
+
 describe('Game.snapshot', () => {
   it('holds the same cards after a round as when they were dealt', () => {
-    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Snapshot game')
-    const red = addTestPlayer(game, 'red')
-    const blue = addTestPlayer(game, 'blue')
+    const game = newGame(createBoard(EMPTY_MAP_LAYOUT), 2)
 
     const dealt = game.snapshot
     expect(dealt.completedRounds).toBe(0)
-    expect(dealt.players.map((player) => player.playerId)).toEqual([red.id, blue.id])
-    for (const player of dealt.players) {
-      expect(player.hand).toHaveLength(HAND_SIZE)
-      expect(heldCardIds(player).size).toBe(DECK_INSTRUCTIONS.length)
-    }
+    expect(dealt.players.map((player) => player.playerId)).toEqual(game.players.map((player) => player.id))
+    for (const player of game.players) expect(player.hand).toHaveLength(HAND_SIZE)
+    for (const player of dealt.players) expect(heldCardIds(player).size).toBe(DECK_INSTRUCTIONS.length)
 
-    for (const player of [red, blue]) {
-      game.submitProgram(player.id, player.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
-    }
-    while (game.requirePhase('activation').isOk()) resolveRobotAction(game)
+    playOneRound(game)
 
     const played = game.snapshot
     expect(played.completedRounds).toBe(1)
@@ -33,11 +86,10 @@ describe('Game.snapshot', () => {
   })
 
   it('refuses to describe a game while cards sit in registers', () => {
-    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Snapshot game')
-    const red = addTestPlayer(game, 'red')
-    addTestPlayer(game, 'blue')
+    const game = newGame(createBoard(EMPTY_MAP_LAYOUT), 2)
+    const [red] = game.players
 
-    game.submitProgram(red.id, red.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
+    game.submitProgram(red!.id, red!.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
 
     expect(() => game.snapshot).toThrow(/registers/)
   })
