@@ -39,7 +39,7 @@ import {
   type Registers,
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import type { EnvironmentStepResult, RebootResult } from '@/domain/game/Game'
+import type { EnvironmentStepResult, RebootResult } from '@/domain/game/activation'
 import type { EnvironmentRobotState } from '@/domain/game/environment'
 import { ConveyorTile, EnergyTile, GearTile, LaserTile, RebootTile } from '@/domain/game/board/Tile'
 

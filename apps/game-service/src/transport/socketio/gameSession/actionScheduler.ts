@@ -1,6 +1,6 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
 import { GAME_PHASES, type Game, type GameProgress, type PlayerId } from '@/domain/game/index'
-import type { RebootResult, StartedAction } from '@/domain/game/Game'
+import { isObservable, type RebootResult, type StartedAction } from '@/domain/game/activation'
 import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/transport/socketio/presenters/gamePresenter'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { logError } from '@/logger'
@@ -101,13 +101,8 @@ export function createActionScheduler(
         const step = game.executeNextStep()
         if (step.type === 'robot') {
           io.to(publicRoom).emit('robot.actionResolved', presentRobotActionResolved(game.id, step.result))
-        } else if (step.type === 'environment') {
-          const result = presentEnvironmentStepResolved(game.id, step.result)
-          const changed = result.kind === 'CHECKPOINTS' ? result.checkpointProgress.length > 0
-            : result.kind === 'LASERS' ? true
-              : result.kind === 'ENERGY' ? result.energyCollected.length > 0
-                : result.robots.length > 0
-          if (changed) io.to(publicRoom).emit('environment.stepResolved', result)
+        } else if (step.type === 'environment' && isObservable(step.result)) {
+          io.to(publicRoom).emit('environment.stepResolved', presentEnvironmentStepResolved(game.id, step.result))
         }
         announceProgress(step.result, step.type === 'reboot' ? step.startedAction : undefined)
         scheduleNextAction()
