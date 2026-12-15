@@ -31,7 +31,7 @@ function excludeAbandoned<T extends string>(error: T): Exclude<T, 'GAME_ABANDONE
 function resolveActiveMember(context: SocketContext, socket: GameSocket, user: User) {
   const gameSession = context.membershipRegistry.getCurrentGame(user.userId)
   if (!gameSession) return err({ outcome: 'NOT_A_MEMBER' as const })
-  return gameSession.isMember(socket)
+  return gameSession.requireActiveSeat(user.userId, socket.id)
     .map((seat) => ({ gameSession, player: seat.player }))
     .mapErr(() => ({ outcome: 'NOT_A_MEMBER' as const }))
 }
@@ -107,8 +107,11 @@ export function handleLeaveGame(
       return gameSession ? ok(gameSession) : err({ outcome: 'GAME_NOT_FOUND' as const })
     },
     run: (gameSession, ack) => {
-      const result = gameSession.leave(socket)
+      const { userId } = socket.data.user
+      const rooms = gameSession.roomsFor(userId)
+      const result = gameSession.leave(userId, socket.id)
       if (result.isErr()) return ack({ outcome: 'GAME_NOT_FOUND' })
+      for (const room of rooms) void socket.leave(room)
       const departures = result.value
       for (const userId of departures.removedUserIds) context.membershipRegistry.clearActiveMembership(userId)
       ack({ outcome: 'LEFT' })

@@ -5,13 +5,13 @@ import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import { assemblyRoom, userRoom } from '@/transport/socketio/rooms'
-import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { Seats, type SessionHandlers } from '@/transport/socketio/seats'
 
 export const RECONNECT_GRACE_MS = 10_000
 
-export type ConnectedAssemblySeat = Readonly<{ seat: StoredSeat; socket: GameSocket }>
+export type ConnectedAssemblySeat = Readonly<{ seat: StoredSeat; connectionId: string }>
 
 export class AssemblySession {
   readonly storedGame: StoredGame
@@ -42,6 +42,10 @@ export class AssemblySession {
     return this.storedGame.id
   }
 
+  get room(): string {
+    return this.#room
+  }
+
   get ownerUserId(): string {
     return this.#ownerUserId
   }
@@ -50,8 +54,8 @@ export class AssemblySession {
     this.#handlers = handlers
   }
 
-  isMember(socket: GameSocket): Result<void, 'NOT_A_MEMBER'> {
-    return this.#seats.activeSeat(socket.data.user.userId, socket.id).map(() => undefined)
+  requireActiveSeat(userId: string, connectionId: string): Result<void, 'NOT_A_MEMBER'> {
+    return this.#seats.requireActiveSeat(userId, connectionId).map(() => undefined)
   }
 
   presenceOf(userId: string): SeatPresence {
@@ -66,11 +70,9 @@ export class AssemblySession {
     return this.#seats.isUnattended()
   }
 
-  attach(socket: GameSocket): Result<void, 'ALREADY_HAS_MEMBERSHIP' | 'INTERNAL_ERROR'> {
-    const { userId } = socket.data.user
-    return this.#seats.bind(userId, socket.id).map(({ reconnected }) => {
+  attach(userId: string, connectionId: string): Result<void, 'ALREADY_HAS_MEMBERSHIP' | 'INTERNAL_ERROR'> {
+    return this.#seats.bind(userId, connectionId).map(() => {
       if (this.presenceOf(this.#ownerUserId) === 'ABSENT') this.#ownerUserId = userId
-      if (reconnected) void socket.join(this.#room)
     })
   }
 
@@ -79,7 +81,7 @@ export class AssemblySession {
     for (const seat of this.storedGame.seats) {
       const socket = this.#seats.requireConnectionId(seat.userId)
         .andThen((connectionId) => requireSocket(this.#io, connectionId))
-      if (socket.isOk()) connected.push({ seat, socket: socket.value })
+      if (socket.isOk()) connected.push({ seat, connectionId: socket.value.id })
     }
     return connected
   }
@@ -88,19 +90,14 @@ export class AssemblySession {
     return this.storedGame.seats.filter((seat) => this.presenceOf(seat.userId) === 'ABSENT')
   }
 
-  leaveRoom(socket: GameSocket): void {
-    void socket.leave(this.#room)
+  markDisconnected(userId: string, connectionId: string): void {
+    if (this.requireActiveSeat(userId, connectionId).isErr()) return
+    this.#seats.connectionLost(userId)
   }
 
-  markDisconnected(socket: GameSocket): void {
-    if (this.isMember(socket).isErr()) return
-    this.#seats.connectionLost(socket.data.user.userId)
-  }
-
-  detach(socket: GameSocket): Result<void, 'NOT_A_MEMBER'> {
-    return this.isMember(socket).map(() => {
-      this.leaveRoom(socket)
-      this.#seats.steppedAway(socket.data.user.userId)
+  detach(userId: string, connectionId: string): Result<void, 'NOT_A_MEMBER'> {
+    return this.requireActiveSeat(userId, connectionId).map(() => {
+      this.#seats.steppedAway(userId)
     })
   }
 

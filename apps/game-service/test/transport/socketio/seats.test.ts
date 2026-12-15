@@ -17,10 +17,10 @@ function seatsFor(userId: string, connectionId: string | null): Seats<Occupant> 
 describe('Seats', () => {
   it('recognises an active seat only for the connection bound to it', () => {
     const seats = seatsFor('bence', 'connection-1')
-    expect(seats.activeSeat('bence', 'connection-1')._unsafeUnwrap().label).toBe('bence-label')
-    expect(seats.activeSeat('bence', 'connection-2')._unsafeUnwrapErr()).toBe('NOT_A_MEMBER')
-    expect(seats.activeSeat('nobody', 'connection-1')._unsafeUnwrapErr()).toBe('NOT_A_MEMBER')
-    expect(seatsFor('bence', null).activeSeat('bence', 'connection-1')._unsafeUnwrapErr()).toBe('NOT_A_MEMBER')
+    expect(seats.requireActiveSeat('bence', 'connection-1')._unsafeUnwrap().label).toBe('bence-label')
+    expect(seats.requireActiveSeat('bence', 'connection-2')._unsafeUnwrapErr()).toBe('NOT_A_MEMBER')
+    expect(seats.requireActiveSeat('nobody', 'connection-1')._unsafeUnwrapErr()).toBe('NOT_A_MEMBER')
+    expect(seatsFor('bence', null).requireActiveSeat('bence', 'connection-1')._unsafeUnwrapErr()).toBe('NOT_A_MEMBER')
   })
 
   it('separates a seat held by another connection from one that is free', () => {
@@ -34,20 +34,20 @@ describe('Seats', () => {
   it('binds a free seat and reports the occupant as returning', () => {
     const seats = seatsFor('bence', null)
     expect(seats.bind('bence', 'connection-2')._unsafeUnwrap().reconnected).toBe(true)
-    expect(seats.activeSeat('bence', 'connection-2').isOk()).toBe(true)
+    expect(seats.requireActiveSeat('bence', 'connection-2').isOk()).toBe(true)
     expect(seats.anyUnbound()).toBe(false)
   })
 
   it('reports no reconnection when the bound connection binds again', () => {
     const seats = seatsFor('bence', 'connection-1')
     expect(seats.bind('bence', 'connection-1')._unsafeUnwrap().reconnected).toBe(false)
-    expect(seats.activeSeat('bence', 'connection-1').isOk()).toBe(true)
+    expect(seats.requireActiveSeat('bence', 'connection-1').isOk()).toBe(true)
   })
 
   it('refuses a second connection and leaves the existing binding intact', () => {
     const seats = seatsFor('bence', 'connection-1')
     expect(seats.bind('bence', 'connection-2')._unsafeUnwrapErr()).toBe('ALREADY_HAS_MEMBERSHIP')
-    expect(seats.activeSeat('bence', 'connection-1').isOk()).toBe(true)
+    expect(seats.requireActiveSeat('bence', 'connection-1').isOk()).toBe(true)
   })
 
   it('refuses to bind a seat that has no occupant', () => {

@@ -1,6 +1,6 @@
 import type { GameInitialization, PublicGameState, RobotDesignId, User, VoteAction, Winner } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
-import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { GAME_PHASES, mergeProgress, NO_PROGRESS, type Game, type GameProgress, type Player, type PlayerId } from '@/domain/game/index'
 import type { GameRepository } from '@/infra/GameRepository'
 import {
@@ -22,7 +22,7 @@ type GameOccupant = { user: User; player: Player; colorHex: string; robotDesignI
 
 export type Seat = Seated<GameOccupant>
 
-export type SeatAssignment = GameOccupant & { socket: GameSocket }
+export type SeatAssignment = GameOccupant & { connectionId: string }
 
 type SessionChange = { removedUserIds: string[]; announce: () => void }
 
@@ -235,8 +235,8 @@ export class GameSession {
     }
   }
 
-  isMember(socket: GameSocket): Result<Seat, 'NOT_A_MEMBER'> {
-    return this.seats.activeSeat(socket.data.user.userId, socket.id)
+  requireActiveSeat(userId: string, connectionId: string): Result<Seat, 'NOT_A_MEMBER'> {
+    return this.seats.requireActiveSeat(userId, connectionId)
   }
 
   expireProgrammingIfDue(): Result<void, 'WRONG_PHASE'> {
@@ -292,9 +292,8 @@ export class GameSession {
     return this.seats.size
   }
 
-  reconnectIfRecovered(socket: GameSocket): void {
-    if (!socket.recovered) return
-    const bound = this.seats.bind(socket.data.user.userId, socket.id)
+  reconnect(userId: string, connectionId: string): void {
+    const bound = this.seats.bind(userId, connectionId)
     if (bound.isErr() || !bound.value.reconnected) return
     this.reviewAttendance()
     const announceResumed = this.resumeUnlessStillDisconnected()
@@ -304,8 +303,8 @@ export class GameSession {
     this.notifyReconnected(bound.value.seat.player)
   }
 
-  markDisconnected(socket: GameSocket): SessionChange | undefined {
-    const result = this.isMember(socket)
+  markDisconnected(userId: string, connectionId: string): SessionChange | undefined {
+    const result = this.requireActiveSeat(userId, connectionId)
     if (result.isErr()) return
     const seat = result.value
 
@@ -327,24 +326,22 @@ export class GameSession {
   }
 
   attach(assignments: readonly SeatAssignment[]): void {
-    for (const { socket, ...occupant } of assignments) this.seats.add({ ...occupant, connectionId: socket.id })
+    for (const assignment of assignments) this.seats.add(assignment)
     this.recorder.saveState()
     this.refreshProposals()
+  }
+
+  announceStarted(): void {
     const state = this.publicState()
-    for (const { socket, player } of assignments) {
-      void socket.join([this.publicRoom, this.playerRoom(player.id)])
+    for (const { player } of this.seats.values()) {
       this.io.to(this.playerRoom(player.id)).emit('game.started', {
         initialization: presentInitialization(this.game, player, state),
       })
     }
   }
 
-  leave(socket: GameSocket): Result<SessionChange, 'NOT_A_MEMBER'> {
-    return this.isMember(socket).map((seat) => {
-      void socket.leave(this.publicRoom)
-      void socket.leave(this.playerRoom(seat.player.id))
-      return this.refreshProposals(seat)
-    })
+  leave(userId: string, connectionId: string): Result<SessionChange, 'NOT_A_MEMBER'> {
+    return this.requireActiveSeat(userId, connectionId).map((seat) => this.refreshProposals(seat))
   }
 
   private removeSeats(seats: Seat[], shouldPublishVotes: boolean): SessionChange {
@@ -380,18 +377,15 @@ export class GameSession {
     return { removedUserIds: seats.map(({ user }) => user.userId), announce }
   }
 
-  reattach(socket: GameSocket): Result<ReattachedMembership, 'ALREADY_HAS_MEMBERSHIP' | 'INTERNAL_ERROR'> {
-    const { userId } = socket.data.user
-    const bound = this.seats.bind(userId, socket.id)
+  reattach(userId: string, connectionId: string): Result<ReattachedMembership, 'ALREADY_HAS_MEMBERSHIP' | 'INTERNAL_ERROR'> {
+    const bound = this.seats.bind(userId, connectionId)
     if (bound.isErr()) return err(bound.error)
     const { seat, reconnected } = bound.value
     this.reviewAttendance()
 
-    const previousRooms = new Set(socket.rooms)
     const previousBallots = this.ballots
     const wasPaused = this.game.paused
     try {
-      void socket.join([this.publicRoom, this.playerRoom(seat.player.id)])
       const announceResumed = this.resumeUnlessStillDisconnected()
       const votes = reconnected ? this.refreshProposals() : undefined
       const initialization = presentInitialization(this.game, seat.player, this.publicState())
@@ -404,9 +398,6 @@ export class GameSession {
         },
       })
     } catch (error) {
-      for (const room of [this.publicRoom, this.playerRoom(seat.player.id)]) {
-        if (!previousRooms.has(room)) void socket.leave(room)
-      }
       logError('Failed to reattach game membership', error, { command: 'membership.get', gameId: this.game.id })
       this.ballots = previousBallots
       if (reconnected) this.seats.connectionLost(userId)

@@ -207,7 +207,8 @@ describe('public registers over Socket.IO', () => {
     events.length = 0
     // Session routing selects the caller's own game; the per-session membership guard rejects a foreign socket directly.
     const foreignGame = contexts.mock.results[0].value as gameSessionModule.GameSession
-    expect(foreignGame.isMember(server.sockets.sockets.get(outsider.id!)!).isErr()).toBe(true)
+    const outsiderSocket = server.sockets.sockets.get(outsider.id!)!
+    expect(foreignGame.requireActiveSeat(outsiderSocket.data.user.userId, outsiderSocket.id).isErr()).toBe(true)
     expect(await raw(outsider, update(other))).toEqual({ outcome: 'ACCEPTED' })
     expect((await snapshot(outsider)).state.players[0].registers).toEqual([
       { status: 'HIDDEN' }, { status: 'EMPTY' }, { status: 'HIDDEN' },

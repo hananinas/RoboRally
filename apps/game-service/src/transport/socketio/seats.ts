@@ -50,7 +50,7 @@ export class Seats<T extends { user: User }> {
   }
 
   /** The seat, but only when this connection is the one bound to it. */
-  activeSeat(userId: string, connectionId: string): Result<Seated<T>, 'NOT_A_MEMBER'> {
+  requireActiveSeat(userId: string, connectionId: string): Result<Seated<T>, 'NOT_A_MEMBER'> {
     const seat = this.byUserId.get(userId)
     return seat?.connectionId === connectionId ? ok(seat) : err('NOT_A_MEMBER')
   }

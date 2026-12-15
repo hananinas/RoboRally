@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import type { StoredGame } from '@/infra/GameRepository'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import { AssemblySession, RECONNECT_GRACE_MS } from '@/transport/socketio/AssemblySession'
-import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { EMPTY_MAP_ID } from '../../fixtures/boardLayouts.ts'
 import { createTestSocketServer } from '../../gameServerTestHelper.ts'
@@ -33,17 +33,6 @@ const STORED_GAME: StoredGame = {
   completedRounds: 4,
   seats: [storedSeat('user-red', 2), storedSeat('user-blue', 1)],
   energyCubes: [],
-}
-
-function socketFor(userId: string, connectionId: string) {
-  const join = vi.fn()
-  const socket = {
-    id: connectionId,
-    data: { user: { userId, username: `name-${userId}` } },
-    join,
-    leave: vi.fn(),
-  } as unknown as GameSocket
-  return { socket, join }
 }
 
 describe('AssemblySession', () => {
@@ -83,58 +72,48 @@ describe('AssemblySession', () => {
     ])
   })
 
-  it('binds a stored seat to a connection and joins its room', () => {
-    const { socket, join } = socketFor('user-red', 'connection-red')
+  it('binds a stored seat to a connection', () => {
+    expect(session.attach('user-red', 'connection-red')._unsafeUnwrap()).toBeUndefined()
 
-    expect(session.attach(socket)._unsafeUnwrap()).toBeUndefined()
-
-    expect(join).toHaveBeenCalledOnce()
     expect(session.presenceOf('user-red')).toBe('CONNECTED')
-    expect(session.isMember(socket).isOk()).toBe(true)
+    expect(session.requireActiveSeat('user-red', 'connection-red').isOk()).toBe(true)
   })
 
   it('refuses a second connection of a member who already holds their seat', () => {
-    session.attach(socketFor('user-red', 'connection-red').socket)._unsafeUnwrap()
+    session.attach('user-red', 'connection-red')._unsafeUnwrap()
 
-    const { socket: second } = socketFor('user-red', 'connection-red-tab-2')
-
-    expect(session.attach(second)._unsafeUnwrapErr()).toBe('ALREADY_HAS_MEMBERSHIP')
-    expect(session.isMember(second).isErr()).toBe(true)
+    expect(session.attach('user-red', 'connection-red-tab-2')._unsafeUnwrapErr()).toBe('ALREADY_HAS_MEMBERSHIP')
+    expect(session.requireActiveSeat('user-red', 'connection-red-tab-2').isErr()).toBe(true)
   })
 
   it('refuses a user who holds no stored seat', () => {
-    const { socket } = socketFor('user-green', 'connection-green')
-
-    expect(session.attach(socket)._unsafeUnwrapErr()).toBe('INTERNAL_ERROR')
+    expect(session.attach('user-green', 'connection-green')._unsafeUnwrapErr()).toBe('INTERNAL_ERROR')
     expect(session.presenceOf('user-green')).toBe('ABSENT')
   })
 
   it('frees the seat when a member disconnects, keeping them on the roster', () => {
-    const { socket } = socketFor('user-red', 'connection-red')
-    session.attach(socket)._unsafeUnwrap()
+    session.attach('user-red', 'connection-red')._unsafeUnwrap()
 
-    session.markDisconnected(socket)
+    session.markDisconnected('user-red', 'connection-red')
 
     expect(session.presenceOf('user-red')).toBe('RECONNECTING')
     expect(presentAssembly(session).seats.map((seat) => seat.userId)).toEqual(['user-red', 'user-blue'])
   })
 
   it('keeps a disconnected owner while their seat is still being kept', () => {
-    const { socket: owner } = socketFor('user-red', 'connection-red')
-    session.attach(owner)._unsafeUnwrap()
-    session.attach(socketFor('user-blue', 'connection-blue').socket)._unsafeUnwrap()
+    session.attach('user-red', 'connection-red')._unsafeUnwrap()
+    session.attach('user-blue', 'connection-blue')._unsafeUnwrap()
 
-    session.markDisconnected(owner)
+    session.markDisconnected('user-red', 'connection-red')
 
     expect(session.ownerUserId).toBe('user-red')
     expect(session.anyReconnecting()).toBe(true)
   })
 
   it('hands ownership on once it stops waiting for the owner', () => {
-    const { socket: owner } = socketFor('user-red', 'connection-red')
-    session.attach(owner)._unsafeUnwrap()
-    session.attach(socketFor('user-blue', 'connection-blue').socket)._unsafeUnwrap()
-    session.markDisconnected(owner)
+    session.attach('user-red', 'connection-red')._unsafeUnwrap()
+    session.attach('user-blue', 'connection-blue')._unsafeUnwrap()
+    session.markDisconnected('user-red', 'connection-red')
 
     vi.advanceTimersByTime(RECONNECT_GRACE_MS)
 
@@ -144,12 +123,11 @@ describe('AssemblySession', () => {
   })
 
   it('stops waiting for a member who comes back in time', () => {
-    const { socket } = socketFor('user-red', 'connection-red')
-    session.attach(socket)._unsafeUnwrap()
-    session.markDisconnected(socket)
+    session.attach('user-red', 'connection-red')._unsafeUnwrap()
+    session.markDisconnected('user-red', 'connection-red')
 
     vi.advanceTimersByTime(RECONNECT_GRACE_MS / 2)
-    session.attach(socket)._unsafeUnwrap()
+    session.attach('user-red', 'connection-red')._unsafeUnwrap()
     vi.advanceTimersByTime(RECONNECT_GRACE_MS)
 
     expect(session.presenceOf('user-red')).toBe('CONNECTED')
@@ -157,9 +135,8 @@ describe('AssemblySession', () => {
   })
 
   it('asks to be closed once it stops waiting for the last member', () => {
-    const { socket } = socketFor('user-red', 'connection-red')
-    session.attach(socket)._unsafeUnwrap()
-    session.markDisconnected(socket)
+    session.attach('user-red', 'connection-red')._unsafeUnwrap()
+    session.markDisconnected('user-red', 'connection-red')
 
     vi.advanceTimersByTime(RECONNECT_GRACE_MS - 1)
     expect(closed).not.toHaveBeenCalled()
@@ -170,11 +147,10 @@ describe('AssemblySession', () => {
   })
 
   it('does not ask to be closed while another member is still connected', () => {
-    const { socket: red } = socketFor('user-red', 'connection-red')
-    session.attach(red)._unsafeUnwrap()
-    session.attach(socketFor('user-blue', 'connection-blue').socket)._unsafeUnwrap()
+    session.attach('user-red', 'connection-red')._unsafeUnwrap()
+    session.attach('user-blue', 'connection-blue')._unsafeUnwrap()
 
-    session.markDisconnected(red)
+    session.markDisconnected('user-red', 'connection-red')
     vi.advanceTimersByTime(RECONNECT_GRACE_MS)
 
     expect(session.isUnattended()).toBe(false)
@@ -182,12 +158,11 @@ describe('AssemblySession', () => {
   })
 
   it('takes ownership for a member who attaches while the owner is absent', () => {
-    const { socket: owner } = socketFor('user-red', 'connection-red')
-    session.attach(owner)._unsafeUnwrap()
-    session.markDisconnected(owner)
+    session.attach('user-red', 'connection-red')._unsafeUnwrap()
+    session.markDisconnected('user-red', 'connection-red')
     vi.advanceTimersByTime(RECONNECT_GRACE_MS)
 
-    session.attach(socketFor('user-blue', 'connection-blue').socket)._unsafeUnwrap()
+    session.attach('user-blue', 'connection-blue')._unsafeUnwrap()
 
     expect(session.ownerUserId).toBe('user-blue')
   })

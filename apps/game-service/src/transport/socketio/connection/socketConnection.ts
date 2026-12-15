@@ -52,10 +52,11 @@ export function validateSocketSession(context: SocketContext, socket: GameSocket
 
 export function recoverSocketSession(context: SocketContext, socket: GameSocket): void {
   void socket.join(userRoom(socket.data.user.userId))
+  if (!socket.recovered) return
   const gameSession = context.membershipRegistry.getCurrentGame(socket.data.user.userId)
   if (!gameSession) return
   try {
-    gameSession.reconnectIfRecovered(socket)
+    gameSession.reconnect(socket.data.user.userId, socket.id)
   } catch (error) {
     logError('Failed to recover socket session', error, {
       userId: socket.data.user.userId, gameId: gameSession.game.id,

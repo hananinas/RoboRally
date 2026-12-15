@@ -2,7 +2,7 @@ import { PROGRAMMING_DURATION_MS } from '@robo-rally/game-events'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { createBoard } from '@/domain/game/index'
 import { createStandardTestGame } from '../../../fixtures.ts'
-import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { GameSession, UNATTENDED_GRACE_MS } from '@/transport/socketio/gameSession/GameSession'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_ID } from '../../../fixtures/boardLayouts.ts'
 import { createTestSocketServer } from '../../../gameServerTestHelper.ts'
@@ -28,41 +28,31 @@ describe('GameSession with nobody connected', () => {
     vi.useRealTimers()
   })
 
-  function socketFor(index: number): GameSocket {
-    return {
-      id: `connection-${index}`,
-      data: { user: { userId: `user-${index}`, username: `Player ${index}` } },
-      rooms: new Set<string>(),
-      join: vi.fn(),
-      leave: vi.fn(),
-    } as unknown as GameSocket
-  }
-
-  function seatTwo(): readonly GameSocket[] {
-    const sockets = [socketFor(0), socketFor(1)]
-    session.attach(sockets.map((socket, index) => ({
-      user: socket.data.user,
+  function seatTwo(): readonly { userId: string; connectionId: string }[] {
+    const seated = [0, 1].map((index) => ({ userId: `user-${index}`, connectionId: `connection-${index}` }))
+    session.attach(seated.map(({ userId, connectionId }, index) => ({
+      user: { userId, username: `Player ${index}` },
       player: session.game.players[index]!,
       robotDesignId: 'tank',
       colorHex: '#e55f5f',
-      socket,
+      connectionId,
     })))
-    return sockets
+    return seated
   }
 
   it('stays in memory while anyone is still connected', () => {
     const [first] = seatTwo()
 
-    session.markDisconnected(first)
+    session.markDisconnected(first!.userId, first!.connectionId)
     vi.advanceTimersByTime(UNATTENDED_GRACE_MS)
 
     expect(close).not.toHaveBeenCalled()
   })
 
   it('asks to be closed once every seat has lost its connection', () => {
-    const sockets = seatTwo()
+    const seated = seatTwo()
 
-    for (const socket of sockets) session.markDisconnected(socket)
+    for (const { userId, connectionId } of seated) session.markDisconnected(userId, connectionId)
 
     vi.advanceTimersByTime(UNATTENDED_GRACE_MS - 1)
     expect(close).not.toHaveBeenCalled()
@@ -71,19 +61,19 @@ describe('GameSession with nobody connected', () => {
   })
 
   it('stops asking when a player comes back before the deadline', () => {
-    const sockets = seatTwo()
-    for (const socket of sockets) session.markDisconnected(socket)
+    const seated = seatTwo()
+    for (const { userId, connectionId } of seated) session.markDisconnected(userId, connectionId)
 
     vi.advanceTimersByTime(UNATTENDED_GRACE_MS / 2)
-    session.reattach(sockets[0]!)._unsafeUnwrap()
+    session.reattach(seated[0]!.userId, seated[0]!.connectionId)._unsafeUnwrap()
     vi.advanceTimersByTime(UNATTENDED_GRACE_MS)
 
     expect(close).not.toHaveBeenCalled()
   })
 
   it('cannot fire into a game that has been disposed', () => {
-    const sockets = seatTwo()
-    for (const socket of sockets) session.markDisconnected(socket)
+    const seated = seatTwo()
+    for (const { userId, connectionId } of seated) session.markDisconnected(userId, connectionId)
 
     session.dispose()
     vi.advanceTimersByTime(UNATTENDED_GRACE_MS)
@@ -115,7 +105,7 @@ describe('GameSession at the programming deadline', () => {
       player,
       robotDesignId: 'tank',
       colorHex: '#e55f5f',
-      socket: { id: `connection-${index}`, join: vi.fn() } as unknown as GameSocket,
+      connectionId: `connection-${index}`,
     })))
     const [submitter, waiter] = seated.map(({ player }) => player)
     session.game.submitProgram(submitter.id, submitter.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
