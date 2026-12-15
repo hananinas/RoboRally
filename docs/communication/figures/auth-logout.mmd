@@ -5,7 +5,7 @@ sequenceDiagram
     participant Login as Login app
     participant Hydra
 
-    Browser->>Server: GET /auth/logout
+    Browser->>Server: GET /api/auth/logout
     Note over Server: Destroy server-side session
     Server-->>Browser: Clear session cookie, redirect to Hydra's end-session endpoint
     Browser->>Hydra: End-session request

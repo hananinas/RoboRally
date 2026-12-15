@@ -308,14 +308,14 @@ const httpServer = createServer(async (request, response) => {
     send(200, { ready: true })
     return
   }
-  if (url.pathname === '/robots') {
+  if (url.pathname === '/api/robot-designs') {
     send(200, [
       { id: 'fork-clamp', name: 'Fork Clamp', sprite: robotSheet('0 0 84 84', '<rect x="22" y="28" width="40" height="38" rx="4" fill="var(--robot-colour)" />'), previewSize: 150, retired: false },
       { id: 'tank', name: 'Tank', sprite: robotSheet('0 0 57 87', '<rect x="16" y="35" width="26" height="41" rx="3" fill="var(--robot-colour)" />'), previewSize: 175, retired: false },
     ])
     return
   }
-  if (url.pathname === '/colors') {
+  if (url.pathname === '/api/colors') {
     send(200, [
       { hex: '#4d8deb', name: 'Blue' },
       { hex: '#4caf70', name: 'Green' },
@@ -326,14 +326,20 @@ const httpServer = createServer(async (request, response) => {
     ])
     return
   }
-  if (url.pathname === '/maps') {
+  if (url.pathname === '/api/maps') {
     send(200, [
-      { id: EMPTY_MAP_ID, name: 'Empty Map', difficulty: 'Beginner', gameLength: 'Short', width: 21, height: 15 },
-      { id: TEST_MAP_ID, name: 'Test Map', difficulty: 'Beginner', gameLength: 'Medium', width: 16, height: 15 },
+      {
+        id: EMPTY_MAP_ID, name: 'Empty Map', difficulty: 'Beginner', gameLength: 'Short',
+        width: 21, height: 15, checkpointCount: 2, retired: false,
+      },
+      {
+        id: TEST_MAP_ID, name: 'Test Map', difficulty: 'Beginner', gameLength: 'Medium',
+        width: 16, height: 15, checkpointCount: 2, retired: false,
+      },
     ])
     return
   }
-  const icon = /^\/maps\/([^/]+)\/icon$/.exec(url.pathname)
+  const icon = /^\/api\/maps\/([^/]+)\/icon$/.exec(url.pathname)
   if (icon) {
     const svg = mapSvg[icon[1]]
     if (!svg) {
@@ -407,10 +413,9 @@ io.on('connection', (socket) => {
     { id: TEST_MAP_ID, name: 'Test Map' },
   ]
   const lobbyState = (mapId = maps[1]!.id, lobbyName = 'Lobby 1'): LobbyState => {
-    const map = maps.find((candidate) => candidate.id === mapId) ?? maps[1]!
     return {
-      lobbyId: GAME_ID, name: lobbyName, map, ownerUserId: user.userId,
-      playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'fork-clamp', colorHex: '#4d8deb', connected: true }],
+      lobbyId: GAME_ID, name: lobbyName, mapId, ownerUserId: user.userId,
+      playerCount: 1, maxPlayers: 6, players: [{ ...user, robotDesignId: 'fork-clamp', colorHex: '#4d8deb', connected: true }],
     }
   }
   socket.on('clock.get', (_, acknowledge) => {
@@ -441,7 +446,7 @@ io.on('connection', (socket) => {
     lobby = {
       ...lobby,
       players: lobby.players.map((player) => player.userId === user.userId
-        ? { ...player, robotSpriteId: payload.robotSpriteId } : player),
+        ? { ...player, robotDesignId: payload.robotDesignId } : player),
     }
     acknowledge({ outcome: 'ROBOT_SELECTED', lobby })
   })
@@ -454,7 +459,7 @@ io.on('connection', (socket) => {
     if (fixture.startOutcome !== 'STARTED') return acknowledge({ outcome: fixture.startOutcome })
     fixture.started = true
     const respond = () => {
-      socket.emit('game.started', { lobbyId: GAME_ID, initialization: initialization() })
+      socket.emit('game.started', { initialization: initialization() })
       acknowledge({ outcome: 'STARTED', gameId: GAME_ID })
     }
     if (fixture.deferStart) fixture.pendingStarts.push({ socket, respond })

@@ -1,17 +1,13 @@
-import type { LobbyState, LobbySummary, MapReference } from '@robo-rally/game-events'
+import type { LobbyState, LobbySummary } from '@robo-rally/game-events'
 import { Lobby } from '@/domain/lobby/Lobby'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import type { LobbySession } from '@/transport/socketio/LobbySession'
-
-function presentMap(map: CatalogMap): MapReference {
-  return { id: map.id, name: map.name }
-}
 
 export function presentLobbySummary(lobby: Lobby, map: CatalogMap): LobbySummary {
   return {
     lobbyId: lobby.lobbyId,
     name: lobby.name,
-    map: presentMap(map),
+    mapId: map.id,
     playerCount: lobby.size,
     maxPlayers: lobby.maxPlayers,
   }
@@ -22,10 +18,10 @@ export function presentLobby(lobbySession: LobbySession): LobbyState {
   return {
     ...presentLobbySummary(lobby, map),
     ownerUserId: lobby.ownerUserId,
-    players: lobby.members.map(({ user, robotSpriteId, colorHex }) => ({
+    players: lobby.members.map(({ user, robotDesignId, colorHex }) => ({
       userId: user.userId,
       username: user.username,
-      robotSpriteId,
+      robotDesignId,
       colorHex,
       connected: lobbySession.isConnected(user.userId),
     })),

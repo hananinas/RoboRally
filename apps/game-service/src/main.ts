@@ -1,19 +1,22 @@
 import { createServer } from 'node:http'
 import express from 'express'
-import { parseAppConfig } from '@/config'
+import { API_ROOT, parseAppConfig } from '@/config'
 import { createGameSocketServer } from '@/transport/socketio/gameServer'
 import { createAuthRoutes } from '@/transport/http/authRoutes'
 import { createColorRoutes } from '@/transport/http/colorRoutes'
+import { createGameRoutes } from '@/transport/http/gameRoutes'
 import { createMapRoutes } from '@/transport/http/mapRoutes'
+import { createNotFoundRoutes } from '@/transport/http/notFoundRoutes'
 import { createColorRepository } from '@/infra/ColorRepository'
-import { createRobotRepository } from '@/infra/RobotRepository'
-import { createRobotRoutes } from '@/transport/http/robotRoutes'
+import { createRobotDesignRepository } from '@/infra/RobotDesignRepository'
+import { createRobotDesignRoutes } from '@/transport/http/robotDesignRoutes'
 import { createSessionStore } from '@/auth/sessionStore'
 import { createOidcClient } from '@/infra/oidcClient'
 import { openDatabase } from '@/infra/database'
 import { createGameRepository } from '@/infra/GameRepository'
 import { createMapRepository } from '@/infra/MapRepository'
 import { MapCatalog } from '@/maps/MapCatalog'
+import { MembershipRegistry } from '@/membership/MembershipRegistry'
 import { logError } from '@/logger'
 
 process.on('uncaughtExceptionMonitor', (error, origin) => {
@@ -26,30 +29,35 @@ const oidcClient = await createOidcClient(config.oidc)
 const sessionStore = createSessionStore({ oidcClient, refreshBufferSeconds: config.oidc.refreshBufferSeconds })
 const httpServer = createServer()
 const database = openDatabase(config.gameDataDir)
-const catalog = MapCatalog.load(createMapRepository(database))
-const colors = createColorRepository(database)
-const robots = createRobotRepository(database)
+const mapCatalog = MapCatalog.load(createMapRepository(database))
+const colorRepository = createColorRepository(database)
+const robotDesignRepository = createRobotDesignRepository(database)
+const gameRepository = createGameRepository(database)
+const membershipRegistry = new MembershipRegistry()
 
 const httpApp = express()
-httpApp.use(createAuthRoutes({
+httpApp.use(API_ROOT, createAuthRoutes({
   oidcClient,
   sessionStore,
   kratosSettingsUrl: config.kratosSettingsUrl,
   refreshTokenTtlSeconds: config.refreshTokenTtlSeconds,
 }))
-httpApp.use(createMapRoutes(catalog))
-httpApp.use(createColorRoutes(colors))
-httpApp.use(createRobotRoutes(robots))
+httpApp.use(API_ROOT, createMapRoutes(mapCatalog))
+httpApp.use(API_ROOT, createColorRoutes(colorRepository))
+httpApp.use(API_ROOT, createRobotDesignRoutes(robotDesignRepository))
+httpApp.use(API_ROOT, createGameRoutes({ gameLibrary: gameRepository, sessionStore, membershipRegistry }))
+httpApp.use(API_ROOT, createNotFoundRoutes())
 httpServer.on('request', httpApp)
 
-const io = createGameSocketServer(
+const io = createGameSocketServer({
   httpServer,
   sessionStore,
-  createGameRepository(database),
-  catalog,
-  colors,
-  robots,
-)
+  membershipRegistry,
+  gameRepository,
+  mapCatalog,
+  colorRepository,
+  robotDesignRepository,
+})
 
 httpServer.listen(config.port, host, () => {
   console.log(`Game Service listening at http://${host}:${config.port}`)

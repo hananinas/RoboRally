@@ -4,17 +4,17 @@ import { describe, expect, it } from 'vitest'
 import { Direction, EmptyTile, Card } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
 import { Integer } from '@/numbers'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
 function createGame(deck: Card[]) {
   const board = createTestBoard(createEmptyTileGrid(3, 3), { x: Integer(0), y: Integer(0), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(2) })
-  const placement = createTestPlacement({ x: Integer(1), y: Integer(1) }, {
+  const placement = createTestPlayerSnapshot({ x: Integer(1), y: Integer(1) }, {
     id: 'robot-1', direction: Direction.EAST, deck: new Deck(deck),
   })
-  const { player } = placement
-  const robot = player.robot
-  const game = createTestGame({ board, players: [placement], deck: instructionsOf(deck) })
-  return { board, robot, player, game }
+  const game = createTestGame({ board, players: [placement] })
+  const [player] = game.players
+  const robot = player!.robot
+  return { board, robot, player: player!, game }
 }
 
 describe('Game activation loop', () => {
@@ -95,8 +95,8 @@ describe('Game activation loop', () => {
     const result = resolveRobotAction(game)
 
     expect(result.action.position).toEqual({ x: 1, y: 0 })
-    expect(game.getRobotPosition('robot-1')).toEqual({ x: 1, y: 0 })
-    expect(result.action.card).toBe(deck[1])
+    expect(game.getRobotPosition(player.robot.id)).toEqual({ x: 1, y: 0 })
+    expect(result.action.card.id).toBe(deck[1].id)
     expect(result.action.direction).toBe(Direction.NORTH)
     expect(resolveRobotAction(game).action.direction).toBe(Direction.WEST)
   })
@@ -109,16 +109,16 @@ describe('Game activation loop', () => {
     const result = resolveRobotAction(game)
 
     expect(result.action.position).toEqual({ x: 2, y: 1 })
-    expect(game.getRobotPosition('robot-1')).toEqual({ x: 2, y: 1 })
+    expect(game.getRobotPosition(player.robot.id)).toEqual({ x: 2, y: 1 })
   })
 })
 
 function resolveCard(instruction: Instruction, direction: Direction, tiles: EmptyTile[][]) {
   const board = createTestBoard(tiles, { x: Integer(3), y: Integer(0), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(0) })
   const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, instruction))
-  const placement = createTestPlacement({ x: Integer(3), y: Integer(3) }, { direction, deck: new Deck(cards) })
-  const { player } = placement
-  const game = createTestGame({ board, players: [placement], deck: instructionsOf(cards) })
+  const placement = createTestPlayerSnapshot({ x: Integer(3), y: Integer(3) }, { direction, deck: new Deck(cards) })
+  const game = createTestGame({ board, players: [placement] })
+  const player = game.players[0]!
   game.submitProgram(player.id, cards.map((card) => card.id))
   return resolveRobotAction(game).action
 }

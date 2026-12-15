@@ -12,7 +12,7 @@ test('opponents expose only public registers on hover and keyboard focus', async
   await expect(panel.getByRole('group', { name: /^Noor,/ })).toHaveAccessibleName(/Reconnecting/)
   await expect(page.getByRole('heading', { name: 'Noor has disconnected' })).toBeVisible()
   await game.control({ type: 'connection-changed', payload: { gameId: GAME_ID, playerId: NOOR_ID, connected: true, paused: false } })
-  await expect(page.locator('.disconnect-overlay')).toHaveCount(0)
+  await expect(page.locator('.game-scrim')).toHaveCount(0)
   const ada = panel.getByRole('group', { name: /^Ada,/ })
   const readyPlayer = panel.getByRole('group', { name: /^Mikkel,/ })
   await expect(ada).not.toHaveAttribute('data-registers-locked')

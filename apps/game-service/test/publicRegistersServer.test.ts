@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type {
   CardsDealt, ClientToServerEvents, GameInitialization, RegistersChanged,
   RobotActionResolved, ServerToClientEvents,
@@ -9,14 +7,11 @@ import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import * as actionScheduler from '@/transport/socketio/gameSession/actionScheduler'
 import type { Game } from '@/domain/game/Game'
-import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
-import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
-import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
-import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import { startTestSocketServer } from './gameServerTestHelper.ts'
 import { EMPTY_MAP_ID, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession'
-import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -36,11 +31,7 @@ describe('public registers over Socket.IO', () => {
   beforeEach(async () => {
     clients = []
     contexts = vi.spyOn(gameSessionModule, 'GameSession')
-    const http = createServer()
-    sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository(), fakeRobotRepository())
-    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
-    url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
+    ;({ server, sessionStore, url } = await startTestSocketServer())
   })
 
   afterEach(async () => {
@@ -109,37 +100,27 @@ describe('public registers over Socket.IO', () => {
     await closed
   }
 
-  it('finalizes saved selections at the deadline while paused and restores them on reconnect', async () => {
+  it('pauses on a disconnect and restores the saved selections when that player returns', async () => {
     const first = await connect('First')
     const second = await connect('Second')
     const [a, b] = await start([first, second])
-    const ctx = contexts.mock.results[0].value as gameSessionModule.GameSession
-    vi.spyOn(ctx.actionScheduler, 'scheduleNextAction').mockImplementation(() => {})
-    let now = Date.now()
-    vi.spyOn(Date, 'now').mockImplementation(() => now)
     await raw(second, update(b, [null, 8, null, 0, null]))
     expect(await first.emitWithAck('program.submit', program(a))).toEqual({ outcome: 'ACCEPTED' })
-    expect(ctx.programmingTimer.state()).toEqual({ status: 'RUNNING', deadline: now + 30_000 })
-    await disconnect(second)
-    await snapshot(first)
-    const events: string[] = []
-    first.onAny((name) => events.push(name))
 
-    now += 30_000
-    expect(ctx.programmingTimer.expireIfDue()).toBe(true)
-    now -= 30_000
-    const closed = await snapshot(first)
-    expect(closed.state).toMatchObject({ paused: true, phase: 'PROGRAMMING', programmingTimer: { status: 'CLOSED' } })
-    expect(events).toEqual(['game.registersChanged', 'program.submitted', 'program.timerChanged'])
+    await disconnect(second)
+
+    const paused = await snapshot(first)
+    expect(paused.state).toMatchObject({ paused: true, phase: 'PROGRAMMING' })
+    expect(paused.state.players.find(({ username }) => username === 'Second')).toMatchObject({
+      connected: false, programSubmitted: false,
+    })
 
     const restored = await snapshot(await connect('Second'))
-    expect(restored.program).toEqual([b.hand[1], b.hand[8], b.hand[2], b.hand[0], b.hand[3]])
-    expect(restored.programSubmitted).toBe(true)
+    expect(restored.program).toEqual([null, b.hand[8], null, b.hand[0], null])
+    expect(restored.programSubmitted).toBe(false)
     expect(restored.state.paused).toBe(false)
-    expect(restored.state.phase).toBe('EXECUTING')
-    expect(restored.state.serverTime).toBe(now)
-    expect(ctx.game.players.every((player) => player.hand.length === 0)).toBe(true)
-    expect(await first.emitWithAck('program.submit', program(a))).toEqual({ outcome: 'WRONG_PHASE' })
+    expect(restored.state.phase).toBe('PROGRAMMING')
+    expect(await first.emitWithAck('program.submit', program(a))).toEqual({ outcome: 'ALREADY_SUBMITTED' })
   })
 
   it('initializes empty slots, broadcasts status-only occupancy to every member, and isolates another lobby', async () => {

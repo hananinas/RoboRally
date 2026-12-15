@@ -32,7 +32,7 @@ test('two players wait for owner Start, play a round, and leave for the lobby br
     await other.getByRole('button', { name: 'Leave game', exact: true }).click()
     await expect(other.getByRole('button', { name: 'Create lobby', exact: true })).toBeVisible()
     await expect.poll(() => robotIds(page)).toHaveLength(1)
-    await expect(page.locator('.disconnect-overlay')).toHaveCount(0)
+    await expect(page.locator('.game-scrim')).toHaveCount(0)
     await createLobby(other)
     await other.getByRole('button', { name: 'Start', exact: true }).click()
     await expect.poll(() => robotIds(other)).toHaveLength(1)
@@ -62,7 +62,7 @@ test('the owner keeps their seat and robot on reload and every client sees that 
 
     for (const client of [page, other]) {
       await expect(client.getByRole('main', { name: 'Game board' })).toBeVisible()
-      await expect(client.locator('svg[data-robot-sprite-id="fork-clamp"]')).toHaveCount(8)
+      await expect(client.locator('svg[data-robot-design-id="fork-clamp"]')).toHaveCount(8)
     }
   } finally {
     await context.close()

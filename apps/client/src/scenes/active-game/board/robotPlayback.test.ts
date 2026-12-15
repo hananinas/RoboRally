@@ -9,6 +9,7 @@ import {
   playbackPhases,
   robotPlaybackReducer,
   type ResolvedRobotAction,
+  type Robot,
   type RobotPlaybackState,
 } from './robotPlayback.ts'
 
@@ -204,6 +205,9 @@ describe('reboot playback', () => {
   })
   const startAt = (positions: Record<string, ResolvedRobotAction['position']>) =>
     (robotId: string) => positions[robotId]
+  // Playback reads the position; the design and colour are only here to make a robot.
+  const robotAt = (robotId: string, position: Robot['position'], colour = '#E55F5F'): Robot =>
+    ({ robotId, robotDesignId: 'tank', colour, position })
 
   it('builds no phases when the server reports no reboot', () => {
     expect(playbackPhases(move('MOVE_2', { ...start, coordinate: { x: 2, y: 1 } }), startAt({ red: start }))).toEqual([])
@@ -318,8 +322,8 @@ describe('reboot playback', () => {
 
   it('clears a pad in the pusher’s path before the pushed robot reappears', () => {
     const robots = [
-      { robotId: 'red', robotSpriteId: 'tank' as const, colour: '#E55F5F', position: pusherStart },
-      { robotId: 'blue', robotSpriteId: 'tank' as const, colour: '#5F8FE5', position: pushedStart },
+      robotAt('red', pusherStart),
+      robotAt('blue', pushedStart, '#5F8FE5'),
     ]
     let state = robotPlaybackReducer(createRobotPlaybackState(robots), { type: 'enqueue', action: pushIntoPit, board })
     const shown = () => state.robots.map(({ robotId, phase, position }) => `${robotId}:${phase ?? '-'}@${at(position.coordinate)}`)
@@ -346,7 +350,7 @@ describe('reboot playback', () => {
   })
 
   it('plays the move, fall and respawn before the action completes', () => {
-    const robots = [{ robotId: 'red', robotSpriteId: 'tank' as const, colour: '#E55F5F', position: start }, DEMO_ROBOTS[0]]
+    const robots = [robotAt('red', start), DEMO_ROBOTS[0]]
     const action = { ...fall('MOVE_2', { x: 2, y: 1 }),
       pushedRobots: [{ robotId: 'blue', position: { coordinate: { x: 2, y: 0 }, orientation: 'WEST' as const } }] }
     let state = createRobotPlaybackState(robots)
@@ -369,7 +373,7 @@ describe('reboot playback', () => {
   })
 
   it('derives a queued fall from the position after earlier queued actions', () => {
-    const robots = [{ robotId: 'red', robotSpriteId: 'tank' as const, colour: '#E55F5F', position: { ...start, coordinate: { x: 2, y: 4 } } }]
+    const robots = [robotAt('red', { ...start, coordinate: { x: 2, y: 4 } })]
     let state = createRobotPlaybackState(robots)
     state = robotPlaybackReducer(state, { type: 'enqueue', action: move('MOVE_1', { ...start, orientation: 'EAST' }), board })
     state = robotPlaybackReducer(state, { type: 'enqueue', action: fall('MOVE_2', { x: 4, y: 3 }), board })
@@ -378,7 +382,7 @@ describe('reboot playback', () => {
   })
 
   it('does not stall when completed mid sequence or without a board', () => {
-    const robots = [{ robotId: 'red', robotSpriteId: 'tank' as const, colour: '#E55F5F', position: start }]
+    const robots = [robotAt('red', start)]
     let state = robotPlaybackReducer(createRobotPlaybackState(robots), { type: 'enqueue', action: fall('MOVE_2', { x: 2, y: 1 }), board })
     state = robotPlaybackReducer(state, { type: 'enqueue', action: move('TURN_LEFT'), board })
     state = robotPlaybackReducer(state, { type: 'complete' })
@@ -419,8 +423,8 @@ describe('reboot playback', () => {
   it('plays two robots falling in one round one after the other', () => {
     const blueStart = { coordinate: { x: 1, y: 1 }, orientation: 'EAST' as const }
     const robots = [
-      { robotId: 'red', robotSpriteId: 'tank' as const, colour: '#E55F5F', position: start },
-      { robotId: 'blue', robotSpriteId: 'tank' as const, colour: '#5F8FE5', position: blueStart },
+      robotAt('red', start),
+      robotAt('blue', blueStart, '#5F8FE5'),
     ]
     const blueReboot = { coordinate: { x: 4, y: 4 }, orientation: 'EAST' as const }
     let state = createRobotPlaybackState(robots)
@@ -440,7 +444,7 @@ describe('reboot playback', () => {
   })
 
   it('plays back-to-back pit moves of one robot from its reboot position', () => {
-    const robots = [{ robotId: 'red', robotSpriteId: 'tank' as const, colour: '#E55F5F', position: start }]
+    const robots = [robotAt('red', start)]
     const rebootSouth = { coordinate: { x: 2, y: 3 }, orientation: 'SOUTH' as const }
     const final = { coordinate: { x: 0, y: 0 }, orientation: 'SOUTH' as const }
     let state = createRobotPlaybackState(robots)
@@ -458,7 +462,7 @@ describe('reboot playback', () => {
 
   it('completes once when a fall is cut short by reset or the robot leaving', () => {
     const robots = [
-      { robotId: 'red', robotSpriteId: 'tank' as const, colour: '#E55F5F', position: start },
+      robotAt('red', start),
       DEMO_ROBOTS[0],
     ]
     let falling = createRobotPlaybackState(robots)

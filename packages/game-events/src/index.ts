@@ -17,6 +17,7 @@ export type {
   LaserStrength,
   LaserBeam,
   GameAborted,
+  GameAdjourned,
   GameWon,
   Winner,
   GameId,
@@ -74,3 +75,21 @@ export { effects } from './instructions.js'
 export type { Instruction, ResolvedInstruction } from './instructions.js'
 
 export * from './lobby.js'
+export type { MembershipResult } from './membership.js'
+export { gameRequestSchema } from './games.js'
+export type {
+  AssemblyClosed,
+  AssemblySeat,
+  AssemblyUpdated,
+  AssemblyView,
+  DetachResult,
+  GameEnding,
+  GameRequest,
+  PastGame,
+  PastGameDetail,
+  PastGamePlayer,
+  ReopenResult,
+  ResumableGame,
+  SeatPresence,
+  StartResult,
+} from './games.js'

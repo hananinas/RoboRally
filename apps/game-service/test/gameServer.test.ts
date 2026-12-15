@@ -1,41 +1,38 @@
+import { randomUUID } from 'node:crypto'
 import { resolveRobotAction } from './activationTestHelper.js'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { submitProgramSchema, type Instruction, type VotesChanged } from '@robo-rally/game-events'
+import { submitProgramSchema, type Instruction, type VoteProposal, type VotesChanged } from '@robo-rally/game-events'
 import type { ClientToServerEvents, CardsDealt, GameWon, RobotActionResolved, GameInitialization, PlayerConnectionChanged, EnvironmentStepResolved, ServerToClientEvents } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { DECK_INSTRUCTIONS, Game, createBoard, type BoardLayout } from '@/domain/game/index'
 import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID, TEST_MAP_LAYOUT } from './fixtures/boardLayouts.ts'
-import * as GameFactory from '@/domain/game/GameFactory'
-import { HAND_SIZE } from '@/domain/game/Deck'
-import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer'
+import { Deck, HAND_SIZE } from '@/domain/game/Deck'
+import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
-import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
-import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
 import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession'
-import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
+// Captured before any spy replaces it, so a staged game is still built for real.
+const buildGame = Game.fromSnapshot.bind(Game)
+
 describe('started game membership over Socket.IO', () => {
   let server: GameSocketServer
   let sessionStore: SessionStore
   let url: string
   let clients: Client[]
   let contexts: MockInstance<typeof gameSessionModule.GameSession>
+  let gameRepository: ReturnType<typeof createFakeGameRepository>
   beforeEach(async () => {
     clients = []
     contexts = vi.spyOn(gameSessionModule, 'GameSession')
     await start()
   })
   async function start() {
-    const http = createServer()
-    sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), createFakeMapCatalog(), fakeColorRepository(), fakeRobotRepository())
-    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
-    url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
+    gameRepository = createFakeGameRepository()
+    ;({ server, sessionStore, url } = await startTestSocketServer({ gameRepository }))
   }
   afterEach(async () => {
     for (const client of clients) client.disconnect()
@@ -70,11 +67,25 @@ describe('started game membership over Socket.IO', () => {
     deck?: readonly Instruction[]
     layout?: BoardLayout
   }): void {
-    vi.spyOn(GameFactory, 'createGame').mockImplementationOnce((_board, name) => new Game({
-      board: createBoard({ ...(options.layout ?? EMPTY_MAP_LAYOUT), startTiles: options.startTiles }),
-      players: [],
-      deck: options.deck ?? DECK_INSTRUCTIONS,
+    vi.spyOn(Game, 'fromSnapshot').mockImplementationOnce(({ id, name }) => buildGame({
+      id,
       name,
+      board: createBoard({ ...(options.layout ?? EMPTY_MAP_LAYOUT), startTiles: options.startTiles }),
+      snapshot: {
+        completedRounds: 0,
+        players: options.startTiles.map(([x, y]) => {
+          const deck = Deck.fromTemplate(options.deck ?? DECK_INSTRUCTIONS)
+          const hand = deck.draw(HAND_SIZE)
+          return {
+            playerId: randomUUID(),
+            position: { x, y },
+            orientation: 'NORTH' as const,
+            lastCheckpoint: 0,
+            hand: hand.map((card) => ({ id: card.id, instruction: card.instruction })),
+            deck: deck.snapshot,
+          }
+        }),
+      },
     }))
   }
   async function startGame(names: string[], mapId: string = EMPTY_MAP_ID) {
@@ -141,11 +152,20 @@ describe('started game membership over Socket.IO', () => {
     expect(broadcasts).toEqual([])
   })
 
+  it('joins every connection to a room naming its own user', async () => {
+    const dane = await connect('Dane')
+    const bence = await connect('Bence')
+
+    expect(server.sockets.sockets.get(dane.id!)!.rooms).toContain('user:Dane')
+    expect(server.sockets.sockets.get(bence.id!)!.rooms).toContain('user:Bence')
+    expect(server.sockets.sockets.get(dane.id!)!.rooms).not.toContain('user:Bence')
+  })
+
   it('rejects malformed session requests and starts with no session', async () => {
     const client = await connect('Dane')
     expect(await raw(client, 'membership.get', { gameId: 'irrelevant' })).toEqual({ outcome: 'INVALID_REQUEST' })
     expect(await client.emitWithAck('membership.get', {})).toEqual({ outcome: 'NO_MEMBERSHIP', user: { userId: 'Dane', username: 'Dane' } })
-    expect(server.sockets.sockets.get(client.id!)!.rooms).toEqual(new Set([client.id]))
+    expect(sessionRooms(server.sockets.sockets.get(client.id!)!)).toEqual(new Set([client.id]))
   })
   it('returns the same assignment and hand on repeated session discovery', async () => {
     const { members: [first], initializations: [initial] } = await startGame(['First', 'Second'])
@@ -226,7 +246,7 @@ describe('started game membership over Socket.IO', () => {
     expect(await first.emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
     expect(await left).toEqual({ gameId: game.id, playerId: initial.assignment.playerId, robotId: initial.assignment.robotId })
     expect(() => game.getRobotPosition(initial.assignment.robotId)).toThrow()
-    expect(server.sockets.sockets.get(first.id!)!.rooms).toEqual(new Set([first.id]))
+    expect(sessionRooms(server.sockets.sockets.get(first.id!)!)).toEqual(new Set([first.id]))
     expect(await first.emitWithAck('membership.get', {})).toEqual({ outcome: 'NO_MEMBERSHIP', user: { userId: 'First', username: 'First' } })
     expect(await first.emitWithAck('program.submit', submission(initial))).toEqual({ outcome: 'NOT_A_MEMBER' })
   })
@@ -325,72 +345,114 @@ describe('started game membership over Socket.IO', () => {
       expect(game.lastActivePhase).toBe('programming')
     })
   })
+  describe('adjourning', () => {
+    function adjournProposalOf(state: { proposals?: readonly VoteProposal[] }) {
+      return (state.proposals ?? []).find(({ action }) => action.kind === 'ADJOURN_GAME')
+    }
+
+    it('offers an adjourn vote needing every connected member', async () => {
+      const { members: [first] } = await startGame(['First', 'Second', 'Third'])
+
+      const proposal = adjournProposalOf((await getSnapshot(first)).state)
+
+      expect(proposal).toMatchObject({ voters: [], votesRequired: 3 })
+    })
+
+    it('adjourns once everyone connected has voted, leaving the stored game resumable', async () => {
+      const { members, initializations: [initial] } = await startGame(['First', 'Second'])
+      const adjourned = members.map((member) =>
+        new Promise<{ gameId: string }>((resolve) => member.once('game.adjourned', resolve)))
+      const proposalId = adjournProposalOf((await getSnapshot(members[0])).state)!.proposalId
+
+      for (const member of members) {
+        expect(await member.emitWithAck('game.vote', { proposalId, inFavour: true })).toEqual({ outcome: 'ACCEPTED' })
+      }
+
+      for (const notice of adjourned) expect(await notice).toEqual({ gameId: initial.assignment.gameId })
+      expect(gameRepository.markPlayerLeft).not.toHaveBeenCalled()
+      expect(gameRepository.saveAbandoned).not.toHaveBeenCalled()
+      expect(await members[0].emitWithAck('membership.get', {})).toMatchObject({ outcome: 'NO_MEMBERSHIP' })
+    })
+  })
+
   describe('disconnect voting', () => {
+    function kicks(proposals: readonly VoteProposal[] | undefined) {
+      return (proposals ?? []).filter(({ action }) => action.kind === 'KICK_DISCONNECTED_PLAYER')
+    }
+
     async function openKickVote(target: Client, observer: Client) {
       const update = new Promise<VotesChanged>((resolve) => observer.once('game.votesChanged', resolve))
       await disconnect(target)
-      const { proposals } = await update
+      const proposals = kicks((await update).proposals)
       expect(proposals).toHaveLength(1)
       return proposals[0].proposalId
     }
 
-    it('counts repeated votes from the same player once', async () => {
-      const { members: [target, voter] } = await startGame(['Target', 'Voter', 'Observer'])
+    it('counts repeated votes from the same player once and lets them be withdrawn', async () => {
+      const { members: [target, voter], initializations: [, voterInit] } = await startGame(['Target', 'Voter', 'Observer'])
       const proposalId = await openKickVote(target, voter)
-      expect(await voter.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
-      expect(await voter.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
-      expect((await getSnapshot(voter)).state.proposals).toMatchObject([{ proposalId, votesCast: 1, votesRequired: 2 }])
+      expect(await voter.emitWithAck('game.vote', { proposalId, inFavour: true })).toEqual({ outcome: 'ACCEPTED' })
+      expect(await voter.emitWithAck('game.vote', { proposalId, inFavour: true })).toEqual({ outcome: 'ACCEPTED' })
+      expect(kicks((await getSnapshot(voter)).state.proposals))
+        .toMatchObject([{ proposalId, voters: [voterInit.assignment.playerId], votesRequired: 2 }])
+
+      expect(await voter.emitWithAck('game.vote', { proposalId, inFavour: false })).toEqual({ outcome: 'ACCEPTED' })
+      expect(kicks((await getSnapshot(voter)).state.proposals))
+        .toMatchObject([{ proposalId, voters: [], votesRequired: 2 }])
     })
 
     it('retains eligible votes and applies the new threshold when voters and nonvoters leave', async () => {
-      const { members: [target, first, second, third, nonvoter], initializations: [initial] } =
+      const { members: [target, first, second, third, nonvoter], initializations: [initial, firstInit, secondInit, thirdInit] } =
         await startGame(['Target', 'First', 'Second', 'Third', 'Nonvoter', 'Observer'])
       const proposalId = await openKickVote(target, first)
       for (const voter of [first, second, third]) {
-        expect(await voter.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
+        expect(await voter.emitWithAck('game.vote', { proposalId, inFavour: true })).toEqual({ outcome: 'ACCEPTED' })
       }
-      expect((await getSnapshot(first)).state.proposals).toMatchObject([{ proposalId, votesCast: 3, votesRequired: 4 }])
+      expect(kicks((await getSnapshot(first)).state.proposals)).toMatchObject([{
+        proposalId,
+        voters: [firstInit, secondInit, thirdInit].map(({ assignment }) => assignment.playerId),
+        votesRequired: 4,
+      }])
 
       expect(await third.emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
-      expect((await getSnapshot(first)).state).toMatchObject({
-        paused: true, proposals: [{ proposalId, votesCast: 2, votesRequired: 3 }],
-      })
+      const afterThird = (await getSnapshot(first)).state
+      expect(afterThird.paused).toBe(true)
+      expect(kicks(afterThird.proposals)).toMatchObject([{
+        proposalId, voters: [firstInit.assignment.playerId, secondInit.assignment.playerId], votesRequired: 3,
+      }])
 
       expect(await nonvoter.emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
       const { state } = await getSnapshot(first)
-      expect(state).toMatchObject({ paused: false, proposals: [] })
+      expect(state.paused).toBe(false)
+      expect(kicks(state.proposals)).toEqual([])
       expect(state.players.map(({ playerId }) => playerId)).not.toContain(initial.assignment.playerId)
     })
 
     it('closes the proposal when the target reconnects and rejects its old ID', async () => {
       const { members: [target, voter], initializations: [initial] } = await startGame(['Target', 'Voter', 'Observer'])
       const proposalId = await openKickVote(target, voter)
-      expect(await voter.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
+      expect(await voter.emitWithAck('game.vote', { proposalId, inFavour: true })).toEqual({ outcome: 'ACCEPTED' })
       const restored = await getSnapshot(await connect('Target'))
       expect(restored.assignment).toEqual(initial.assignment)
-      expect(restored.state).toMatchObject({ paused: false, proposals: [] })
-      expect(await voter.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'PROPOSAL_CLOSED' })
+      expect(restored.state.paused).toBe(false)
+      expect(kicks(restored.state.proposals)).toEqual([])
+      expect(await voter.emitWithAck('game.vote', { proposalId, inFavour: true })).toEqual({ outcome: 'PROPOSAL_CLOSED' })
     })
 
-    it('keeps activation paused past the programming deadline when a voter disconnects during a kick', async () => {
+    it('closes programming and pauses activation when a voter disconnects during a kick', async () => {
       const { members: [target, first, second], initializations: [, a, b] } = await startGame(['Target', 'First', 'Second'])
       expect(await first.emitWithAck('program.submit', submission(a))).toEqual({ outcome: 'ACCEPTED' })
       expect(await second.emitWithAck('program.submit', submission(b))).toEqual({ outcome: 'ACCEPTED' })
       const session = contexts.mock.results.at(-1)!.value as gameSessionModule.GameSession
-      const timer = session.programmingTimer.state()
-      if (timer.status !== 'RUNNING') throw new Error('Expected a running programming timer')
 
       const proposalId = await openKickVote(target, first)
-      expect(await first.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
+      expect(await first.emitWithAck('game.vote', { proposalId, inFavour: true })).toEqual({ outcome: 'ACCEPTED' })
       // The adapter discovers the invalid session during the deciding vote's departure broadcast.
       sessionStore.destroy(server.sockets.sockets.get(first.id!)!.data.sessionId)
-      expect(await second.emitWithAck('game.vote', { proposalId })).toEqual({ outcome: 'ACCEPTED' })
+      expect(await second.emitWithAck('game.vote', { proposalId, inFavour: true })).toEqual({ outcome: 'ACCEPTED' })
       expect(session.game.lastActivePhase).toBe('activation')
       expect(session.game.paused).toBe(true)
 
-      const clock = vi.spyOn(Date, 'now').mockReturnValue(timer.deadline + 1)
-      session.programmingTimer.expireIfDue()
-      clock.mockRestore()
       expect(session.game.aborted).toBe(false)
       expect((await getSnapshot(second)).state).toMatchObject({
         phase: 'EXECUTING', paused: true, aborted: false, programmingTimer: { status: 'CLOSED' },
@@ -561,7 +623,7 @@ describe('started game membership over Socket.IO', () => {
     vi.spyOn(game.board, 'getTile').mockImplementationOnce(() => { throw new Error('Snapshot failed') })
     expect(await replacement.emitWithAck('membership.get', {})).toEqual({ outcome: 'INTERNAL_ERROR' })
     expect(game.paused).toBe(true)
-    expect(server.sockets.sockets.get(replacement.id!)!.rooms).toEqual(new Set([replacement.id]))
+    expect(sessionRooms(server.sockets.sockets.get(replacement.id!)!)).toEqual(new Set([replacement.id]))
     expect((await getSnapshot(replacement)).assignment).toEqual(initial.assignment)
     expect(game.paused).toBe(false)
   })
@@ -830,7 +892,7 @@ describe('started game membership over Socket.IO', () => {
       expect(snapshot.state.phase).toBe('PROGRAMMING')
       expect(snapshot.state.robots).toEqual([{
         robotId: initial.assignment.robotId, playerId: initial.assignment.playerId,
-        robotSpriteId: initial.state.robots[0].robotSpriteId,
+        robotDesignId: initial.state.robots[0].robotDesignId,
         colour: initial.state.robots[0].colour,
         position: actions[0].position,
       }])

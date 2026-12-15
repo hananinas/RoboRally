@@ -1,3 +1,4 @@
+import { err, ok, type Result } from 'neverthrow'
 import { createBoard, type Board } from '@/domain/game/index'
 import type { MapIndexEntry, MapRepository } from '@/infra/MapRepository'
 import { logError } from '@/logger'
@@ -8,6 +9,7 @@ export type CatalogMap = Readonly<{
   icon: string
   difficulty: string
   gameLength: string
+  retired: boolean
   board: Board
 }>
 
@@ -15,6 +17,7 @@ export class MapCatalog {
   readonly #repository: MapRepository
   readonly #mapsById = new Map<string, CatalogMap>()
   readonly #defective = new Set<string>()
+  #all: readonly CatalogMap[] = []
   #offered: readonly CatalogMap[] = []
 
   private constructor(repository: MapRepository) {
@@ -30,16 +33,22 @@ export class MapCatalog {
     return catalog
   }
 
+  get all(): readonly CatalogMap[] {
+    return this.#all
+  }
+
   get offered(): readonly CatalogMap[] {
     return this.#offered
   }
 
-  get(mapId: string): CatalogMap | undefined {
-    return this.#mapsById.get(mapId)
+  requireMap(mapId: string): Result<CatalogMap, 'NOT_IN_CATALOG'> {
+    const map = this.#mapsById.get(mapId)
+    return map === undefined ? err('NOT_IN_CATALOG') : ok(map)
   }
 
-  offeredMap(mapId: string): CatalogMap | undefined {
-    return this.#offered.find((map) => map.id === mapId)
+  requireOfferedMap(mapId: string): Result<CatalogMap, 'NOT_OFFERED'> {
+    const map = this.#offered.find((candidate) => candidate.id === mapId)
+    return map === undefined ? err('NOT_OFFERED') : ok(map)
   }
 
   refresh(): void {
@@ -51,13 +60,18 @@ export class MapCatalog {
   }
 
   #load(): void {
+    const all: CatalogMap[] = []
     const offered: CatalogMap[] = []
     for (const entry of this.#repository.loadIndex()) {
       if (this.#defective.has(entry.id)) continue
-      const map = this.#mapsById.get(entry.id) ?? this.#build(entry)
-      if (map === undefined) continue
-      if (entry.retiredAt === null) offered.push(map)
+      const built = this.#mapsById.get(entry.id) ?? this.#build(entry)
+      if (built === undefined) continue
+      const map = { ...built, retired: entry.retiredAt !== null }
+      this.#mapsById.set(map.id, map)
+      all.push(map)
+      if (!map.retired) offered.push(map)
     }
+    this.#all = all
     this.#offered = offered
   }
 
@@ -74,6 +88,7 @@ export class MapCatalog {
         icon: content.value.icon,
         difficulty: entry.difficulty,
         gameLength: entry.gameLength,
+        retired: entry.retiredAt !== null,
         board: createBoard(content.value.layout),
       }
       this.#mapsById.set(map.id, map)

@@ -255,11 +255,11 @@ export default function useGameConnection(socket: GameSocket) {
     })
   }, [dispatch, socket])
   
-   const vote = useCallback(async (proposalId: string): Promise<boolean> => {
+   const vote = useCallback(async (proposalId: string, inFavour: boolean): Promise<boolean> => {
     if (!socket.connected) return false
     const requestGeneration = generation.current
     try {
-      const result = await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.vote', { proposalId })
+      const result = await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.vote', { proposalId, inFavour })
       return generation.current === requestGeneration && result.outcome === 'ACCEPTED'
     } catch {
       return false

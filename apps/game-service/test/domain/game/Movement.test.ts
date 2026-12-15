@@ -3,16 +3,18 @@ import { describe, expect, it } from 'vitest'
 import { Card, Direction, EmptyTile, PitTile, type Position, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
 import { Integer } from '@/numbers'
-import { addTestPlayer, createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf, programLeadingWith } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot, programLeadingWith } from '../../fixtures.ts'
 
 function createGame(options: {
   pitWalls?: readonly Direction[]
   startWalls?: readonly Direction[]
   direction?: Direction
   start?: Position
+  others?: number
 } = {}) {
   const {
     pitWalls = [], startWalls = [], direction = Direction.NORTH, start = { x: Integer(0), y: Integer(1) },
+    others = 0,
   } = options
   const tiles: Tile[][] = createEmptyTileGrid(5, 3)
   tiles[1][0] = new EmptyTile(startWalls)
@@ -31,11 +33,11 @@ function createGame(options: {
     new Card('move', 'MOVE_3'),
     new Card('back', 'BACK_UP'),
   ]
-  const placement = createTestPlacement(start, { direction, deck: new Deck(program) })
-  const { player } = placement
-  const robot = player.robot
-  const game = createTestGame({ board, players: [placement], deck: instructionsOf(program) })
-  return { robot, player, program, game, start, pit, reboot }
+  const placement = createTestPlayerSnapshot(start, { direction, deck: new Deck(program) })
+  const extras = Array.from({ length: others }, () => createTestPlayerSnapshot({ x: Integer(2), y: Integer(1) }))
+  const game = createTestGame({ board, players: [placement, ...extras] })
+  const player = game.players[0]!
+  return { robot: player.robot, player, program, game, start, pit, reboot, others: game.players.slice(1) }
 }
 
 describe('shared gameplay movement', () => {
@@ -75,8 +77,8 @@ describe('shared gameplay movement', () => {
   })
 
   it('uses the nearest safe tile and deterministic tie order when the reboot tile is occupied', () => {
-    const { robot, player, program, game, reboot } = createGame({ direction: Direction.EAST })
-    const earlier = addTestPlayer(game)
+    const { robot, player, program, game, reboot, others } = createGame({ direction: Direction.EAST, others: 1 })
+    const earlier = others[0]!
     earlier.robot.turn(1) // NORTH -> WEST, also facing the pit
     const fallback = { x: Integer(3), y: Integer(1) }
     game.submitProgram(player.id, programLeadingWith(program, 'MOVE_3').map((card) => card.id))._unsafeUnwrap()
@@ -115,8 +117,8 @@ describe('shared gameplay movement', () => {
   })
 
   it('preserves an accepted program while waiting for another player to submit', () => {
-    const { robot, player, program, game, start } = createGame()
-    const other = addTestPlayer(game)
+    const { robot, player, program, game, start, others } = createGame({ others: 1 })
+    const other = others[0]!
     game.submitProgram(player.id, program.map((card) => card.id))._unsafeUnwrap()
 
     expect(game.getRobotPosition(robot.id)).toEqual(start)
@@ -148,11 +150,11 @@ describe('shared gameplay movement', () => {
       new Card('bystander-3', 'TURN_LEFT'),
       new Card('bystander-4', 'TURN_RIGHT'),
     ]
-    const moverPlacement = createTestPlacement({ x: Integer(1), y: Integer(0) }, { direction: Direction.EAST, deck: new Deck(moverProgram) })
-    const bystanderPlacement = createTestPlacement({ x: Integer(2), y: Integer(0) }, { direction: Direction.EAST, deck: new Deck(bystanderProgram) })
-    const mover = moverPlacement.player
-    const bystander = bystanderPlacement.player
-    const game = createTestGame({ board, players: [moverPlacement, bystanderPlacement], deck: instructionsOf(moverProgram) })
+    const moverPlacement = createTestPlayerSnapshot({ x: Integer(1), y: Integer(0) }, { direction: Direction.EAST, deck: new Deck(moverProgram) })
+    const bystanderPlacement = createTestPlayerSnapshot({ x: Integer(2), y: Integer(0) }, { direction: Direction.EAST, deck: new Deck(bystanderProgram) })
+    const game = createTestGame({ board, players: [moverPlacement, bystanderPlacement] })
+    const mover = game.players[0]!
+    const bystander = game.players[1]!
     game.submitProgram(mover.id, moverProgram.map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(bystander.id, bystanderProgram.map((card) => card.id))._unsafeUnwrap()
 

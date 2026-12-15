@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/board/Board'
-import { effects, ORIENTATIONS, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type RobotSpriteId, type SubmitDecisions } from '@robo-rally/game-events'
+import { effects, ORIENTATIONS, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type SubmitDecisions } from '@robo-rally/game-events'
 import { captureEnvironmentSnapshot, environmentStepsFor, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
-import { Deck } from '@/domain/game/Deck'
 import type { GameSnapshot } from '@/domain/game/GameSnapshot'
 import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
 import { Player } from '@/domain/game/Player'
@@ -14,17 +13,20 @@ import { RobotPlacements } from '@/domain/game/RobotPlacements'
 import { Roster } from '@/domain/game/Roster'
 import { Direction, neighbour, opposite, orientationOf, samePosition, type Position } from '@/domain/game/spatial'
 import { RebootTile } from '@/domain/game/board/Tile'
-import { PositiveInteger, UnsignedInteger } from '@/numbers'
+import { Integer, PositiveInteger, UnsignedInteger } from '@/numbers'
 import {
   GameLifecycle,
+  GAME_PHASES,
   type AbortError,
+  type ActiveError,
   type GamePhase,
   type PauseError,
   type PhaseError,
   type ResumeError,
 } from '@/domain/game/GameLifecycle'
 
-export type { GamePhase, PauseError, ResumeError, AbortError, PhaseError }
+export { GAME_PHASES }
+export type { GamePhase, PauseError, ResumeError, AbortError, ActiveError, PhaseError }
 
 export type RobotActionResult = Readonly<{
   robotId: RobotId
@@ -108,8 +110,6 @@ type ResolvedActivationStep =
 
 export type ActivationStep = ResolvedActivationStep | Readonly<{ type: 'reboot'; result: GameProgress; startedAction?: StartedAction }>
 
-export type AddPlayerError = 'NO_SPAWN_AVAILABLE'
-
 export type SubmitProgramError =
   | PhaseError
   | 'PLAYER_NOT_IN_GAME'
@@ -131,11 +131,17 @@ export type PlayerPlacement = Readonly<{
   position: Position
 }>
 
-export type GameOptions = Readonly<{
+export type RestoreOptions = Readonly<{
+  id: GameId
+  name: string
+  board: Board
+  snapshot: GameSnapshot
+}>
+
+type GameOptions = Readonly<{
+  id: GameId
   board: Board
   players: readonly PlayerPlacement[]
-  // Composition of each private deck created by addPlayer.
-  deck: readonly Instruction[]
   name: string
 }>
 
@@ -150,9 +156,8 @@ export class Game {
   readonly board: Board
   private readonly robotPlacements: RobotPlacements
   private readonly roster: Roster
-  private readonly deck: readonly Instruction[]
   private readonly environmentSteps: ReturnType<typeof environmentStepsFor>
-  private readonly lifecycle = new GameLifecycle('programming')
+  private readonly lifecycle = new GameLifecycle(GAME_PHASES.PROGRAMMING)
   private registerIndex = 0
   #completedRounds = 0
   private decisionState: { group: ActivationDecisionGroup; answer?: ResolvedInstruction } | null = null
@@ -163,25 +168,38 @@ export class Game {
   private readonly activatedRobotIds = new Set<RobotId>()
   private readonly cancelledRobotIds = new Set<RobotId>()
 
-  constructor({
+  private constructor({
+    id,
     board,
     players,
-    deck,
     name,
   }: GameOptions) {
-    if (deck.length < REGISTER_COUNT) {
-      throw new RangeError('The deck must contain at least five cards')
-    }
-
-    this.id = randomUUID()
+    this.id = id
     this.board = board
     this.environmentSteps = environmentStepsFor(board)
     this.robotPlacements = new RobotPlacements(board)
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
-    this.deck = [...deck]
     for (const { player, position } of players) this.robotPlacements.place(player.robot.id, position)
-    this.dealInitialHands()
+  }
+
+  static fromSnapshot({ id, name, board, snapshot }: RestoreOptions): Game {
+    for (const { hand, deck } of snapshot.players) {
+      if (hand.length + deck.drawPile.length + deck.discardPile.length < REGISTER_COUNT) {
+        throw new RangeError(`Every player must hold at least ${REGISTER_COUNT} cards`)
+      }
+    }
+    const game = new Game({
+      id,
+      name,
+      board,
+      players: snapshot.players.map((state) => ({
+        player: Player.restore(state),
+        position: { x: Integer(state.position.x), y: Integer(state.position.y) },
+      })),
+    })
+    game.#completedRounds = snapshot.completedRounds
+    return game
   }
 
   get lastActivePhase(): GamePhase {
@@ -197,8 +215,9 @@ export class Game {
   }
 
   get snapshot(): GameSnapshot {
-    if (this.roster.players.some((player) => player.registers.slots.some((card) => card !== null))) {
-      throw new Error('Cannot snapshot a game while cards sit in registers')
+    const midRound = this.roster.players.some((player) => player.registers.slots.some((card) => card !== null))
+    if (midRound && this.winner === undefined && !this.aborted) {
+      throw new Error('Cannot snapshot a game that could still resume while cards sit in registers')
     }
     return {
       completedRounds: this.#completedRounds,
@@ -220,7 +239,11 @@ export class Game {
     return Object.freeze([...this.roster.players])
   }
 
-  requirePhase(phase: GamePhase): Result<void, PhaseError> {
+  requireActive(): Result<void, ActiveError> {
+    return this.lifecycle.requireActive()
+  }
+
+  requirePhase(phase: GamePhase): Result<void, 'WRONG_PHASE'> {
     return this.lifecycle.requirePhase(phase)
   }
 
@@ -230,6 +253,10 @@ export class Game {
 
   get aborted(): boolean {
     return this.lifecycle.isAborted
+  }
+
+  get abandoned(): boolean {
+    return this.lifecycle.isAbandoned
   }
 
   get winner(): PlayerId | undefined {
@@ -289,23 +316,6 @@ export class Game {
     )
   }
 
-  private findSpawn(): Result<Position, 'NO_SPAWN_AVAILABLE'> {
-    const free = this.board.startTiles.filter((position) => this.robotPlacements.occupantAt(position) === undefined)
-    if (free.length === 0) return err('NO_SPAWN_AVAILABLE')
-    return ok({ ...free[0] })
-  }
-
-  addPlayer(robotSpriteId: RobotSpriteId, colour: string): Result<Player, AddPlayerError> {
-    return this.findSpawn().map((position) => {
-      const robot = new Robot(randomUUID(), Direction.NORTH, colour, robotSpriteId)
-      const player = new Player(randomUUID(), robot, Deck.fromTemplate(this.deck))
-      player.drawHand()
-      this.robotPlacements.place(robot.id, position)
-      this.roster.add(player)
-      return player
-    })
-  }
-
   removePlayer(playerId: PlayerId): GameProgress {
     const removed = this.roster.remove(playerId)
     if (removed.isErr()) return NO_PROGRESS
@@ -316,11 +326,15 @@ export class Game {
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
     if (this.decisionState?.group.playerId === playerId) this.decisionState = null
+    if (this.roster.players.length === 0) {
+      this.pendingRebootAction = null
+      this.lifecycle.abandon()
+      return NO_PROGRESS
+    }
     if (this.pendingRebootAction) {
       this.pendingRebootAction.reboots = this.pendingRebootAction.reboots.filter(
         ({ group, result }) => group.playerId !== playerId || result.direction !== undefined,
       )
-      if (this.roster.players.length === 0) this.pendingRebootAction = null
     }
     const progress = this.recheckActivationPhase()
     this.recheckProgrammingPhase()
@@ -330,7 +344,8 @@ export class Game {
   private checkCanSubmitProgram(
     playerId: PlayerId,
   ): Result<Player, Exclude<SubmitProgramError, 'INVALID_PROGRAM'>> {
-    return this.requirePhase('programming')
+    return this.requireActive()
+      .andThen(() => this.requirePhase(GAME_PHASES.PROGRAMMING))
       .andThen(() => this.roster.getPlayer(playerId))
       .andThen((player) => this.submittedPlayerIds.has(player.id) ? err('ALREADY_SUBMITTED') : ok(player))
   }
@@ -366,10 +381,10 @@ export class Game {
   }
 
   completePrograms(): Result<readonly CompletedProgram[], SubmitProgramError> {
-    const phase = this.requirePhase('programming')
-    if (phase.isErr() && (phase.error !== 'GAME_PAUSED' || this.lastActivePhase !== 'programming')) {
-      return err(phase.error)
-    }
+    const active = this.requireActive()
+    if (active.isErr() && active.error !== 'GAME_PAUSED') return err(active.error)
+    const phase = this.requirePhase(GAME_PHASES.PROGRAMMING)
+    if (phase.isErr()) return err(phase.error)
 
     // The deadline can finalize programs while gameplay remains paused.
     const validatedPrograms: { player: Player; cards: readonly Card[] }[] = []
@@ -407,7 +422,8 @@ export class Game {
 
   private recheckProgrammingPhase(): void {
     if (
-      this.requirePhase('programming').isOk() &&
+      this.requireActive().isOk() &&
+      this.requirePhase(GAME_PHASES.PROGRAMMING).isOk() &&
       this.players.length > 0 &&
       this.players.every((player) => this.submittedPlayerIds.has(player.id))
     ) {
@@ -416,7 +432,8 @@ export class Game {
   }
 
   markUpgradeDone(playerId: PlayerId): Result<GameProgress, UpgradeDoneError> {
-    return this.requirePhase('upgrade')
+    return this.requireActive()
+      .andThen(() => this.requirePhase(GAME_PHASES.UPGRADE))
       .andThen(() => this.roster.getPlayer(playerId))
       .andThen((player) => this.upgradeDonePlayerIds.has(player.id) ? err('ALREADY_DONE' as const) : ok(player))
       .map((player) => {
@@ -428,7 +445,8 @@ export class Game {
   // An empty roster leaves the phase too: nobody is left to press Done.
   private recheckUpgradePhase(): GameProgress {
     if (
-      this.requirePhase('upgrade').isOk() &&
+      this.requireActive().isOk() &&
+      this.requirePhase(GAME_PHASES.UPGRADE).isOk() &&
       this.players.every((player) => this.upgradeDonePlayerIds.has(player.id))
     ) {
       return this.startProgrammingPhase()
@@ -437,9 +455,9 @@ export class Game {
   }
 
   private startProgrammingPhase(): GameProgress {
+    this.lifecycle.enterPhase(GAME_PHASES.PROGRAMMING)
     this.dealNewHands()
     this.upgradeDonePlayerIds.clear()
-    this.lifecycle.enterProgramming()
     return { ...NO_PROGRESS, programmingStarted: true }
   }
 
@@ -448,10 +466,9 @@ export class Game {
   }
 
   private recheckActivationPhase(): GameProgress {
-    if (this.requirePhase('activation').isErr()) {
+    if (this.requireActive().isErr() || this.requirePhase(GAME_PHASES.ACTIVATION).isErr()) {
       return NO_PROGRESS
     }
-    if (this.roster.players.length === 0) return this.concludeRegister()
     if (!this.hasPendingEnvironment && this.roster.players.every(({ robot }) =>
       this.activatedRobotIds.has(robot.id) || this.cancelledRobotIds.has(robot.id))) {
       this.environment = { stepIndex: 0 }
@@ -460,7 +477,9 @@ export class Game {
   }
 
   executeNextStep(): ActivationStep {
-    if (this.requirePhase('activation').isErr()) throw new Error('Game is not executing')
+    if (this.requireActive().isErr() || this.requirePhase(GAME_PHASES.ACTIVATION).isErr()) {
+      throw new Error('Game is not executing')
+    }
     if (this.pendingRebootAction) return this.continueRebootAction(this.pendingRebootAction)
     const before = new Map(this.roster.players.map(({ robot }) => [robot.id, this.robotSnapshot(robot)]))
     const environment = this.environment
@@ -623,9 +642,6 @@ export class Game {
 
   private concludeRegister(): GameProgress {
     this.environment = null
-    if (this.roster.players.length === 0) {
-      return mergeProgress(this.finishRound(), { ...NO_PROGRESS, roundConcluded: true })
-    }
     this.finishRegister()
     const declaredWinner = this.winner
     if (declaredWinner !== undefined) {
@@ -699,7 +715,7 @@ export class Game {
   }
 
   prepareNextDecisions(): DecisionGroup | null {
-    if (this.requirePhase('activation').isErr()) return null
+    if (this.requireActive().isErr() || this.requirePhase(GAME_PHASES.ACTIVATION).isErr()) return null
     if (this.pendingRebootAction || this.decisionState) return this.pendingDecisions
     if (this.hasPendingEnvironment) return null
 
@@ -728,7 +744,7 @@ export class Game {
   }
 
   submitDecisions(playerId: PlayerId, payload: SubmitDecisions): Result<RebootResult | undefined, PhaseError | 'INVALID_DECISIONS'> {
-    return this.requirePhase('activation').andThen(() => {
+    return this.requireActive().andThen(() => this.requirePhase(GAME_PHASES.ACTIVATION)).andThen(() => {
       const [submission] = payload.answers
       if (payload.answers.length !== 1) return err('INVALID_DECISIONS')
       const group = this.pendingDecisions
@@ -748,13 +764,6 @@ export class Game {
     })
   }
 
-  private dealInitialHands(): void {
-    for (const player of this.players) {
-      if (player.hand.length === 0) player.drawHand()
-      player.resetRegisters()
-    }
-  }
-
   private dealNewHands(): void {
     for (const player of this.players) {
       player.drawHand()
@@ -763,7 +772,7 @@ export class Game {
   }
 
   private startActivationPhase(): void {
-    this.lifecycle.enterActivation()
+    this.lifecycle.enterPhase(GAME_PHASES.ACTIVATION)
     this.registerIndex = 0
     this.activatedRobotIds.clear()
     this.cancelledRobotIds.clear()
@@ -915,7 +924,7 @@ export class Game {
     this.registerIndex = 0
     this.#completedRounds++
     this.upgradeDonePlayerIds.clear()
-    this.lifecycle.enterUpgrade()
+    this.lifecycle.enterPhase(GAME_PHASES.UPGRADE)
     return this.recheckUpgradePhase()
   }
 }

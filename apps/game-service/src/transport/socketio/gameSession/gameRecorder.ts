@@ -1,29 +1,38 @@
 import type { Game, PlayerId } from '@/domain/game/index'
-import type { GameRepository, PlayerIdentity } from '@/infra/GameRepository'
+import type { GameRepository, StoredGame } from '@/infra/GameRepository'
 import type { Seat } from '@/transport/socketio/gameSession/GameSession'
 import { logError } from '@/logger'
 
 export type GameRecorder = Readonly<{
   saveState: () => void
   saveFinished: (winnerPlayerId: PlayerId) => void
+  saveAbandoned: () => void
   saveAborted: () => void
   markPlayerLeft: (playerId: PlayerId) => void
 }>
 
 export type GameRecorderDeps = Readonly<{
-  repository: GameRepository
+  gameRepository: GameRepository
   game: Game
   mapId: string
   seats: () => Iterable<Seat>
 }>
 
-export function createGameRecorder({ repository, game, mapId, seats }: GameRecorderDeps): GameRecorder {
-  function identities(): PlayerIdentity[] {
-    return [...seats()].map(({ user, player }) => ({
-      playerId: player.id,
-      userId: user.userId,
-      username: user.username,
-    }))
+export function createGameRecorder({ gameRepository, game, mapId, seats }: GameRecorderDeps): GameRecorder {
+  function storedGame(): StoredGame {
+    const snapshot = game.snapshot
+    const stateByPlayerId = new Map(snapshot.players.map((state) => [state.playerId, state]))
+    return {
+      id: game.id,
+      name: game.name,
+      mapId,
+      completedRounds: snapshot.completedRounds,
+      seats: [...seats()].map(({ user, player, colorHex, robotDesignId }) => {
+        const state = stateByPlayerId.get(player.id)
+        if (state === undefined) throw new Error(`The game holds no state for player ${player.id}`)
+        return { userId: user.userId, username: user.username, colorHex, robotDesignId, player: state }
+      }),
+    }
   }
 
   function write(operation: string, save: () => void): void {
@@ -40,27 +49,25 @@ export function createGameRecorder({ repository, game, mapId, seats }: GameRecor
       // would overwrite the last state in which players stood somewhere, and no
       // reader benefits from an empty board the status column already implies.
       if (game.players.length === 0) return
-      write('saveState', () => {
-        repository.saveRound(game.id, game.name, mapId, game.snapshot, identities())
-      })
+      write('saveState', () => gameRepository.saveRound(storedGame()))
     },
 
     saveFinished(winnerPlayerId) {
-      write('saveFinished', () => {
-        repository.saveFinished(game.id, game.name, mapId, game.snapshot, identities(), winnerPlayerId)
-      })
+      write('saveFinished', () => gameRepository.saveFinished(storedGame(), winnerPlayerId))
+    },
+
+    saveAbandoned() {
+      if (!game.abandoned) return
+      write('saveAbandoned', () => gameRepository.saveAbandoned(game.id))
     },
 
     saveAborted() {
-      // A declared win is the game's outcome, and the winner leaving afterwards
-      // is how a finished game normally empties. Recording an abort here would
-      // replace the stored winner with nothing.
-      if (game.winner !== undefined) return
-      write('saveAborted', () => repository.saveAborted(game.id))
+      if (!game.aborted) return
+      write('saveAborted', () => gameRepository.saveAborted(game.id))
     },
 
     markPlayerLeft(playerId) {
-      write('markPlayerLeft', () => repository.markPlayerLeft(game.id, playerId))
+      write('markPlayerLeft', () => gameRepository.markPlayerLeft(game.id, playerId))
     },
   }
 }
