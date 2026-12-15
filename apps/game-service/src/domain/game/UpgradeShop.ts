@@ -19,6 +19,18 @@ export class UpgradeShop {
     this.#drawPile = [...cards]
   }
 
+  // A shop as it was saved. It counts as refilled with a sale since, so the next refill keeps
+  // the cards for sale and only fills empty slots.
+  static fromSnapshot({ cards, drawPile, discardPile }: UpgradeShopSnapshot): UpgradeShop {
+    const restore = (pile: UpgradeShopSnapshot['cards']) => pile.map(({ id, upgrade }) => new UpgradeCard(id, upgrade))
+    const shop = new UpgradeShop(restore(drawPile))
+    shop.#cards = restore(cards)
+    shop.#discardPile = restore(discardPile)
+    shop.#refilled = true
+    shop.#soldSinceRefill = true
+    return shop
+  }
+
   // A fresh deck with UPGRADE_DECK_COPIES of every upgrade in the catalog.
   static withFullDeck(): UpgradeShop {
     const upgrades = Object.keys(UPGRADE_CATALOG) as UpgradeName[]

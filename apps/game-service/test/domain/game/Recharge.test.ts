@@ -1,9 +1,10 @@
 import { resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
-import { Card, Direction, PitTile, RECHARGE_ENERGY, STARTING_ENERGY, UpgradeCard, type Tile } from '@/domain/game/index'
+import { Card, Direction, PitTile, RECHARGE_ENERGY, UpgradeCard, type Tile } from '@/domain/game/index'
+import { STARTING_ENERGY } from '@/domain/game/Player'
 import { Deck } from '@/domain/game/Deck'
 import { Integer } from '@/numbers'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf, programLeadingWith } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot, programLeadingWith } from '../../fixtures.ts'
 
 // A 6x3 board with the antenna at (0, 0) and a pit at (1, 1). The player's robot starts at
 // (0, 1) facing east, closest to the antenna; a second robot waits far away at (5, 2).
@@ -13,12 +14,13 @@ function createGame() {
   const board = createTestBoard(tiles, { x: Integer(0), y: Integer(0), angle: 0 }, [{ x: Integer(3), y: Integer(0) }])
   const cards = (['MOVE_1', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN', 'BACK_UP', 'MOVE_2'] as const)
     .map((instruction) => new Card(instruction.toLowerCase(), instruction))
-  const placement = createTestPlacement({ x: Integer(0), y: Integer(1) }, { direction: Direction.EAST, deck: new Deck(cards) })
-  const other = createTestPlacement({ x: Integer(5), y: Integer(2) }, {
+  const mine = createTestPlayerSnapshot({ x: Integer(0), y: Integer(1) }, { direction: Direction.EAST, deck: new Deck(cards) })
+  const theirs = createTestPlayerSnapshot({ x: Integer(5), y: Integer(2) }, {
     direction: Direction.NORTH, deck: new Deck(cards.map((card) => new Card(`other-${card.id}`, card.instruction))),
   })
-  const game = createTestGame({ board, players: [placement, other], deck: instructionsOf(cards) })
-  const { player } = placement
+  const game = createTestGame({ board, players: [mine, theirs] })
+  const player = game.players.find(({ id }) => id === mine.playerId)!
+  const other = { player: game.players.find(({ id }) => id === theirs.playerId)! }
   const recharge = new UpgradeCard('recharge-1', 'RECHARGE')
   player.addUpgrade(recharge)._unsafeUnwrap()
   const submit = (instruction: 'MOVE_1' | 'TURN_LEFT') => {
@@ -39,7 +41,7 @@ describe('Recharge', () => {
     expect(used).toEqual({ playerId: player.id, card: recharge, energy: 10 })
     expect(player.energy).toBe(10)
     expect(player.upgrades).toEqual([])
-    expect(game.snapshot.upgradeShop.discardPile).toEqual([{ id: recharge.id, upgrade: 'RECHARGE' }])
+    expect(game.snapshot.upgradeShop?.discardPile).toEqual([{ id: recharge.id, upgrade: 'RECHARGE' }])
   })
 
   it('can be used once only', () => {

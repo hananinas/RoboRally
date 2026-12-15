@@ -3,16 +3,16 @@ import { describe, expect, it } from 'vitest'
 import { Card, Deck, Direction, EmptyTile, HAND_SIZE } from '@/domain/game/index.ts'
 import type { Game, Player } from '@/domain/game/index.ts'
 import { Integer } from '@/numbers'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
 function createTwoPlayerGame() {
   const deck = Array.from({ length: 20 }, (_, index) => new Card(`left-${index}`, 'TURN_LEFT'))
   const antenna = { x: Integer(4), y: Integer(4), angle: Math.PI / 2 }
   const board = createTestBoard(createEmptyTileGrid(9, 9), antenna, { x: Integer(0), y: Integer(0) })
   const placements = [{ x: Integer(4), y: Integer(5) }, { x: Integer(5), y: Integer(4) }].map((position) =>
-    createTestPlacement(position, { direction: Direction.EAST, deck: new Deck(deck) }))
-  const game = createTestGame({ board, players: placements, deck: instructionsOf(deck) })
-  return { game, players: placements.map(({ player }) => player) }
+    createTestPlayerSnapshot(position, { direction: Direction.EAST, deck: new Deck(deck) }))
+  const game = createTestGame({ board, players: placements })
+  return { game, players: game.players }
 }
 
 function playRound(game: Game, players: readonly Player[]): void {
@@ -112,7 +112,7 @@ describe('Game upgrade phase', () => {
     expect(game.markUpgradeDone(players[1].id)._unsafeUnwrapErr()).toBe('GAME_ABORTED')
   })
 
-  it('leaves the upgrade phase when every remaining player has left', () => {
+  it('abandons the game when every remaining player has left the upgrade phase', () => {
     const { game, players } = createTwoPlayerGame()
     playRound(game, players)
 
@@ -120,10 +120,12 @@ describe('Game upgrade phase', () => {
     expect(game.lastActivePhase).toBe('upgrade')
     game.removePlayer(players[1].id)
     expect(game.players).toEqual([])
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.abandoned).toBe(true)
+    expect(game.lastActivePhase).toBe('upgrade')
+    expect(game.completedRounds).toBe(1)
   })
 
-  it('goes straight to programming when a round ends with nobody seated', () => {
+  it('abandons the game rather than concluding a round nobody is seated for', () => {
     const { game, players } = createTwoPlayerGame()
     for (const player of players) {
       game.submitProgram(player.id, player.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
@@ -131,10 +133,10 @@ describe('Game upgrade phase', () => {
     game.removePlayer(players[0].id)
     const { roundConcluded, programmingStarted } = game.removePlayer(players[1].id)
 
-    expect(roundConcluded).toBe(true)
-    expect(programmingStarted).toBe(true)
-    expect(game.lastActivePhase).toBe('programming')
-    expect(game.completedRounds).toBe(1)
+    expect(roundConcluded).toBe(false)
+    expect(programmingStarted).toBe(false)
+    expect(game.abandoned).toBe(true)
+    expect(game.completedRounds).toBe(0)
   })
 
   it('reports the programming start from the done mark that ends the upgrade phase', () => {
@@ -176,9 +178,9 @@ describe('Game upgrade phase', () => {
       [new EmptyTile(), new EmptyTile([], 1), new EmptyTile()],
       [new EmptyTile(), new EmptyTile(), new EmptyTile()],
     ], { x: Integer(0), y: Integer(0), angle: 0 }, { x: Integer(2), y: Integer(0) })
-    const placement = createTestPlacement({ x: Integer(1), y: Integer(2) }, { direction: Direction.NORTH, deck: new Deck(cards) })
-    const game = createTestGame({ board, players: [placement], deck: instructionsOf(cards) })
-    const { player } = placement
+    const placement = createTestPlayerSnapshot({ x: Integer(1), y: Integer(2) }, { direction: Direction.NORTH, deck: new Deck(cards) })
+    const game = createTestGame({ board, players: [placement] })
+    const player = game.players[0]!
     game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
 
     let declaredWinner: string | null = null

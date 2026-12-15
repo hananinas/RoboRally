@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { STARTING_ENERGY, UpgradeCard } from '@/domain/game/index'
+import { UpgradeCard } from '@/domain/game/index'
+import { STARTING_ENERGY } from '@/domain/game/Player'
 import { Integer } from '@/numbers'
 import { createTestPlayer } from '../../fixtures.ts'
 

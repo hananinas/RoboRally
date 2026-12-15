@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card, Direction, PitTile, UpgradeCard, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf, programLeadingWith } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot, programLeadingWith } from '../../fixtures.ts'
 
 const REBOOT_TILE = { x: Integer(0), y: Integer(2) }
 
@@ -21,16 +21,16 @@ function createGame({ pits, walls = [], hover = true, blockers = [] }: {
   const board = createTestBoard(tiles, { x: Integer(5), y: Integer(0), angle: Math.PI / 2 }, [REBOOT_TILE])
   const cards = (['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN'] as const satisfies Instruction[])
     .map((instruction) => new Card(instruction.toLowerCase(), instruction))
-  const placement = createTestPlacement({ x: Integer(0), y: Integer(1) }, { direction: Direction.EAST, deck: new Deck(cards) })
+  const mover = createTestPlayerSnapshot({ x: Integer(0), y: Integer(1) }, { direction: Direction.EAST, deck: new Deck(cards) })
   // Other robots on row 1 that only turn, so they never move out of the way.
-  const placements = [placement, ...blockers.map((x) => createTestPlacement({ x: Integer(x), y: Integer(1) }, {
+  const others = blockers.map((x) => createTestPlayerSnapshot({ x: Integer(x), y: Integer(1) }, {
     direction: Direction.NORTH, deck: new Deck(cards.map((card) => new Card(`blocker-${x}-${card.id}`, card.instruction))),
-  }))]
-  const game = createTestGame({ board, players: placements, deck: instructionsOf(cards) })
-  const { player } = placement
+  }))
+  const game = createTestGame({ board, players: [mover, ...others] })
+  const player = game.players.find(({ id }) => id === mover.playerId)!
   if (hover) player.addUpgrade(new UpgradeCard('hover-1', 'HOVER_UNIT'))._unsafeUnwrap()
   const play = (instruction: Instruction) => {
-    for (const { player: other } of placements) {
+    for (const other of game.players) {
       const program = programLeadingWith(other.hand, other === player ? instruction : 'TURN_LEFT')
       game.submitProgram(other.id, program.map((card) => card.id))._unsafeUnwrap()
     }

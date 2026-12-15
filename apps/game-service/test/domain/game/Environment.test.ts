@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Card, Deck, Direction, EmptyTile } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { completeUpgrade, resolveEnvironment } from '../../activationTestHelper.ts'
-import { createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
+import { createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
 function createGame(count = 2) {
   const tiles = Array.from({ length: 3 }, () => Array.from({ length: 5 }, () => new EmptyTile()))
@@ -11,9 +11,9 @@ function createGame(count = 2) {
   const board = createTestBoard(tiles, { x: Integer(0), y: Integer(0), angle: 0 }, { x: Integer(0), y: Integer(2) }, [{ x: Integer(3), y: Integer(1) }])
   const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'TURN_LEFT'))
   const placements = Array.from({ length: count }, (_, index) =>
-    createTestPlacement({ x: Integer(index + 1), y: Integer(1) }, { direction: Direction.NORTH, deck: new Deck(cards) }))
-  const players = placements.map(({ player }) => player)
-  const game = createTestGame({ board, players: placements, deck: instructionsOf(cards) })
+    createTestPlayerSnapshot({ x: Integer(index + 1), y: Integer(1) }, { direction: Direction.NORTH, deck: new Deck(cards) }))
+  const game = createTestGame({ board, players: placements })
+  const players = game.players
   for (const player of players) game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
   return { game, players, cards }
 }
@@ -138,7 +138,7 @@ describe('environment execution', () => {
     const { game, players } = createGame(1)
     if (stage === 'ENVIRONMENT') game.executeNextStep()
     game.removePlayer(players[0].id)
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.abandoned).toBe(true)
     expect(players[0].lastCheckpoint).toBe(0)
     expect(() => game.executeNextStep()).toThrow()
   })

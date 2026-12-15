@@ -50,7 +50,7 @@ async function openPitBoard(page: Page, game: Game, pit = { x: 5, y: 3 }, otherR
       }),
     },
     robots: game.initial.state.robots.map((robot) => {
-      if (turntable && robot.robotId === ROBOT_ID) return { ...robot, robotSpriteId: 'fork-clamp', colour: '#4d8deb' }
+      if (turntable && robot.robotId === ROBOT_ID) return { ...robot, robotDesignId: 'fork-clamp', colour: '#4d8deb' }
       return robot.robotId === OTHER_ROBOT_ID && otherRobotAt
         ? { ...robot, position: { ...robot.position, coordinate: otherRobotAt } } : robot
     }),

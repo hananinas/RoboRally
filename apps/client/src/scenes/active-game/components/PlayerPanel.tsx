@@ -12,15 +12,17 @@ type PlayerPanelProps = {
   useUpgradeDisabled?: boolean
   robotColour?: string
   checkpointCount: number
+  round?: number
   onLeave?: () => void
   leaveDisabled?: boolean
+  onAdjourn?: () => void
   onLogout: () => void
   onSettings: () => void
 }
 
 // Shows collapsible player details.
 function PlayerPanel({
-  player, robotColour, checkpointCount, onUseUpgrade, useUpgradeDisabled, onLeave, leaveDisabled, onLogout, onSettings,
+  player, robotColour, checkpointCount, round, onUseUpgrade, useUpgradeDisabled, onLeave, leaveDisabled, onAdjourn, onLogout, onSettings,
 }: PlayerPanelProps) {
   const [expanded, setExpanded] = useState(true)
   const detailsId = useId()
@@ -40,6 +42,7 @@ function PlayerPanel({
           {player.name}
         </h1>
         <div className="player-panel__actions">
+          {round !== undefined && <p className="player-panel__round">Round {round}</p>}
           <button
             className="player-panel__toggle"
             type="button"
@@ -48,7 +51,8 @@ function PlayerPanel({
             aria-label={expanded ? 'Collapse player details' : 'Expand player details'}
             onClick={() => setExpanded((current) => !current)}
           />
-          <GameMenu onLeave={onLeave} leaveDisabled={leaveDisabled} onLogout={onLogout} onSettings={onSettings} />
+          <GameMenu onLeave={onLeave} leaveDisabled={leaveDisabled} onAdjourn={onAdjourn}
+            onLogout={onLogout} onSettings={onSettings} />
         </div>
       </header>
       <div id={detailsId} className="player-panel__details" hidden={!expanded}>

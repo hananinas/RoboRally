@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type {
   Card, ClientToServerEvents, GameInitialization, Instruction, PlayerState, ProgramCardIds, ServerToClientEvents,
   UpgradeBought, UpgradeShopChanged, UpgradeStarted, UpgradeUsed,
@@ -8,14 +7,12 @@ import type {
 import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { UpgradeCard, type Game } from '@/domain/game/index'
-import { createGameSocketServer, type GameSocketServer } from '@/transport/socketio/gameServer.ts'
+import type { GameSocketServer } from '@/transport/socketio/gameServer.ts'
 import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession.ts'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
-import { createFakeGameRepository } from './repositoryTestHelper.ts'
 import { withAddableMaps } from './mapCatalogTestHelper.ts'
-import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
-import { fakeRobotRepository } from './robotRepositoryTestHelper.ts'
+import { startTestSocketServer } from './gameServerTestHelper.ts'
 import { EMPTY_MAP_LAYOUT } from './fixtures/boardLayouts.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -59,9 +56,9 @@ describe('upgrade.use over Socket.IO', () => {
       retiredAt: null, difficulty: 'Ungraded', gameLength: 'Ungraded',
     })
     maps.catalog.refresh()
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository(), maps.catalog, fakeColorRepository(), fakeRobotRepository())
-    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
-    url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
+    const listening = await startTestSocketServer({ httpServer: http, sessionStore, mapCatalog: maps.catalog })
+    server = listening.server
+    url = listening.url
   })
 
   afterEach(async () => {

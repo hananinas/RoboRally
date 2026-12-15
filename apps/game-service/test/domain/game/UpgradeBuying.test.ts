@@ -1,8 +1,9 @@
 import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
-import { Card, Deck, Direction, STARTING_ENERGY, UpgradeCard, UpgradeShop, type Game, type Player } from '@/domain/game/index'
+import { Card, Deck, Direction, UpgradeCard, UpgradeShop, type Game, type Player } from '@/domain/game/index'
+import { STARTING_ENERGY } from '@/domain/game/Player'
 import { Integer } from '@/numbers'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
 const at = (x: number, y: number) => ({ x: Integer(x), y: Integer(y) })
 
@@ -11,14 +12,12 @@ function createGame({ robotsAt = [4, 1, 6], cards }: { robotsAt?: readonly numbe
   // Every card turns left, so playing a round leaves the robots, and the priority order, in place.
   const deck = Array.from({ length: 20 }, (_, index) => new Card(`left-${index}`, 'TURN_LEFT'))
   const board = createTestBoard(createEmptyTileGrid(8, 4), { ...at(0, 0), angle: 0 }, [at(7, 3)])
-  const placements = robotsAt.map((x) =>
-    createTestPlacement(at(x, 2), { direction: Direction.NORTH, deck: new Deck(deck) }))
+  const snapshots = robotsAt.map((x) =>
+    createTestPlayerSnapshot(at(x, 2), { direction: Direction.NORTH, deck: new Deck(deck) }))
   const shopCards = cards ?? Array.from({ length: 9 }, (_, index) =>
     new UpgradeCard(`card-${index}`, index % 2 === 0 ? 'RECHARGE' : 'HOVER_UNIT'))
-  const game = createTestGame({
-    board, players: placements, deck: instructionsOf(deck), upgradeShop: new UpgradeShop(shopCards),
-  })
-  const players = placements.map(({ player }) => player)
+  const game = createTestGame({ board, players: snapshots, upgradeShop: new UpgradeShop(shopCards) })
+  const players = snapshots.map(({ playerId }) => game.players.find(({ id }) => id === playerId)!)
   return { game, players }
 }
 
@@ -183,10 +182,10 @@ describe('Buying upgrades', () => {
   it('orders tied robots clockwise from the antenna dish', () => {
     // Both robots are 2 spaces away; the dish faces east, so (2, 0) comes before (0, 2).
     const board = createTestBoard(createEmptyTileGrid(4, 4), { ...at(0, 0), angle: 0 }, [at(3, 3)])
-    const south = createTestPlacement(at(0, 2), { direction: Direction.NORTH })
-    const east = createTestPlacement(at(2, 0), { direction: Direction.NORTH })
+    const south = createTestPlayerSnapshot(at(0, 2), { direction: Direction.NORTH })
+    const east = createTestPlayerSnapshot(at(2, 0), { direction: Direction.NORTH })
     const game = createTestGame({ board, players: [south, east] })
 
-    expect(game.playersByPriority().map(({ id }) => id)).toEqual([east.player.id, south.player.id])
+    expect(game.playersByPriority().map(({ id }) => id)).toEqual([east.playerId, south.playerId])
   })
 })

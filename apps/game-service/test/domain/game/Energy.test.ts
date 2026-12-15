@@ -2,8 +2,9 @@ import { playRobotAction, resolveRobotAction } from '../../activationTestHelper.
 import { describe, expect, it } from 'vitest'
 import { Card, Direction, EmptyTile, EnergyTile, type Tile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
+import { Game } from '@/domain/game/Game'
 import { Integer } from '@/numbers'
-import { createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
+import { createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
 const at = (x: number, y = 1) => ({ x: Integer(x), y: Integer(y) })
 
@@ -25,11 +26,10 @@ function createGame(lane: readonly Tile[], starts: readonly { x: number; directi
     uturn: new Card('uturn', 'U_TURN'),
     uturnAgain: new Card('uturn-again', 'U_TURN'),
   }
-  const placements = starts.map(({ x, direction = Direction.EAST }) =>
-    createTestPlacement(at(x), { direction, deck: new Deck(Object.values(cards)) }))
-  const players = placements.map(({ player }) => player)
-  const game = createTestGame({ board, players: placements, deck: instructionsOf(Object.values(cards)) })
-  return { board, cards, game, players }
+  const snapshots = starts.map(({ x, direction = Direction.EAST }) =>
+    createTestPlayerSnapshot(at(x), { direction, deck: new Deck(Object.values(cards)) }))
+  const game = createTestGame({ board, players: snapshots })
+  return { board, cards, game, players: game.players }
 }
 
 function lane(...energyAt: number[]): Tile[] {
@@ -131,6 +131,27 @@ describe('energy tiles', () => {
     expect([pusher.energy, pushed.energy]).toEqual([5, 6])
   })
 
+  it('come back from a snapshot as they were saved, with each player energy', () => {
+    const { board, game, players: [player] } = createGame(lane(1, 3))
+    const saved = { ...game.snapshot, energyCubes: [{ x: 3, y: 1 }] }
+
+    const restored = Game.fromSnapshot({ id: 'restored', name: 'Restored', board, snapshot: {
+      ...saved, players: [{ ...saved.players[0], energy: 8 }],
+    } })
+
+    expect([restored.hasEnergyCube(at(1)), restored.hasEnergyCube(at(3))]).toEqual([false, true])
+    expect(restored.players[0]).toMatchObject({ id: player.id, energy: 8 })
+    expect(restored.snapshot.energyCubes).toEqual([{ x: 3, y: 1 }])
+  })
+
+  it('refuse a snapshot that puts a cube where there is no energy tile', () => {
+    const { board, game } = createGame(lane(1))
+
+    expect(() => Game.fromSnapshot({ id: 'restored', name: 'Restored', board, snapshot: {
+      ...game.snapshot, energyCubes: [{ x: 2, y: 1 }],
+    } })).toThrow('Every energy cube must sit on an energy tile')
+  })
+
   it('are recorded in the snapshot along with every player energy', () => {
     const { cards: c, game, players: [player] } = createGame(lane(1, 3))
     game.submitProgram(player.id, [c.step, c.left, c.right, c.uturn, c.leftAgain].map((card) => card.id))._unsafeUnwrap()
@@ -155,9 +176,9 @@ describe('the Power Up card', () => {
       right: new Card('right', 'TURN_RIGHT'),
       uturn: new Card('uturn', 'U_TURN'),
     }
-    const placement = createTestPlacement(at(1), { direction: Direction.EAST, deck: new Deck(Object.values(cards)) })
-    const game = createTestGame({ board, players: [placement], deck: instructionsOf(Object.values(cards)) })
-    return { cards, game, player: placement.player }
+    const snapshot = createTestPlayerSnapshot(at(1), { direction: Direction.EAST, deck: new Deck(Object.values(cards)) })
+    const game = createTestGame({ board, players: [snapshot] })
+    return { cards, game, player: game.players[0] }
   }
 
   it('gives the acting player one energy without moving the robot, and reports the new total', () => {

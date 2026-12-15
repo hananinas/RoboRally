@@ -1,4 +1,8 @@
-import type { CreateLobbyRequest, EmptyRequest, LobbyRequest, RobotSelectionRequest, LobbyState, LobbyListResult, LobbyJoinResult, LobbyLeaveResult, LobbyStartResult, RobotSelectionResult, MembershipResult } from './lobby.js'
+import type { CreateLobbyRequest, EmptyRequest, LobbyRequest, RobotSelectionRequest, LobbyState, LobbyListResult, LobbyJoinResult, LobbyLeaveResult, LobbyStartResult, RobotSelectionResult } from './lobby.js'
+import type { MembershipResult } from './membership.js'
+import type {
+  AssemblyClosed, AssemblyUpdated, DetachResult, GameRequest, ReopenResult, StartResult,
+} from './games.js'
 import type {
   CardsDealt,
   DecisionResult,
@@ -6,6 +10,7 @@ import type {
   SubmitDecisions,
   ClockResult,
   GameAborted,
+  GameAdjourned,
   GameWon,
   GameInitialization,
   ProgramResult,
@@ -39,6 +44,9 @@ export interface ClientToServerEvents {
   'lobby.leave': (payload: EmptyRequest, acknowledge: (result: LobbyLeaveResult) => void) => void
   'lobby.start': (payload: EmptyRequest, acknowledge: (result: LobbyStartResult) => void) => void
   'membership.get': (payload: EmptyRequest, acknowledge: (result: MembershipResult) => void) => void
+  'game.reopen': (payload: GameRequest, acknowledge: (result: ReopenResult) => void) => void
+  'game.start': (payload: EmptyRequest, acknowledge: (result: StartResult) => void) => void
+  'game.detach': (payload: EmptyRequest, acknowledge: (result: DetachResult) => void) => void
   'game.vote': (payload: Vote, acknowledge: (result: VoteResult) => void) => void
   'game.leave': (payload: EmptyRequest, acknowledge: (result: LeaveResult) => void) => void
   'game.updateRegisters': (payload: UpdateRegisters, acknowledge: (result: UpdateRegistersResult) => void) => void
@@ -54,7 +62,9 @@ export interface ClientToServerEvents {
 
 export interface ServerToClientEvents {
   'lobby.updated': (payload: { lobby: LobbyState }) => void
-  'game.started': (payload: { lobbyId: string; initialization: GameInitialization }) => void
+  'game.started': (payload: { initialization: GameInitialization }) => void
+  'game.assemblyUpdated': (payload: AssemblyUpdated) => void
+  'game.assemblyClosed': (payload: AssemblyClosed) => void
   'game.registersChanged': (payload: RegistersChanged) => void
   'game.votesChanged': (payload: VotesChanged) => void
   'game.playerLeft': (payload: PlayerLeft) => void
@@ -68,6 +78,7 @@ export interface ServerToClientEvents {
   'environment.stepResolved': (payload: EnvironmentStepResolved) => void
   'robot.actionResolved': (payload: RobotActionResolved) => void
   'game.aborted': (payload: GameAborted) => void
+  'game.adjourned': (payload: GameAdjourned) => void
   'game.won': (payload: GameWon) => void
   'game.decisionsChanged': (payload: DecisionsChanged) => void
   'upgrade.used': (payload: UpgradeUsed) => void

@@ -1,32 +1,27 @@
 import { randomUUID } from 'node:crypto'
 import type { Instruction } from '@robo-rally/game-events'
 import type { Card } from '@/domain/game/Card'
-import { Deck } from '@/domain/game/Deck'
+import { Deck, HAND_SIZE } from '@/domain/game/Deck'
 import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
-import { Game, type PlayerPlacement } from '@/domain/game/Game'
+import { Game } from '@/domain/game/Game'
+import { cardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
+import { initialGame } from '@/domain/game/initialGame'
 import { Board, type Antenna } from '@/domain/game/board/Board'
-import { Player } from '@/domain/game/Player'
+import { Player, STARTING_ENERGY } from '@/domain/game/Player'
 import { Robot } from '@/domain/game/Robot'
 import type { UpgradeShop } from '@/domain/game/UpgradeShop'
-import { Direction, type Position } from '@/domain/game/spatial'
+import { Direction, orientationOf, type Position } from '@/domain/game/spatial'
 import { EmptyTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
-
-function testColour(seat: number): string {
-  return `#${(seat + 1).toString(16).padStart(6, '0')}`
-}
 
 type RobotOverrides = Partial<{
   id: string
   direction: Direction
-  colour: string
 }>
 
 export function createTestRobot(overrides: RobotOverrides = {}): Robot {
   return new Robot(
     overrides.id ?? randomUUID(),
     overrides.direction ?? Direction.NORTH,
-    overrides.colour ?? testColour(0),
-    'tank',
   )
 }
 
@@ -48,30 +43,43 @@ export function instructionsOf(cards: readonly Card[]): readonly Instruction[] {
 
 export function createTestGame(options: {
   board: Board
-  players?: readonly PlayerPlacement[]
-  deck?: readonly Instruction[]
+  players?: readonly PlayerSnapshot[]
   name?: string
   upgradeShop?: UpgradeShop
 }): Game {
-  return new Game({
-    board: options.board,
-    players: options.players ?? [],
-    deck: options.deck ?? DECK_INSTRUCTIONS,
+  return Game.fromSnapshot({
+    id: randomUUID(),
     name: options.name ?? 'Test game',
-    ...(options.upgradeShop ? { upgradeShop: options.upgradeShop } : {}),
+    board: options.board,
+    snapshot: {
+      completedRounds: 0,
+      players: options.players ?? [],
+      energyCubes: options.board.energyTiles.map(({ x, y }) => ({ x, y })),
+      ...(options.upgradeShop ? { upgradeShop: options.upgradeShop.snapshot } : {}),
+    },
   })
 }
 
-export function createTestPlacement(
-  position: Position,
-  overrides: RobotOverrides & Partial<{ deck: Deck }> = {},
-): PlayerPlacement {
-  const robot = createTestRobot(overrides)
-  return { player: createTestPlayer({ robot, deck: overrides.deck }), position }
+// A game seated exactly as production seats one: standard decks on the map's start tiles.
+export function createStandardTestGame(board: Board, playerCount: number, name = 'Test game'): Game {
+  return Game.fromSnapshot({ id: randomUUID(), name, board, snapshot: initialGame(board, playerCount) })
 }
 
-export function addTestPlayer(game: Game, colour?: string): Player {
-  return game.addPlayer('tank', colour ?? testColour(game.players.length))._unsafeUnwrap()
+export function createTestPlayerSnapshot(
+  position: Position,
+  overrides: Partial<{ id: string; direction: Direction; deck: Deck }> = {},
+): PlayerSnapshot {
+  const deck = overrides.deck ?? Deck.fromTemplate(DECK_INSTRUCTIONS)
+  const hand = deck.draw(HAND_SIZE)
+  return {
+    playerId: overrides.id ?? randomUUID(),
+    position: { x: position.x, y: position.y },
+    orientation: orientationOf(overrides.direction ?? Direction.NORTH),
+    lastCheckpoint: 0,
+    energy: STARTING_ENERGY,
+    hand: hand.map(cardSnapshot),
+    deck: deck.snapshot,
+  }
 }
 
 export function createEmptyTileGrid(width: number, height: number): Tile[][] {

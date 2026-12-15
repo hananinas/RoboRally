@@ -1,12 +1,12 @@
-import type { RobotDefinition, RobotSpriteId } from '@robo-rally/game-events'
+import type { RobotDesign, RobotDesignId } from '@robo-rally/game-events'
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { parseRobotSheet, placeholderPreview, type RobotPreviewDefinition } from './scenes/entry/robotPreviews.ts'
 
-const RobotSprites = createContext<ReadonlyMap<RobotSpriteId, RobotPreviewDefinition>>(new Map())
+const RobotSprites = createContext<ReadonlyMap<RobotDesignId, RobotPreviewDefinition>>(new Map())
 
-export function RobotSpriteProvider({ robots, children }: { robots: readonly RobotDefinition[]; children: ReactNode }) {
+export function RobotSpriteProvider({ robots, children }: { robots: readonly RobotDesign[]; children: ReactNode }) {
   const sprites = useMemo(() => {
-    const parsed = new Map<RobotSpriteId, RobotPreviewDefinition>()
+    const parsed = new Map<RobotDesignId, RobotPreviewDefinition>()
     for (const robot of robots) {
       const sheet = parseRobotSheet(robot.sprite)
       if (sheet) parsed.set(robot.id, { ...sheet, previewSize: robot.previewSize })
@@ -17,10 +17,10 @@ export function RobotSpriteProvider({ robots, children }: { robots: readonly Rob
   return <RobotSprites.Provider value={sprites}>{children}</RobotSprites.Provider>
 }
 
-export function useRobotSprites(): ReadonlyMap<RobotSpriteId, RobotPreviewDefinition> {
+export function useRobotSprites(): ReadonlyMap<RobotDesignId, RobotPreviewDefinition> {
   return useContext(RobotSprites)
 }
 
-export function useRobotSprite(robotSpriteId: RobotSpriteId): RobotPreviewDefinition {
-  return useRobotSprites().get(robotSpriteId) ?? placeholderPreview
+export function useRobotSprite(robotDesignId: RobotDesignId): RobotPreviewDefinition {
+  return useRobotSprites().get(robotDesignId) ?? placeholderPreview
 }

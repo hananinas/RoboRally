@@ -150,6 +150,13 @@
   align-items: center;
 }
 
+.player-panel__round {
+  margin: 0 var(--ui-space-sm) 0 0;
+  color: var(--hud-text-muted);
+  font-size: var(--hud-font-small);
+  white-space: nowrap;
+}
+
 .player-panel__toggle {
   display: grid;
   place-items: center;
@@ -842,8 +849,8 @@
   outline-offset: -2px;
 }
 
-/* Disconnect overlay */
-.disconnect-overlay {
+/* Blocking overlays */
+.game-scrim {
   position: absolute;
   inset: 0;
   z-index: 100;
@@ -853,16 +860,18 @@
   backdrop-filter: blur(6px);
 }
 
-.disconnect-popup {
+.game-popup {
   padding: 2rem;
   max-width: calc(100% - 2 * var(--ui-space-lg));
+  max-height: 100%;
+  overflow-y: auto;
   border-radius: var(--hud-radius);
   background: var(--hud-surface);
   color: var(--hud-text);
   text-align: center;
 }
 
-.disconnect-popup h2 {
+.game-popup h2 {
   margin: 0;
 }
 
@@ -882,11 +891,6 @@
   }
 }
 
-.disconnect-popup {
-  max-height: 100%;
-  overflow-y: auto;
-}
-
 .vote-control {
   display: grid;
   gap: var(--ui-space-sm);
@@ -897,7 +901,7 @@
   margin-top: 1.5rem;
 }
 
-.game-popup__leave, .vote-control button {
+.game-popup__action, .vote-control button {
   min-height: var(--ui-control-size);
   padding: var(--ui-space-sm) var(--ui-space-md);
   border: 0;
@@ -908,13 +912,19 @@
   cursor: pointer;
 }
 
-.game-popup__leave:enabled:hover, .vote-control button:enabled:hover {
+.game-popup__action:enabled:hover, .vote-control button:enabled:hover {
   background: var(--hud-surface-raised);
 }
 
-.game-popup__leave:disabled, .vote-control button:disabled {
+.game-popup__action:disabled, .vote-control button:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.game-popup__note {
+  margin: var(--ui-space-md) 0 0;
+  max-width: 28rem;
+  color: var(--hud-text-muted);
 }
 
 /* Game over */

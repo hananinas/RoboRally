@@ -1,5 +1,5 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
-import type { Game, GameProgress, PlayerId } from '@/domain/game/index'
+import { GAME_PHASES, type Game, type GameProgress, type PlayerId } from '@/domain/game/index'
 import type { RebootResult, StartedAction } from '@/domain/game/Game'
 import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved, presentUpgradeShopChanged } from '@/transport/socketio/presenters/gamePresenter'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
@@ -85,7 +85,7 @@ export function createActionScheduler(
   function announceProgress(progress: GameProgress, startedAction?: StartedAction): void {
     announceDecisions(game.pendingDecisions, undefined, startedAction)
     if (progress.declaredWinner !== null) onWinnerDeclared(progress.declaredWinner)
-    if (progress.roundConcluded && game.lastActivePhase === 'upgrade') {
+    if (progress.roundConcluded && game.lastActivePhase === GAME_PHASES.UPGRADE) {
       io.to(publicRoom).emit('upgrade.started', { gameId: game.id })
     }
     announceShop()
@@ -100,10 +100,11 @@ export function createActionScheduler(
   function scheduleNextAction(completed?: RebootResult): void {
     if (closed) return
     if (completed) announceDecisions(game.pendingDecisions, completed)
-    if (closed || game.requirePhase('activation').isErr() || scheduledAction) return
+    if (closed || game.requireActive().isErr()
+      || game.requirePhase(GAME_PHASES.ACTIVATION).isErr() || scheduledAction) return
     scheduledAction = setImmediate(() => {
       scheduledAction = undefined
-      if (closed || game.requirePhase('activation').isErr()) return
+      if (closed || game.requireActive().isErr() || game.requirePhase(GAME_PHASES.ACTIVATION).isErr()) return
       try {
         const group = game.prepareNextDecisions()
         announceDecisions(group)

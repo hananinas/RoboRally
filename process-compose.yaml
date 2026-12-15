@@ -146,6 +146,15 @@ processes:
     namespace: game
     command: "pnpm --filter @robo-rally/game-service run migrate"
 
+  seed-game-db:
+    namespace: game
+    command: "pnpm --filter @robo-rally/game-service run seed:dev"
+    depends_on:
+      migrate-game-db:
+        condition: process_completed_successfully
+      seed-kratos-identities:
+        condition: process_completed_successfully
+
   game-service:
     namespace: game
     command: >
@@ -160,4 +169,6 @@ processes:
       generate-dev-tls-cert:
         condition: process_completed_successfully
       migrate-game-db:
+        condition: process_completed_successfully
+      seed-game-db:
         condition: process_completed_successfully

@@ -1,10 +1,15 @@
 import type { ReactNode } from 'react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { API_ROOT, REFERENCE_UNAVAILABLE } from './api.ts'
 import ActiveGame from './scenes/active-game/ActiveGame.tsx'
+import AssemblyScreen from './scenes/entry/AssemblyScreen.tsx'
 import { RobotSpriteProvider } from './robotSprites.tsx'
 import EntryScreen from './scenes/entry/EntryScreen.tsx'
+import EntryTabs, { type EntryTab } from './scenes/entry/EntryTabs.tsx'
 import LobbyMapPanel from './scenes/entry/LobbyMapPanel.tsx'
 import LobbyScreen from './scenes/entry/LobbyScreen.tsx'
+import PastGamesScreen from './scenes/entry/PastGamesScreen.tsx'
+import ResumableGamesScreen from './scenes/entry/ResumableGamesScreen.tsx'
 import WaitingLobby from './scenes/entry/WaitingLobby.tsx'
 import RobotPicker from './scenes/entry/RobotPicker.tsx'
 import { USER_ALREADY_IN_GAME_MESSAGE } from './scenes/active-game/gameState.ts'
@@ -18,22 +23,39 @@ function errorMessage(code: string): string {
     case 'LOBBY_FULL': return 'This lobby is full. Choose another lobby.'
     case 'TIMEOUT': return 'The Game Service did not respond. Please try again.'
     case 'COLOUR_TAKEN': return 'That color was selected by another player. Please choose a different color.'
+    case 'NOT_A_MEMBER': return 'You do not hold a seat in that game.'
+    case 'NO_LONGER_A_MEMBER': return 'The other players continued that game without you.'
+    case 'GAME_ENDED': return 'That game is over. You can find it under Past games.'
+    case 'BOARD_UNAVAILABLE': return 'That game\'s map is no longer available, so it cannot be continued.'
+    case 'GAME_NOT_FOUND': return 'That game is no longer available. Refresh and try again.'
+    case 'MEMBER_RECONNECTING': return 'A player is reconnecting. Wait for them before continuing.'
+    case 'NOT_OWNER': return 'Only the player who reopened the game can continue it.'
+    case REFERENCE_UNAVAILABLE: return 'Some game data could not be loaded. Refresh and try again.'
     default: return 'The request could not be completed. Please try again.'
   }
 }
 
 function App() {
   const {
-    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError,
-    createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, retrySync, selectRobot,
+    connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError, referenceError,
+    assembledByGameId, resumableGames, resumableFailed,
+    createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, refreshResumableGames, retrySync, selectRobot,
+    reopenGame, startAssembly,
   } = useMembershipConnection()
+  const [tab, setTab] = useState<EntryTab>('lobbies')
+
+  const selectTab = (next: EntryTab) => {
+    setTab(next)
+    if (next === 'lobbies') refreshLobbies()
+    if (next === 'resumable') refreshResumableGames()
+  }
 
   useEffect(() => {
-    if (connection.status === 'unauthenticated') window.location.href = '/auth/login'
+    if (connection.status === 'unauthenticated') window.location.href = `${API_ROOT}/auth/login`
   }, [connection.status])
 
-  const logout = () => { window.location.href = '/auth/logout' }
-  const openSettings = () => { window.location.href = '/auth/settings' }
+  const logout = () => { window.location.href = `${API_ROOT}/auth/logout` }
+  const openSettings = () => { window.location.href = `${API_ROOT}/auth/settings` }
 
   // Keep the existing game visible while membership.get restores membership after reconnecting.
   if ((membership.status === 'joined' || membership.status === 'resyncing') && membership.user && game.state.assignment) {
@@ -50,14 +72,29 @@ function App() {
 
   const offeredRobots = robots.filter((robot) => !robot.retired)
   const browsing = membership.status === 'browsing' || membership.status === 'joining'
-  const errorCode = ('error' in membership && membership.error) || (browsing && listError)
+  const errorCode = ('error' in membership && membership.error) || referenceError || (browsing && listError)
   const error = errorCode ? errorMessage(errorCode) : connection.error
   let content: ReactNode
   if (membership.status === 'browsing' || membership.status === 'joining') {
-    content = <LobbyScreen
-      username={membership.user.username} error={error} lobbies={lobbies} maps={maps} mapsLoaded={mapsLoaded}
-      pending={busy || membership.status === 'joining'} connected={connection.status === 'connected'}
-      onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies}
+    content = <>
+      <EntryTabs active={tab} onSelect={selectTab} />
+      {tab === 'lobbies' && <LobbyScreen
+        username={membership.user.username} error={error} lobbies={lobbies} maps={maps} mapsLoaded={mapsLoaded}
+        pending={busy || membership.status === 'joining'} connected={connection.status === 'connected'}
+        onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies}
+      />}
+      {tab === 'resumable' && <ResumableGamesScreen
+        games={resumableGames} failed={resumableFailed}
+        maps={maps} assembledByGameId={assembledByGameId} error={error}
+        disabled={busy || connection.status !== 'connected'} onReopen={reopenGame}
+      />}
+      {tab === 'past' && <PastGamesScreen maps={maps} />}
+    </>
+  } else if (membership.status === 'assembling') {
+    content = <AssemblyScreen
+      assembly={membership.assembly} maps={maps} robots={robots} userId={membership.user.userId}
+      disabled={busy || connection.status !== 'connected'}
+      onStart={startAssembly} onBackOut={leaveMembership}
     />
   } else if (membership.status === 'waiting') {
     content = <WaitingLobby
@@ -78,11 +115,11 @@ function App() {
       onSettings={openSettings}
       aside={membership.status === 'waiting' ? (
         <>
-          <LobbyMapPanel lobby={membership.lobby} />
+          <LobbyMapPanel mapId={membership.lobby.mapId} maps={maps} />
           <aside className="entry-panel" aria-label="Your robot">
             <RobotPicker
               robots={offeredRobots}
-              selectedRobotId={membership.lobby.players.find((player) => player.userId === membership.user.userId)?.robotSpriteId
+              selectedRobotId={membership.lobby.players.find((player) => player.userId === membership.user.userId)?.robotDesignId
                 ?? offeredRobots[0]?.id
                 ?? ''}
               selectedColorHex={membership.lobby.players.find((player) => player.userId === membership.user.userId)?.colorHex}

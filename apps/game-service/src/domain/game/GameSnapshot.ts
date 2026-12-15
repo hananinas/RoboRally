@@ -1,6 +1,6 @@
-import type { Instruction, Orientation, RobotSpriteId } from '@robo-rally/game-events'
+import type { Instruction, Orientation } from '@robo-rally/game-events'
 import type { Card } from '@/domain/game/Card'
-import type { CardId, PlayerId, RobotId, UpgradeCardId } from '@/domain/game/ids'
+import type { CardId, PlayerId, UpgradeCardId } from '@/domain/game/ids'
 import type { UpgradeCard, UpgradeName } from '@/domain/game/UpgradeCard'
 
 export type CardSnapshot = Readonly<{
@@ -34,14 +34,12 @@ export type DeckSnapshot = Readonly<{
 
 export type PlayerSnapshot = Readonly<{
   playerId: PlayerId
-  robotId: RobotId
-  robotColour: string
-  robotSpriteId: RobotSpriteId
   position: Readonly<{ x: number; y: number }>
   orientation: Orientation
   lastCheckpoint: number
   energy: number
-  upgrades: readonly UpgradeCardSnapshot[]
+  // Missing in a game saved before upgrades were stored: the player then holds none.
+  upgrades?: readonly UpgradeCardSnapshot[]
   hand: readonly CardSnapshot[]
   deck: DeckSnapshot
 }>
@@ -51,5 +49,6 @@ export type GameSnapshot = Readonly<{
   players: readonly PlayerSnapshot[]
   // Energy tiles that still hold their cube.
   energyCubes: readonly Readonly<{ x: number; y: number }>[]
-  upgradeShop: UpgradeShopSnapshot
+  // Missing in a game saved before the shop was stored: the game then gets a fresh upgrade deck.
+  upgradeShop?: UpgradeShopSnapshot
 }>

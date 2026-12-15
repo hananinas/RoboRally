@@ -23,6 +23,7 @@ import {
 import type useGameConnection from './useGameConnection.ts'
 import LeaveGameButton from './components/LeaveGameButton.tsx'
 import VoteControl from './components/VoteControl.tsx'
+import AdjournDialog from './components/AdjournDialog.tsx'
 import GameOverBanner from './components/GameOverBanner.tsx'
 import FinalStandings from './components/FinalStandings.tsx'
 import UpgradePanel from './components/UpgradePanel.tsx'
@@ -64,6 +65,8 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   onSettings: () => void
 }) {
   const { state, dispatch, submit, activateUpgrade, buyUpgrade } = game
+  const [adjourning, setAdjourning] = useState(false)
+  const [acknowledgedVoters, setAcknowledgedVoters] = useState<readonly string[]>([])
   const [handOrder, setHandOrder] = useState<{
     deal: readonly ProgramCard[]
     cards: readonly ProgramCard[]
@@ -99,6 +102,8 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
     card && publicRegisters?.[index]?.status === 'REVEALED' && index !== activeRegister ? [card.id] : [],
   ))
   const gameOver = isGameOver(state) && state.connected
+  const adjournProposal = state.proposals.find(({ action }) => action.kind === 'ADJOURN_GAME')
+  const unseenVoters = (adjournProposal?.voters ?? []).filter((playerId) => !acknowledgedVoters.includes(playerId))
   const upgrading = isUpgrading(state)
   const ownRobot = state.playback.robots.find((robot) => robot.robotId === state.assignment?.robotId)
   const robotColour = ownRobot?.colour
@@ -149,8 +154,10 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               useUpgradeDisabled={leaving || !canUseUpgrades(state)}
               robotColour={robotColour}
               checkpointCount={state.checkpointCount}
+              round={gameOver ? undefined : state.currentRound}
               onLeave={onLeave}
               leaveDisabled={leaving || !state.connected}
+              onAdjourn={gameOver ? undefined : () => setAdjourning(true)}
               onLogout={onLogout}
               onSettings={onSettings}
             />
@@ -244,8 +251,8 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
         {cardDrag.drag && <DraggedCard drag={cardDrag.drag} />}
       </div>
       {!gameOver && (state.paused || !state.connected) && (
-        <div className="disconnect-overlay">
-          <div className="disconnect-popup">
+        <div className="game-scrim">
+          <div className="game-popup">
             <h2>{!state.connected
                   ? 'Connection to server lost'
                   : disconnectedNames.length > 0
@@ -257,15 +264,33 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               const { action } = proposal
               if (action.kind !== 'KICK_DISCONNECTED_PLAYER') return null
               const target = state.players.find((member) => member.playerId === action.targetPlayerId)
-              // Disconnecting clears the local player's ballot even if the proposal stays open.
               return target && !target.connected && (
-                <VoteControl key={`${proposal.proposalId}:${state.connectionGeneration}`} proposal={proposal} label={target.username}
-                  buttonLabel={`Vote to kick ${target.username}`} disabled={leaving} vote={game.vote} />
+                <VoteControl key={proposal.proposalId} proposal={proposal} label={target.username}
+                  buttonLabel={`Vote to kick ${target.username}`} ownPlayerId={state.assignment?.playerId}
+                  disabled={leaving} vote={game.vote} />
               )
             })}
             <LeaveGameButton onLeave={onLeave} disabled={leaving || !state.connected} />
+            <button className="game-popup__action game-popup__leave" type="button"
+              disabled={leaving || !state.connected} onClick={() => setAdjourning(true)}>
+              Adjourn game
+            </button>
           </div>
         </div>
+      )}
+      {(adjourning || unseenVoters.length > 0) && !gameOver && (
+        <AdjournDialog
+          round={state.currentRound}
+          proposal={adjournProposal}
+          players={state.players}
+          ownPlayerId={state.assignment?.playerId}
+          disabled={leaving || !state.connected}
+          vote={game.vote}
+          onDismiss={() => {
+            setAdjourning(false)
+            setAcknowledgedVoters(adjournProposal?.voters ?? [])
+          }}
+        />
       )}
     </div>
   )

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createBoard, createGame, UPGRADE_DECK_COPIES, UpgradeCard, UpgradeShop } from '@/domain/game/index'
+import { createBoard, Game, UPGRADE_DECK_COPIES, UpgradeCard, UpgradeShop } from '@/domain/game/index'
+import { Integer } from '@/numbers'
+import { createStandardTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 
 function cardsOf(count: number): UpgradeCard[] {
@@ -122,9 +124,56 @@ describe('UpgradeShop', () => {
 
 describe('Game upgrade shop', () => {
   it('owns a full upgrade deck and closes the shop until the first upgrade phase', () => {
-    const game = createGame(createBoard(EMPTY_MAP_LAYOUT), 'Test game')
+    const game = createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2)
 
     expect(game.upgradeShop).toEqual([])
-    expect(game.snapshot.upgradeShop.drawPile).toHaveLength(2 * UPGRADE_DECK_COPIES)
+    expect(game.snapshot.upgradeShop?.drawPile).toHaveLength(2 * UPGRADE_DECK_COPIES)
+  })
+
+  it('restores the shop and every player\'s upgrades from a saved game', () => {
+    const board = createBoard(EMPTY_MAP_LAYOUT)
+    const saved = createStandardTestGame(board, 2)
+    const shop = new UpgradeShop([new UpgradeCard('r1', 'RECHARGE'), new UpgradeCard('h1', 'HOVER_UNIT')])
+    shop.refill(1)
+    const [first, second] = saved.snapshot.players
+    const snapshot = {
+      ...saved.snapshot,
+      players: [{ ...first, upgrades: [{ id: 'h0', upgrade: 'HOVER_UNIT' as const }] }, second],
+      upgradeShop: shop.snapshot,
+    }
+
+    const game = Game.fromSnapshot({ id: 'resumed', name: 'Resumed', board, snapshot })
+
+    expect(game.players[0].upgrades.map(({ id, kind }) => ({ id, kind }))).toEqual([{ id: 'h0', kind: 'PERMANENT' }])
+    expect(game.players[1].upgrades).toEqual([])
+    expect(game.snapshot.upgradeShop).toEqual(shop.snapshot)
+  })
+
+  it('gives a game saved before upgrades existed a fresh deck and no upgrades', () => {
+    const board = createBoard(EMPTY_MAP_LAYOUT)
+    const player = createTestPlayerSnapshot(board.startTiles[0] ?? { x: Integer(1), y: Integer(1) })
+    const { upgrades: _, ...oldPlayer } = player
+
+    const game = Game.fromSnapshot({
+      id: 'old', name: 'Old', board,
+      snapshot: { completedRounds: 2, players: [oldPlayer], energyCubes: [] },
+    })
+
+    expect(game.players[0].upgrades).toEqual([])
+    expect(game.snapshot.upgradeShop?.drawPile).toHaveLength(2 * UPGRADE_DECK_COPIES)
+  })
+})
+
+describe('UpgradeShop snapshots', () => {
+  it('restores the cards for sale and both piles, and keeps the cards on the next refill', () => {
+    const shop = new UpgradeShop(Array.from({ length: 6 }, (_, index) => new UpgradeCard(`c${index}`, 'RECHARGE')))
+    shop.refill(2)
+    shop.discard(new UpgradeCard('used', 'RECHARGE'))
+
+    const restored = UpgradeShop.fromSnapshot(shop.snapshot)
+
+    expect(restored.snapshot).toEqual(shop.snapshot)
+    restored.refill(2)
+    expect(restored.cards.map(({ id }) => id)).toEqual(shop.cards.map(({ id }) => id))
   })
 })

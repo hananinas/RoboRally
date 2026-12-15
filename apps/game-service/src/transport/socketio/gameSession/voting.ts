@@ -24,7 +24,7 @@ export type VoteUpdate<Action> = {
 
 export function voteSummaries<Action>(ballots: Voting<Action>) {
   return ballots.map(({ proposalId, action, votesRequired, voters }) => ({
-    proposalId, action, votesRequired, votesCast: voters.size,
+    proposalId, action, votesRequired, voters: [...voters],
   }))
 }
 
@@ -57,12 +57,15 @@ export function reconcileProposals<Action extends { kind: string }>(
 }
 
 export function castVote<Action>(
-  ballots: Voting<Action>, playerId: string, proposalId: string,
+  ballots: Voting<Action>, playerId: string, proposalId: string, inFavour: boolean,
 ): Result<VoteUpdate<Action>, 'PROPOSAL_CLOSED'> {
   const ballot = ballots.find((candidate) => candidate.proposalId === proposalId)
   if (!ballot || !ballot.isOpen() || !ballot.eligibleVoters.has(playerId)) return err('PROPOSAL_CLOSED')
-  if (ballot.voters.has(playerId)) return ok({ ballots, passed: [], shouldPublishVotes: false })
+  if (ballot.voters.has(playerId) === inFavour) return ok({ ballots, passed: [], shouldPublishVotes: false })
 
-  const updated = { ...ballot, voters: new Set(ballot.voters).add(playerId) }
+  const voters = new Set(ballot.voters)
+  if (inFavour) voters.add(playerId)
+  else voters.delete(playerId)
+  const updated = { ...ballot, voters }
   return ok(resolveVotes(ballots.map((candidate) => candidate === ballot ? updated : candidate), true))
 }
