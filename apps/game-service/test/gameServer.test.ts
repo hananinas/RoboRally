@@ -919,7 +919,7 @@ describe('started game membership over Socket.IO', () => {
       await disconnect(client)
       const restored = await getSnapshot(await connect('First'))
       expect(restored.assignment).toEqual(initial.assignment)
-      expect(restored.hand).toHaveLength(HAND_SIZE)
+      expect(restored.hand).toEqual(dealtHand.cards)
       expect(restored.damageCounts).toEqual(snapshot.damageCounts)
       expect(restored.state.robots).toEqual(snapshot.state.robots)
       expect(restored.state.paused).toBe(false)
