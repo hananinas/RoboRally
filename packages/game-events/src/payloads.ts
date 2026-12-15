@@ -1,4 +1,4 @@
-import type { Instruction, ResolvedInstruction } from './instructions.js'
+import type { DamageInstruction, Instruction, ResolvedInstruction } from './instructions.js'
 import type { RobotDesignId } from './lobby.js'
 import type { VoteProposal } from './vote.js'
 
@@ -212,6 +212,9 @@ export type LeaveResult = Readonly<{
   outcome: 'LEFT' | 'INVALID_REQUEST' | 'GAME_NOT_FOUND' | 'INTERNAL_ERROR'
 }>
 
+export type DamageCounts = Readonly<{ drawPile: number; discardPile: number }>
+export type DamageCountsChanged = DamageCounts & Readonly<{ gameId: GameId }>
+
 export type CardsDealt = Readonly<{
   gameId: GameId
   playerId: PlayerId
@@ -275,6 +278,7 @@ export type RebootEffect = Readonly<{
   robotId: RobotId
   fellAt: Coordinate
   landedAt: Coordinate
+  cause?: 'WORM'
   orientation?: Orientation
   clearance?: Readonly<{ robotId: RobotId; from: Position; to: Position }>
 }>
@@ -295,7 +299,7 @@ export type RobotActionResolved = Readonly<{
   robotId: RobotId
   playerId: PlayerId
   instruction: Instruction
-  // What the register actually did; null when Again had nothing to repeat.
+  // Movement or turn that occurred, including a command drawn by a damage card.
   resolvedInstruction: ResolvedInstruction | null
   position: Position
   pushedRobots: readonly Pick<Robot, 'robotId' | 'position'>[]
@@ -359,7 +363,15 @@ export type CardDecision = Readonly<{
   options: readonly Exclude<ResolvedInstruction, 'POWER_UP'>[]
 }>
 
-type Decision = CardDecision | RebootDecision
+export type DamageDecision = Readonly<{
+  id: string
+  kind: 'damage'
+  registerIndex: number
+  instruction: DamageInstruction
+  options: readonly DamageInstruction[]
+}>
+
+type Decision = CardDecision | DamageDecision | RebootDecision
 
 export type DecisionGroup = Readonly<{
   id: string
@@ -390,6 +402,7 @@ export type GameInitialization = Readonly<{
   decisionGroup?: DecisionGroup
   state: PublicGameState
   hand: readonly Card[]
+  damageCounts?: DamageCounts
   program: PrivateProgram
   programSubmitted: boolean
 }>

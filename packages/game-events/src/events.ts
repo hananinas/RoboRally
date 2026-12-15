@@ -5,6 +5,7 @@ import type {
 } from './games.js'
 import type {
   CardsDealt,
+  DamageCountsChanged,
   DecisionResult,
   DecisionsChanged,
   SubmitDecisions,
@@ -66,6 +67,7 @@ export interface ServerToClientEvents {
   'game.votesChanged': (payload: VotesChanged) => void
   'game.playerLeft': (payload: PlayerLeft) => void
   'game.playerConnectionChanged': (payload: PlayerConnectionChanged) => void
+  'cards.damageChanged': (payload: DamageCountsChanged) => void
   'cards.dealt': (payload: CardsDealt) => void
   'program.submitted': (payload: ProgramSubmitted) => void
   'program.finalized': (payload: ProgramFinalized) => void

@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { ProgramCardFace } from './ProgramCard.tsx'
+import { cardPresentation } from './cardInstructions.ts'
 import type { CardDrag } from './useCardDrag.ts'
 
 
@@ -10,6 +11,7 @@ function DraggedCard({ drag }: { drag: CardDrag }) {
       data-moving={drag.moved}
       data-register-target={drag.registerTarget !== null || undefined}
       data-card-id={drag.card.id}
+      data-card-kind={cardPresentation[drag.card.instruction].kind}
       className="program-card program-card--hand dragged-card"
       style={{
         left: drag.x,

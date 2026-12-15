@@ -43,6 +43,106 @@ test('renders the programming interface', async ({ page }) => {
   await expect(controls.getByRole('heading', { name: 'Checkpoints', exact: true }).locator('..')).toContainText('0/0')
 })
 
+test('shows live deck and discard damage counts below checkpoints', async ({ page, game }) => {
+  await openGame(page)
+  const controls = page.getByRole('complementary', { name: 'Game controls' })
+  const damage = controls.getByRole('heading', { name: 'Damage', exact: true }).locator('..')
+  await expect(damage.locator('dt')).toHaveText(['Deck', 'Discard'])
+  await expect(damage.locator('dd')).toHaveText(['0', '0'])
+  await expect(damage.locator('..').getByRole('heading')).toHaveText(['Checkpoints', 'Damage', 'Energy', 'Upgrades'])
+
+  await game.control({ type: 'damage-counts', payload: { gameId: GAME_ID, drawPile: 2, discardPile: 5 } })
+  await expect(damage.locator('dd')).toHaveText(['2', '5'])
+})
+
+test('submits the chosen substitute for an empty damage pile', async ({ page, game }) => {
+  await openGame(page)
+  const group = {
+    id: '11111111-1111-4111-8111-111111111114',
+    playerId: PLAYER_ID,
+    decisions: [{
+      id: '11111111-1111-4111-8111-111111111115',
+      kind: 'damage',
+      registerIndex: 0,
+      instruction: 'VIRUS',
+      options: ['SPAM', 'WORM'],
+    }],
+  } satisfies DecisionGroup
+  await game.control({ type: 'decision-group', group })
+  const console = page.getByRole('region', { name: 'Player Interaction Console' })
+  await expect(console.getByRole('heading', { name: 'Replace Virus damage · Register 1' })).toBeVisible()
+  await console.getByRole('button', { name: 'Worm', exact: true }).click()
+  await console.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect.poll(async () => (await game.snapshot()).choices).toEqual([{
+    groupId: group.id,
+    answers: [{ decisionId: group.decisions[0].id, option: 'WORM' }],
+  }])
+})
+
+for (const { kind, color, foreground, instructions, labels } of [
+  {
+    kind: 'damage',
+    color: 'rgb(158, 55, 73)',
+    foreground: 'rgb(255, 245, 246)',
+    instructions: ['SPAM', 'TROJAN_HORSE', 'WORM', 'VIRUS'],
+    labels: ['SPAM', 'Trojan Horse', 'Worm', 'Virus'],
+  },
+  {
+    kind: 'routine',
+    color: 'rgb(47, 101, 165)',
+    foreground: 'rgb(244, 249, 255)',
+    instructions: ['SANDBOX_ROUTINE', 'WEASEL_ROUTINE', 'SPEED_ROUTINE', 'REPEAT_ROUTINE'],
+    labels: ['Sandbox Routine', 'Weasel Routine', 'Speed Routine', 'Repeat Routine'],
+  },
+] as const) {
+  test(`colors ${kind} cards in the hand and registers`, async ({ page, game }) => {
+    const hand = game.initial.cards.map((card, index) => instructions[index]
+      ? { ...card, instruction: instructions[index] } : card)
+    await game.control({ type: 'joined-state', state: game.initial.state, hand, programSubmitted: false })
+    await openGame(page)
+
+    const handRegion = page.getByRole('region', { name: 'Programming hand' })
+    const registers = page.locator('.registers .register-card')
+    const icons = new Set<string | null>()
+    for (const [index, label] of labels.entries()) {
+      const card = handRegion.getByRole('button', { name: label, exact: true })
+      await expect(card).toHaveCSS('background-color', color)
+      await expect(card).toHaveCSS('color', foreground)
+      const icon = card.locator('img.program-card__icon')
+      await expect(icon).toHaveCSS('width', '44px')
+      await expect.poll(() => icon.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+      icons.add(await icon.getAttribute('src'))
+      await card.click()
+      // The next card can move under the pointer as the hand closes the gap.
+      await page.mouse.move(0, 0)
+      await expect(registers.nth(index).getByRole('button', { name: `${label}, remove from register ${index + 1}` })).toBeVisible()
+      await expect(registers.nth(index)).toHaveCSS('background-color', color)
+      await expect(registers.nth(index).locator('.program-card__icon')).toHaveCSS('width', '44px')
+    }
+    expect(icons.size).toBe(labels.length)
+  })
+}
+
+test('aligns icons above both single-line and wrapped card labels', async ({ page, game }) => {
+  const instructions = ['SPAM', 'TROJAN_HORSE', 'WEASEL_ROUTINE'] as const
+  const hand = game.initial.cards.map((card, index) => instructions[index]
+    ? { ...card, instruction: instructions[index] } : card)
+  await game.control({ type: 'joined-state', state: game.initial.state, hand, programSubmitted: false })
+  await openGame(page, 1440, 900)
+
+  const cards = page.getByRole('region', { name: 'Programming hand' })
+  const measurements = await Promise.all(['SPAM', 'Trojan Horse', 'Weasel Routine'].map(async (name) =>
+    cards.getByRole('button', { name, exact: true }).evaluate((button) => ({
+      iconTop: button.querySelector<HTMLElement>('.program-card__icon')!.offsetTop,
+      labelHeight: button.querySelector<HTMLElement>('.program-card__label')!.offsetHeight,
+    })),
+  ))
+
+  expect(measurements[1].labelHeight).toBeGreaterThan(measurements[0].labelHeight)
+  expect(measurements[2].labelHeight).toBeGreaterThan(measurements[0].labelHeight)
+  expect(measurements.map(({ iconTop }) => iconTop)).toEqual(Array(3).fill(measurements[0].iconTop))
+})
+
 test('keeps the card-choice error colour and spacing', async ({ page, game }) => {
   await page.clock.install()
   await openGame(page)
@@ -178,11 +278,11 @@ test('collapses player details from the keyboard', async ({ page }) => {
 
   const expand = page.getByRole('button', { name: 'Expand player details' })
   await expect(expand).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByRole('heading', { name: 'Health' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Damage' })).toHaveCount(0)
 
   await expand.click()
   await expect(collapse).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.getByRole('heading', { name: 'Health' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Damage' })).toBeVisible()
 })
 
 test('deals cards in sequence and slides the unused hand off screen after confirmation', async ({ page }) => {
@@ -732,6 +832,7 @@ test.describe('compact touch hand', () => {
     await openGame(page)
 
     const cards = page.getByRole('region', { name: 'Programming hand' }).getByRole('button')
+    await expect(cards.nth(4).locator('.program-card__icon')).toHaveCSS('width', '30px')
     await cards.nth(4).tap({ position: { x: 12, y: 20 } })
     await expect(cards).toHaveCount(8)
     await expect(page.getByRole('button', { name: 'Turn Left, remove from register 1' })).toBeVisible()

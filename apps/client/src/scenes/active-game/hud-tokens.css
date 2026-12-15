@@ -10,6 +10,12 @@
   --hud-accent-text: #221b08;
   --hud-register-locked-surface: color-mix(in srgb, var(--hud-accent) 14%, var(--hud-surface-raised));
   --hud-danger: #ffd0cb;
+  --hud-damage-card-surface: #9e3749;
+  --hud-damage-card-border: #ffa5b0;
+  --hud-damage-card-foreground: #fff5f6;
+  --hud-routine-card-surface: #2f65a5;
+  --hud-routine-card-border: #abd1ff;
+  --hud-routine-card-foreground: #f4f9ff;
   --hud-hand-card-shadow: 0 3px #253746;
   --hud-panel-shadow: 0 4px 10px rgb(12 20 30 / 50%);
   --hud-robot-swatch-shadow: inset 1px 2px #fff6, 0 3px #0004;
@@ -36,10 +42,10 @@
       (var(--hud-register-count) - 1) * var(--ui-space-xs)) / var(--hud-register-count),
     2.75rem
   );
-  --hud-register-icon: 1.5rem;
+  --hud-register-icon: 1.875rem;
   --hud-hand-width: 5rem;
   --hud-hand-height: calc(var(--hud-hand-width) / (var(--hud-card-aspect-ratio)));
-  --hud-hand-icon: 2rem;
+  --hud-hand-icon: 2.75rem;
   --hud-program-register-width: calc(var(--hud-hand-width) * 0.9);
   --hud-program-register-panel-width: calc(
     var(--hud-register-count) * var(--hud-program-register-width) +
