@@ -65,8 +65,18 @@ export type GameProgress = Readonly<{
   programmingStarted: boolean
 }>
 
-function energyKey({ x, y }: Position): string {
+function energyKey({ x, y }: Readonly<{ x: number; y: number }>): string {
   return `${x},${y}`
+}
+
+// The energy tiles that still hold a cube, checked against the board's energy tiles.
+function restoreEnergyCubes(board: Board, positions: readonly Readonly<{ x: number; y: number }>[]): Set<string> {
+  const tiles = new Set(board.energyTiles.map(energyKey))
+  const cubes = positions.map(energyKey)
+  if (!cubes.every((key) => tiles.has(key))) {
+    throw new RangeError('Every energy cube must sit on an energy tile')
+  }
+  return new Set(cubes)
 }
 
 export const NO_PROGRESS: GameProgress = Object.freeze({
@@ -159,6 +169,7 @@ type GameOptions = Readonly<{
   board: Board
   players: readonly PlayerPlacement[]
   name: string
+  energyCubes: Set<string>
 }>
 
 type RegisterInstruction = Exclude<Instruction, 'AGAIN' | 'REPEAT_ROUTINE'>
@@ -191,13 +202,14 @@ export class Game {
     board,
     players,
     name,
+    energyCubes,
   }: GameOptions) {
     this.id = id
     this.board = board
     this.robotPlacements = new RobotPlacements(board)
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
-    this.#energyCubes = new Set(board.energyTiles.map(energyKey))
+    this.#energyCubes = energyCubes
     for (const { player, position } of players) this.robotPlacements.place(player.robot.id, position)
   }
 
@@ -215,14 +227,9 @@ export class Game {
         player: Player.restore(state),
         position: { x: Integer(state.position.x), y: Integer(state.position.y) },
       })),
+      energyCubes: restoreEnergyCubes(board, snapshot.energyCubes),
     })
     game.#completedRounds = snapshot.completedRounds
-    const cubes = snapshot.energyCubes.map(({ x, y }) => energyKey({ x: Integer(x), y: Integer(y) }))
-    if (!cubes.every((key) => game.#energyCubes.has(key))) {
-      throw new RangeError('Every energy cube must sit on an energy tile')
-    }
-    game.#energyCubes.clear()
-    for (const key of cubes) game.#energyCubes.add(key)
     return game
   }
 
