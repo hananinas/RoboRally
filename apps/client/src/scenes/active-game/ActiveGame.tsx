@@ -90,6 +90,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const { active } = state.playback
   const activeCard = active && !('kind' in active) && !active.rebootsStaged ? active : null
   const lastCheckpoint = state.assignment ? state.playback.checkpoints.get(state.assignment.playerId) ?? 0 : 0
+  const energy = state.assignment ? state.playback.energy.get(state.assignment.playerId) ?? 0 : 0
   const player = state.players.find((candidate) => candidate.playerId === state.assignment?.playerId)
   const displayedRegisters = state.playbackProgram ?? state.registers
   const publicRegisters = player && (state.playbackRegisters?.get(player.playerId) ?? player.registers)
@@ -139,13 +140,14 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
           robots={state.playback.robots}
           focus={winnerFocus}
           celebration={celebration}
+          takenEnergyCubes={state.playback.takenEnergyCubes}
         />
       )}
       <div className="game-overlay">
         <aside className="game-hud" aria-label="Game controls">
           <div className="game-hud__content">
             <PlayerPanel
-              player={{ name: username, lastCheckpoint }}
+              player={{ name: username, lastCheckpoint, energy }}
               robotColour={robotColour}
               checkpointCount={state.checkpointCount}
               round={gameOver ? undefined : state.currentRound}

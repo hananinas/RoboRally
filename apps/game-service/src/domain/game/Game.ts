@@ -65,6 +65,10 @@ export type GameProgress = Readonly<{
   programmingStarted: boolean
 }>
 
+function energyKey({ x, y }: Position): string {
+  return `${x},${y}`
+}
+
 export const NO_PROGRESS: GameProgress = Object.freeze({
   roundConcluded: false,
   declaredWinner: null,
@@ -92,12 +96,24 @@ export type NextActionResult = GameProgress & Readonly<{
   }>[]
   // Every reboot the action caused, in the order it happened.
   reboots: readonly RebootResult[]
+  // The acting player's energy after a Power Up; absent when energy did not change.
+  energy?: number
+}>
+
+// One robot taking an energy cube; see Game.applyEnergy.
+export type EnergyCollection = Readonly<{
+  playerId: PlayerId
+  position: Position
+  source: 'TILE' | 'BANK'
+  energy: number
 }>
 
 type ConveyorChanges = Extract<EnvironmentChanges, { kind: 'CONVEYORS' }>
+type EnergyChanges = Extract<EnvironmentChanges, { kind: 'ENERGY' }>
 type AppliedEnvironmentChanges =
-  | Exclude<EnvironmentChanges, ConveyorChanges>
+  | Exclude<EnvironmentChanges, ConveyorChanges | EnergyChanges>
   | Readonly<{ kind: 'CONVEYORS'; robots: readonly EnvironmentRobotState[]; reboots: readonly RebootResult[] }>
+  | Readonly<{ kind: 'ENERGY'; energyCollected: readonly EnergyCollection[] }>
 
 type EnvironmentProgress = { stepIndex: number; rebooted?: Set<RobotId> }
 
@@ -159,13 +175,16 @@ export class Game {
   private readonly lifecycle = new GameLifecycle(GAME_PHASES.PROGRAMMING)
   private registerIndex = 0
   #completedRounds = 0
-  private decisionState: { group: ActivationDecisionGroup; answer?: ResolvedInstruction } | null = null
+  private decisionState: { group: ActivationDecisionGroup; answer?: CardDecision['options'][number] } | null = null
   private environment: EnvironmentProgress | null = null
   private pendingRebootAction: PendingRebootAction | null = null
   private readonly submittedPlayerIds = new Set<PlayerId>()
   private readonly upgradeDonePlayerIds = new Set<PlayerId>()
   private readonly activatedRobotIds = new Set<RobotId>()
   private readonly cancelledRobotIds = new Set<RobotId>()
+  // Energy tiles that still hold their cube, as "x,y". Kept here rather than on the
+  // tiles, since every game on a map shares its Board.
+  readonly #energyCubes: Set<string>
 
   private constructor({
     id,
@@ -178,6 +197,7 @@ export class Game {
     this.robotPlacements = new RobotPlacements(board)
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
+    this.#energyCubes = new Set(board.energyTiles.map(energyKey))
     for (const { player, position } of players) this.robotPlacements.place(player.robot.id, position)
   }
 
@@ -197,6 +217,12 @@ export class Game {
       })),
     })
     game.#completedRounds = snapshot.completedRounds
+    const cubes = snapshot.energyCubes.map(({ x, y }) => energyKey({ x: Integer(x), y: Integer(y) }))
+    if (!cubes.every((key) => game.#energyCubes.has(key))) {
+      throw new RangeError('Every energy cube must sit on an energy tile')
+    }
+    game.#energyCubes.clear()
+    for (const key of cubes) game.#energyCubes.add(key)
     return game
   }
 
@@ -221,6 +247,8 @@ export class Game {
       completedRounds: this.#completedRounds,
       players: this.roster.players.map((player) =>
         player.snapshot(this.robotPlacements.positionOf(player.robot.id))),
+      energyCubes: this.board.energyTiles.filter((position) => this.hasEnergyCube(position))
+        .map(({ x, y }) => ({ x, y })),
     }
   }
 
@@ -287,6 +315,10 @@ export class Game {
 
   hasMarkedUpgradeDone(playerId: PlayerId): boolean {
     return this.upgradeDonePlayerIds.has(playerId)
+  }
+
+  hasEnergyCube(position: Position): boolean {
+    return this.#energyCubes.has(energyKey(position))
   }
 
   getRobotPosition(robotId: RobotId): Position {
@@ -498,6 +530,9 @@ export class Game {
         this.applyGears(changes.robots)
         applied = changes
         break
+      case 'ENERGY':
+        applied = { kind: changes.kind, energyCollected: this.applyEnergy(changes.robotsOnEnergyTiles) }
+        break
       case 'CHECKPOINTS':
         this.applyCheckpoints(changes.checkpointProgress)
         applied = changes
@@ -627,6 +662,22 @@ export class Game {
     }
   }
 
+  // 2016 Game Guide, pages 8 and 13: a robot ending a register on an energy tile
+  // takes its cube, and the tile stays empty for the rest of the game. Ending
+  // the fifth register on an empty energy tile takes a cube from the bank
+  // instead, which never runs out. One cube per robot per register.
+  private applyEnergy(robots: EnergyChanges['robotsOnEnergyTiles']): EnergyCollection[] {
+    const finalRegister = this.registerIndex === REGISTER_COUNT - 1
+    return robots.flatMap(({ playerId, position }) => {
+      const source = this.#energyCubes.delete(energyKey(position)) ? 'TILE'
+        : finalRegister ? 'BANK' : undefined
+      if (source === undefined) return []
+      const player = this.roster.requirePlayer(playerId)
+      player.gainEnergy()
+      return [{ playerId, position, source, energy: player.energy }]
+    })
+  }
+
   private applyCheckpoints(progress: Extract<EnvironmentChanges, { kind: 'CHECKPOINTS' }>['checkpointProgress']): void {
     for (const { playerId, lastCheckpoint } of progress) {
       this.roster.requirePlayer(playerId).completeCheckpoint(lastCheckpoint)
@@ -687,6 +738,7 @@ export class Game {
       throw new Error('An interactive card requires a choice before execution')
     }
     const previousPositions = this.roster.players.map((player) => this.robotPlacements.positionOf(player.robot.id))
+    const previousEnergy = player.energy
     const resolvedInstruction = this.executeCard(robot, instruction, movement)
     this.activatedRobotIds.add(robot.id)
     const action: RobotActionResult = {
@@ -705,7 +757,11 @@ export class Game {
     })
 
     const progress = this.recheckActivationPhase()
-    return { playerId: player.id, registerIndex, action, pushedRobots, reboots: movement.reboots, ...progress }
+    return {
+      playerId: player.id, registerIndex, action, pushedRobots, reboots: movement.reboots,
+      ...(player.energy === previousEnergy ? {} : { energy: player.energy }),
+      ...progress,
+    }
   }
 
   prepareNextDecisions(): DecisionGroup | null {
@@ -729,7 +785,7 @@ export class Game {
         registerIndex: this.registerIndex,
         instruction,
         options: instruction === 'SANDBOX_ROUTINE'
-          ? Object.keys(effects) as ResolvedInstruction[]
+          ? Object.keys(effects) as CardDecision['options'][number][]
           : ['TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
       }],
     }
@@ -836,6 +892,10 @@ export class Game {
     }
     this.decisionState = null
     if (resolved === undefined) return undefined
+    if (resolved === 'POWER_UP') {
+      this.roster.requireOwner(robot.id).gainEnergy()
+      return resolved
+    }
     const effect = effects[resolved]
     if (effect.kind === 'move') {
       const direction = effect.steps < 0 ? opposite(robot.direction) : robot.direction

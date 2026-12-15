@@ -19,6 +19,7 @@ function storedSeat(userId: string, lastCheckpoint: number) {
       position: { x: 1, y: 2 },
       orientation: 'NORTH' as const,
       lastCheckpoint,
+      energy: 5,
       hand: [],
       deck: { drawPile: [], discardPile: [] },
     },
@@ -31,6 +32,7 @@ const STORED_GAME: StoredGame = {
   mapId: EMPTY_MAP_ID,
   completedRounds: 4,
   seats: [storedSeat('user-red', 2), storedSeat('user-blue', 1)],
+  energyCubes: [],
 }
 
 function socketFor(userId: string, connectionId: string) {

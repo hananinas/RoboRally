@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { Card, ConveyorTile, Deck, Direction, EmptyTile, GearTile, NO_PROGRESS } from '@/domain/game/index'
+import { Card, ConveyorTile, Deck, Direction, EmptyTile, EnergyTile, GearTile, NO_PROGRESS } from '@/domain/game/index'
 import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { Integer } from '@/numbers'
@@ -20,10 +20,12 @@ describe('activation scheduler', () => {
     vi.useRealTimers()
   })
 
-  function createGame(start: 'checkpoint' | 'gear' | 'conveyor' = 'checkpoint') {
+  function createGame(start: 'checkpoint' | 'gear' | 'conveyor' | 'energy' = 'checkpoint') {
     const middle = start === 'conveyor'
       ? [new ConveyorTile(2, 'straight', Direction.EAST), new ConveyorTile(2, 'straight', Direction.EAST, [], 1), new EmptyTile()]
-      : [new GearTile('CLOCKWISE'), new EmptyTile([], 1), new EmptyTile()]
+      : start === 'energy'
+        ? [new EnergyTile(), new EmptyTile([], 1), new EmptyTile()]
+        : [new GearTile('CLOCKWISE'), new EmptyTile([], 1), new EmptyTile()]
     const board = createTestBoard([
       [new EmptyTile(), new EmptyTile(), new EmptyTile()],
       middle,
@@ -129,6 +131,20 @@ describe('activation scheduler', () => {
     scheduler.announceProgress(progress)
     expect(events().map(({ name }) => name)).not.toContain('upgrade.started')
     expect(game.abandoned).toBe(true)
+  })
+
+  it('broadcasts energy only in the registers where a robot takes a cube', () => {
+    const { game, player, events } = createGame('energy')
+    scheduler.scheduleNextAction()
+    vi.runAllTimers()
+
+    // The tile's cube in register 1, a bank cube in register 5, nothing in between.
+    expect(events().filter(({ name }) => name === 'environment.stepResolved').map(({ payload }) => payload))
+      .toEqual([['TILE', 6], ['BANK', 7]].map(([source, energy]) => ({
+        gameId: game.id, kind: 'ENERGY',
+        energyCollected: [{ playerId: player.id, position: { x: 0, y: 1 }, source, energy }],
+      })))
+    expect(player.energy).toBe(7)
   })
 
   it('broadcasts each blue move before the next action and omits empty conveyor passes', () => {

@@ -40,6 +40,7 @@ function startStoredGame(context: SocketContext, assembly: AssemblySession): Gam
     snapshot: {
       completedRounds: storedGame.completedRounds,
       players: connected.map(({ seat }) => seat.player),
+      energyCubes: storedGame.energyCubes,
     },
   })
   const gameSession = new GameSession(context.io, game, context.gameRepository, map.id)

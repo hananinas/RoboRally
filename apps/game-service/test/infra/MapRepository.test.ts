@@ -109,6 +109,17 @@ describe('MapRepository', () => {
     }
   })
 
+  it('turns every seeded energy space into an energy tile', () => {
+    for (const { id, name } of repository.loadIndex()) {
+      const { layout } = repository.load(id)._unsafeUnwrap()
+      const board = createBoard(layout)
+      const listed = (layout.energySpaces ?? []).map(([x, y]) => ({ x, y }))
+
+      expect(board.energyTiles.toSorted((a, b) => a.y - b.y || a.x - b.x), name)
+        .toEqual(listed.toSorted((a, b) => a.y - b.y || a.x - b.x))
+    }
+  })
+
   it('reads directions back as directions rather than stored names', () => {
     const { layout } = repository.load(TEST_MAP_ID)._unsafeUnwrap()
 

@@ -19,6 +19,8 @@ export type StoredGame = Readonly<{
   mapId: string
   completedRounds: number
   seats: readonly StoredSeat[]
+  // Energy tiles that still hold their cube.
+  energyCubes: readonly Readonly<{ x: number; y: number }>[]
 }>
 
 export type LoadGameError = 'GAME_NOT_FOUND' | 'GAME_ENDED'
@@ -67,6 +69,12 @@ type StoredSeatRow = Readonly<{
   position_y: number
   orientation: Orientation
   last_checkpoint: number
+  energy: number
+}>
+
+type StoredEnergyCubeRow = Readonly<{
+  x: number
+  y: number
 }>
 
 type StoredCardRow = Readonly<{
@@ -96,16 +104,17 @@ function createStorage(database: DatabaseSync): GameRepository {
   const saveSeatQuery = database.prepare(`
     INSERT INTO seat (
       player_id, game_id, user_id, username, color_hex, robot_design_id,
-      position_x, position_y, orientation, last_checkpoint
+      position_x, position_y, orientation, last_checkpoint, energy
     ) VALUES (
       $playerId, $gameId, $userId, $username, $colorHex, $robotDesignId,
-      $positionX, $positionY, $orientation, $lastCheckpoint
+      $positionX, $positionY, $orientation, $lastCheckpoint, $energy
     )
     ON CONFLICT (player_id) DO UPDATE SET
       position_x = excluded.position_x,
       position_y = excluded.position_y,
       orientation = excluded.orientation,
-      last_checkpoint = excluded.last_checkpoint
+      last_checkpoint = excluded.last_checkpoint,
+      energy = excluded.energy
   `)
   const markPlayerLeftQuery = database.prepare(`
     UPDATE seat SET left_at = $now WHERE game_id = $gameId AND player_id = $playerId
@@ -115,8 +124,15 @@ function createStorage(database: DatabaseSync): GameRepository {
   `)
   const storedSeatsQuery = database.prepare(`
     SELECT player_id, user_id, username, color_hex, robot_design_id,
-      position_x, position_y, orientation, last_checkpoint
+      position_x, position_y, orientation, last_checkpoint, energy
     FROM seat WHERE game_id = $gameId AND left_at IS NULL ORDER BY username
+  `)
+  const storedEnergyCubesQuery = database.prepare(`
+    SELECT x, y FROM energy_cube WHERE game_id = $gameId ORDER BY y, x
+  `)
+  const deleteEnergyCubesQuery = database.prepare('DELETE FROM energy_cube WHERE game_id = $gameId')
+  const saveEnergyCubeQuery = database.prepare(`
+    INSERT INTO energy_cube (game_id, x, y) VALUES ($gameId, $x, $y)
   `)
   const storedCardsQuery = database.prepare(`
     SELECT c.card_id, c.player_id, c.instruction, c.pile
@@ -147,9 +163,11 @@ function createStorage(database: DatabaseSync): GameRepository {
     saveOutcomeQuery.run({ gameId, status, winnerPlayerId, now: Date.now() })
   }
 
-  function saveState({ id, name, mapId, completedRounds, seats }: StoredGame): void {
+  function saveState({ id, name, mapId, completedRounds, seats, energyCubes }: StoredGame): void {
     const now = Date.now()
     saveGameQuery.run({ gameId: id, name, mapId, now, roundCount: completedRounds, status: IN_PROGRESS })
+    deleteEnergyCubesQuery.run({ gameId: id })
+    for (const { x, y } of energyCubes) saveEnergyCubeQuery.run({ gameId: id, x, y })
 
     for (const seat of seats) {
       const { player } = seat
@@ -164,6 +182,7 @@ function createStorage(database: DatabaseSync): GameRepository {
         positionY: player.position.y,
         orientation: player.orientation,
         lastCheckpoint: player.lastCheckpoint,
+        energy: player.energy,
       })
       deleteCardsQuery.run({ playerId: player.playerId })
       const piles = [
@@ -210,6 +229,7 @@ function createStorage(database: DatabaseSync): GameRepository {
             position: { x: seat.position_x, y: seat.position_y },
             orientation: seat.orientation,
             lastCheckpoint: seat.last_checkpoint,
+            energy: seat.energy,
             hand: cardsInPile(seat.player_id, 'hand'),
             deck: {
               drawPile: cardsInPile(seat.player_id, 'draw'),
@@ -217,6 +237,7 @@ function createStorage(database: DatabaseSync): GameRepository {
             },
           },
         })),
+        energyCubes: (storedEnergyCubesQuery.all({ gameId }) as StoredEnergyCubeRow[]).map(({ x, y }) => ({ x, y })),
       })
     },
 

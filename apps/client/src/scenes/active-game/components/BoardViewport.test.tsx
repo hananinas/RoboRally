@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { RobotSpriteProvider } from '../../../robotSprites.tsx'
 import BoardViewport from './BoardViewport.tsx'
 import { DEMO_BOARD, DEMO_ROBOTS } from '../board/demoBoard.ts'
+import { rectangularBoard } from '../board/testBoards.ts'
 
 const LAYERS = 8
 
@@ -38,5 +39,26 @@ describe('BoardViewport robot sprites', () => {
 
     expect(markup).toContain('data-robot-design-id="tank"')
     expect(markup).toContain('viewBox="0 0 100 100"')
+  })
+})
+
+describe('BoardViewport energy tiles', () => {
+  it('draws the energy sprites, with a cube only where one is left', () => {
+    const board = rectangularBoard(2, 1, { energyTiles: [{ x: 0, y: 0, energyCube: true }, { x: 1, y: 0, energyCube: false }] })
+    const markup = renderToStaticMarkup(<BoardViewport board={board} robots={[]} />)
+
+    expect(markup).toContain('<symbol id="energyCube4"')
+    expect(markup.match(/aria-label="Energy tile"/g)).toHaveLength(2)
+    expect(markup.match(/aria-label="Energy cube"/g)).toHaveLength(1)
+    expect(markup).toMatch(/data-board-component="energyCube4"[^>]*data-board-tile="0,0"/)
+  })
+
+  it('fades out a cube that a robot has taken and stops announcing it', () => {
+    const board = rectangularBoard(1, 1, { energyTiles: [{ x: 0, y: 0, energyCube: true }] })
+    const markup = renderToStaticMarkup(<BoardViewport board={board} robots={[]} takenEnergyCubes={new Set(['0,0'])} />)
+
+    expect(markup.match(/data-energy-taken="true"/g)).toHaveLength(4)
+    expect(markup).not.toContain('aria-label="Energy cube"')
+    expect(markup).toContain('aria-label="Energy tile"')
   })
 })

@@ -68,6 +68,8 @@ export type Tile = Readonly<{
     }>
   | Readonly<{ type: 'REBOOT'; clearanceDirection?: Orientation }>
   | Readonly<{ type: 'GEAR'; rotation: GearRotation }>
+  // energyCube is false once a robot has taken the tile's cube.
+  | Readonly<{ type: 'ENERGY'; energyCube: boolean }>
   | Readonly<{
     type: 'CONVEYOR'
     sprite: string
@@ -97,6 +99,17 @@ export type ProgramTimerChanged = Readonly<{
   timer: ProgrammingTimer
 }>
 
+// One robot taking an energy cube at the end of a register. A TILE cube leaves
+// the energy tile empty for the rest of the game; a BANK cube is the bonus for
+// ending the fifth register on an empty energy tile.
+export type EnergyCollected = Readonly<{
+  playerId: PlayerId
+  position: Coordinate
+  source: 'TILE' | 'BANK'
+  // The player's energy after taking the cube.
+  energy: number
+}>
+
 export type EnvironmentStepResolved = Readonly<{
   gameId: GameId
 }> & (
@@ -104,6 +117,7 @@ export type EnvironmentStepResolved = Readonly<{
       kind: 'GEARS'
       robots: readonly Pick<Robot, 'robotId' | 'position'>[]
       checkpointProgress?: never
+      energyCollected?: never
     }>
   | Readonly<{
       kind: 'CONVEYORS'
@@ -111,11 +125,19 @@ export type EnvironmentStepResolved = Readonly<{
       reboots: readonly RebootEffect[]
       rebootsStaged?: true
       checkpointProgress?: never
+      energyCollected?: never
+    }>
+  | Readonly<{
+      kind: 'ENERGY'
+      energyCollected: readonly EnergyCollected[]
+      robots?: never
+      checkpointProgress?: never
     }>
   | Readonly<{
       kind: 'CHECKPOINTS'
       checkpointProgress: readonly Pick<PlayerState, 'playerId' | 'lastCheckpoint'>[]
       robots?: never
+      energyCollected?: never
     }>
 )
 
@@ -143,6 +165,8 @@ export type PublicGameState = Readonly<{
 export type PlayerState = Readonly<{
   playerId: PlayerId
   lastCheckpoint: number
+  // Energy cubes in the player's reserve.
+  energy: number
   username: string
   programSubmitted: boolean
   upgradeDone: boolean
@@ -260,6 +284,8 @@ export type RobotActionResolved = Readonly<{
   reboots: readonly RebootEffect[]
   // The fall and landing arrived through game.decisionsChanged.
   rebootsStaged?: true
+  // The acting player's energy after a Power Up; absent when energy did not change.
+  energy?: number
 }>
 
 export type PublicRegisterStatus = 'EMPTY' | 'HIDDEN' | 'REVEALED'
@@ -311,7 +337,7 @@ export type CardDecision = Readonly<{
   kind: 'card'
   registerIndex: number
   instruction: Extract<Instruction, 'SANDBOX_ROUTINE' | 'WEASEL_ROUTINE'>
-  options: readonly ResolvedInstruction[]
+  options: readonly Exclude<ResolvedInstruction, 'POWER_UP'>[]
 }>
 
 type Decision = CardDecision | RebootDecision

@@ -144,6 +144,26 @@ describe('createBoardRenderModel', () => {
     expect(() => rectangularBoard(1, 1, { rebootTiles: [{ x: 0, y: 0 }, { x: 0, y: 0 }] })).toThrow(RangeError)
   })
 
+  it('marks energy tiles, and their cube, on their cells', () => {
+    const board = rectangularBoard(3, 1, {
+      energyTiles: [{ x: 0, y: 0, energyCube: true }, { x: 2, y: 0, energyCube: false }],
+    })
+    expect(board.cells.map(({ energyTile, energyCube }) => [energyTile, energyCube])).toEqual([
+      [true, true], [undefined, undefined], [true, undefined],
+    ])
+  })
+
+  it('rejects energy tiles off the board, on other features or listed twice', () => {
+    const tile = { x: 0, y: 0, energyCube: true }
+    expect(() => rectangularBoard(1, 1, { energyTiles: [{ ...tile, x: 1 }] })).toThrow(/outside the board/)
+    expect(() => rectangularBoard(1, 1, { hole: [[0, 0]], energyTiles: [tile] })).toThrow(RangeError)
+    expect(() => rectangularBoard(1, 1, { rebootTiles: [tile], energyTiles: [tile] })).toThrow(RangeError)
+    expect(() => rectangularBoard(1, 1, {
+      checkpoints: [{ x: 0, y: 0, checkpointNumber: 1 }], energyTiles: [tile],
+    })).toThrow(RangeError)
+    expect(() => rectangularBoard(1, 1, { energyTiles: [tile, tile] })).toThrow(RangeError)
+  })
+
   it('rejects duplicate and off-board wall assignments', () => {
     expect(() =>
       rectangularBoard(1, 1, {

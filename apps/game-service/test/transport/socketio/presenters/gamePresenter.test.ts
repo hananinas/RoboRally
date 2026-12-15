@@ -13,6 +13,7 @@ import {
   Deck,
   Direction,
   EmptyTile,
+  EnergyTile,
   GearTile,
   PitTile,
   createBoard,
@@ -22,6 +23,7 @@ import {
 import {
   presentCardsDealt,
   presentEnvironmentStepResolved,
+  presentPlayerState,
   presentPublicGameState,
   presentRobotActionResolved,
 } from '@/transport/socketio/presenters/gamePresenter.ts'
@@ -64,6 +66,51 @@ describe('game presenter', () => {
         { robotId: 'other', position: { coordinate: { x: 4, y: 5 }, orientation: 'EAST' } },
       ],
     })
+  })
+
+  it('presents the energy a Power Up gave, and nothing for other actions', () => {
+    const { game, player } = createGameWithPlayer()
+    const result = {
+      playerId: player.id, registerIndex: 0, pushedRobots: [], reboots: [],
+      roundConcluded: false, declaredWinner: null, programmingStarted: false,
+      action: {
+        robotId: player.robot.id, card: new Card('power-up', 'POWER_UP'), resolvedInstruction: 'POWER_UP' as const,
+        position: { x: Integer(2), y: Integer(3) }, direction: Direction.EAST,
+      },
+    }
+
+    expect(presentRobotActionResolved(game.id, { ...result, energy: 4 })).toMatchObject({
+      instruction: 'POWER_UP', resolvedInstruction: 'POWER_UP', energy: 4,
+    })
+    expect(presentRobotActionResolved(game.id, result)).not.toHaveProperty('energy')
+  })
+
+  it('presents collected energy with plain coordinates', () => {
+    const resolved = presentEnvironmentStepResolved('game', {
+      roundConcluded: false, declaredWinner: null, programmingStarted: false, kind: 'ENERGY',
+      energyCollected: [
+        { playerId: 'red', position: { x: Integer(2), y: Integer(3) }, source: 'TILE', energy: 1 },
+        { playerId: 'blue', position: { x: Integer(4), y: Integer(5) }, source: 'BANK', energy: 3 },
+      ],
+    })
+
+    expect(resolved).toEqual({
+      gameId: 'game', kind: 'ENERGY',
+      energyCollected: [
+        { playerId: 'red', position: { x: 2, y: 3 }, source: 'TILE', energy: 1 },
+        { playerId: 'blue', position: { x: 4, y: 5 }, source: 'BANK', energy: 3 },
+      ],
+    })
+  })
+
+  it('presents each player energy in the public player state', () => {
+    const { game, player } = createGameWithPlayer()
+    expect(presentPlayerState(game, player, 'Red', true).energy).toBe(5)
+
+    player.gainEnergy()
+    player.gainEnergy()
+
+    expect(presentPlayerState(game, player, 'Red', true)).toMatchObject({ playerId: player.id, energy: 7 })
   })
 
   it('serializes pushed robots and reboots, in order, alongside the acting robot', () => {
@@ -139,6 +186,23 @@ describe('game presenter', () => {
       { position: { x: 1, y: 0 }, type: 'GEAR', rotation: 'CLOCKWISE', walls: ['NORTH'] },
       { position: { x: 2, y: 0 }, type: 'GEAR', rotation: 'COUNTERCLOCKWISE', walls: ['SOUTH', 'WEST'] },
       { position: { x: 3, y: 0 }, type: 'PIT' },
+    ])
+  })
+
+  it('serializes energy tiles with their cube and walls', () => {
+    const board = createTestBoard([[
+      new EmptyTile(),
+      new EnergyTile(),
+      new EnergyTile([Direction.EAST]),
+      new EmptyTile(),
+    ]], { x: Integer(3), y: Integer(0), angle: 0 }, { x: Integer(0), y: Integer(0) })
+    const game = createTestGame({ board })
+
+    expect(presentPublicGameState(game, { status: 'IDLE' }, [], null).board.tiles).toEqual([
+      { position: { x: 0, y: 0 }, type: 'REBOOT', clearanceDirection: 'EAST' },
+      { position: { x: 1, y: 0 }, type: 'ENERGY', energyCube: true },
+      { position: { x: 2, y: 0 }, type: 'ENERGY', energyCube: true, walls: ['EAST'] },
+      { position: { x: 3, y: 0 }, type: 'EMPTY' },
     ])
   })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Board, Direction, EmptyTile, PitTile, RebootTile, StartTile } from '@/domain/game/index.ts'
+import { Board, Direction, EmptyTile, EnergyTile, PitTile, RebootTile, StartTile } from '@/domain/game/index.ts'
 import { Integer } from '@/numbers'
 import { createEmptyTileGrid, createTestBoard, gridWithRebootTiles } from '../../fixtures.ts'
 
@@ -18,6 +18,18 @@ describe('Tile and Board layout', () => {
     expect(new Board(grid, antenna).startTiles).toEqual([at(2, 1), at(1, 1)])
 
     grid[antenna.y][antenna.x] = new StartTile(3)
+    expect(() => new Board(grid, antenna)).toThrow(RangeError)
+  })
+
+  it('lists its energy tiles in reading order and rejects one on the antenna', () => {
+    const at = (x: number, y: number) => ({ x: Integer(x), y: Integer(y) })
+    const grid = gridWithRebootTiles(createEmptyTileGrid(3, 3), at(0, 1))
+
+    grid[1][2] = new EnergyTile([Direction.NORTH])
+    grid[1][1] = new EnergyTile()
+    expect(new Board(grid, antenna).energyTiles).toEqual([at(1, 1), at(2, 1)])
+
+    grid[antenna.y][antenna.x] = new EnergyTile()
     expect(() => new Board(grid, antenna)).toThrow(RangeError)
   })
 
