@@ -32,19 +32,10 @@ function resolveGameMembership(context: SocketContext, socket: GameSocket, user:
   if (!gameSession) throw new Error('Membership references a missing game')
   const rooms = gameSession.roomsFor(user.userId)
   const previousRooms = new Set(socket.rooms)
-  const restoreRooms = () => {
-    for (const room of rooms) if (!previousRooms.has(room)) void socket.leave(room)
-  }
-  try {
-    void socket.join(rooms)
-  } catch (error) {
-    restoreRooms()
-    logError('Failed to join the game rooms', error, { command: 'membership.get', gameId: gameSession.game.id })
-    return { result: { outcome: 'INTERNAL_ERROR' }, announceReconnected: () => {} }
-  }
+  void socket.join(rooms)
   const result = gameSession.reattach(user.userId, socket.id)
   if (result.isErr()) {
-    restoreRooms()
+    for (const room of rooms) if (!previousRooms.has(room)) void socket.leave(room)
     return { result: { outcome: result.error }, announceReconnected: () => {} }
   }
   const { initialization, announceReconnected } = result.value

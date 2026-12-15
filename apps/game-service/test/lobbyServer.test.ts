@@ -2,6 +2,7 @@ import type { ClientToServerEvents, GameInitialization, LobbyState, ServerToClie
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import * as InitialGame from '@/domain/game/initialGame'
+import * as gamePresenter from '@/transport/socketio/presenters/gamePresenter'
 import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
@@ -468,10 +469,8 @@ describe('lobby lifecycle over Socket.IO', () => {
     await disconnect(owner)
     const returned = await connect('Owner')
     const connection = server.sockets.sockets.get(returned.id!)!
-    const join = connection.join.bind(connection)
-    vi.spyOn(connection, 'join').mockImplementationOnce((rooms) => {
-      void join(Array.isArray(rooms) ? rooms[0] : rooms)
-      throw new Error('Room failure')
+    vi.spyOn(gamePresenter, 'presentInitialization').mockImplementationOnce(() => {
+      throw new Error('Presenter failure')
     })
     expect(await returned.emitWithAck('membership.get', {})).toEqual({ outcome: 'INTERNAL_ERROR' })
     expect(sessionRooms(connection)).toEqual(new Set([returned.id]))
