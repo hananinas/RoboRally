@@ -3,6 +3,7 @@ import type { SeatPresence, User } from '@robo-rally/game-events'
 import type { GameId } from '@/domain/game/index'
 import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
 import type { CatalogMap } from '@/maps/MapCatalog'
+import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import { assemblyRoom, userRoom } from '@/transport/socketio/rooms'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
@@ -76,7 +77,8 @@ export class AssemblySession {
   connectedSeats(): readonly ConnectedAssemblySeat[] {
     const connected: ConnectedAssemblySeat[] = []
     for (const seat of this.storedGame.seats) {
-      const socket = this.#seats.requireSocket(this.#io, seat.userId)
+      const socket = this.#seats.requireConnectionId(seat.userId)
+        .andThen((connectionId) => requireSocket(this.#io, connectionId))
       if (socket.isOk()) connected.push({ seat, socket: socket.value })
     }
     return connected

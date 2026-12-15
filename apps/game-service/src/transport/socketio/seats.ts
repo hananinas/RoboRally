@@ -1,7 +1,6 @@
 import { err, ok, type Result } from 'neverthrow'
 import type { SeatPresence, User } from '@robo-rally/game-events'
 import { logError } from '@/logger'
-import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 
 /** An occupant and the connection currently bound to its seat. `null` means none is bound. */
 export type Seated<T> = T & { connectionId: string | null }
@@ -56,12 +55,10 @@ export class Seats<T extends { user: User }> {
     return seat?.connectionId === connectionId ? ok(seat) : err('NOT_A_MEMBER')
   }
 
-  /** The open connection holding this seat. */
-  requireSocket(io: GameSocketServer, userId: string): Result<GameSocket, 'NOT_CONNECTED'> {
+  /** The connection bound to this seat. */
+  requireConnectionId(userId: string): Result<string, 'NOT_CONNECTED'> {
     const connectionId = this.byUserId.get(userId)?.connectionId
-    if (connectionId === undefined || connectionId === null) return err('NOT_CONNECTED')
-    const socket = io.sockets.sockets.get(connectionId)
-    return socket?.connected ? ok(socket) : err('NOT_CONNECTED')
+    return connectionId === undefined || connectionId === null ? err('NOT_CONNECTED') : ok(connectionId)
   }
 
   /** Whether a different connection of this user currently holds the seat. */

@@ -12,6 +12,7 @@ import { createProgrammingTimer, type ProgrammingTimer, type ProgrammingTimerSta
 import { publishProgramFinalized } from '@/transport/socketio/gameSession/programFinalization'
 import { castVote, reconcileProposals, voteSummaries, type Voting, type VoteUpdate } from '@/transport/socketio/gameSession/voting'
 import { logError } from '@/logger'
+import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import * as rooms from '@/transport/socketio/rooms'
 import { Seats, type Seated, type SessionHandlers } from '@/transport/socketio/seats'
 
@@ -270,7 +271,8 @@ export class GameSession {
   private adjourn(): void {
     this.io.to(this.publicRoom).emit('game.adjourned', { gameId: this.game.id })
     for (const seat of this.seats.values()) {
-      const socket = this.seats.requireSocket(this.io, seat.user.userId)
+      const socket = this.seats.requireConnectionId(seat.user.userId)
+        .andThen((connectionId) => requireSocket(this.io, connectionId))
       if (socket.isOk()) for (const room of this.roomsFor(seat.user.userId)) void socket.value.leave(room)
     }
     this.onAdjourned?.()

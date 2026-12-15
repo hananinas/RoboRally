@@ -1,6 +1,7 @@
+import { err, ok, type Result } from 'neverthrow'
 import { readSessionCookie } from '@/auth/sessionCookie'
 import type { SessionStore } from '@/auth/sessionStore'
-import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
+import type { GameSocket, GameSocketServer, SocketContext } from '@/transport/socketio/gameServer'
 import type { MembershipRegistry } from '@/membership/MembershipRegistry'
 import { userRoom } from '@/transport/socketio/rooms'
 import { logError } from '@/logger'
@@ -28,6 +29,12 @@ export function rejectExpiredSession(sessionStore: SessionStore, socket: GameSoc
   }
   socket.disconnect(true)
   next(new Error('UNAUTHENTICATED'))
+}
+
+/** The open connection with this id. */
+export function requireSocket(io: GameSocketServer, connectionId: string): Result<GameSocket, 'NOT_CONNECTED'> {
+  const socket = io.sockets.sockets.get(connectionId)
+  return socket?.connected ? ok(socket) : err('NOT_CONNECTED')
 }
 
 export function recoveryError(registry: MembershipRegistry, userId: string, socketId: string, rooms: Iterable<string>) {

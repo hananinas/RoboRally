@@ -1,6 +1,7 @@
 import { err, ok, type Result } from 'neverthrow'
 import type { SeatPresence, User } from '@robo-rally/game-events'
 import { Lobby, type LobbyMember } from '@/domain/lobby/Lobby'
+import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
@@ -90,7 +91,8 @@ export class LobbySession {
     const members: ConnectedLobbyMember[] = []
     // Iterating the roster, not the seats: this order decides who gets which start tile.
     for (const member of this.lobby.members) {
-      const socket = this.seats.requireSocket(this.io, member.user.userId)
+      const socket = this.seats.requireConnectionId(member.user.userId)
+        .andThen((connectionId) => requireSocket(this.io, connectionId))
       if (socket.isErr()) return err('LOBBY_MEMBER_DISCONNECTED')
       members.push({ ...member, socket: socket.value })
     }

@@ -1,18 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { User } from '@robo-rally/game-events'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { Seats } from '@/transport/socketio/seats'
 
 type Occupant = { user: User; label: string }
-
-const io = {
-  sockets: {
-    sockets: new Map([
-      ['connection-1', { id: 'connection-1', connected: true }],
-      ['closing', { id: 'closing', connected: false }],
-    ]),
-  },
-} as unknown as GameSocketServer
 
 function user(userId: string): User {
   return { userId, username: userId }
@@ -72,14 +62,12 @@ describe('Seats', () => {
     expect(seats.anyUnbound()).toBe(true)
   })
 
-  it('hands back the open connection holding a seat', () => {
-    expect(seatsFor('bence', 'connection-1').requireSocket(io, 'bence')._unsafeUnwrap().id).toBe('connection-1')
+  it('hands back the connection bound to a seat', () => {
+    expect(seatsFor('bence', 'connection-1').requireConnectionId('bence')._unsafeUnwrap()).toBe('connection-1')
   })
 
-  it('has no connection for an unheld seat, an unseated user, a closed socket or a forgotten one', () => {
-    expect(seatsFor('bence', null).requireSocket(io, 'bence')._unsafeUnwrapErr()).toBe('NOT_CONNECTED')
-    expect(seatsFor('bence', 'connection-1').requireSocket(io, 'mallory')._unsafeUnwrapErr()).toBe('NOT_CONNECTED')
-    expect(seatsFor('bence', 'closing').requireSocket(io, 'bence')._unsafeUnwrapErr()).toBe('NOT_CONNECTED')
-    expect(seatsFor('bence', 'forgotten').requireSocket(io, 'bence')._unsafeUnwrapErr()).toBe('NOT_CONNECTED')
+  it('has no connection for an unheld seat or an unseated user', () => {
+    expect(seatsFor('bence', null).requireConnectionId('bence')._unsafeUnwrapErr()).toBe('NOT_CONNECTED')
+    expect(seatsFor('bence', 'connection-1').requireConnectionId('mallory')._unsafeUnwrapErr()).toBe('NOT_CONNECTED')
   })
 })
