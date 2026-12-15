@@ -104,7 +104,9 @@ export function createActionScheduler(
         } else if (step.type === 'environment') {
           const result = presentEnvironmentStepResolved(game.id, step.result)
           const changed = result.kind === 'CHECKPOINTS' ? result.checkpointProgress.length > 0
-            : result.kind === 'LASERS' || result.robots.length > 0
+            : result.kind === 'LASERS' ? true
+              : result.kind === 'ENERGY' ? result.energyCollected.length > 0
+                : result.robots.length > 0
           if (changed) io.to(publicRoom).emit('environment.stepResolved', result)
         }
         announceProgress(step.result, step.type === 'reboot' ? step.startedAction : undefined)

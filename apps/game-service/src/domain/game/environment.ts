@@ -3,7 +3,7 @@ import type { Board } from '@/domain/game/board/Board'
 import type { PlayerId, RobotId } from '@/domain/game/ids'
 import type { Player } from '@/domain/game/Player'
 import type { RobotPlacements } from '@/domain/game/RobotPlacements'
-import { ConveyorTile, GearTile, type ConveyorLayout, type ConveyorSpeed } from '@/domain/game/board/Tile'
+import { ConveyorTile, EnergyTile, GearTile, type ConveyorLayout, type ConveyorSpeed } from '@/domain/game/board/Tile'
 import { neighbour, rotateDirection, samePosition, type Direction, type Position } from '@/domain/game/spatial'
 
 export type EnvironmentRobotState = Readonly<{
@@ -17,6 +17,7 @@ type EnvironmentSnapshot = readonly (EnvironmentRobotState & Readonly<{
   lastCheckpoint: number
   checkpointNumber?: number
   gearRotation?: GearRotation
+  onEnergyTile: boolean
 }>)[]
 
 export function captureEnvironmentSnapshot(
@@ -35,6 +36,7 @@ export function captureEnvironmentSnapshot(
       lastCheckpoint: player.lastCheckpoint,
       checkpointNumber: tile?.checkpointNumber,
       gearRotation: tile instanceof GearTile ? tile.rotation : undefined,
+      onEnergyTile: tile instanceof EnergyTile,
     }
   })
 }
@@ -142,6 +144,16 @@ export function calculateLasers(snapshot: EnvironmentSnapshot, board: Board) {
   }
 }
 
+// Who stands on an energy tile. Whether each takes a cube depends on the cubes
+// still on the board and the register, which Game knows.
+export function calculateEnergy(snapshot: EnvironmentSnapshot) {
+  return {
+    kind: 'ENERGY' as const,
+    robotsOnEnergyTiles: snapshot.flatMap(({ playerId, position, onEnergyTile }) =>
+      onEnergyTile ? [{ playerId, position }] : []),
+  }
+}
+
 export function calculateCheckpoints(snapshot: EnvironmentSnapshot) {
   return {
     kind: 'CHECKPOINTS' as const,
@@ -154,7 +166,7 @@ export function calculateCheckpoints(snapshot: EnvironmentSnapshot) {
 // board lasers, robot lasers, energy, checkpoints. Run only implemented steps.
 const blueConveyors = conveyorPass(2)
 const environmentSteps = [
-  blueConveyors, blueConveyors, conveyorPass(1), calculateGears, calculateLasers, calculateCheckpoints,
+  blueConveyors, blueConveyors, conveyorPass(1), calculateGears, calculateLasers, calculateEnergy, calculateCheckpoints,
 ] as const
 
 // Boards without lasers skip the laser step.

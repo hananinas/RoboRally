@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Direction, EmptyTile, PitTile, ConveyorTile, GearTile, LaserTile, RebootTile, RobotPlacements, StartTile } from '@/domain/game/index.ts'
+import { Direction, EmptyTile, EnergyTile, PitTile, ConveyorTile, GearTile, LaserTile, RebootTile, RobotPlacements, StartTile } from '@/domain/game/index.ts'
 import { PUSH_LIMIT } from '@/domain/game/RobotPlacements'
 import type { Position, Tile, TileKind } from '@/domain/game/index.ts'
 import { Integer } from '@/numbers'
@@ -24,6 +24,7 @@ describe('robot ownership', () => {
     CONVEYOR: { tile: new ConveyorTile(1, 'straight', Direction.NORTH), canOccupy: true },
     REBOOT: { tile: new RebootTile(), canOccupy: true },
     START: { tile: new StartTile(1), canOccupy: true },
+    ENERGY: { tile: new EnergyTile(), canOccupy: true },
   }
 
   it.each(Object.entries(destinations))('uses %s rules for placement, relocation and safe destinations', (kind, { tile, canOccupy }) => {

@@ -6,6 +6,7 @@ import { useRobotSprite } from '../../../robotSprites.tsx'
 import gearSprites from '../board/assets/gears.hbls?raw'
 import conveyorSprites from '../board/assets/conveyors.hbls?raw'
 import rebootSprites from '../board/assets/reboot.hbls?raw'
+import energySprites from '../board/assets/energy.hbls?raw'
 import {
   BOARD_COMPONENTS,
   BOARD_CONFIG,
@@ -44,6 +45,8 @@ type BoardViewportProps = Readonly<{
   beams?: readonly LaserBeam[]
   focus?: BoardFocus | null
   celebration?: BoardCelebration | null
+  // Energy tiles, as "x,y", whose cube a robot has taken since the board was built.
+  takenEnergyCubes?: ReadonlySet<string>
 }>
 
 type PieceStyle = CSSProperties &
@@ -122,7 +125,7 @@ function pieceStyle(piece: BoardScenePiece): PieceStyle {
   return style
 }
 
-function BoardPiece({ piece, rebooting }: Readonly<{ piece: BoardScenePiece; rebooting?: boolean }>) {
+function BoardPiece({ piece, rebooting, taken }: Readonly<{ piece: BoardScenePiece; rebooting?: boolean; taken?: boolean }>) {
   const className = [
     'board-piece',
     piece.component.className,
@@ -139,12 +142,13 @@ function BoardPiece({ piece, rebooting }: Readonly<{ piece: BoardScenePiece; reb
     'data-board-tile': `${piece.cell.x},${piece.cell.y}`,
     'data-board-wall': piece.slice.wall,
     'data-reboot-active': rebooting || undefined,
+    'data-energy-taken': taken || undefined,
     style: pieceStyle(piece),
   }
 
   if (piece.component.asset) {
     const { symbol, viewBox } = piece.component.asset
-    const label = piece.componentName === 'rebootClearance'
+    const label = taken ? undefined : piece.componentName === 'rebootClearance'
       ? `Reboot clearance: ${piece.cell.clearanceDirection?.toLowerCase()}`
       : piece.component.label
     return (
@@ -316,7 +320,9 @@ function VictoryLabel({ board, robot, colour }: Readonly<{
   )
 }
 
-function BoardViewport({ board, robots, beams = [], focus = null, celebration = null }: BoardViewportProps) {
+const NO_TAKEN_CUBES: ReadonlySet<string> = new Set()
+
+function BoardViewport({ board, robots, beams = [], focus = null, celebration = null, takenEnergyCubes = NO_TAKEN_CUBES }: BoardViewportProps) {
   const viewportRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const scene = useMemo(
@@ -359,7 +365,7 @@ function BoardViewport({ board, robots, beams = [], focus = null, celebration = 
       >
         <div
           aria-hidden="true"
-          dangerouslySetInnerHTML={{ __html: `${laserSprites}${antennaSprites}${conveyorSprites}${gearSprites}${rebootSprites}` }}
+          dangerouslySetInnerHTML={{ __html: `${laserSprites}${antennaSprites}${conveyorSprites}${gearSprites}${rebootSprites}${energySprites}` }}
         />
         {scene.planes.map((pieces, layer) => {
           const robotComponent = ROBOT_COMPONENTS[layer - 3]
@@ -376,6 +382,8 @@ function BoardViewport({ board, robots, beams = [], focus = null, celebration = 
                   piece={piece}
                   rebooting={piece.componentName !== 'rebootClearance' &&
                     piece.componentName.startsWith('reboot') && rebootingAt.has(`${piece.cell.x},${piece.cell.y}`)}
+                  taken={piece.componentName.startsWith('energyCube') &&
+                    takenEnergyCubes.has(`${piece.cell.x},${piece.cell.y}`)}
                 />
               ))}
               {layer === LASER_BEAM.layer && beams.map((beam) => (

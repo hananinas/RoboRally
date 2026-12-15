@@ -21,6 +21,7 @@ export type PlayerSnapshot = Readonly<{
   position: Readonly<{ x: number; y: number }>
   orientation: Orientation
   lastCheckpoint: number
+  energy: number
   hand: readonly CardSnapshot[]
   deck: DeckSnapshot
 }>
@@ -28,4 +29,6 @@ export type PlayerSnapshot = Readonly<{
 export type GameSnapshot = Readonly<{
   completedRounds: number
   players: readonly PlayerSnapshot[]
+  // Energy tiles that still hold their cube.
+  energyCubes: readonly Readonly<{ x: number; y: number }>[]
 }>

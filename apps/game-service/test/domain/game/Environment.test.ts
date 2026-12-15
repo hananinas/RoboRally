@@ -33,8 +33,8 @@ describe('environment execution', () => {
     }
 
     const conveyors = ['CONVEYORS', 'CONVEYORS', 'CONVEYORS']
-    expect(kinds(true)).toEqual([...conveyors, 'GEARS', 'LASERS', 'CHECKPOINTS'])
-    expect(kinds(false)).toEqual([...conveyors, 'GEARS', 'CHECKPOINTS'])
+    expect(kinds(true)).toEqual([...conveyors, 'GEARS', 'LASERS', 'ENERGY', 'CHECKPOINTS'])
+    expect(kinds(false)).toEqual([...conveyors, 'GEARS', 'ENERGY', 'CHECKPOINTS'])
   })
 
   it('reports each laser beam with where it ends', () => {
@@ -90,6 +90,11 @@ describe('environment execution', () => {
         expect(game.lastActivePhase).toBe('activation')
         expect(players[0].registers.slots.every((card) => card !== null)).toBe(true)
         expect(game.hasPendingEnvironment).toBe(true)
+        expect(game.executeNextStep()).toEqual({
+          type: 'environment', result: {
+            kind: 'ENERGY', energyCollected: [], roundConcluded: false, declaredWinner: null, programmingStarted: false,
+          },
+        })
         expect(game.executeNextStep()).toEqual({
           type: 'environment', result: {
             kind: 'CHECKPOINTS', roundConcluded: registerIndex === 4, declaredWinner: null, programmingStarted: false,

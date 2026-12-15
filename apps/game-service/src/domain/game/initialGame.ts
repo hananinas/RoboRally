@@ -3,6 +3,7 @@ import type { Board } from '@/domain/game/board/Board'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
 import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
 import { cardSnapshot, type GameSnapshot } from '@/domain/game/GameSnapshot'
+import { STARTING_ENERGY } from '@/domain/game/Player'
 
 export function initialGame(board: Board, playerCount: number): GameSnapshot {
   if (playerCount > board.startTiles.length) {
@@ -18,9 +19,11 @@ export function initialGame(board: Board, playerCount: number): GameSnapshot {
         position: { x: position.x, y: position.y },
         orientation: 'NORTH',
         lastCheckpoint: 0,
+        energy: STARTING_ENERGY,
         hand: hand.map(cardSnapshot),
         deck: deck.snapshot,
       }
     }),
+    energyCubes: board.energyTiles.map(({ x, y }) => ({ x, y })),
   }
 }

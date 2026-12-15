@@ -53,6 +53,7 @@ function seatFor(
       position: { x: start[0], y: start[1] },
       orientation: 'NORTH',
       lastCheckpoint,
+      energy: 5,
       hand: deck.slice(0, HAND_SIZE),
       deck: {
         discardPile: deck.slice(HAND_SIZE, HAND_SIZE + PLAYED_LAST_ROUND),
@@ -87,6 +88,7 @@ async function seed(): Promise<void> {
     const layout = JSON.parse(map.layout) as {
       startTiles: readonly (readonly [number, number])[]
       checkpoints: readonly unknown[]
+      energySpaces?: readonly (readonly [number, number])[]
     }
     const starts = layout.startTiles
     const checkpointCount = layout.checkpoints.length
@@ -106,6 +108,7 @@ async function seed(): Promise<void> {
         colors[index % colors.length]!.hex, designs[index % designs.length]!.id,
         checkpointFor(index, winner),
       )),
+      energyCubes: (layout.energySpaces ?? []).map(([x, y]) => ({ x, y })),
     })
 
     forget(database, members.length + PAST_GAMES.length)

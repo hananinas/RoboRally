@@ -2,7 +2,7 @@ asyncapi: 3.1.0
 
 info:
   title: Game Service
-  version: 1.4.0
+  version: 1.5.0
   description: |-
     This document describes RoboRally's client-server communication. No code change
     regarding communication should be made without updating this document.
@@ -679,6 +679,7 @@ components:
                   - playerId: 00000000-0000-4000-8000-000000000002
                     username: Dane
                     lastCheckpoint: 0
+                    energy: 5
                     programSubmitted: false
                     upgradeDone: false
                     connected: true
@@ -1241,7 +1242,9 @@ components:
           instruction:
             $ref: "#/components/schemas/Instruction"
           resolvedInstruction:
-            description: Concrete movement or rotation selected or repeated by the card; null when a repeat has nothing to repeat.
+            description: >-
+              Concrete movement, rotation or POWER_UP selected or repeated by the card;
+              null when a repeat has nothing to repeat.
             oneOf:
               - $ref: "#/components/schemas/ResolvedInstruction"
               - type: 'null'
@@ -1271,6 +1274,11 @@ components:
           rebootsStaged:
             const: true
             description: Reboot animations were sent through game.decisionsChanged.
+          energy:
+            $ref: '#/components/schemas/Energy'
+            description: >-
+              The acting player's energy after a Power Up (or an Again repeating one).
+              Absent when the action did not change energy.
           gameId:
             $ref: "#/components/schemas/GameId"
           registerIndex:
@@ -1325,14 +1333,26 @@ components:
     EnvironmentStepResolved:
       name: environment.stepResolved
       description: >-
-        Reports changed robots, checkpoint progress or fired laser beams. Apply
-        changes together after the register's robot actions, in event order. Steps
-        without changes produce no event. A LASERS step is sent on boards that have
-        lasers and lists every beam with the cells it crosses and what stops it;
-        clients only draw the beams while the step plays.
+        Reports changed robots, collected energy, checkpoint progress or fired
+        laser beams. Apply changes together after the register's robot actions,
+        in event order. Steps without changes produce no event. A LASERS step is
+        sent on boards that have lasers and lists every beam with the cells it
+        crosses and what stops it; clients only draw the beams while the step
+        plays.
       payload:
         $ref: '#/components/schemas/EnvironmentStepResolved'
       examples:
+        - name: energyStep
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+            kind: ENERGY
+            energyCollected:
+              - playerId: 00000000-0000-4000-8000-000000000002
+                position:
+                  x: 5
+                  y: 2
+                source: TILE
+                energy: 1
         - name: firstCheckpointStep
           payload:
             gameId: 00000000-0000-4000-8000-000000000001
@@ -2096,6 +2116,7 @@ components:
         - upgradeDone
         - connected
         - lastCheckpoint
+        - energy
         - registers
       properties:
         playerId:
@@ -2112,6 +2133,8 @@ components:
           type: boolean
         lastCheckpoint:
           $ref: '#/components/schemas/LastCheckpoint'
+        energy:
+          $ref: '#/components/schemas/Energy'
         registers:
           $ref: '#/components/schemas/PublicRegisters'
       description: >-
@@ -2299,6 +2322,7 @@ components:
         - $ref: '#/components/schemas/ConveyorsResolved'
         - $ref: '#/components/schemas/GearsResolved'
         - $ref: '#/components/schemas/LasersResolved'
+        - $ref: '#/components/schemas/EnergyResolved'
         - $ref: '#/components/schemas/CheckpointsResolved'
 
     ConveyorsResolved:
@@ -2392,6 +2416,49 @@ components:
           $ref: '#/components/schemas/RobotId'
           description: The robot that is hit. Present only when end is ROBOT.
 
+    EnergyResolved:
+      type: object
+      additionalProperties: false
+      description: >-
+        Robots that ended the register on an energy tile (RoboRally 2016 Game Guide,
+        pages 8 and 13). A robot takes the tile's cube if it is still there, and the
+        tile stays empty for the rest of the game. A robot that ends the fifth register
+        on an empty energy tile takes a cube from the energy bank instead. A robot takes
+        at most one cube per register.
+      required: [gameId, kind, energyCollected]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        kind:
+          const: ENERGY
+        energyCollected:
+          type: array
+          description: One entry per robot that took a cube. Each playerId appears at most once.
+          items:
+            type: object
+            additionalProperties: false
+            required: [ playerId, position, source, energy ]
+            properties:
+              playerId:
+                $ref: '#/components/schemas/PlayerId'
+              position:
+                $ref: '#/components/schemas/Coordinate'
+                description: The energy tile.
+              source:
+                type: string
+                enum: [ TILE, BANK ]
+                description: TILE empties the energy tile; BANK leaves the board unchanged.
+              energy:
+                $ref: '#/components/schemas/Energy'
+
+    Energy:
+      type: integer
+      minimum: 0
+      description: >-
+        Energy cubes in a player's reserve. Every player starts with 5, as the rulebook
+        gives them. Gained from energy tiles and Power Up cards; nothing spends energy
+        until upgrades are implemented.
+
     CheckpointsResolved:
       type: object
       additionalProperties: false
@@ -2464,6 +2531,11 @@ components:
 
     ResolvedInstruction:
       type: string
+      enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, POWER_UP]
+
+    RoutineOption:
+      type: string
+      description: A movement or rotation a routine offers for its register.
       enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN]
 
     DecisionGroup:
@@ -2503,11 +2575,11 @@ components:
         options:
           type: array
           items:
-            $ref: '#/components/schemas/ResolvedInstruction'
+            $ref: '#/components/schemas/RoutineOption'
 
     Instruction:
       type: string
-      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE ]
+      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, POWER_UP, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE ]
 
     Card:
       type: object
@@ -2643,7 +2715,7 @@ components:
           $ref: '#/components/schemas/Coordinate'
         type:
           type: string
-          enum: [ EMPTY, PIT, CONVEYOR, GEAR, REBOOT, START, LASER ]
+          enum: [ EMPTY, PIT, CONVEYOR, GEAR, REBOOT, START, LASER, ENERGY ]
           description: >-
             PIT triggers an immediate server-side reboot on entry during movement,
             discarding the remaining steps of that instruction. Walls can block entry.
@@ -2657,6 +2729,8 @@ components:
             LASER is a wall-mounted laser emitter on an otherwise ordinary tile; it
             does not affect movement and always carries laserOrientation and
             laserStrength.
+            ENERGY is an energy tile. Robots stand on and move across it like an
+            EMPTY tile; see EnergyResolved for when a robot takes energy there.
         walls:
           type: array
           uniqueItems: true
@@ -2684,6 +2758,11 @@ components:
           type: integer
           enum: [ 1, 2, 3 ]
           description: Number of beams a LASER tile fires. Omitted for other tile types.
+        energyCube:
+          type: boolean
+          description: >-
+            Whether the ENERGY tile still holds its cube. Every energy tile starts
+            with one; once taken, the tile stays empty for the rest of the game.
       allOf:
         - if:
             properties:
@@ -2706,6 +2785,15 @@ components:
                 const: REBOOT
           then:
             required: [ clearanceDirection ]
+        - if:
+            properties:
+              type:
+                const: ENERGY
+          then:
+            required: [ energyCube ]
+          else:
+            not:
+              required: [ energyCube ]
     Antenna:
       type: object
       additionalProperties: false

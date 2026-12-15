@@ -7,10 +7,14 @@ import { Registers } from '@/domain/game/Registers'
 import { Robot } from '@/domain/game/Robot'
 import { directionOf, orientationOf, type Position } from '@/domain/game/spatial'
 
+// 2016 Game Guide: every player starts the game with five energy cubes.
+export const STARTING_ENERGY = 5
+
 export class Player {
   #hand: readonly Card[] = []
   #registers = Registers.empty()
   private completedCheckpoint = 0
+  #energy = STARTING_ENERGY
 
   constructor(
     readonly id: PlayerId,
@@ -23,6 +27,7 @@ export class Player {
     const player = new Player(state.playerId, robot, Deck.restore(state.deck))
     player.#hand = state.hand.map((card) => new Card(card.id, card.instruction))
     player.completedCheckpoint = state.lastCheckpoint
+    player.#energy = state.energy
     return player
   }
 
@@ -36,6 +41,7 @@ export class Player {
       position: { x: position.x, y: position.y },
       orientation: orientationOf(this.robot.direction),
       lastCheckpoint: this.completedCheckpoint,
+      energy: this.#energy,
       hand: this.#hand.map(cardSnapshot),
       deck: this.deck.snapshot,
     }
@@ -59,6 +65,15 @@ export class Player {
 
   get lastCheckpoint(): number {
     return this.completedCheckpoint
+  }
+
+  // Energy cubes in the player's reserve.
+  get energy(): number {
+    return this.#energy
+  }
+
+  gainEnergy(): void {
+    this.#energy++
   }
 
   get registers(): Registers {

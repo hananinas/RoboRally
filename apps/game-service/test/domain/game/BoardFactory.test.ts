@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Direction, EmptyTile, LaserTile, PitTile, createBoard } from '@/domain/game/index'
+import { Direction, EmptyTile, EnergyTile, LaserTile, PitTile, createBoard } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 
@@ -84,11 +84,10 @@ describe('board factory', () => {
     expect(createBoard(TEST_MAP_LAYOUT).maxPlayers).toBe(TEST_MAP_LAYOUT.startTiles.length)
   })
 
-  // No rule builds a tile for these yet, so the factory can only check that a
-  // course puts them somewhere that exists.
+  // No rule builds a tile for the first two yet, so the factory can only check
+  // that a course puts them somewhere that exists.
   it.each([
     ['Push panel', { pushPanels: [{ at: [99, 0], direction: Direction.NORTH, activeRegisters: [1] }] }],
-    ['Energy space', { energySpaces: [[99, 99]] }],
   ] as const)('rejects a %s placed off the board', (what, elements) => {
     expect(() => createBoard({ ...TEST_MAP_LAYOUT, ...elements }))
       .toThrow(new RegExp(`^${what} at .* is outside the board$`))
@@ -104,11 +103,32 @@ describe('board factory', () => {
     const board = createBoard({
       ...TEST_MAP_LAYOUT,
       pushPanels: [{ at: [1, 1], direction: Direction.NORTH, activeRegisters: [2, 4] }],
-      energySpaces: [[1, 2]],
     })
 
     expect(board.getTile({ x: Integer(1), y: Integer(1) })).toBeInstanceOf(EmptyTile)
-    expect(board.getTile({ x: Integer(1), y: Integer(2) })).toBeInstanceOf(EmptyTile)
+  })
+
+  it('places an energy tile on each listed position, keeping its walls', () => {
+    const board = createBoard({ ...TEST_MAP_LAYOUT, energySpaces: [[1, 2], [1, 1]] })
+
+    expect(board.getTile({ x: Integer(1), y: Integer(2) })).toBeInstanceOf(EnergyTile)
+    expect(board.getTile({ x: Integer(1), y: Integer(1) })).toMatchObject({ kind: 'ENERGY' })
+    expect(board.getTile({ x: Integer(1), y: Integer(1) })?.walls).toEqual(new Set([Direction.NORTH, Direction.EAST]))
+    expect(board.energyTiles).toEqual([{ x: 1, y: 1 }, { x: 1, y: 2 }])
+  })
+
+  it('lists no energy tiles for a layout without any', () => {
+    expect(createBoard(TEST_MAP_LAYOUT).energyTiles).toEqual([])
+  })
+
+  it.each([
+    ['a pit', (layout: typeof TEST_MAP_LAYOUT) => layout.pits[0]],
+    ['a checkpoint', (layout: typeof TEST_MAP_LAYOUT) => layout.checkpoints[0]],
+    ['a starting tile', (layout: typeof TEST_MAP_LAYOUT) => layout.startTiles[0]],
+    ['a position off the board', () => [99, 99] as const],
+  ] as const)('rejects an energy tile on %s', (_what, positionIn) => {
+    expect(() => createBoard({ ...TEST_MAP_LAYOUT, energySpaces: [positionIn(TEST_MAP_LAYOUT)] }))
+      .toThrow(/^(Energy tile|Starting tile) at .* must occupy an empty non-checkpoint board tile$/)
   })
 
   it('builds a laser tile that keeps its walls and checkpoint', () => {

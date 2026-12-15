@@ -32,6 +32,7 @@ export function createGameRecorder({ gameRepository, game, mapId, seats }: GameR
         if (state === undefined) throw new Error(`The game holds no state for player ${player.id}`)
         return { userId: user.userId, username: user.username, colorHex, robotDesignId, player: state }
       }),
+      energyCubes: snapshot.energyCubes,
     }
   }
 

@@ -18,6 +18,7 @@ function seatFor(playerId: string, userId: string, username: string): StoredSeat
       position: { x: 1, y: 2 },
       orientation: 'NORTH',
       lastCheckpoint: userId === ME ? 3 : 1,
+      energy: 5,
       hand: [{ id: `hand-${playerId}`, instruction: 'MOVE_1' }],
       deck: { drawPile: [], discardPile: [] },
     },
@@ -25,7 +26,7 @@ function seatFor(playerId: string, userId: string, username: string): StoredSeat
 }
 
 function gameOf(id: string, name: string, mapId: string, seats: readonly StoredSeat[]): StoredGame {
-  return { id, name, mapId, completedRounds: 7, seats }
+  return { id, name, mapId, completedRounds: 7, seats, energyCubes: [] }
 }
 
 describe('GameLibrary', () => {
