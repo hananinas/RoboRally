@@ -3,13 +3,12 @@ import { GAME_PHASES, type Game, type GameProgress, type PlayerId } from '@/doma
 import { isObservable, type RebootResult, type StartedAction } from '@/domain/game/activation'
 import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/transport/socketio/presenters/gamePresenter'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import * as rooms from '@/transport/socketio/rooms'
 import { logError } from '@/logger'
 
 export type ActionSchedulerDeps = {
   io: GameSocketServer
   game: Game
-  publicRoom: string
-  playerRoom: (playerId: string) => string
   onWinnerDeclared: (playerId: PlayerId) => void
   onRoundConcluded: () => void
   onAborted: () => void
@@ -25,13 +24,15 @@ export type ActionScheduler = {
 
 export function createActionScheduler(
   {
-    io, game, publicRoom, playerRoom, onWinnerDeclared, onRoundConcluded, onAborted,
+    io, game, onWinnerDeclared, onRoundConcluded, onAborted,
     onProgrammingStarted, onStop,
   }: ActionSchedulerDeps,
 ): ActionScheduler {
   let announcedGroupId: string | null = null
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
+  const publicRoom = rooms.publicRoom(game.id)
+  const playerRoom = (playerId: string) => rooms.playerRoom(game.id, playerId)
 
   function announceHands(): void {
     for (const player of game.players) {

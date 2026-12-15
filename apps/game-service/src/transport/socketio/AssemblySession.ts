@@ -3,7 +3,7 @@ import type { SeatPresence, User } from '@robo-rally/game-events'
 import type { GameId } from '@/domain/game/index'
 import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
 import type { CatalogMap } from '@/maps/MapCatalog'
-import { userRoom } from '@/transport/socketio/connection/socketConnection'
+import { assemblyRoom, userRoom } from '@/transport/socketio/rooms'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { Seats, type SessionHandlers } from '@/transport/socketio/seats'
@@ -25,7 +25,7 @@ export class AssemblySession {
     this.#io = io
     this.storedGame = storedGame
     this.map = map
-    this.#room = `assembly:${storedGame.id}`
+    this.#room = assemblyRoom(storedGame.id)
     this.#ownerUserId = ownerUserId
     this.#seats = new Seats<{ user: User }>({
       graceMs: RECONNECT_GRACE_MS,

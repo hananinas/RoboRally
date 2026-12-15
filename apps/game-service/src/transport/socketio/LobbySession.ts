@@ -4,6 +4,7 @@ import { Lobby, type LobbyMember } from '@/domain/lobby/Lobby'
 import type { GameSocket, GameSocketServer } from '@/transport/socketio/gameServer'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
+import { lobbyRoom } from '@/transport/socketio/rooms'
 import { Seats, type SessionHandlers } from '@/transport/socketio/seats'
 
 /** A roster entry resolved to a live socket, for seating the lobby into a game. */
@@ -19,15 +20,11 @@ export class LobbySession {
   private readonly seats: Seats<{ user: User }>
   private handlers: SessionHandlers = {}
 
-  static roomFor(lobbyId: string): string {
-    return `lobby:${lobbyId}`
-  }
-
   constructor(io: GameSocketServer, lobby: Lobby, map: CatalogMap) {
     this.io = io
     this.lobby = lobby
     this.map = map
-    this.room = LobbySession.roomFor(lobby.lobbyId)
+    this.room = lobbyRoom(lobby.lobbyId)
     this.seats = new Seats<{ user: User }>({
       graceMs: LOBBY_RECONNECT_GRACE_MS,
       onPresenceChanged: (userId, presence) => this.notePresence(userId, presence),

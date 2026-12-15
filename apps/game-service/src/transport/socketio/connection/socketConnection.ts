@@ -2,6 +2,7 @@ import { readSessionCookie } from '@/auth/sessionCookie'
 import type { SessionStore } from '@/auth/sessionStore'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import type { MembershipRegistry } from '@/membership/MembershipRegistry'
+import { userRoom } from '@/transport/socketio/rooms'
 import { logError } from '@/logger'
 
 export function authenticateSocket(sessionStore: SessionStore, socket: GameSocket, next: (error?: Error) => void): void {
@@ -27,10 +28,6 @@ export function rejectExpiredSession(sessionStore: SessionStore, socket: GameSoc
   }
   socket.disconnect(true)
   next(new Error('UNAUTHENTICATED'))
-}
-
-export function userRoom(userId: string): string {
-  return `user:${userId}`
 }
 
 export function recoveryError(registry: MembershipRegistry, userId: string, socketId: string, rooms: Iterable<string>) {

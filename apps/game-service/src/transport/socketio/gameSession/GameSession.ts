@@ -12,6 +12,7 @@ import { createProgrammingTimer, type ProgrammingTimer, type ProgrammingTimerSta
 import { publishProgramFinalized } from '@/transport/socketio/gameSession/programFinalization'
 import { castVote, reconcileProposals, voteSummaries, type Voting, type VoteUpdate } from '@/transport/socketio/gameSession/voting'
 import { logError } from '@/logger'
+import * as rooms from '@/transport/socketio/rooms'
 import { Seats, type Seated, type SessionHandlers } from '@/transport/socketio/seats'
 
 export const UNATTENDED_GRACE_MS = 5 * 60_000
@@ -48,14 +49,13 @@ export class GameSession {
   constructor(io: GameSocketServer, game: Game, gameRepository: GameRepository, mapId: string) {
     this.io = io
     this.game = game
-    this.publicRoom = `game:${game.id}:public`
+    this.publicRoom = rooms.publicRoom(game.id)
 
     this.recorder = createGameRecorder({
       gameRepository, game, mapId, seats: () => this.seats.values(),
     })
     this.actionScheduler = createActionScheduler({
-      io, game, publicRoom: this.publicRoom,
-      playerRoom: (playerId) => this.playerRoom(playerId),
+      io, game,
       onWinnerDeclared: (playerId) => this.announceWinner(playerId),
       onRoundConcluded: () => this.recorder.saveState(),
       onAborted: () => this.recorder.saveAborted(),
@@ -97,7 +97,7 @@ export class GameSession {
   }
 
   playerRoom(playerId: string): string {
-    return `game:${this.game.id}:player:${playerId}`
+    return rooms.playerRoom(this.game.id, playerId)
   }
 
   dispose(): void {

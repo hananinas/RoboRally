@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { Card, ConveyorTile, Deck, Direction, EmptyTile, EnergyTile, GearTile, NO_PROGRESS } from '@/domain/game/index'
 import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import { playerRoom, publicRoom } from '@/transport/socketio/rooms'
 import { Integer } from '@/numbers'
 import { createTestBoard, createTestGame, createTestPlayerSnapshot } from './fixtures.ts'
 import { completeUpgrade } from './activationTestHelper.ts'
@@ -42,7 +43,7 @@ describe('activation scheduler', () => {
     io = createTestSocketServer()
     const broadcast = vi.spyOn(io.of('/').adapter, 'broadcast')
     onRoundConcluded = vi.fn()
-    scheduler = createActionScheduler({ io, game, publicRoom: 'public', playerRoom: (id) => `private:${id}`, onWinnerDeclared: vi.fn(),
+    scheduler = createActionScheduler({ io, game, onWinnerDeclared: vi.fn(),
       onRoundConcluded, onAborted: vi.fn(), onProgrammingStarted: vi.fn(), onStop: vi.fn() })
     const events = () => broadcast.mock.calls.map(([packet, options]) => ({
       name: packet.data[0], payload: packet.data[1], rooms: [...options.rooms],
@@ -80,11 +81,11 @@ describe('activation scheduler', () => {
     ])
     expect(events().filter((event) => event.name === 'environment.stepResolved').map((event) => event.payload.kind))
       .toEqual(['CHECKPOINTS'])
-    expect(events().at(-1)?.rooms).toEqual(['public'])
+    expect(events().at(-1)?.rooms).toEqual([publicRoom(game.id)])
     expect(game.lastActivePhase).toBe('upgrade')
     scheduler.announceProgress(completeUpgrade(game))
     expect(events().at(-1)?.name).toBe('cards.dealt')
-    expect(events().at(-1)?.rooms).toEqual(['private:player'])
+    expect(events().at(-1)?.rooms).toEqual([playerRoom(game.id, player.id)])
     scheduler.scheduleNextAction()
     scheduler.announceProgress(NO_PROGRESS)
     vi.runAllTimers()
