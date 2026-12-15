@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Direction, EmptyTile, EnergyTile, PitTile, createBoard } from '@/domain/game/index'
+import { Direction, EmptyTile, EnergyTile, LaserTile, PitTile, createBoard } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 
@@ -88,21 +88,24 @@ describe('board factory', () => {
   // that a course puts them somewhere that exists.
   it.each([
     ['Push panel', { pushPanels: [{ at: [99, 0], direction: Direction.NORTH, activeRegisters: [1] }] }],
-    ['Board laser', { boardLasers: [{ at: [0, 99], direction: Direction.NORTH, beams: 1 }] }],
   ] as const)('rejects a %s placed off the board', (what, elements) => {
     expect(() => createBoard({ ...TEST_MAP_LAYOUT, ...elements }))
       .toThrow(new RegExp(`^${what} at .* is outside the board$`))
+  })
+
+  it('rejects a board laser placed off the board', () => {
+    expect(() => createBoard({
+      ...TEST_MAP_LAYOUT, boardLasers: [{ at: [0, 99], direction: Direction.NORTH, beams: 1 }],
+    })).toThrow(/^Board laser at .* must occupy an empty board tile$/)
   })
 
   it('builds a board whose elements no rule reads yet', () => {
     const board = createBoard({
       ...TEST_MAP_LAYOUT,
       pushPanels: [{ at: [1, 1], direction: Direction.NORTH, activeRegisters: [2, 4] }],
-      boardLasers: [{ at: [2, 1], direction: Direction.SOUTH, beams: 3 }],
     })
 
     expect(board.getTile({ x: Integer(1), y: Integer(1) })).toBeInstanceOf(EmptyTile)
-    expect(board.getTile({ x: Integer(2), y: Integer(1) })).toBeInstanceOf(EmptyTile)
   })
 
   it('places an energy tile on each listed position, keeping its walls', () => {
@@ -126,6 +129,18 @@ describe('board factory', () => {
   ] as const)('rejects an energy tile on %s', (_what, positionIn) => {
     expect(() => createBoard({ ...TEST_MAP_LAYOUT, energySpaces: [positionIn(TEST_MAP_LAYOUT)] }))
       .toThrow(/^(Energy tile|Starting tile) at .* must occupy an empty non-checkpoint board tile$/)
+  })
+
+  it('builds a laser tile that keeps its walls and checkpoint', () => {
+    const board = createBoard({
+      ...TEST_MAP_LAYOUT,
+      boardLasers: [{ at: [10, 6], direction: Direction.SOUTH, beams: 3 }],
+    })
+    const tile = board.getTile({ x: Integer(10), y: Integer(6) })
+
+    expect(tile).toBeInstanceOf(LaserTile)
+    expect(tile).toMatchObject({ orientation: Direction.SOUTH, strength: 3, checkpointNumber: 1 })
+    expect(board.lasers).toEqual([{ position: { x: 10, y: 6 }, direction: Direction.SOUTH, strength: 3 }])
   })
 
   it('creates an independent board for each call', () => {

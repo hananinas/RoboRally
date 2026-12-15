@@ -41,7 +41,7 @@ import {
 import { Integer } from '@/numbers'
 import type { EnvironmentStepResult, RebootResult } from '@/domain/game/Game'
 import type { EnvironmentRobotState } from '@/domain/game/environment'
-import { ConveyorTile, EnergyTile, GearTile, RebootTile } from '@/domain/game/board/Tile'
+import { ConveyorTile, EnergyTile, GearTile, LaserTile, RebootTile } from '@/domain/game/board/Tile'
 
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',
@@ -92,6 +92,15 @@ function presentTile(game: Game, x: number, y: number): TilePayload | undefined 
     ...(tile.checkpointNumber === undefined
       ? {}
       : { checkpointNumber: tile.checkpointNumber }),
+  }
+
+  if (tile instanceof LaserTile) {
+    return {
+      ...common,
+      type: tile.kind,
+      laserOrientation: orientationOf(tile.orientation),
+      laserStrength: tile.strength,
+    }
   }
 
   if (tile instanceof ConveyorTile) {
@@ -287,6 +296,17 @@ export function presentConveyorStep(
 export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
+  if (kind === 'LASERS') {
+    return {
+      gameId, kind,
+      beams: result.beams.map(({ origin, direction, strength, cells, end, robotId }) => ({
+        origin: { x: origin.x, y: origin.y },
+        orientation: orientationOf(direction),
+        strength, cells, end,
+        ...(robotId === undefined ? {} : { robotId }),
+      })),
+    }
+  }
   if (kind === 'ENERGY') {
     return {
       gameId, kind,

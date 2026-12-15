@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/board/Board'
 import { effects, ORIENTATIONS, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type SubmitDecisions } from '@robo-rally/game-events'
-import { captureEnvironmentSnapshot, environmentSteps, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
+import { captureEnvironmentSnapshot, environmentStepsFor, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import type { GameSnapshot } from '@/domain/game/GameSnapshot'
 import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
@@ -183,6 +183,7 @@ export class Game {
   readonly board: Board
   private readonly robotPlacements: RobotPlacements
   private readonly roster: Roster
+  private readonly environmentSteps: ReturnType<typeof environmentStepsFor>
   private readonly lifecycle = new GameLifecycle(GAME_PHASES.PROGRAMMING)
   private registerIndex = 0
   #completedRounds = 0
@@ -206,6 +207,7 @@ export class Game {
   }: GameOptions) {
     this.id = id
     this.board = board
+    this.environmentSteps = environmentStepsFor(board)
     this.robotPlacements = new RobotPlacements(board)
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
@@ -526,8 +528,9 @@ export class Game {
       return this.stageReboots({ type: 'robot', result }, before, movement.beforeFall)
     }
 
+    const steps = this.environmentSteps
     const snapshot = captureEnvironmentSnapshot(this.board, this.robotPlacements, this.roster.players)
-    const changes = environmentSteps[environment.stepIndex](snapshot, this.board, environment.rebooted)
+    const changes = steps[environment.stepIndex](snapshot, this.board, environment.rebooted)
     let applied: AppliedEnvironmentChanges
     switch (changes.kind) {
       case 'CONVEYORS':
@@ -535,6 +538,9 @@ export class Game {
         break
       case 'GEARS':
         this.applyGears(changes.robots)
+        applied = changes
+        break
+      case 'LASERS':
         applied = changes
         break
       case 'ENERGY':
@@ -547,7 +553,7 @@ export class Game {
     }
 
     environment.stepIndex++
-    const progress = environment.stepIndex === environmentSteps.length
+    const progress = environment.stepIndex === steps.length
       ? this.concludeRegister() : NO_PROGRESS
     return this.stageReboots(
       { type: 'environment', result: { ...applied, ...progress } }, before,

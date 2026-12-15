@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { Direction, EmptyTile, EnergyTile, GearTile, RobotPlacements, type Tile } from '@/domain/game/index'
+import { Direction, EmptyTile, EnergyTile, GearTile, RobotPlacements, type Board, type Tile } from '@/domain/game/index'
 import {
-  calculateCheckpoints, calculateEnergy, calculateGears, captureEnvironmentSnapshot,
+  calculateCheckpoints, calculateEnergy, calculateGears, captureEnvironmentSnapshot, traceBeam,
 } from '@/domain/game/environment'
 import { Integer } from '@/numbers'
-import { createTestBoard, createTestPlayer, createTestRobot } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestPlayer, createTestRobot } from '../../fixtures.ts'
 
 function position(x: number, y = 1) {
   return { x: Integer(x), y: Integer(y) }
@@ -65,5 +65,61 @@ describe('environment calculations', () => {
     const nextSnapshot = captureEnvironmentSnapshot(board, robotPlacements, players)
     expect(calculateGears(nextSnapshot)).toEqual({ kind: 'GEARS', robots: [] })
     expect(calculateCheckpoints(nextSnapshot)).toEqual({ kind: 'CHECKPOINTS', checkpointProgress: [] })
+  })
+})
+
+describe('traceBeam', () => {
+  const at = (x: number, y: number) => ({ x: Integer(x), y: Integer(y) })
+
+  // Row of five cells: reboot tile at x=0, antenna at x=4.
+  function row(configure: (tiles: Tile[][]) => void = () => {}): Board {
+    const tiles = createEmptyTileGrid(5, 1)
+    configure(tiles)
+    return createTestBoard(tiles, { x: Integer(4), y: Integer(0), angle: 0 }, at(0, 0))
+  }
+
+  it('runs to the edge when nothing is in the way', () => {
+    const board = createTestBoard(createEmptyTileGrid(4, 4), { x: Integer(3), y: Integer(3), angle: 0 }, at(0, 0))
+    expect(traceBeam(board, at(1, 1), Direction.WEST, [])).toEqual({ cells: 1, end: 'EDGE' })
+    expect(traceBeam(board, at(1, 1), Direction.NORTH, [])).toEqual({ cells: 1, end: 'EDGE' })
+    expect(traceBeam(board, at(1, 1), Direction.EAST, [])).toEqual({ cells: 2, end: 'EDGE' })
+    expect(traceBeam(board, at(1, 1), Direction.SOUTH, [])).toEqual({ cells: 2, end: 'EDGE' })
+  })
+
+  it('stops at a wall on the near or far side of a cell boundary', () => {
+    const near = row((tiles) => { tiles[0][2] = new EmptyTile([Direction.EAST]) })
+    const far = row((tiles) => { tiles[0][3] = new EmptyTile([Direction.WEST]) })
+    for (const board of [near, far]) {
+      expect(traceBeam(board, at(1, 0), Direction.EAST, [])).toEqual({ cells: 1, end: 'WALL' })
+    }
+  })
+
+  it('is blocked by a wall in its own cell and ignores walls alongside it', () => {
+    const own = row((tiles) => { tiles[0][1] = new EmptyTile([Direction.EAST]) })
+    expect(traceBeam(own, at(1, 0), Direction.EAST, [])).toEqual({ cells: 0, end: 'WALL' })
+    const alongside = row((tiles) => { tiles[0][2] = new EmptyTile([Direction.NORTH, Direction.SOUTH]) })
+    expect(traceBeam(alongside, at(1, 0), Direction.EAST, [])).toEqual({ cells: 3, end: 'ANTENNA' })
+  })
+
+  it('hits the first robot, including one on the laser tile', () => {
+    const board = row()
+    const robots = [
+      { robotId: 'far', position: at(3, 0) },
+      { robotId: 'near', position: at(2, 0) },
+    ]
+    expect(traceBeam(board, at(1, 0), Direction.EAST, robots)).toEqual({ cells: 1, end: 'ROBOT', robotId: 'near' })
+    expect(traceBeam(board, at(2, 0), Direction.EAST, robots)).toEqual({ cells: 0, end: 'ROBOT', robotId: 'near' })
+  })
+
+  it('prefers a robot over a wall in the same cell but not over a wall before it', () => {
+    const board = row((tiles) => { tiles[0][2] = new EmptyTile([Direction.EAST]) })
+    expect(traceBeam(board, at(1, 0), Direction.EAST, [{ robotId: 'robot', position: at(2, 0) }]))
+      .toEqual({ cells: 1, end: 'ROBOT', robotId: 'robot' })
+    expect(traceBeam(board, at(1, 0), Direction.EAST, [{ robotId: 'robot', position: at(3, 0) }]))
+      .toEqual({ cells: 1, end: 'WALL' })
+  })
+
+  it('stops at the priority antenna', () => {
+    expect(traceBeam(row(), at(1, 0), Direction.EAST, [])).toEqual({ cells: 3, end: 'ANTENNA' })
   })
 })

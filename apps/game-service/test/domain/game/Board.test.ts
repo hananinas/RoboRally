@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Board, Direction, EmptyTile, EnergyTile, PitTile, RebootTile, StartTile } from '@/domain/game/index.ts'
+import { Board, Direction, EmptyTile, EnergyTile, LaserTile, PitTile, RebootTile, StartTile } from '@/domain/game/index.ts'
 import { Integer } from '@/numbers'
 import { createEmptyTileGrid, createTestBoard, gridWithRebootTiles } from '../../fixtures.ts'
 
@@ -166,4 +166,24 @@ describe('Tile and Board layout', () => {
       expect(board.getTile(position)).toBeUndefined()
     }
   })
+})
+
+describe('Board lasers', () => {
+  const at = (x: number, y: number) => ({ x: Integer(x), y: Integer(y) })
+
+  it('lists its lasers in reading order and freezes them', () => {
+    const tiles = createEmptyTileGrid(3, 2)
+    tiles[1][0] = new LaserTile(Direction.EAST, 1)
+    tiles[0][2] = new LaserTile(Direction.SOUTH, 2)
+    const board = createTestBoard(tiles, antenna, at(1, 1))
+
+    expect(board.lasers).toEqual([
+      { position: at(2, 0), direction: Direction.SOUTH, strength: 2 },
+      { position: at(0, 1), direction: Direction.EAST, strength: 1 },
+    ])
+    expect(Object.isFrozen(board.lasers)).toBe(true)
+    expect(() => Object.assign(board.lasers[0].position, { x: 1 })).toThrow()
+    expect(createTestBoard(createEmptyTileGrid(3, 2), antenna, at(1, 1)).lasers).toEqual([])
+  })
+
 })

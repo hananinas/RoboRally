@@ -365,7 +365,7 @@ Source: [figures/decisions.mmd](figures/decisions.mmd)
 
 #### Board effects
 
-Once every robot in a register has acted, the board itself acts. The service runs a fixed sequence of steps, each working from the state the previous one left: conveyors move robots in three passes, blue twice, then green, then gears turn them, then energy tiles hand out their cubes, then checkpoints are scored.
+Once every robot in a register has acted, the board itself acts. The service runs a fixed sequence of steps, each working from the state the previous one left: conveyors move robots in three passes, blue twice, then green, then gears turn them, then board lasers fire (on boards that have them), then energy tiles hand out their cubes, then checkpoints are scored.
 
 Each step that changes anything is emitted to the [public room](#the-public-game-room) as `environment.stepResolved`, naming its `kind`:
 
@@ -373,6 +373,7 @@ Each step that changes anything is emitted to the [public room](#the-public-game
 |---|---|
 | `CONVEYORS` | the robots a belt moved, and where they ended up |
 | `GEARS` | the robots a gear turned, which changes their facing without moving them |
+| `LASERS` | each board laser's beam: where it ends and what it hits. Emitted on every board with lasers, even when no beam hits a robot; lasers have no gameplay effect yet |
 | `ENERGY` | the players who took an energy cube, and the tile each took it from |
 | `CHECKPOINTS` | the players who advanced a checkpoint |
 

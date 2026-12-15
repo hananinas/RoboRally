@@ -88,9 +88,15 @@ describe('the map icon palette', () => {
     ['reboot', 'reboot'],
     // The board draws neither yet, but both sprites are already here.
     ['energy', 'energy'],
-    ['laser', 'lasers'],
   ])('takes the %s colour off its sprite', (mark, sheet) => {
     expect(spriteFills(sheet)).toContain(palette[mark])
+  })
+
+  // The beam is drawn by the board piece, not by the emitter sprites.
+  it('draws a laser beam in the palette colour', () => {
+    const fills = [...read(`${BOARD}../components/LaserBeamPiece.tsx`)
+      .matchAll(/fill="([^"]+)"/g)].map(([, value]) => value.toLowerCase())
+    expect(fills).toContain(palette['laser'])
   })
 
   it('draws a checkpoint in the colour the board gives the token', () => {

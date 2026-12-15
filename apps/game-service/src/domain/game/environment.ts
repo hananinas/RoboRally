@@ -1,4 +1,4 @@
-import type { GearRotation } from '@robo-rally/game-events'
+import type { GearRotation, LaserBeam } from '@robo-rally/game-events'
 import type { Board } from '@/domain/game/board/Board'
 import type { PlayerId, RobotId } from '@/domain/game/ids'
 import type { Player } from '@/domain/game/Player'
@@ -106,6 +106,44 @@ export function calculateGears(snapshot: EnvironmentSnapshot) {
   }
 }
 
+// Where a beam ends and what it hits; same vocabulary as the LASERS event
+type BeamTrace = Pick<LaserBeam, 'cells' | 'end' | 'robotId'>
+
+// A beam leaves the cell it starts in and stops at the first robot or the
+// priority antenna (in the cell it occupies), the first wall on either side of
+// a cell boundary (before the wall), or the edge of the board.
+export function traceBeam(
+  board: Board,
+  origin: Position,
+  direction: Direction,
+  robots: readonly Readonly<{ robotId: RobotId; position: Position }>[],
+): BeamTrace {
+  let position = origin
+  for (let cells = 0; ; cells += 1) {
+    const robot = robots.find((candidate) => samePosition(candidate.position, position))
+    if (robot) return { cells, end: 'ROBOT', robotId: robot.robotId }
+    if (board.isAntenna(position)) return { cells, end: 'ANTENNA' }
+
+    if (board.hasWallBetween(position, direction)) return { cells, end: 'WALL' }
+    const next = neighbour(position, direction)
+    if (board.getTile(next) === undefined) return { cells, end: 'EDGE' }
+    position = next
+  }
+}
+
+// Every board laser fires; each beam reports where it ends and what it hits.
+export function calculateLasers(snapshot: EnvironmentSnapshot, board: Board) {
+  return {
+    kind: 'LASERS' as const,
+    beams: board.lasers.map(({ position, direction, strength }) => ({
+      origin: position,
+      direction,
+      strength,
+      ...traceBeam(board, position, direction, snapshot),
+    })),
+  }
+}
+
 // Who stands on an energy tile. Whether each takes a cube depends on the cubes
 // still on the board and the register, which Game knows.
 export function calculateEnergy(snapshot: EnvironmentSnapshot) {
@@ -127,7 +165,13 @@ export function calculateCheckpoints(snapshot: EnvironmentSnapshot) {
 // 2016 Game Guide, p. 8: blue belts, green belts, push panels, gears,
 // board lasers, robot lasers, energy, checkpoints. Run only implemented steps.
 const blueConveyors = conveyorPass(2)
-export const environmentSteps = [
-  blueConveyors, blueConveyors, conveyorPass(1), calculateGears, calculateEnergy, calculateCheckpoints,
+const environmentSteps = [
+  blueConveyors, blueConveyors, conveyorPass(1), calculateGears, calculateLasers, calculateEnergy, calculateCheckpoints,
 ] as const
+
+// Boards without lasers skip the laser step.
+export function environmentStepsFor(board: Board): readonly (typeof environmentSteps)[number][] {
+  return board.lasers.length > 0 ? environmentSteps : environmentSteps.filter((step) => step !== calculateLasers)
+}
+
 export type EnvironmentChanges = ReturnType<(typeof environmentSteps)[number]>

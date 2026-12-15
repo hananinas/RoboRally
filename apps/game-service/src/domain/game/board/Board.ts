@@ -1,8 +1,11 @@
+import type { LaserStrength } from '@robo-rally/game-events'
 import { type Direction, type Position, neighbour, opposite, samePosition } from '@/domain/game/spatial'
-import { allowsPlacement, StartTile, type Tile } from '@/domain/game/board/Tile'
+import { allowsPlacement, LaserTile, StartTile, type Tile } from '@/domain/game/board/Tile'
 import { Integer } from '@/numbers'
 
 export type Antenna = Readonly<Position & { angle: number }>
+
+export type Laser = Readonly<{ position: Position; direction: Direction; strength: LaserStrength }>
 
 export class Board {
   // Dense in shape, sparse in content: a cell with no tile is off the board,
@@ -14,6 +17,7 @@ export class Board {
   readonly antenna: Antenna
   readonly rebootTiles: readonly Position[]
   readonly startTiles: readonly Position[]
+  readonly lasers: readonly Laser[]
   readonly energyTiles: readonly Position[]
 
   constructor(
@@ -57,6 +61,13 @@ export class Board {
       .sort((first, second) => first.number - second.number)
       .map(({ position }) => Object.freeze(position)))
 
+    // Lasers in reading order: top-to-bottom, then left-to-right.
+    this.lasers = Object.freeze(this.tiles.flatMap((row, y) => row.flatMap((tile, x) =>
+      tile instanceof LaserTile ? [Object.freeze({
+        position: Object.freeze({ x: Integer(x), y: Integer(y) }),
+        direction: tile.orientation,
+        strength: tile.strength,
+      })] : [])))
     // Energy tiles in reading order: top-to-bottom, then left-to-right.
     const energyTiles = this.tiles.flatMap((row, y) => row.flatMap((tile, x) =>
       tile?.kind === 'ENERGY' ? [{ x: Integer(x), y: Integer(y) }] : []))
@@ -83,14 +94,17 @@ export class Board {
     return allowsPlacement(this.getTile(position)) && !this.isAntenna(position)
   }
 
-  private isAntenna(position: Position): boolean {
+  isAntenna(position: Position): boolean {
     return samePosition(position, this.antenna)
   }
 
-  blocksMovementFrom(position: Position, direction: Direction): boolean {
-    const nextPosition = neighbour(position, direction)
+  // A wall on either side of the boundary blocks it.
+  hasWallBetween(position: Position, direction: Direction): boolean {
     return this.getTile(position)?.hasWall(direction) === true ||
-      this.getTile(nextPosition)?.hasWall(opposite(direction)) === true ||
-      this.isAntenna(nextPosition)
+      this.getTile(neighbour(position, direction))?.hasWall(opposite(direction)) === true
+  }
+
+  blocksMovementFrom(position: Position, direction: Direction): boolean {
+    return this.hasWallBetween(position, direction) || this.isAntenna(neighbour(position, direction))
   }
 }

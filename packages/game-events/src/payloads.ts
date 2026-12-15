@@ -58,6 +58,9 @@ export const GEAR_ROTATIONS = ['CLOCKWISE', 'COUNTERCLOCKWISE'] as const
 
 export type GearRotation = typeof GEAR_ROTATIONS[number]
 
+// The number of beams a board laser fires.
+export type LaserStrength = 1 | 2 | 3
+
 export type Tile = Readonly<{
   position: Coordinate
   walls?: readonly Orientation[]
@@ -68,6 +71,7 @@ export type Tile = Readonly<{
     }>
   | Readonly<{ type: 'REBOOT'; clearanceDirection?: Orientation }>
   | Readonly<{ type: 'GEAR'; rotation: GearRotation }>
+  | Readonly<{ type: 'LASER'; laserOrientation: Orientation; laserStrength: LaserStrength }>
   // energyCube is false once a robot has taken the tile's cube.
   | Readonly<{ type: 'ENERGY'; energyCube: boolean }>
   | Readonly<{
@@ -99,6 +103,20 @@ export type ProgramTimerChanged = Readonly<{
   timer: ProgrammingTimer
 }>
 
+// What a board laser's beam reaches when it fires. A beam leaves its laser's
+// cell and stops at the first robot or the priority antenna in its path, at the
+// first wall, or at the edge of the board.
+export type LaserBeam = Readonly<{
+  origin: Coordinate
+  orientation: Orientation
+  strength: LaserStrength
+  // Cells the beam crosses beyond the laser's own cell
+  cells: number
+  end: 'WALL' | 'EDGE' | 'ROBOT' | 'ANTENNA'
+  // The robot the beam hits; present only when end is ROBOT
+  robotId?: RobotId
+}>
+
 // One robot taking an energy cube at the end of a register. A TILE cube leaves
 // the energy tile empty for the rest of the game; a BANK cube is the bonus for
 // ending the fifth register on an empty energy tile.
@@ -119,6 +137,7 @@ export type EnvironmentStepResolved = Readonly<{
       checkpointProgress?: never
       energyCollected?: never
     }>
+  | Readonly<{ kind: 'LASERS'; beams: readonly LaserBeam[]; robots?: never; checkpointProgress?: never; energyCollected?: never }>
   | Readonly<{
       kind: 'CONVEYORS'
       robots: readonly Pick<Robot, 'robotId' | 'position'>[]
