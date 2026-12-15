@@ -245,7 +245,13 @@ export class Game {
       })),
       energyCubes: restoreEnergyCubes(board, snapshot.energyCubes),
     })
-    game.damageSupply.restore(snapshot.damageSupply)
+    if (snapshot.damageSupply) {
+      game.damageSupply.restore(snapshot.damageSupply)
+    } else {
+      for (const player of game.players) {
+        for (const instruction of player.heldDamage) game.damageSupply.draw(instruction)
+      }
+    }
     game.#completedRounds = snapshot.completedRounds
     return game
   }
@@ -549,13 +555,15 @@ export class Game {
   }
 
   executeNextStep(): ActivationStep {
-    if (this.requireActive().isErr() || this.requirePhase(GAME_PHASES.ACTIVATION).isErr()) {
-      throw new Error('Game is not executing')
+    if (!this.resolution?.ready) {
+      if (this.requireActive().isErr() || this.requirePhase(GAME_PHASES.ACTIVATION).isErr()) {
+        throw new Error('Game is not executing')
+      }
+      if (!this.resolution && this.pendingRebootAction) return this.continueRebootAction(this.pendingRebootAction)
+      const group = this.prepareNextDecisions()
+      if (group?.decisions[0].kind === 'card') throw new Error('An interactive card requires a choice before execution')
+      if (group) throw new Error('A damage card requires a choice before execution')
     }
-    if (!this.resolution && this.pendingRebootAction) return this.continueRebootAction(this.pendingRebootAction)
-    const group = this.prepareNextDecisions()
-    if (group?.decisions[0].kind === 'card') throw new Error('An interactive card requires a choice before execution')
-    if (group) throw new Error('A damage card requires a choice before execution')
     const step = this.resolution?.ready
     if (!step) throw new Error('Game is not executing')
     this.resolution = null
