@@ -51,6 +51,9 @@
   position: absolute;
   inset: 0;
   isolation: isolate;
+  /* The plane's parallax is a transform about the board centre, set from JavaScript. */
+  transform-origin: 0 0;
+  will-change: transform;
 }
 
 .board-piece {

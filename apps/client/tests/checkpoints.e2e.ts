@@ -1,4 +1,5 @@
 import { expect, openGame, test } from './game-fixture.ts'
+import { parallaxShift } from './parallax.ts'
 
 test('stacks eleven Pushcap slices beside walls and a robot, with shared hover lift', async ({ page, game }) => {
   const state = {
@@ -35,14 +36,11 @@ test('stacks eleven Pushcap slices beside walls and a robot, with shared hover l
   await page.mouse.down()
   await page.mouse.move(1000, 230, { steps: 6 })
   await page.mouse.up()
-  const displacement = () => slices.evaluateAll((elements) => {
-    const x = (element: Element) => Number.parseFloat(getComputedStyle(element).getPropertyValue('--board-piece-x'))
-    return x(elements[elements.length - 1]) - x(elements[0])
-  })
+  const displacement = async () =>
+    await parallaxShift(slices.last()) - await parallaxShift(slices.first())
   await expect.poll(displacement).toBeGreaterThan(1)
   const separation = await displacement()
-  const footOffset = () => foot.evaluate((element) =>
-    Number.parseFloat(getComputedStyle(element).getPropertyValue('--board-piece-x')))
+  const footOffset = () => parallaxShift(foot)
   const beforeHover = await footOffset()
 
   const surface = page.locator('[data-board-component="surface"][data-board-tile="5,5"]')

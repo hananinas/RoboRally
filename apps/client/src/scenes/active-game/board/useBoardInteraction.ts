@@ -6,6 +6,7 @@ import {
   clamp,
   liftedDepth,
   parallaxOffset,
+  planeParallax,
   rippleHeight,
   surfaceEffect,
   zoomAround,
@@ -33,7 +34,7 @@ type MutableCamera = {
   zoom: number
 }
 
-type RuntimePart = Readonly<{
+type RuntimePart = {
   boardPosition?: {
     worldX: number
     worldY: number
@@ -41,10 +42,24 @@ type RuntimePart = Readonly<{
   element: HTMLElement
   height: number
   liftHeight: number
+  // Set when the part sits at the height of the plane holding it. The plane then carries
+  // its parallax and the part only needs the extra lift from hover and ripples.
+  plane: RuntimePlane | null
   scalable: boolean
-}>
+}
+
+type RuntimePlane = {
+  element: HTMLElement
+  height: number
+  // Last transform applied, so an unchanged camera does not touch the DOM.
+  scale: number
+  x: number
+  y: number
+}
 
 type RuntimeTile = {
+  // Whether hover or a ripple lifted this tile in the previous frame.
+  lifted: boolean
   cell: BoardScene['tiles'][number]['cell']
   hole: boolean
   hover: number
@@ -52,6 +67,10 @@ type RuntimeTile = {
   parts: RuntimePart[]
   tileCentre: BoardScene['tiles'][number]['tileCentre']
 }
+
+// Below these a tile is visually at rest, which keeps far ripple tails from costing writes.
+const REST_HEIGHT_EPSILON = 1e-3
+const REST_SCALE_EPSILON = 1e-4
 
 type CameraGlide = {
   from: Camera
@@ -102,6 +121,19 @@ export default function useBoardInteraction({
     const view: HTMLElement = currentView
     const canvas: HTMLDivElement = currentCanvas
 
+    const planes = new Map<string, RuntimePlane>()
+    for (const element of view.querySelectorAll<HTMLElement>('.board-plane')) {
+      const layer = element.dataset.boardLayer
+      if (layer === undefined) continue
+      planes.set(layer, {
+        element,
+        height: Number(layer) / BOARD_CONFIG.parallaxReferenceLayer,
+        scale: Number.NaN,
+        x: Number.NaN,
+        y: Number.NaN,
+      })
+    }
+
     const partsByTile = new Map<string, RuntimePart[]>()
     for (const element of view.querySelectorAll<HTMLElement>(
       '[data-board-height][data-board-tile]',
@@ -110,7 +142,8 @@ export default function useBoardInteraction({
       if (!key) continue
       const height = Number(element.dataset.boardHeight)
       const liftHeight = Number(element.dataset.boardLiftHeight ?? height)
-      const part = {
+      const plane = planes.get(element.parentElement?.dataset.boardLayer ?? '') ?? null
+      const part: RuntimePart = {
         ...(element.classList.contains('board-piece--test-tank')
           ? {
               boardPosition: {
@@ -122,6 +155,7 @@ export default function useBoardInteraction({
         element,
         height,
         liftHeight,
+        plane: plane && height > 0 && Math.abs(height - plane.height) < 1e-9 ? plane : null,
         scalable: element.dataset.boardWall === undefined,
       }
       const parts = partsByTile.get(key)
@@ -130,6 +164,7 @@ export default function useBoardInteraction({
     }
 
     const runtimeTiles: RuntimeTile[] = scene.tiles.map((tile) => ({
+      lifted: false,
       cell: tile.cell,
       hole: tile.hole,
       hover: 0,
@@ -149,20 +184,47 @@ export default function useBoardInteraction({
     function render(now: number) {
       canvas.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`
 
+      // Every piece on a plane has the plane's height, so one transform per plane
+      // replaces the base parallax of each of its pieces.
+      let cameraChanged = false
+      for (const plane of planes.values()) {
+        const { x, y, scale } = planeParallax(plane.height, camera, viewport, BOARD_CONFIG)
+        if (plane.x === x && plane.y === y && plane.scale === scale) continue
+        cameraChanged = true
+        plane.x = x
+        plane.y = y
+        plane.scale = scale
+        plane.element.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
+      }
+
       for (const tile of runtimeTiles) {
         const wave = tile.hole
           ? 0
           : rippleHeight(tile.cell, ripples, now, BOARD_CONFIG.ripple)
         const effect = surfaceEffect(tile.hover, wave, BOARD_CONFIG)
+        const lifted =
+          Math.abs(effect.height - 1) > REST_HEIGHT_EPSILON ||
+          Math.abs(effect.scale - 1) > REST_SCALE_EPSILON
+        // A tile at rest has nothing to write, unless it still holds its last lift or a
+        // part that is not on a plane needs the new camera.
+        if (!lifted && !tile.lifted && !cameraChanged) continue
+        const settling = !lifted && tile.lifted
+        tile.lifted = lifted
+        const height = lifted ? effect.height : 1
+        const scale = lifted ? effect.scale : 1
         for (const part of tile.parts) {
           if (part.height === 0) continue
+          if (!lifted && !settling && part.plane) continue
           const offset = parallaxOffset(
             part.boardPosition ?? tile.tileCentre,
             camera,
             viewport,
             BOARD_CONFIG,
           )
-          const depth = liftedDepth(part.height, part.liftHeight, effect.height)
+          // The plane's own scale also scales the lift, so divide it back out.
+          const depth = part.plane
+            ? (part.liftHeight * (height - 1)) / part.plane.scale
+            : liftedDepth(part.height, part.liftHeight, height)
           part.element.style.setProperty(
             '--board-piece-x',
             `${offset.x * depth}px`,
@@ -173,7 +235,7 @@ export default function useBoardInteraction({
           )
           part.element.style.setProperty(
             '--board-piece-scale',
-            `${part.scalable ? effect.scale : 1}`,
+            `${part.scalable ? scale : 1}`,
           )
         }
       }

@@ -1,8 +1,11 @@
 .roborally-board-background {
   --board-cell-size: 96px;
-  --board-tile-depth: 4px;
-  --board-tile-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect x='4' y='4' width='88' height='88' rx='10'/%3E%3C/svg%3E");
   --board-pan-duration: 40s;
+  /* One pre-drawn tile: a raised rounded square over its darker shadow. SVG images cannot
+     read CSS variables, so the colours are --theme-surface and --theme-canvas darkened 20%.
+     The whole layer is drawn once and then only translated, which stays smooth even
+     without a GPU (a masked, animated layer is redrawn every frame). */
+  --board-tile-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect x='4' y='8' width='88' height='88' rx='10' fill='%2322282f'/%3E%3Crect x='4' y='4' width='88' height='88' rx='10' fill='%233a424c'/%3E%3C/svg%3E");
 
   position: fixed;
   z-index: -1;
@@ -11,26 +14,17 @@
   pointer-events: none;
 }
 
-.roborally-board-background::before,
-.roborally-board-background::after {
+.roborally-board-background::before {
   position: absolute;
   top: calc(-1 * var(--board-cell-size));
   left: calc(-1 * var(--board-cell-size));
   right: 0;
   bottom: 0;
   content: "";
-  mask-image: var(--board-tile-mask);
-  mask-size: var(--board-cell-size) var(--board-cell-size);
+  background-image: var(--board-tile-image);
+  background-size: var(--board-cell-size) var(--board-cell-size);
   animation: roborally-board-pan var(--board-pan-duration) linear infinite;
-}
-
-.roborally-board-background::before {
-  background-color: color-mix(in srgb, var(--theme-canvas) 80%, black);
-  mask-position: 0 var(--board-tile-depth);
-}
-
-.roborally-board-background::after {
-  background-color: var(--theme-surface);
+  will-change: transform;
 }
 
 @keyframes roborally-board-pan {
@@ -40,8 +34,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .roborally-board-background::before,
-  .roborally-board-background::after {
+  .roborally-board-background::before {
     animation: none;
   }
 }

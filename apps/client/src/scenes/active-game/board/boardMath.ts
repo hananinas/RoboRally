@@ -48,20 +48,48 @@ export function screenToWorld(point: ScreenPoint, camera: Camera): ScreenPoint {
   }
 }
 
+// Parallax offset in pixels per pixel of screen distance from the viewport centre
+function parallaxRatio(
+  viewport: ViewportSize,
+  config: Pick<BoardRenderConfig, 'parallax' | 'tile'>,
+): number {
+  const reference = Math.max(viewport.width, viewport.height) / 2 || 1
+  return (config.tile * config.parallax) / reference
+}
+
 export function parallaxOffset(
   centre: TileCentre,
   camera: Camera,
   viewport: ViewportSize,
   config: Pick<BoardRenderConfig, 'parallax' | 'tile'>,
 ): ScreenPoint {
-  const reference = Math.max(viewport.width, viewport.height) / 2 || 1
-  const maxOffset = config.tile * config.parallax
+  const ratio = parallaxRatio(viewport, config)
   const screenX = camera.x + centre.worldX * camera.zoom
   const screenY = camera.y + centre.worldY * camera.zoom
 
   return {
-    x: (screenX / reference) * maxOffset,
-    y: (screenY / reference) * maxOffset,
+    x: screenX * ratio,
+    y: screenY * ratio,
+  }
+}
+
+export type PlaneParallax = Readonly<{ x: number; y: number; scale: number }>
+
+// The parallax of every piece at `height`, as one transform of the plane holding them.
+// A piece at world position p is displaced by parallaxOffset(p) * height, which is
+// linear in p, so it equals translating the plane by (x, y) and scaling it by `scale`
+// about the world origin (the board centre).
+export function planeParallax(
+  height: number,
+  camera: Camera,
+  viewport: ViewportSize,
+  config: Pick<BoardRenderConfig, 'parallax' | 'tile'>,
+): PlaneParallax {
+  const ratio = parallaxRatio(viewport, config) * height
+  return {
+    x: camera.x * ratio,
+    y: camera.y * ratio,
+    scale: 1 + camera.zoom * ratio,
   }
 }
 

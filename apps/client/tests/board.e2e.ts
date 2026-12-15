@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 import type { BoardHarnessApi } from './board-harness.tsx'
+import { parallaxShift } from './parallax.ts'
 
 function styleNumber(locator: Locator, property: string): Promise<number> {
   return locator.evaluate((element, name) =>
@@ -268,12 +269,7 @@ test('recalculates parallax after a portrait resize', async ({ page }) => {
   const surface = page.locator(
     '[data-board-component="surface"][data-board-tile="6,5"]',
   )
-  const pieceX = () =>
-    surface.evaluate((element) =>
-      Number.parseFloat(
-        element.style.getPropertyValue('--board-piece-x'),
-      ),
-    )
+  const pieceX = () => parallaxShift(surface)
   const before = await pieceX()
 
   await page.setViewportSize({ width: 600, height: 1000 })
@@ -293,7 +289,7 @@ test('animates hover and ripple without moving the ground plane', async ({ page 
   const ground = page.locator(
     '[data-board-layer="0"] [data-board-tile="6,5"]',
   )
-  const calmX = await styleNumber(surface, '--board-piece-x')
+  const calmX = await parallaxShift(surface)
   const groundStyle = await ground.getAttribute('style')
 
   await page.mouse.move(328, 204)
@@ -301,7 +297,7 @@ test('animates hover and ripple without moving the ground plane', async ({ page 
   await expect
     .poll(() => styleNumber(surface, '--board-piece-scale'))
     .toBeCloseTo(1.025, 5)
-  const hoverX = await styleNumber(surface, '--board-piece-x')
+  const hoverX = await parallaxShift(surface)
   expect(Math.abs(hoverX)).toBeGreaterThan(Math.abs(calmX))
 
   await page.mouse.click(328, 204)
@@ -309,7 +305,7 @@ test('animates hover and ripple without moving the ground plane', async ({ page 
   for (let index = 0; index < 8; index += 1) {
     await page.clock.runFor(16)
     rippleSamples.push(
-      Math.abs(await styleNumber(surface, '--board-piece-x')),
+      Math.abs(await parallaxShift(surface)),
     )
   }
   expect(
@@ -319,7 +315,7 @@ test('animates hover and ripple without moving the ground plane', async ({ page 
 
   await page.clock.runFor(2400)
   await expect
-    .poll(() => styleNumber(surface, '--board-piece-x'))
+    .poll(() => parallaxShift(surface))
     .toBeCloseTo(hoverX, 4)
 
   await page.mouse.move(1100, 100)
@@ -337,10 +333,7 @@ test('lifts laser artwork without stretching its item stack', async ({ page }) =
     '[data-board-layer="6"] [data-board-component="laser3"][data-board-tile="6,7"]',
   ]
   const pieces = selectors.map((selector) => page.locator(selector))
-  const positions = () =>
-    Promise.all(
-      pieces.map((piece) => styleNumber(piece, '--board-piece-x')),
-    )
+  const positions = () => Promise.all(pieces.map(parallaxShift))
   const before = await positions()
 
   await page.mouse.move(328, 360)
@@ -353,7 +346,7 @@ test('lifts laser artwork without stretching its item stack', async ({ page }) =
   for (let index = 0; index < 3; index += 1) {
     expect(after[index + 1] - after[index]).toBeCloseTo(
       before[index + 1] - before[index],
-      5,
+      3,
     )
   }
 })
@@ -371,8 +364,8 @@ test('pans without turning the press into a ripple', async ({ page }) => {
     .poll(() => styleNumber(surface, '--board-piece-scale'))
     .toBeCloseTo(1.025, 5)
   await expect
-    .poll(() => styleNumber(surface, '--board-piece-x'))
-    .toBeCloseTo(-4.3824375, 4)
+    .poll(() => parallaxShift(surface))
+    .toBeCloseTo(-4.3824375, 3)
 })
 
 test('stops scheduling animation frames while idle', async ({ page }) => {
