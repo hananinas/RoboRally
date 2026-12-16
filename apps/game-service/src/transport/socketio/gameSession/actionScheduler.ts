@@ -121,7 +121,7 @@ export function createActionScheduler(
         } else if (step.type === 'environment') {
           const result = presentEnvironmentStepResolved(game.id, step.result)
           const changed = result.kind === 'CHECKPOINTS' ? result.checkpointProgress.length > 0
-            : result.kind === 'LASERS' ? true
+            : 'beams' in result ? result.beams.length > 0
               : result.kind === 'ENERGY' ? result.energyCollected.length > 0
                 : result.robots.length > 0
           if (changed) io.to(publicRoom).emit('environment.stepResolved', result)

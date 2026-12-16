@@ -18,12 +18,14 @@ type EnvironmentSnapshot = readonly (EnvironmentRobotState & Readonly<{
   checkpointNumber?: number
   gearRotation?: GearRotation
   onEnergyTile: boolean
+  canFire: boolean
 }>)[]
 
 export function captureEnvironmentSnapshot(
   board: Board,
   robotPlacements: RobotPlacements,
   players: readonly Player[],
+  cancelledRobots?: ReadonlySet<RobotId>,
 ): EnvironmentSnapshot {
   return players.map((player) => {
     const position = robotPlacements.positionOf(player.robot.id)
@@ -33,6 +35,7 @@ export function captureEnvironmentSnapshot(
       position,
       direction: player.robot.direction,
       playerId: player.id,
+      canFire: !cancelledRobots?.has(player.robot.id),
       lastCheckpoint: player.lastCheckpoint,
       checkpointNumber: tile?.checkpointNumber,
       gearRotation: tile instanceof GearTile ? tile.rotation : undefined,
@@ -144,6 +147,17 @@ export function calculateLasers(snapshot: EnvironmentSnapshot, board: Board) {
   }
 }
 
+export function calculateRobotLasers(snapshot: EnvironmentSnapshot, board: Board) {
+  return {
+    kind: 'ROBOT_LASERS' as const,
+    beams: snapshot.flatMap(({ robotId, position, direction, canFire }) => {
+      if (!canFire) return []
+      const hit = traceBeam(board, position, direction, snapshot.filter((robot) => robot.robotId !== robotId))
+      return hit.end === 'ROBOT' ? [{ origin: position, direction, strength: 1 as const, ...hit }] : []
+    }),
+  }
+}
+
 // Who stands on an energy tile. Whether each takes a cube depends on the cubes
 // still on the board and the register, which Game knows.
 export function calculateEnergy(snapshot: EnvironmentSnapshot) {
@@ -166,7 +180,7 @@ export function calculateCheckpoints(snapshot: EnvironmentSnapshot) {
 // board lasers, robot lasers, energy, checkpoints. Run only implemented steps.
 const blueConveyors = conveyorPass(2)
 const environmentSteps = [
-  blueConveyors, blueConveyors, conveyorPass(1), calculateGears, calculateLasers, calculateEnergy, calculateCheckpoints,
+  blueConveyors, blueConveyors, conveyorPass(1), calculateGears, calculateLasers, calculateRobotLasers, calculateEnergy, calculateCheckpoints,
 ] as const
 
 // Boards without lasers skip the laser step.
