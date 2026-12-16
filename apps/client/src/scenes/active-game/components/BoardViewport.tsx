@@ -204,6 +204,7 @@ function RobotPiece({
   if (spriteLayer === undefined) return null
   const centre = tileCentre(robot.position.coordinate, board, BOARD_CONFIG)
   const height = layer / BOARD_CONFIG.parallaxReferenceLayer
+  const falling = robot.phase === 'pit-fall'
   const { motion } = robot
   const motionDuration = motion && `${motion.durationMs}ms`
   const style: PieceStyle = {
@@ -220,12 +221,12 @@ function RobotPiece({
     '--tank-turn-duration': motion?.turnDurationMs === undefined ? motionDuration : `${motion.turnDurationMs}ms`,
   }
 
-  return (
+  const piece = (
     <svg
       aria-hidden="true"
       className={`board-piece ${component.className} board-piece--selected-robot board-piece--test-tank`}
       data-board-component={componentName}
-      data-board-height={height}
+      data-board-height={falling ? height - BOARD_CONFIG.hole.maxDepth : height}
       data-board-lift-height={Math.min(
         height,
         3 / BOARD_CONFIG.parallaxReferenceLayer,
@@ -242,6 +243,13 @@ function RobotPiece({
       <g dangerouslySetInnerHTML={{ __html: spriteLayer }} />
     </svg>
   )
+
+  // Keep the clip fixed on the tile while the sprite moves in perspective.
+  const { tile } = BOARD_CONFIG
+  const clipPath = falling
+    ? `xywh(${centre.worldX - tile / 2}px ${centre.worldY - tile / 2}px ${tile}px ${tile}px round var(--board-radius))`
+    : undefined
+  return <div style={{ clipPath }}>{piece}</div>
 }
 
 const BURST_COLOURS = ['#f94144', '#f8961e', '#f9c74f', '#90be6d', '#43aa8b', '#577590']

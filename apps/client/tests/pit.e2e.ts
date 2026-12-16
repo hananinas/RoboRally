@@ -214,6 +214,8 @@ test('falls into the pit and pops up on the reboot tile while its arrows spin', 
   await expect(tank).toHaveAttribute('data-board-tile', '5,3')
   await expect(hole).toHaveAttribute('data-pit-active', 'true')
   await expect.poll(() => opacity(tank)).toBe('0')
+  await expect(tank.locator(':scope > g')).toHaveCSS('scale', '0.7')
+  await expect(tank.locator('[fill]').first()).toHaveCSS('fill', 'rgb(18, 22, 26)')
   await page.clock.runFor(450)
 
   await expect(tank).toHaveAttribute('data-playback-phase', 'pit-respawn')
