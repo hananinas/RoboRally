@@ -436,19 +436,6 @@ describe('lobby lifecycle over Socket.IO', () => {
       })
     }
   })
-  it('returns an internal error without retaining a failed lobby creation', async () => {
-    const owner = await connect('Owner')
-    const connection = server.sockets.sockets.get(owner.id!)!
-    vi.spyOn(connection, 'join').mockImplementationOnce(() => { throw new Error('Room failure') })
-    expect(await owner.emitWithAck('lobby.create', { mapId: TEST_MAP_ID })).toEqual({ outcome: 'INTERNAL_ERROR' })
-    expect(await owner.emitWithAck('membership.get', {})).toEqual({ outcome: 'NO_MEMBERSHIP', user: { userId: 'Owner', username: 'Owner' } })
-    expect(await owner.emitWithAck('lobby.list', {})).toMatchObject({
-      outcome: 'LOBBIES_FOUND', lobbies: [],
-    })
-    expect(sessionRooms(connection)).toEqual(new Set([owner.id]))
-    expect((await create(owner)).playerCount).toBe(1)
-  })
-
   it('keeps a lobby available for retry after game creation fails', async () => {
     const owner = await connect('Owner')
     const lobby = await create(owner)

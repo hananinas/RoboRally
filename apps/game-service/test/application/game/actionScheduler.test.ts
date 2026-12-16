@@ -3,8 +3,8 @@ import { Card, ConveyorTile, Deck, Direction, EmptyTile, EnergyTile, GearTile, N
 import { createActionScheduler, type ActionScheduler } from '@/application/game/actionScheduler'
 import type { SessionEvent } from '@/application/events'
 import { Integer } from '@/numbers'
-import { createTestBoard, createTestGame, createTestPlayerSnapshot } from './fixtures.ts'
-import { completeUpgrade } from './activationTestHelper.ts'
+import { createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
+import { completeUpgrade } from '../../activationTestHelper.ts'
 
 describe('activation scheduler', () => {
   let scheduler: ActionScheduler

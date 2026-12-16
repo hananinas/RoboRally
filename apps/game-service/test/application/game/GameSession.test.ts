@@ -1,21 +1,17 @@
 import { PROGRAMMING_DURATION_MS } from '@robo-rally/game-events'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { createBoard } from '@/domain/game/index'
-import { createStandardTestGame } from '../../../fixtures.ts'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import { createStandardTestGame } from '../../fixtures.ts'
 import { GameSession, UNATTENDED_GRACE_MS } from '@/application/game/GameSession'
-import { EMPTY_MAP_LAYOUT, TEST_MAP_ID } from '../../../fixtures/boardLayouts.ts'
-import { createTestSocketServer } from '../../../gameServerTestHelper.ts'
-import { createFakeGameRepository } from '../../../repositoryTestHelper.ts'
+import { EMPTY_MAP_LAYOUT, TEST_MAP_ID } from '../../fixtures/boardLayouts.ts'
+import { createFakeGameRepository } from '../../repositoryTestHelper.ts'
 
 describe('GameSession with nobody connected', () => {
-  let io: GameSocketServer
   let session: GameSession
   let close: Mock
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    io = createTestSocketServer()
     session = new GameSession(() => {}, createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2), createFakeGameRepository(), TEST_MAP_ID)
     close = vi.fn()
     session.setHandlers({ onUnattended: close })
@@ -23,7 +19,6 @@ describe('GameSession with nobody connected', () => {
 
   afterEach(() => {
     session.dispose()
-    void io.close()
     vi.restoreAllMocks()
     vi.useRealTimers()
   })
@@ -83,21 +78,18 @@ describe('GameSession with nobody connected', () => {
 })
 
 describe('GameSession at the programming deadline', () => {
-  let io: GameSocketServer
   let session: GameSession
 
   beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }))
 
   afterEach(() => {
     session.dispose()
-    void io.close()
     vi.restoreAllMocks()
     vi.useRealTimers()
   })
 
   // One player submits and the other does not, so the round stays open and the timer runs.
   function startProgramming() {
-    io = createTestSocketServer()
     session = new GameSession(() => {}, createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2), createFakeGameRepository(), TEST_MAP_ID)
     const seated = [0, 1].map((index) => ({ index, player: session.game.players[index]! }))
     session.attach(seated.map(({ index, player }) => ({
