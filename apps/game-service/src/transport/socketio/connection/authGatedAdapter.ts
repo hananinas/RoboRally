@@ -28,7 +28,7 @@ export function createAuthGatedAdapter(sessionStore: SessionStore, registry = ne
         expiredSockets.push(socket)
       }
       super.broadcast(packet, { ...opts, except })
-      for (const socket of expiredSockets) socket.disconnect(true)
+      for (const socket of expiredSockets) queueMicrotask(() => socket.disconnect(true))
     }
   }
 }
