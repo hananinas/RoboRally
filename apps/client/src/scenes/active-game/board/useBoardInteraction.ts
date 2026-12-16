@@ -97,6 +97,7 @@ export default function useBoardInteraction({
   const rippleStateRef = useRef<{
     scene: BoardScene
     ripples: Ripple[]
+    activePits: Set<string>
     sources?: readonly RippleSource[]
   } | null>(null)
   // Primitive deps, so a new focus object for the same tile does not glide again.
@@ -147,12 +148,28 @@ export default function useBoardInteraction({
     }))
     const camera = cameraRef.current
     const rippleState = rippleStateRef.current?.scene === scene
-      ? rippleStateRef.current : { scene, ripples: [] }
+      ? rippleStateRef.current : { scene, ripples: [], activePits: new Set<string>() }
     rippleStateRef.current = rippleState
-    const { ripples } = rippleState
+    const { activePits, ripples } = rippleState
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    // The fall ends at the pit even when the robot is waiting for a reboot choice.
+    for (const { cell, key } of scene.holes) {
+      const { x, y } = cell
+      const parts = partsByTile.get(`${x},${y}`)
+      const hole = parts?.find(({ element }) => element.dataset.boardTileType === 'hole')?.element
+      if (!hole) continue
+      if (hole.dataset.pitActive) {
+        activePits.add(key)
+      } else if (activePits.delete(key) && !reducedMotion) {
+        hole.animate([{ '--board-hole-bottom': '#ff6200' }, {}], 600)
+        ripples.push({ x, y, startedAt: performance.now() })
+      }
+    }
+
     if (rippleState.sources !== rippleSources) {
       rippleState.sources = rippleSources
-      if (rippleSources && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (rippleSources && !reducedMotion) {
         const startedAt = performance.now()
         ripples.push(...rippleSources.map((source) => ({ ...source, startedAt })))
       }
@@ -240,7 +257,7 @@ export default function useBoardInteraction({
         BOARD_CONFIG.camera.maxZoom,
       )
       const to = { x: -tile.tileCentre.worldX * zoom, y: -tile.tileCentre.worldY * zoom, zoom }
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (reducedMotion) {
         Object.assign(camera, to)
         glide = null
       } else {
