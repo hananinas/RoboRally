@@ -274,7 +274,7 @@ describe('reboot cancels the rest of the round', () => {
         roundConcluded: false,
       },
     })
-    expect(game.registerViewsFor(player).slice(2)).toEqual(Array.from({ length: 3 }, () => ({ kind: 'empty' })))
+    expect(game.registerViewsFor(player.id).slice(2)).toEqual(Array.from({ length: 3 }, () => ({ kind: 'empty' })))
     expect(resolveEnvironment(game)).toBe(true)
     expect(game.getRobotPosition(robot.id)).toEqual({ x: Integer(1), y: Integer(0) })
     expect(player.registers.slots).toEqual([null, null, null, null, null])

@@ -1,7 +1,7 @@
 import { err, ok } from 'neverthrow'
 import type { BoardLayout } from '@/domain/game/index'
 import type { MapRepository } from '@/infra/MapRepository'
-import { MapCatalog } from '@/maps/MapCatalog'
+import { MapCatalog } from '@/infra/MapCatalog'
 import { BOARD_LAYOUTS } from './fixtures/boardLayouts.ts'
 
 export type FakeMap = Readonly<{

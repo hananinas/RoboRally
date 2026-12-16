@@ -1,7 +1,7 @@
 import type { RequestHandler, Response } from 'express'
 import type { User } from '@robo-rally/game-events'
-import { readSessionCookie } from '@/auth/sessionCookie'
-import type { SessionStore } from '@/auth/sessionStore'
+import { readSessionCookie } from '@/transport/sessionCookie'
+import type { SessionStore } from '@/application/auth/sessionStore'
 
 export function requireSession(sessionStore: SessionStore): RequestHandler {
   return (req, res, next) => {

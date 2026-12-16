@@ -2,7 +2,28 @@ import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/board/Board'
 import { effects, isDamageInstruction, ORIENTATIONS, type DamageDecision, type DamageInstruction, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type SubmitDecisions } from '@robo-rally/game-events'
-import { captureEnvironmentSnapshot, environmentStepsFor, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
+import {
+  NO_PROGRESS,
+  mergeProgress,
+  type ActivationStep,
+  type AppliedEnvironmentChanges,
+  type CardMovement,
+  type CheckpointChanges,
+  type ConveyorChanges,
+  type EnergyChanges,
+  type EnergyCollection,
+  type EnvironmentProgress,
+  type GameProgress,
+  type LaserChanges,
+  type NextActionResult,
+  type PendingRebootAction,
+  type RebootResult,
+  type ResolvedActivationStep,
+  type RobotActionResult,
+  type StagedReboot,
+  type StartedAction,
+} from '@/domain/game/activation'
+import { captureEnvironmentSnapshot, environmentStepsFor, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import { DAMAGE_CARD_COUNT, DamageSupply } from '@/domain/game/DamageSupply'
 import type { GameSnapshot } from '@/domain/game/GameSnapshot'
@@ -29,44 +50,6 @@ import {
 export { GAME_PHASES }
 export type { GamePhase, PauseError, ResumeError, AbortError, ActiveError, PhaseError }
 
-export type RobotActionResult = Readonly<{
-  robotId: RobotId
-  card: Card
-  resolvedInstruction: ResolvedInstruction | undefined
-  position: Position
-  direction: Direction
-}>
-
-// One robot rebooting during an action. fellAt can be just outside the board.
-export type RebootResult = Readonly<{
-  robotId: RobotId
-  fellAt: Position
-  landedAt: Position
-  direction?: Direction
-  cause?: 'WORM'
-  clearance?: Readonly<{ robotId: RobotId; from: Position; to: Position; direction: Direction }>
-}>
-
-type CardMovement = { reboots: RebootResult[]; beforeFall?: Position }
-
-type StagedReboot = { group: DecisionGroup; result: RebootResult }
-
-type PendingRebootAction = {
-  step: ResolvedActivationStep
-  startedAction?: StartedAction
-  before: ReadonlyMap<RobotId, Readonly<{ position: Position; direction: Direction }>>
-  reboots: StagedReboot[]
-}
-
-// What an operation changed about the game as a whole. declaredWinner is set by
-// the one step that wins the game and programmingStarted by the one operation
-// that deals the next hands, so callers act on them without polling.
-export type GameProgress = Readonly<{
-  roundConcluded: boolean
-  declaredWinner: PlayerId | null
-  programmingStarted: boolean
-}>
-
 function energyKey({ x, y }: Readonly<{ x: number; y: number }>): string {
   return `${x},${y}`
 }
@@ -80,63 +63,6 @@ function restoreEnergyCubes(board: Board, positions: readonly Readonly<{ x: numb
   }
   return new Set(cubes)
 }
-
-export const NO_PROGRESS: GameProgress = Object.freeze({
-  roundConcluded: false,
-  declaredWinner: null,
-  programmingStarted: false,
-})
-
-// One operation can report changes from several steps; the first winner stands.
-export function mergeProgress(first: GameProgress, second: GameProgress): GameProgress {
-  return {
-    roundConcluded: first.roundConcluded || second.roundConcluded,
-    declaredWinner: first.declaredWinner ?? second.declaredWinner,
-    programmingStarted: first.programmingStarted || second.programmingStarted,
-  }
-}
-
-export type NextActionResult = GameProgress & Readonly<{
-  playerId: PlayerId
-  registerIndex: number
-  rebootsStaged?: true
-  action: RobotActionResult
-  pushedRobots: readonly Readonly<{
-    robotId: RobotId
-    position: Position
-    direction: Direction
-  }>[]
-  // Every reboot the action caused, in the order it happened.
-  reboots: readonly RebootResult[]
-  // The acting player's energy after a Power Up; absent when energy did not change.
-  energy?: number
-}>
-
-// One robot taking an energy cube; see Game.applyEnergy.
-export type EnergyCollection = Readonly<{
-  playerId: PlayerId
-  position: Position
-  source: 'TILE' | 'BANK'
-  energy: number
-}>
-
-type ConveyorChanges = Extract<EnvironmentChanges, { kind: 'CONVEYORS' }>
-type EnergyChanges = Extract<EnvironmentChanges, { kind: 'ENERGY' }>
-type AppliedEnvironmentChanges =
-  | Exclude<EnvironmentChanges, ConveyorChanges | EnergyChanges>
-  | Readonly<{ kind: 'CONVEYORS'; robots: readonly EnvironmentRobotState[]; reboots: readonly RebootResult[] }>
-  | Readonly<{ kind: 'ENERGY'; energyCollected: readonly EnergyCollection[] }>
-
-type EnvironmentProgress = { stepIndex: number; rebooted?: Set<RobotId> }
-
-export type EnvironmentStepResult = AppliedEnvironmentChanges & GameProgress
-export type StartedAction = NextActionResult | Extract<EnvironmentStepResult, { kind: 'CONVEYORS' }>
-
-type ResolvedActivationStep =
-  | Readonly<{ type: 'robot'; result: NextActionResult }>
-  | Readonly<{ type: 'environment'; result: EnvironmentStepResult }>
-
-export type ActivationStep = ResolvedActivationStep | Readonly<{ type: 'reboot'; result: GameProgress; startedAction?: StartedAction }>
 
 export type SubmitProgramError =
   | PhaseError
@@ -370,7 +296,8 @@ export class Game {
     return pending?.before.get(robot.id) ?? this.resolution?.before?.get(robot.id) ?? { position: this.getRobotPosition(robot.id), direction: robot.direction }
   }
 
-  registerViewsFor(player: Player): readonly RegisterView[] {
+  registerViewsFor(playerId: PlayerId): readonly RegisterView[] {
+    const player = this.roster.requirePlayer(playerId)
     return player.registers.publicView(
       this.registerIndex,
       this.activatedRobotIds.has(player.robot.id) || this.resolution?.actorId === player.id,
@@ -759,7 +686,7 @@ export class Game {
     })
   }
 
-  private applyCheckpoints(progress: Extract<EnvironmentChanges, { kind: 'CHECKPOINTS' }>['checkpointProgress']): void {
+  private applyCheckpoints(progress: CheckpointChanges['checkpointProgress']): void {
     for (const { playerId, lastCheckpoint } of progress) {
       this.roster.requirePlayer(playerId).completeCheckpoint(lastCheckpoint)
       if (lastCheckpoint === this.board.checkpointCount) this.lifecycle.finish(playerId)
@@ -966,7 +893,7 @@ export class Game {
     return undefined
   }
 
-  private *awardLaserDamage(beams: Extract<EnvironmentChanges, { kind: 'LASERS' }>['beams']): Resolution<void> {
+  private *awardLaserDamage(beams: LaserChanges['beams']): Resolution<void> {
     for (const { robotId, strength } of beams) {
       if (robotId === undefined) continue
       const target = this.roster.getOwner(robotId)

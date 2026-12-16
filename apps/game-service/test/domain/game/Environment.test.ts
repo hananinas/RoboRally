@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Card, Deck, Direction, EmptyTile, LaserTile, type Tile } from '@/domain/game/index'
+import { isObservable, type AppliedEnvironmentChanges } from '@/domain/game/activation'
 import { Integer } from '@/numbers'
 import { completeUpgrade, resolveEnvironment } from '../../activationTestHelper.ts'
 import { createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
@@ -199,5 +200,33 @@ describe('environment execution', () => {
     expect(game.abandoned).toBe(true)
     expect(players[0].lastCheckpoint).toBe(0)
     expect(() => game.executeNextStep()).toThrow()
+  })
+})
+
+describe('observable environment changes', () => {
+  const position = { x: Integer(0), y: Integer(0) }
+  const robot = { robotId: 'robot-1', position, direction: Direction.NORTH }
+  const beam = { origin: position, direction: Direction.NORTH, strength: 1, cells: 2, end: 'EDGE' } as const
+
+  it.each<[string, AppliedEnvironmentChanges]>([
+    ['conveyors that moved nobody', { kind: 'CONVEYORS', robots: [], reboots: [] }],
+    ['gears that turned nobody', { kind: 'GEARS', robots: [] }],
+    ['energy nobody collected', { kind: 'ENERGY', energyCollected: [] }],
+    ['checkpoints nobody reached', { kind: 'CHECKPOINTS', checkpointProgress: [] }],
+    ['board lasers that fired no beam', { kind: 'LASERS', beams: [] }],
+    ['robot lasers that hit nobody', { kind: 'ROBOT_LASERS', beams: [] }],
+  ])('suppresses %s', (_step, changes) => {
+    expect(isObservable(changes)).toBe(false)
+  })
+
+  it.each<[string, AppliedEnvironmentChanges]>([
+    ['conveyors that moved a robot', { kind: 'CONVEYORS', robots: [robot], reboots: [] }],
+    ['gears that turned a robot', { kind: 'GEARS', robots: [robot] }],
+    ['energy a robot collected', { kind: 'ENERGY', energyCollected: [{ playerId: 'player-1', position, source: 'TILE', energy: 1 }] }],
+    ['a checkpoint a robot reached', { kind: 'CHECKPOINTS', checkpointProgress: [{ playerId: 'player-1', lastCheckpoint: 1 }] }],
+    ['a board laser that fired', { kind: 'LASERS', beams: [beam] }],
+    ['a robot laser that hit', { kind: 'ROBOT_LASERS', beams: [{ ...beam, end: 'ROBOT', robotId: 'robot-2' }] }],
+  ])('announces %s', (_step, changes) => {
+    expect(isObservable(changes)).toBe(true)
   })
 })

@@ -1,27 +1,30 @@
-import { ok } from 'neverthrow'
+import { ok, Result } from 'neverthrow'
 import { emptyRequestSchema, type EmptyRequest, type MembershipResult, type User } from '@robo-rally/game-events'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
+import { presentGameState, presentInitialization } from '@/transport/socketio/presenters/gamePresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
-import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
+import type { Seat } from '@/application/game/GameSession'
+import { withValidatedRequest } from '@/transport/socketio/requests/withValidatedRequest'
+import { assemblyRoom, gameRoomsFor, lobbyRoom } from '@/transport/socketio/rooms'
 import { logError } from '@/logger'
 
 function resolveLobbyMembership(context: SocketContext, socket: GameSocket, user: User): MembershipResult {
   const lobbySession = context.membershipRegistry.getCurrentLobby(user.userId)
   if (!lobbySession) throw new Error('Membership references a missing lobby')
-  const result = lobbySession.reattach(socket)
-  return result.isErr()
-    ? { outcome: result.error }
-    : { outcome: 'IN_LOBBY', lobby: presentLobby(lobbySession), user }
+  return lobbySession.reattach(user.userId, socket.id).match(() => {
+    void socket.join(lobbyRoom(lobbySession.lobbyId))
+    return { outcome: 'IN_LOBBY', lobby: presentLobby(lobbySession), user }
+  }, (outcome) => ({ outcome }))
 }
 
 function resolveAssemblyMembership(context: SocketContext, socket: GameSocket, user: User): MembershipResult {
   const assemblySession = context.membershipRegistry.getCurrentAssembly(user.userId)
   if (!assemblySession) throw new Error('Membership references a missing assembly')
-  const result = assemblySession.attach(socket)
-  return result.isErr()
-    ? { outcome: result.error }
-    : { outcome: 'IN_ASSEMBLY', assembly: presentAssembly(assemblySession), user }
+  return assemblySession.attach(user.userId, socket.id).match(() => {
+    void socket.join(assemblyRoom(assemblySession.gameId))
+    return { outcome: 'IN_ASSEMBLY', assembly: presentAssembly(assemblySession), user }
+  }, (outcome) => ({ outcome }))
 }
 
 function resolveGameMembership(context: SocketContext, socket: GameSocket, user: User): {
@@ -30,10 +33,27 @@ function resolveGameMembership(context: SocketContext, socket: GameSocket, user:
 } {
   const gameSession = context.membershipRegistry.getCurrentGame(user.userId)
   if (!gameSession) throw new Error('Membership references a missing game')
-  const result = gameSession.reattach(socket)
-  if (result.isErr()) return { result: { outcome: result.error }, announceReconnected: () => {} }
-  const { initialization, announceReconnected } = result.value
-  return { result: { outcome: 'IN_GAME', initialization, user }, announceReconnected }
+  const rooms = gameRoomsFor(gameSession, user.userId)
+  const previousRooms = new Set(socket.rooms)
+  void socket.join(rooms)
+  const result = gameSession.reattach(user.userId, socket.id)
+  const present = Result.fromThrowable(
+    (seat: Seat) => presentInitialization(gameSession.game, seat.player, presentGameState(gameSession)),
+    (error) => {
+      logError('Failed to present the game on reattach', error, { command: 'membership.get', gameId: gameSession.gameId })
+      gameSession.abort()
+      return 'INTERNAL_ERROR' as const
+    },
+  )
+  return result
+    .andThen(({ seat, announceReconnected }) => present(seat)
+      .map((initialization) => ({ initialization, announceReconnected })))
+    .match(({ initialization, announceReconnected }) => ({
+      result: { outcome: 'IN_GAME' as const, initialization, user }, announceReconnected,
+    }), (outcome) => {
+      for (const room of rooms) if (!previousRooms.has(room)) void socket.leave(room)
+      return { result: { outcome }, announceReconnected: () => {} }
+    })
 }
 
 export function handleGetMembership(
@@ -62,16 +82,16 @@ export function handleSocketDisconnect(context: SocketContext, socket: GameSocke
   try {
     const lobbySession = context.membershipRegistry.getCurrentLobby(userId)
     if (lobbySession) {
-      lobbySession.markDisconnected(socket)
+      lobbySession.markDisconnected(userId, socket.id)
       return
     }
     const assemblySession = context.membershipRegistry.getCurrentAssembly(userId)
     if (assemblySession) {
-      assemblySession.markDisconnected(socket)
+      assemblySession.markDisconnected(userId, socket.id)
       return
     }
     const gameSession = context.membershipRegistry.getCurrentGame(userId)
-    const change = gameSession?.markDisconnected(socket)
+    const change = gameSession?.markDisconnected(userId, socket.id)
     if (change) {
       for (const removedUserId of change.removedUserIds) context.membershipRegistry.clearActiveMembership(removedUserId)
       change.announce()

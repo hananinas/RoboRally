@@ -1,7 +1,7 @@
 import type { CardsDealt, ClientToServerEvents, RobotActionResolved, ServerToClientEvents, SubmitProgram } from '@robo-rally/game-events'
 import { io as connectSocket, type Socket } from 'socket.io-client'
 import { expect, it, vi, type MockInstance } from 'vitest'
-import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession.ts'
+import * as gameSessionModule from '@/application/game/GameSession'
 import { Deck } from '@/domain/game/Deck'
 import { authCookieHeader } from './authTestHelper.ts'
 import { startTestSocketServer } from './gameServerTestHelper.ts'

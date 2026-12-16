@@ -5,7 +5,7 @@ import { parseCookie } from 'cookie'
 import express from 'express'
 import { API_ROOT } from '@/config.ts'
 import { createAuthRoutes } from '@/transport/http/authRoutes.ts'
-import { createSessionStore } from '@/auth/sessionStore.ts'
+import { createSessionStore } from '@/application/auth/sessionStore'
 import type { OidcClient } from '@/infra/oidcClient.ts'
 
 const kratosSettingsUrl = new URL('http://127.0.0.1:4455/settings')

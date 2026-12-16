@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Direction, EmptyTile, EnergyTile, PitTile, ConveyorTile, GearTile, LaserTile, RebootTile, RobotPlacements, StartTile } from '@/domain/game/index.ts'
+import { Direction, EmptyTile, EnergyTile, PitTile, ConveyorTile, GearTile, LaserTile, RebootTile, RobotPlacements, StartTile } from '@/domain/game/index'
 import { PUSH_LIMIT } from '@/domain/game/RobotPlacements'
-import type { Position, Tile, TileKind } from '@/domain/game/index.ts'
+import type { Position, Tile, TileKind } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { createEmptyTileGrid, createTestBoard } from '../../fixtures.ts'
 

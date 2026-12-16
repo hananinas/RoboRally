@@ -22,7 +22,7 @@ function expectRejectedWithoutMutation(game: Game, playerId: string, error: Upda
     winner: game.winner,
     players: game.players.map((player) => ({
       id: player.id,
-      views: game.registerViewsFor(player),
+      views: game.registerViewsFor(player.id),
       registers: player.registers.slots,
       hand: player.hand,
       submitted: game.hasSubmittedProgram(player.id),
@@ -46,20 +46,20 @@ describe('public register lifecycle', () => {
     const first = game.players[0]!
     const second = game.players[1]!
     const hand = first.hand
-    expect(game.registerViewsFor(first)).toEqual(empty)
+    expect(game.registerViewsFor(first.id)).toEqual(empty)
     expect(game.updateRegisters(first.id, selection(first))._unsafeUnwrap()).toBeUndefined()
-    expect(game.registerViewsFor(first)).toEqual([
+    expect(game.registerViewsFor(first.id)).toEqual([
       { kind: 'hidden' }, { kind: 'empty' }, { kind: 'hidden' },
       { kind: 'empty' }, { kind: 'hidden' },
     ])
-    expect(game.registerViewsFor(second)).toEqual(empty)
+    expect(game.registerViewsFor(second.id)).toEqual(empty)
     expect(first.registers.slots).toEqual([hand[0], null, hand[2], null, hand[4]])
     expect(first.hand).toEqual(hand)
     expect(game.lastActivePhase).toBe('programming')
     expect(game.currentRegister).toBe(0)
     expect(game.hasSubmittedProgram(first.id)).toBe(false)
     expect(game.updateRegisters(first.id, [null, null, null, null, null])._unsafeUnwrap()).toBeUndefined()
-    expect(game.registerViewsFor(first)).toEqual(empty)
+    expect(game.registerViewsFor(first.id)).toEqual(empty)
     expect(first.registers.slots).toEqual([null, null, null, null, null])
   })
 
@@ -74,7 +74,7 @@ describe('public register lifecycle', () => {
     game.resume()
     game.submitProgram(first.id, first.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     const program = first.registers.slots
-    expect(game.registerViewsFor(first)).toEqual(Array.from({ length: 5 }, () => ({ kind: 'hidden' })))
+    expect(game.registerViewsFor(first.id)).toEqual(Array.from({ length: 5 }, () => ({ kind: 'hidden' })))
     expectRejectedWithoutMutation(game, first.id, 'ALREADY_SUBMITTED')
     game.submitProgram(second.id, second.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     expectRejectedWithoutMutation(game, first.id, 'WRONG_PHASE')
@@ -127,7 +127,7 @@ describe('public register lifecycle', () => {
     game.submitProgram(player.id, hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     for (let index = 0; index < 5; index++) {
       const result = resolveRobotAction(game)
-      const views = game.registerViewsFor(player)
+      const views = game.registerViewsFor(player.id)
       expect(result.action.robotId).toBe(player.robot.id)
       expect(views).toEqual(index === 4 ? empty : Array.from({ length: 5 }, (_, slot) => slot <= index
         ? { kind: 'revealed', instruction: hand[slot].instruction }
@@ -138,7 +138,7 @@ describe('public register lifecycle', () => {
     expect(game.lastActivePhase).toBe('upgrade')
     completeUpgrade(game)
     expect(game.lastActivePhase).toBe('programming')
-    expect(game.registerViewsFor(player)).toEqual(empty)
+    expect(game.registerViewsFor(player.id)).toEqual(empty)
     expect(game.hasSubmittedProgram(player.id)).toBe(false)
     expect(player.registers.slots).toEqual([null, null, null, null, null])
     expect(game.updateRegisters(player.id, selection(player))._unsafeUnwrap()).toBeUndefined()
@@ -161,7 +161,7 @@ describe('public register lifecycle', () => {
     const first = resolveRobotAction(game)
     expect(first.action.robotId).toBe(player.robot.id)
     expect(first.roundConcluded).toBe(false)
-    expect(game.registerViewsFor(player)).toEqual([
+    expect(game.registerViewsFor(player.id)).toEqual([
       { kind: 'revealed', instruction: hand[0].instruction },
       { kind: 'hidden' }, { kind: 'hidden' }, { kind: 'hidden' }, { kind: 'hidden' },
     ])
@@ -174,14 +174,14 @@ describe('public register lifecycle', () => {
       landedAt: { x: 0, y: 2 },
       direction: player.robot.direction,
     }])
-    expect(game.registerViewsFor(player)).toEqual(empty)
+    expect(game.registerViewsFor(player.id)).toEqual(empty)
     while (game.hasPendingEnvironment) game.executeNextStep()
 
     // The reboot cancels the only robot, so the new hand clears every slot.
     expect(game.lastActivePhase).toBe('upgrade')
     completeUpgrade(game)
     expect(game.lastActivePhase).toBe('programming')
-    expect(game.registerViewsFor(player)).toEqual(empty)
+    expect(game.registerViewsFor(player.id)).toEqual(empty)
     expect(player.hand).toHaveLength(9)
     expect(game.hasSubmittedProgram(player.id)).toBe(false)
     expect(player.registers.slots).toEqual([null, null, null, null, null])

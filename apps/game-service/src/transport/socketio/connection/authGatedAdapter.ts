@@ -1,7 +1,7 @@
 import { SessionAwareAdapter, type BroadcastOptions } from 'socket.io-adapter'
-import type { SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/application/auth/sessionStore'
 import type { GameSocket, GameSocketData } from '@/transport/socketio/gameServer'
-import { MembershipRegistry } from '@/membership/MembershipRegistry'
+import { MembershipRegistry } from '@/application/MembershipRegistry'
 import { recoveryError } from '@/transport/socketio/connection/socketConnection'
 
 export function createAuthGatedAdapter(sessionStore: SessionStore, registry = new MembershipRegistry()) {
@@ -28,7 +28,7 @@ export function createAuthGatedAdapter(sessionStore: SessionStore, registry = ne
         expiredSockets.push(socket)
       }
       super.broadcast(packet, { ...opts, except })
-      for (const socket of expiredSockets) socket.disconnect(true)
+      for (const socket of expiredSockets) queueMicrotask(() => socket.disconnect(true))
     }
   }
 }

@@ -8,7 +8,6 @@ import type {
   ProgramTimerChanged,
   GamePhase as GamePhasePayload,
   Position as PositionPayload,
-  PlayerConnectionChanged,
   PrivateProgram,
   PublicGameState,
   RobotDesignId,
@@ -24,10 +23,17 @@ import type {
   Tile as TilePayload,
 } from '@robo-rally/game-events'
 import {
+  ConveyorTile,
+  EnergyTile,
+  GearTile,
+  LaserTile,
   orientationOf,
+  RebootTile,
   type Card,
   type CompletedProgram,
   type Direction,
+  type EnvironmentRobotState,
+  type EnvironmentStepResult,
   type Game,
   type GameId,
   type GamePhase,
@@ -35,13 +41,12 @@ import {
   type Player,
   type Position,
   type PlayerId,
+  type RebootResult,
   type RegisterView,
   type Registers,
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import type { EnvironmentStepResult, RebootResult } from '@/domain/game/Game'
-import type { EnvironmentRobotState } from '@/domain/game/environment'
-import { ConveyorTile, EnergyTile, GearTile, LaserTile, RebootTile } from '@/domain/game/board/Tile'
+import type { GameSession } from '@/application/game/GameSession'
 
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',
@@ -74,7 +79,7 @@ function presentRegister(view: RegisterView): PublicRegisterSlot {
 }
 
 function presentRegisters(game: Game, player: Player): PublicRegisters {
-  const registers: readonly PublicRegisterSlot[] = game.registerViewsFor(player).map(presentRegister)
+  const registers: readonly PublicRegisterSlot[] = game.registerViewsFor(player.id).map(presentRegister)
   return registers as PublicRegisters
 }
 
@@ -141,10 +146,6 @@ export function presentPlayerState(game: Game, player: Player, username: string,
   }
 }
 
-export function presentWinner(playerId: PlayerId, username: string): Winner {
-  return { playerId, username }
-}
-
 export function presentPublicGameState(
   game: Game,
   programmingTimer: ProgrammingTimer,
@@ -198,15 +199,22 @@ export function presentPublicGameState(
   }
 }
 
+export function presentGameState(session: GameSession): PublicGameState {
+  return presentPublicGameState(
+    session.game, session.timerState(), session.seatsView(), session.winner, session.voteSummaries(),
+  )
+}
+
 export function presentProgrammingTimer(gameId: GameId, timer: ProgrammingTimer): ProgramTimerChanged {
   return { gameId, serverTime: Date.now(), timer }
 }
 
 export function presentCardsDealt(
   gameId: GameId,
-  player: Player,
+  playerId: PlayerId,
+  hand: readonly Card[],
 ): CardsDealt {
-  return { gameId, playerId: player.id, cards: player.hand.map(presentCard) }
+  return { gameId, playerId, cards: hand.map(presentCard) }
 }
 
 export function presentInitialization(game: Game, player: Player, state: PublicGameState): GameInitialization {
@@ -216,20 +224,20 @@ export function presentInitialization(game: Game, player: Player, state: PublicG
     outcome: 'JOINED',
     assignment: { gameId: game.id, playerId: player.id, robotId: player.robot.id },
     state,
-    hand: presentCardsDealt(game.id, player).cards,
+    hand: presentCardsDealt(game.id, player.id, player.hand).cards,
     damageCounts: player.damageCounts,
     program: presentProgram(player.registers),
     programSubmitted: game.hasSubmittedProgram(player.id),
   }
 }
 
-export function presentRegistersChanged(game: Game, player: Player): RegistersChanged {
-  const registers = presentRegisters(game, player) as RegistersChanged['registers']
-  return { gameId: game.id, playerId: player.id, registers }
-}
-
-export function presentPlayerConnectionChanged(game: Game, player: Player, connected: boolean): PlayerConnectionChanged {
-  return { gameId: game.id, playerId: player.id, connected, paused: game.paused }
+export function presentRegistersChanged(
+  gameId: GameId,
+  playerId: PlayerId,
+  views: readonly RegisterView[],
+): RegistersChanged {
+  const registers: readonly PublicRegisterSlot[] = views.map(presentRegister)
+  return { gameId, playerId, registers: registers as RegistersChanged['registers'] }
 }
 
 export function presentProgramFinalized(

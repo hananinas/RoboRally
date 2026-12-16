@@ -46,8 +46,8 @@ describe('robot pushing', () => {
       { robotId: robots[1].id, position: reboot, direction: Direction.NORTH },
     ]
     expect(result.pushedRobots).toEqual(expected)
-    expect(game.registerViewsFor(players[0])[0]).toEqual({ kind: 'revealed', instruction: program[0].instruction })
-    expect(game.registerViewsFor(players[1])).toEqual(Array.from({ length: 5 }, () => ({ kind: 'empty' })))
+    expect(game.registerViewsFor(players[0].id)[0]).toEqual({ kind: 'revealed', instruction: program[0].instruction })
+    expect(game.registerViewsFor(players[1].id)).toEqual(Array.from({ length: 5 }, () => ({ kind: 'empty' })))
     playRobotAction(game)
     expect(result.pushedRobots).toEqual(expected)
   })
@@ -227,7 +227,7 @@ describe('robot pushing', () => {
     expect(resolveRobotAction(game).action.robotId).toBe(robots[0].id)
     expect(game.getRobotPosition(robots[1].id)).toEqual(reboot)
     expect(players[1].registers.slots).toEqual([null, null, null, null, null])
-    expect(game.registerViewsFor(players[1])).toEqual(Array.from({ length: 5 }, () => ({ kind: 'empty' })))
+    expect(game.registerViewsFor(players[1].id)).toEqual(Array.from({ length: 5 }, () => ({ kind: 'empty' })))
 
     const remaining = Array.from({ length: 4 }, () => resolveRobotAction(game))
     expect(remaining.map(({ registerIndex, action }) => [registerIndex, action.robotId])).toEqual(

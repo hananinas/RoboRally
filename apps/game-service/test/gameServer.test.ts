@@ -10,8 +10,9 @@ import { Deck, HAND_SIZE } from '@/domain/game/Deck'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession'
-import type { SessionStore } from '@/auth/sessionStore'
+import * as gameSessionModule from '@/application/game/GameSession'
+import * as actionSchedulerModule from '@/application/game/actionScheduler'
+import type { SessionStore } from '@/application/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -540,16 +541,21 @@ describe('started game membership over Socket.IO', () => {
     expect(await witness.emitWithAck('program.submit', submission(observer))).toEqual({ outcome: 'ACCEPTED' })
   })
   it('skips an action queued before disconnect and executes it once after reconnect', async () => {
+    const createScheduler = actionSchedulerModule.createActionScheduler
+    let scheduler: actionSchedulerModule.ActionScheduler | undefined
+    vi.spyOn(actionSchedulerModule, 'createActionScheduler').mockImplementation((deps) => {
+      scheduler = createScheduler(deps)
+      return scheduler
+    })
     const { members: [first, second] } = await startGame(['First', 'Second'])
     const game = currentGame()
-    const ctx = contexts.mock.results.at(-1)!.value as gameSessionModule.GameSession
     for (const player of game.players) game.submitProgram(player.id, player.hand.slice(0, 5).map((card) => card.id))
     for (let action = 0; action < 9; action++) resolveRobotAction(game)
     const execute = vi.spyOn(game, 'executeNextStep')
     const actions: unknown[] = []
     second.on('robot.actionResolved', (payload) => actions.push(payload))
 
-    ctx.actionScheduler.scheduleNextAction()
+    scheduler!.scheduleNextAction()
     // Disconnect synchronously so the game pauses before the queued callback runs.
     server.sockets.sockets.get(first.id!)!.disconnect(true)
     expect(game.paused).toBe(true)
@@ -668,18 +674,16 @@ describe('started game membership over Socket.IO', () => {
     await disconnected
     expect(firstReceivedStart).not.toHaveBeenCalled()
   })
-  it('keeps the game paused when a reconnect snapshot fails and permits retry', async () => {
+  it('aborts the game when a reconnect snapshot fails', async () => {
     const { members: [first], initializations: [initial] } = await startGame(['First'])
     const game = currentGame()
     game.submitProgram(initial.assignment.playerId, submission(initial).cardIds)._unsafeUnwrap()
     await disconnect(first)
     const replacement = await connect('First')
-    vi.spyOn(game.board, 'getTile').mockImplementationOnce(() => { throw new Error('Snapshot failed') })
+    vi.spyOn(game.board, 'getTile').mockImplementation(() => { throw new Error('Snapshot failed') })
     expect(await replacement.emitWithAck('membership.get', {})).toEqual({ outcome: 'INTERNAL_ERROR' })
-    expect(game.paused).toBe(true)
+    expect(game.aborted).toBe(true)
     expect(sessionRooms(server.sockets.sockets.get(replacement.id!)!)).toEqual(new Set([replacement.id]))
-    expect((await getSnapshot(replacement)).assignment).toEqual(initial.assignment)
-    expect(game.paused).toBe(false)
   })
   it('announces the winner instead of dealing hands when a departure completes the final checkpoint', async () => {
     // Four cancelling turns leave both robots facing north and in place, so nobody
