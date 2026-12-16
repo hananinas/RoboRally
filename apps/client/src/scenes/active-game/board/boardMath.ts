@@ -15,20 +15,6 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
 
-export function smoothstep(value: number): number {
-  return value * value * (3 - 2 * value)
-}
-
-export function approach(
-  value: number,
-  target: number,
-  step: number,
-): number {
-  return value < target
-    ? Math.min(target, value + step)
-    : Math.max(target, value - step)
-}
-
 export function tileCentre(
   point: BoardPoint,
   board: Pick<BoardRenderModel, 'columns' | 'rows'>,
@@ -64,32 +50,6 @@ export function parallaxOffset(
     x: (screenX / reference) * maxOffset,
     y: (screenY / reference) * maxOffset,
   }
-}
-
-export function cellAtPoint(
-  point: ScreenPoint,
-  camera: Camera,
-  board: Pick<BoardRenderModel, 'columns' | 'rows'>,
-  config: Pick<BoardRenderConfig, 'gap' | 'tile'>,
-): BoardPoint | null {
-  const world = screenToWorld(point, camera)
-  const pitch = config.tile + config.gap
-  const x = Math.round(world.x / pitch + (board.columns - 1) / 2)
-  const y = Math.round(world.y / pitch + (board.rows - 1) / 2)
-
-  if (x < 0 || x >= board.columns || y < 0 || y >= board.rows) {
-    return null
-  }
-
-  const centre = tileCentre({ x, y }, board, config)
-  if (
-    Math.abs(world.x - centre.worldX) > config.tile / 2 ||
-    Math.abs(world.y - centre.worldY) > config.tile / 2
-  ) {
-    return null
-  }
-
-  return { x, y }
 }
 
 export function zoomAround(
@@ -141,24 +101,6 @@ export function rippleHeight(
   }
 
   return height
-}
-
-export function surfaceEffect(
-  hover: number,
-  wave: number,
-  config: Pick<
-    BoardRenderConfig,
-    'hoverHeight' | 'hoverScale' | 'minimumHeight'
-  >,
-): Readonly<{ height: number; scale: number }> {
-  const easedHover = smoothstep(hover)
-  return {
-    height: Math.max(
-      config.minimumHeight,
-      1 + easedHover * config.hoverHeight + wave,
-    ),
-    scale: 1 + easedHover * (config.hoverScale - 1),
-  }
 }
 
 export function liftedDepth(

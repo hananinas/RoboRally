@@ -18,9 +18,6 @@ export const BOARD_CONFIG: BoardRenderConfig = {
   aboveGroundLayers: 13,
   parallaxReferenceLayer: 2,
   minimumHeight: 0.12,
-  hoverHeight: 0.75,
-  hoverScale: 1.025,
-  hoverDuration: 0.08,
   hole: {
     layers: 8,
     maxDepth: 16,
