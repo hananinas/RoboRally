@@ -18,6 +18,8 @@ import type { ColorRepository } from '@/infra/ColorRepository'
 import type { RobotDesignRepository } from '@/infra/RobotDesignRepository'
 import type { MapCatalog } from '@/maps/MapCatalog'
 import { createAuthGatedAdapter } from '@/transport/socketio/connection/authGatedAdapter'
+import { createSessionBridge } from '@/transport/socketio/sessionBridge'
+import type { Publish } from '@/transport/socketio/events'
 
 export type GameSocketData = { user: User; authSession: Session; sessionId: string }
 
@@ -32,6 +34,7 @@ export type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, {}, 
 
 export type SocketContext = {
   io: GameSocketServer
+  publish: Publish
   membershipRegistry: MembershipRegistry
   gameRepository: GameRepository
   mapCatalog: MapCatalog
@@ -40,7 +43,7 @@ export type SocketContext = {
 }
 
 export type GameSocketServerDeps = Readonly<
-  Omit<SocketContext, 'io'> & { httpServer: HttpServer; sessionStore: SessionStore }
+  Omit<SocketContext, 'io' | 'publish'> & { httpServer: HttpServer; sessionStore: SessionStore }
 >
 
 export function createGameSocketServer({
@@ -64,7 +67,9 @@ export function createGameSocketServer({
     adapter: createAuthGatedAdapter(sessionStore, membershipRegistry),
   })
   const context: SocketContext = {
-    io, membershipRegistry, gameRepository, mapCatalog, colorRepository, robotDesignRepository,
+    io,
+    publish: createSessionBridge(io),
+    membershipRegistry, gameRepository, mapCatalog, colorRepository, robotDesignRepository,
   }
   httpServer.once('close', () => {
     for (const session of context.membershipRegistry.games) session.dispose()

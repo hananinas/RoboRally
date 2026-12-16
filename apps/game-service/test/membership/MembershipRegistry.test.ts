@@ -2,7 +2,6 @@ import { describe, expect, it, vi, type Mock } from 'vitest'
 import type { User } from '@robo-rally/game-events'
 import type { AssemblySession } from '@/transport/socketio/AssemblySession'
 import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { Lobby, type Designs, type Palette } from '@/domain/lobby/Lobby'
 import { MembershipRegistry } from '@/membership/MembershipRegistry'
 import type { CatalogMap } from '@/maps/MapCatalog'
@@ -45,14 +44,14 @@ function fakeAssemblySession(gameId: string): AssemblySession {
   return { gameId, setHandlers: () => {}, announceClosed: () => {} } as unknown as AssemblySession
 }
 
-// The registry only stores sessions, so it never reaches the server these are built with.
-const io = {} as GameSocketServer
+// The registry only stores sessions, so nothing it does reaches their publish channel.
+const publish = () => {}
 
 describe('MembershipRegistry', () => {
   it('tracks lobbies independently of active membership', () => {
     const registry = new MembershipRegistry()
     const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), DESIGNS, PALETTE)
-    const session = new LobbySession(io, lobby, catalogMap())
+    const session = new LobbySession(publish, lobby, catalogMap())
     registry.addLobby(session)
 
     expect(registry.getLobby(lobby.lobbyId)).toBe(session)
@@ -66,7 +65,7 @@ describe('MembershipRegistry', () => {
   it("resolves a user's current lobby or game through their active membership", () => {
     const registry = new MembershipRegistry()
     const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), DESIGNS, PALETTE)
-    const session = new LobbySession(io, lobby, catalogMap())
+    const session = new LobbySession(publish, lobby, catalogMap())
     registry.addLobby(session)
     registry.enterMembership('owner', { kind: 'lobby', lobbyId: lobby.lobbyId })
 
@@ -103,7 +102,7 @@ describe('MembershipRegistry', () => {
     const registry = new MembershipRegistry()
     const lobby = new Lobby('Lobby', { id: TEST_MAP_ID, maxPlayers: 6 }, user('owner'), DESIGNS, PALETTE)
     lobby.addMember(user('second'))
-    const session = new LobbySession(io, lobby, catalogMap())
+    const session = new LobbySession(publish, lobby, catalogMap())
     registry.addLobby(session)
     registry.enterMembership('owner', { kind: 'lobby', lobbyId: lobby.lobbyId })
     registry.enterMembership('second', { kind: 'lobby', lobbyId: lobby.lobbyId })

@@ -4,24 +4,25 @@ import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
+import { assemblyRoom, lobbyRoom } from '@/transport/socketio/rooms'
 import { logError } from '@/logger'
 
 function resolveLobbyMembership(context: SocketContext, socket: GameSocket, user: User): MembershipResult {
   const lobbySession = context.membershipRegistry.getCurrentLobby(user.userId)
   if (!lobbySession) throw new Error('Membership references a missing lobby')
-  const result = lobbySession.reattach(user.userId, socket.id)
-  if (result.isErr()) return { outcome: result.error }
-  void socket.join(lobbySession.room)
-  return { outcome: 'IN_LOBBY', lobby: presentLobby(lobbySession), user }
+  return lobbySession.reattach(user.userId, socket.id).match(() => {
+    void socket.join(lobbyRoom(lobbySession.lobbyId))
+    return { outcome: 'IN_LOBBY', lobby: presentLobby(lobbySession), user }
+  }, (outcome) => ({ outcome }))
 }
 
 function resolveAssemblyMembership(context: SocketContext, socket: GameSocket, user: User): MembershipResult {
   const assemblySession = context.membershipRegistry.getCurrentAssembly(user.userId)
   if (!assemblySession) throw new Error('Membership references a missing assembly')
-  const result = assemblySession.attach(user.userId, socket.id)
-  if (result.isErr()) return { outcome: result.error }
-  void socket.join(assemblySession.room)
-  return { outcome: 'IN_ASSEMBLY', assembly: presentAssembly(assemblySession), user }
+  return assemblySession.attach(user.userId, socket.id).match(() => {
+    void socket.join(assemblyRoom(assemblySession.gameId))
+    return { outcome: 'IN_ASSEMBLY', assembly: presentAssembly(assemblySession), user }
+  }, (outcome) => ({ outcome }))
 }
 
 function resolveGameMembership(context: SocketContext, socket: GameSocket, user: User): {

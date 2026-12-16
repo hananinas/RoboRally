@@ -1,31 +1,26 @@
 import { err, ok, type Result } from 'neverthrow'
 import type { RobotDesignId, SeatPresence, User } from '@robo-rally/game-events'
 import { Lobby, type LobbyMember } from '@/domain/lobby/Lobby'
-import { requireSocket } from '@/transport/socketio/connection/socketConnection'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import type { Publish } from '@/transport/socketio/events'
 import type { CatalogMap } from '@/maps/MapCatalog'
-import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
-import { lobbyRoom } from '@/transport/socketio/rooms'
 import { Seats, type SessionHandlers } from '@/transport/socketio/seats'
 
-/** A roster entry resolved to an open connection, for seating the lobby into a game. */
+/** A roster entry resolved to the connection bound to its seat. */
 export type ConnectedLobbyMember = LobbyMember & { connectionId: string }
 
 const LOBBY_RECONNECT_GRACE_MS = 10_000
 
 export class LobbySession {
-  readonly io: GameSocketServer
   readonly lobby: Lobby
   readonly map: CatalogMap
-  readonly room: string
+  private readonly publish: Publish
   private readonly seats: Seats<{ user: User }>
   private handlers: SessionHandlers = {}
 
-  constructor(io: GameSocketServer, lobby: Lobby, map: CatalogMap) {
-    this.io = io
+  constructor(publish: Publish, lobby: Lobby, map: CatalogMap) {
+    this.publish = publish
     this.lobby = lobby
     this.map = map
-    this.room = lobbyRoom(lobby.lobbyId)
     this.seats = new Seats<{ user: User }>({
       graceMs: LOBBY_RECONNECT_GRACE_MS,
       onPresenceChanged: (userId, presence) => this.notePresence(userId, presence),
@@ -99,10 +94,9 @@ export class LobbySession {
     const members: ConnectedLobbyMember[] = []
     // Iterating the roster, not the seats: this order decides who gets which start tile.
     for (const member of this.lobby.members) {
-      const socket = this.seats.requireConnectionId(member.user.userId)
-        .andThen((connectionId) => requireSocket(this.io, connectionId))
-      if (socket.isErr()) return err('LOBBY_MEMBER_DISCONNECTED')
-      members.push({ ...member, connectionId: socket.value.id })
+      const connectionId = this.seats.requireConnectionId(member.user.userId)
+      if (connectionId.isErr()) return err('LOBBY_MEMBER_DISCONNECTED')
+      members.push({ ...member, connectionId: connectionId.value })
     }
     return ok(members)
   }
@@ -116,9 +110,6 @@ export class LobbySession {
   }
 
   announceLobby(exceptConnectionId?: string): void {
-    const audience = this.io.to(this.room)
-    const lobby = presentLobby(this)
-    if (exceptConnectionId === undefined) audience.emit('lobby.updated', { lobby })
-    else audience.except(exceptConnectionId).emit('lobby.updated', { lobby })
+    this.publish({ kind: 'lobbyChanged', session: this, exceptConnectionId })
   }
 }

@@ -1,4 +1,4 @@
-import { err, ok, type Result } from 'neverthrow'
+import { err, ok, Result } from 'neverthrow'
 import { Lobby, type Designs, type Palette } from '@/domain/lobby/Lobby'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 import { randomUUID } from 'node:crypto'
@@ -11,6 +11,7 @@ import {
 } from '@robo-rally/game-events'
 import { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
+import { lobbyRoom } from '@/transport/socketio/rooms'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { LobbySession, type ConnectedLobbyMember } from '@/transport/socketio/LobbySession'
 import { presentLobby, presentLobbySummary } from '@/transport/socketio/presenters/lobbyPresenter'
@@ -34,7 +35,7 @@ export function leaveLobby(context: SocketContext, socket: GameSocket): Result<v
   if (!lobbySession) return err('NOT_A_MEMBER')
   return lobbySession.requireActiveSeat(userId, socket.id).map(() => {
     // Out of the room first, so the roster update does not reach the member who is leaving.
-    void socket.leave(lobbySession.room)
+    void socket.leave(lobbyRoom(lobbySession.lobbyId))
     lobbySession.releaseSeat(userId)
   })
 }
@@ -84,9 +85,9 @@ export function handleCreateLobby(
         offeredDesigns(context),
         palette(context),
       )
-      const lobbySession = new LobbySession(context.io, lobby, map)
+      const lobbySession = new LobbySession(context.publish, lobby, map)
       lobbySession.attach(user, socket.id)
-      void socket.join(lobbySession.room)
+      void socket.join(lobbyRoom(lobbySession.lobbyId))
       context.membershipRegistry.addLobby(lobbySession)
       context.membershipRegistry.enterMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobbyId })
       ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
@@ -115,7 +116,7 @@ export function handleJoinLobby(
           : { outcome: 'ALREADY_HAS_MEMBERSHIP' })
       }
       if (lobbySession.join(user, socket.id).isErr()) return ack({ outcome: 'LOBBY_FULL' })
-      void socket.join(lobbySession.room)
+      void socket.join(lobbyRoom(lobbySession.lobbyId))
       lobbySession.announceLobby()
       context.membershipRegistry.enterMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobbyId })
       ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
@@ -194,21 +195,25 @@ export function handleStartLobby(
   withValidatedRequest({
     socket, command: 'lobby.start', schema: emptyRequestSchema, payload, acknowledge,
     resolve: (user) => {
+      const refuseOutcomes = (outcome: 'NOT_A_MEMBER' | 'NOT_LOBBY_OWNER' | 'LOBBY_MEMBER_DISCONNECTED') => ({ outcome })
       const lobbySession = context.membershipRegistry.getCurrentLobby(user.userId)
       if (!lobbySession || lobbySession.requireActiveSeat(user.userId, socket.id).isErr()) {
-        return err({ outcome: 'NOT_A_MEMBER' as const })
+        return err(refuseOutcomes('NOT_A_MEMBER'))
       }
-      if (!lobbySession.isOwner(user.userId)) return err({ outcome: 'NOT_LOBBY_OWNER' as const })
-      const connectedResult = lobbySession.resolveConnectedMembers()
-      if (connectedResult.isErr()) return err({ outcome: connectedResult.error })
-      return ok({ lobbySession, connectedMembers: connectedResult.value })
+      if (!lobbySession.isOwner(user.userId)) return err(refuseOutcomes('NOT_LOBBY_OWNER'))
+      return lobbySession.resolveConnectedMembers()
+        .andThen((members) => Result
+          .combine(members.map((member) => requireSocket(context.io, member.connectionId).map(() => member)))
+          .mapErr(() => 'LOBBY_MEMBER_DISCONNECTED' as const))
+        .map((connectedMembers) => ({ lobbySession, connectedMembers }))
+        .mapErr(refuseOutcomes)
     },
     run: ({ lobbySession, connectedMembers }, ack) => {
       const { gameSession, assignments } = startNewGame(context, lobbySession, connectedMembers)
       for (const { connectionId, user } of assignments) {
         const seated = requireSocket(context.io, connectionId)
         if (seated.isErr()) continue
-        void seated.value.leave(lobbySession.room)
+        void seated.value.leave(lobbyRoom(lobbySession.lobbyId))
         void seated.value.join(gameSession.roomsFor(user.userId))
       }
       gameSession.announceStarted()

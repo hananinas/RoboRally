@@ -3,10 +3,7 @@ import type { SeatPresence, User } from '@robo-rally/game-events'
 import type { GameId } from '@/domain/game/index'
 import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
 import type { CatalogMap } from '@/maps/MapCatalog'
-import { requireSocket } from '@/transport/socketio/connection/socketConnection'
-import { assemblyRoom, userRoom } from '@/transport/socketio/rooms'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
-import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
+import type { Publish } from '@/transport/socketio/events'
 import { Seats, type SessionHandlers } from '@/transport/socketio/seats'
 
 export const RECONNECT_GRACE_MS = 10_000
@@ -16,17 +13,15 @@ export type ConnectedAssemblySeat = Readonly<{ seat: StoredSeat; connectionId: s
 export class AssemblySession {
   readonly storedGame: StoredGame
   readonly map: CatalogMap
-  readonly #io: GameSocketServer
-  readonly #room: string
+  readonly #publish: Publish
   readonly #seats: Seats<{ user: User }>
   #ownerUserId: string
   #handlers: SessionHandlers = {}
 
-  constructor(io: GameSocketServer, storedGame: StoredGame, map: CatalogMap, ownerUserId: string) {
-    this.#io = io
+  constructor(publish: Publish, storedGame: StoredGame, map: CatalogMap, ownerUserId: string) {
+    this.#publish = publish
     this.storedGame = storedGame
     this.map = map
-    this.#room = assemblyRoom(storedGame.id)
     this.#ownerUserId = ownerUserId
     this.#seats = new Seats<{ user: User }>({
       graceMs: RECONNECT_GRACE_MS,
@@ -40,10 +35,6 @@ export class AssemblySession {
 
   get gameId(): GameId {
     return this.storedGame.id
-  }
-
-  get room(): string {
-    return this.#room
   }
 
   get ownerUserId(): string {
@@ -79,9 +70,8 @@ export class AssemblySession {
   connectedSeats(): readonly ConnectedAssemblySeat[] {
     const connected: ConnectedAssemblySeat[] = []
     for (const seat of this.storedGame.seats) {
-      const socket = this.#seats.requireConnectionId(seat.userId)
-        .andThen((connectionId) => requireSocket(this.#io, connectionId))
-      if (socket.isOk()) connected.push({ seat, connectionId: socket.value.id })
+      const connectionId = this.#seats.requireConnectionId(seat.userId)
+      if (connectionId.isOk()) connected.push({ seat, connectionId: connectionId.value })
     }
     return connected
   }
@@ -113,19 +103,16 @@ export class AssemblySession {
   }
 
   announceClosed(): void {
-    const payload = { gameId: this.gameId }
-    for (const room of this.#absentHolderRooms()) this.#io.to(room).emit('game.assemblyClosed', payload)
+    this.#publish({ kind: 'assemblyClosed', gameId: this.gameId, absentUserIds: this.#absentHolderUserIds() })
   }
 
-  #absentHolderRooms(): readonly string[] {
+  #absentHolderUserIds(): readonly string[] {
     return this.storedGame.seats
       .filter((seat) => this.#seats.presenceOf(seat.userId) !== 'CONNECTED')
-      .map((seat) => userRoom(seat.userId))
+      .map((seat) => seat.userId)
   }
 
   #announceAssembly(): void {
-    const payload = { assembly: presentAssembly(this) }
-    this.#io.to(this.#room).emit('game.assemblyUpdated', payload)
-    for (const room of this.#absentHolderRooms()) this.#io.to(room).emit('game.assemblyUpdated', payload)
+    this.#publish({ kind: 'assemblyChanged', session: this, absentUserIds: this.#absentHolderUserIds() })
   }
 }

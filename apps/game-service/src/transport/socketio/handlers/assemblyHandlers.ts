@@ -6,6 +6,7 @@ import {
 import { Game, type GameId, type PlayerId } from '@/domain/game/index'
 import { AssemblySession } from '@/transport/socketio/AssemblySession'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
+import { assemblyRoom } from '@/transport/socketio/rooms'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
@@ -34,6 +35,7 @@ function restoredPlayer(game: Game, playerId: PlayerId) {
 function startStoredGame(context: SocketContext, assembly: AssemblySession): GameSession {
   const { storedGame, map } = assembly
   const connected = assembly.connectedSeats()
+    .filter(({ connectionId }) => requireSocket(context.io, connectionId).isOk())
   const game = Game.fromSnapshot({
     id: storedGame.id,
     name: storedGame.name,
@@ -55,7 +57,7 @@ function startStoredGame(context: SocketContext, assembly: AssemblySession): Gam
   for (const { seat, connectionId } of connected) {
     const seated = requireSocket(context.io, connectionId)
     if (seated.isErr()) continue
-    void seated.value.leave(assembly.room)
+    void seated.value.leave(assemblyRoom(assembly.gameId))
     void seated.value.join(gameSession.roomsFor(seat.userId))
   }
   gameSession.announceStarted()
@@ -104,7 +106,7 @@ export function handleDetachGame(
       return assembly.detach(user.userId, socket.id).map(() => ({ assembly, user })).mapErr((outcome) => ({ outcome }))
     },
     run: ({ assembly, user }, ack) => {
-      void socket.leave(assembly.room)
+      void socket.leave(assemblyRoom(assembly.gameId))
       context.membershipRegistry.clearActiveMembership(user.userId)
       if (assembly.isUnattended()) context.membershipRegistry.removeAssembly(assembly.gameId)
       ack({ outcome: 'DETACHED' })
@@ -126,10 +128,10 @@ export function handleReopenGame(
       if (membership && !(membership.kind === 'assembly' && membership.gameId === gameId)) {
         return ack({ outcome: 'ALREADY_HAS_MEMBERSHIP' })
       }
-      const reopened = assembly ?? new AssemblySession(context.io, storedGame, map, user.userId)
+      const reopened = assembly ?? new AssemblySession(context.publish, storedGame, map, user.userId)
       const attached = reopened.attach(user.userId, socket.id)
       if (attached.isErr()) return ack({ outcome: attached.error })
-      void socket.join(reopened.room)
+      void socket.join(assemblyRoom(reopened.gameId))
       if (assembly === undefined) context.membershipRegistry.addAssembly(reopened)
       context.membershipRegistry.enterMembership(user.userId, { kind: 'assembly', gameId })
       ack({ outcome: 'ASSEMBLING', assembly: presentAssembly(reopened) })

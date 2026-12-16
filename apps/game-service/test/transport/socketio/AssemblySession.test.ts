@@ -2,10 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import type { StoredGame } from '@/infra/GameRepository'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import { AssemblySession, RECONNECT_GRACE_MS } from '@/transport/socketio/AssemblySession'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { EMPTY_MAP_ID } from '../../fixtures/boardLayouts.ts'
-import { createTestSocketServer } from '../../gameServerTestHelper.ts'
 import { createFakeMapCatalog } from '../../mapCatalogTestHelper.ts'
 
 function storedSeat(userId: string, lastCheckpoint: number) {
@@ -36,22 +34,19 @@ const STORED_GAME: StoredGame = {
 }
 
 describe('AssemblySession', () => {
-  let io: GameSocketServer
   let map: CatalogMap
   let session: AssemblySession
   let closed: Mock
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    io = createTestSocketServer()
     map = createFakeMapCatalog().requireMap(EMPTY_MAP_ID)._unsafeUnwrap()
-    session = new AssemblySession(io, STORED_GAME, map, 'user-red')
+    session = new AssemblySession(() => {}, STORED_GAME, map, 'user-red')
     closed = vi.fn()
     session.setHandlers({ onUnattended: closed })
   })
 
   afterEach(() => {
-    void io.close()
     vi.restoreAllMocks()
     vi.useRealTimers()
   })
