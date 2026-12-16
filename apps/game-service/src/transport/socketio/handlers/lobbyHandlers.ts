@@ -181,7 +181,7 @@ function startNewGame(context: SocketContext, lobbySession: LobbySession, connec
   const assignments = connectedMembers.map(({ user, robotDesignId, colorHex, connectionId }, index) => ({
     user, player: players[index]!, robotDesignId, colorHex, connectionId,
   }))
-  const gameSession = new GameSession(context.io, game, context.gameRepository, map.id)
+  const gameSession = new GameSession(context.io, context.publish, game, context.gameRepository, map.id)
   gameSession.attach(assignments)
   return { gameSession, assignments }
 }

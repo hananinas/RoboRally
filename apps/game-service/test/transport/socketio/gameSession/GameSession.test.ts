@@ -16,7 +16,7 @@ describe('GameSession with nobody connected', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     io = createTestSocketServer()
-    session = new GameSession(io, createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2), createFakeGameRepository(), TEST_MAP_ID)
+    session = new GameSession(io, () => {}, createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2), createFakeGameRepository(), TEST_MAP_ID)
     close = vi.fn()
     session.setHandlers({ onUnattended: close })
   })
@@ -98,7 +98,7 @@ describe('GameSession at the programming deadline', () => {
   // One player submits and the other does not, so the round stays open and the timer runs.
   function startProgramming() {
     io = createTestSocketServer()
-    session = new GameSession(io, createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2), createFakeGameRepository(), TEST_MAP_ID)
+    session = new GameSession(io, () => {}, createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2), createFakeGameRepository(), TEST_MAP_ID)
     const seated = [0, 1].map((index) => ({ index, player: session.game.players[index]! }))
     session.attach(seated.map(({ index, player }) => ({
       user: { userId: `user-${index}`, username: `Player ${index}` },

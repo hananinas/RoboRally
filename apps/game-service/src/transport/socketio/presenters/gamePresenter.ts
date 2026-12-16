@@ -8,7 +8,6 @@ import type {
   ProgramTimerChanged,
   GamePhase as GamePhasePayload,
   Position as PositionPayload,
-  PlayerConnectionChanged,
   PrivateProgram,
   PublicGameState,
   RobotDesignId,
@@ -225,10 +224,6 @@ export function presentInitialization(game: Game, player: Player, state: PublicG
 export function presentRegistersChanged(game: Game, player: Player): RegistersChanged {
   const registers = presentRegisters(game, player) as RegistersChanged['registers']
   return { gameId: game.id, playerId: player.id, registers }
-}
-
-export function presentPlayerConnectionChanged(game: Game, player: Player, connected: boolean): PlayerConnectionChanged {
-  return { gameId: game.id, playerId: player.id, connected, paused: game.paused }
 }
 
 export function presentProgramFinalized(

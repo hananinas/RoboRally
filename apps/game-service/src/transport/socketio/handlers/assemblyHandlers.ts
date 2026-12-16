@@ -46,7 +46,7 @@ function startStoredGame(context: SocketContext, assembly: AssemblySession): Gam
       energyCubes: storedGame.energyCubes,
     },
   })
-  const gameSession = new GameSession(context.io, game, context.gameRepository, map.id)
+  const gameSession = new GameSession(context.io, context.publish, game, context.gameRepository, map.id)
   gameSession.attach(connected.map(({ seat, connectionId }) => ({
     user: { userId: seat.userId, username: seat.username },
     player: restoredPlayer(game, seat.player.playerId),

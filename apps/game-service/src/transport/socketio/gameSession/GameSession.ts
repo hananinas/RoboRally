@@ -3,6 +3,7 @@ import type {
 } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import type { Publish } from '@/transport/socketio/events'
 import {
   GAME_PHASES, mergeProgress, NO_PROGRESS,
   type CardId, type Game, type GameId, type GameProgress, type PhaseError, type Player, type PlayerId,
@@ -10,7 +11,7 @@ import {
 } from '@/domain/game/index'
 import type { GameRepository } from '@/infra/GameRepository'
 import {
-  presentInitialization, presentPlayerConnectionChanged, presentProgrammingTimer, presentPublicGameState,
+  presentInitialization, presentProgrammingTimer, presentPublicGameState,
   presentRegistersChanged, presentWinner,
 } from '@/transport/socketio/presenters/gamePresenter'
 import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
@@ -42,6 +43,7 @@ export type GameSessionHandlers = SessionHandlers & Readonly<{ onAdjourned?: () 
 
 export class GameSession {
   readonly io: GameSocketServer
+  private readonly publish: Publish
   readonly game: Game
   readonly publicRoom: string
   private readonly seats = new Seats<GameOccupant>()
@@ -54,8 +56,9 @@ export class GameSession {
   private readonly recorder: GameRecorder
   private declaredWinner: Winner | null = null
 
-  constructor(io: GameSocketServer, game: Game, gameRepository: GameRepository, mapId: string) {
+  constructor(io: GameSocketServer, publish: Publish, game: Game, gameRepository: GameRepository, mapId: string) {
     this.io = io
+    this.publish = publish
     this.game = game
     this.publicRoom = rooms.publicRoom(game.id)
 
@@ -159,7 +162,7 @@ export class GameSession {
   }
 
   private publishVotes(): void {
-    this.io.to(this.publicRoom).emit('game.votesChanged', { gameId: this.game.id, proposals: voteSummaries(this.ballots) })
+    this.publish({ kind: 'votesChanged', gameId: this.gameId, proposals: voteSummaries(this.ballots) })
   }
 
   private refreshProposals(leaving?: Seat): SessionChange {
@@ -348,12 +351,15 @@ export class GameSession {
     this.reviewAttendance()
     this.game.pause()
     const change = this.refreshProposals()
-    const disconnected = presentPlayerConnectionChanged(this.game, seat.player, false)
+    const paused = this.game.paused
     return {
       removedUserIds: change.removedUserIds,
       announce: () => {
         try {
-          this.io.to(this.publicRoom).emit('game.playerConnectionChanged', disconnected)
+          this.publish({
+            kind: 'playerConnectionChanged',
+            gameId: this.gameId, playerId: seat.player.id, connected: false, paused,
+          })
         } finally {
           change.announce()
         }
@@ -397,8 +403,9 @@ export class GameSession {
     const announce = () => {
       try {
         for (const { player, connectionId } of seats) {
-          this.io.to(this.publicRoom).emit('game.playerLeft', {
-            gameId: this.game.id, playerId: player.id, robotId: player.robot.id,
+          this.publish({
+            kind: 'playerLeft',
+            gameId: this.gameId, playerId: player.id, robotId: player.robot.id,
             ...(connectionId === null && { paused: this.game.paused }),
           })
         }
@@ -451,7 +458,10 @@ export class GameSession {
   }
 
   private notifyReconnected(player: Player): void {
-    this.io.to(this.publicRoom).emit('game.playerConnectionChanged', presentPlayerConnectionChanged(this.game, player, true))
+    this.publish({
+      kind: 'playerConnectionChanged',
+      gameId: this.gameId, playerId: player.id, connected: true, paused: this.game.paused,
+    })
     this.io.to(this.playerRoom(player.id)).emit('program.timerChanged', presentProgrammingTimer(this.game.id, this.programmingTimer.state()))
     this.actionScheduler.scheduleNextAction()
   }
