@@ -2,7 +2,7 @@ import { err, ok, type Result } from 'neverthrow'
 import type { RobotDesignId, SeatPresence, User } from '@robo-rally/game-events'
 import { Lobby, type LobbyMember } from '@/application/lobby/Lobby'
 import type { Publish } from '@/application/events'
-import type { CatalogMap } from '@/maps/MapCatalog'
+import type { CatalogMap } from '@/infra/MapCatalog'
 import { Seats, type SessionHandlers } from '@/application/seats'
 
 /** A roster entry resolved to the connection bound to its seat. */

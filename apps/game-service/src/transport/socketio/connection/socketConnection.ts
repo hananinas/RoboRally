@@ -1,6 +1,6 @@
 import { err, ok, type Result } from 'neverthrow'
-import { readSessionCookie } from '@/auth/sessionCookie'
-import type { SessionStore } from '@/auth/sessionStore'
+import { readSessionCookie } from '@/transport/sessionCookie'
+import type { SessionStore } from '@/application/auth/sessionStore'
 import type { GameSocket, GameSocketServer, SocketContext } from '@/transport/socketio/gameServer'
 import type { MembershipRegistry } from '@/application/MembershipRegistry'
 import { gameRoomsFor, userRoom } from '@/transport/socketio/rooms'

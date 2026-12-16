@@ -82,6 +82,7 @@ export type EnergyCollection = Readonly<{
 
 export type ConveyorChanges = Extract<EnvironmentChanges, { kind: 'CONVEYORS' }>
 export type EnergyChanges = Extract<EnvironmentChanges, { kind: 'ENERGY' }>
+export type CheckpointChanges = Extract<EnvironmentChanges, { kind: 'CHECKPOINTS' }>
 export type AppliedEnvironmentChanges =
   | Exclude<EnvironmentChanges, ConveyorChanges | EnergyChanges>
   | Readonly<{ kind: 'CONVEYORS'; robots: readonly EnvironmentRobotState[]; reboots: readonly RebootResult[] }>

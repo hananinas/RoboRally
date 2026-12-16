@@ -5,7 +5,7 @@ import { AssemblySession } from '@/application/assembly/AssemblySession'
 import type { MembershipRegistry } from '@/application/MembershipRegistry'
 import type { Publish } from '@/application/events'
 import type { GameRepository, LoadGameError, SeatError } from '@/infra/GameRepository'
-import type { MapCatalog } from '@/maps/MapCatalog'
+import type { MapCatalog } from '@/infra/MapCatalog'
 
 export type EnterAssemblyDeps = Readonly<{
   publish: Publish

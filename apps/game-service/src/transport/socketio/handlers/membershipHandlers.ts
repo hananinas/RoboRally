@@ -5,7 +5,7 @@ import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresent
 import { presentGameState, presentInitialization } from '@/transport/socketio/presenters/gamePresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
 import type { Seat } from '@/application/game/GameSession'
-import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
+import { withValidatedRequest } from '@/transport/socketio/requests/withValidatedRequest'
 import { assemblyRoom, gameRoomsFor, lobbyRoom } from '@/transport/socketio/rooms'
 import { logError } from '@/logger'
 

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createBoard } from '@/domain/game/index'
 import type { MapRepository } from '@/infra/MapRepository'
 import { logError } from '@/logger'
-import { MapCatalog } from '@/maps/MapCatalog'
+import { MapCatalog } from '@/infra/MapCatalog'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../fixtures/boardLayouts.ts'
 import { fakeMapRepository, type FakeMap } from '../mapCatalogTestHelper.ts'
 

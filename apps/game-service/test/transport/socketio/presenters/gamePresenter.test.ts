@@ -19,7 +19,7 @@ import {
   createBoard,
   type Player,
   type TileKind,
-} from '@/domain/game/index.ts'
+} from '@/domain/game/index'
 import {
   presentCardsDealt,
   presentEnvironmentStepResolved,

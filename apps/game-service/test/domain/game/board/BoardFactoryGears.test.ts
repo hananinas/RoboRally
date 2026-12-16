@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
+import { TEST_MAP_LAYOUT } from '../../../fixtures/boardLayouts.ts'
 import { Direction, GearTile, createBoard, type BoardLayout } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 

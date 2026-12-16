@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Board, Direction, EmptyTile, EnergyTile, LaserTile, PitTile, RebootTile, StartTile } from '@/domain/game/index.ts'
+import { Board, Direction, EmptyTile, EnergyTile, LaserTile, PitTile, RebootTile, StartTile } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import { createEmptyTileGrid, createTestBoard, gridWithRebootTiles } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, gridWithRebootTiles } from '../../../fixtures.ts'
 
 const antenna = { x: Integer(0), y: Integer(0), angle: Math.PI / 2 }
 const rebootTile = { x: Integer(2), y: Integer(2) }

@@ -23,10 +23,17 @@ import type {
   Tile as TilePayload,
 } from '@robo-rally/game-events'
 import {
+  ConveyorTile,
+  EnergyTile,
+  GearTile,
+  LaserTile,
   orientationOf,
+  RebootTile,
   type Card,
   type CompletedProgram,
   type Direction,
+  type EnvironmentRobotState,
+  type EnvironmentStepResult,
   type Game,
   type GameId,
   type GamePhase,
@@ -34,14 +41,12 @@ import {
   type Player,
   type Position,
   type PlayerId,
+  type RebootResult,
   type RegisterView,
   type Registers,
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import type { EnvironmentStepResult, RebootResult } from '@/domain/game/activation'
 import type { GameSession } from '@/application/game/GameSession'
-import type { EnvironmentRobotState } from '@/domain/game/environment'
-import { ConveyorTile, EnergyTile, GearTile, LaserTile, RebootTile } from '@/domain/game/board/Tile'
 
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',

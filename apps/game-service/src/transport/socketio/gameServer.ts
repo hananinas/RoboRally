@@ -12,11 +12,11 @@ import type {
   User,
 } from '@robo-rally/game-events'
 import { Server, type Socket } from 'socket.io'
-import type { Session, SessionStore } from '@/auth/sessionStore'
+import type { Session, SessionStore } from '@/application/auth/sessionStore'
 import type { GameRepository } from '@/infra/GameRepository'
 import type { ColorRepository } from '@/infra/ColorRepository'
 import type { RobotDesignRepository } from '@/infra/RobotDesignRepository'
-import type { MapCatalog } from '@/maps/MapCatalog'
+import type { MapCatalog } from '@/infra/MapCatalog'
 import { createAuthGatedAdapter } from '@/transport/socketio/connection/authGatedAdapter'
 import { createSessionBridge } from '@/transport/socketio/sessionBridge'
 import type { Publish } from '@/application/events'

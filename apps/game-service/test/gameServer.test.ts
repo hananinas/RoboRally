@@ -12,7 +12,7 @@ import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
 import * as gameSessionModule from '@/application/game/GameSession'
 import * as actionSchedulerModule from '@/application/game/actionScheduler'
-import type { SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/application/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { withAcknowledgeOnce } from '@/transport/socketio/utilities/acknowledgeOnce'
+import { withAcknowledgeOnce } from '@/transport/socketio/requests/acknowledgeOnce'
 
 describe('withAcknowledgeOnce', () => {
   it('does nothing when acknowledge is not a function', () => {

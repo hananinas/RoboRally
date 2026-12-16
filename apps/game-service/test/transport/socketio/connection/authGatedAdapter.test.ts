@@ -1,7 +1,7 @@
 import { SessionAwareAdapter, type BroadcastOptions } from 'socket.io-adapter'
 import { describe, expect, it, vi } from 'vitest'
 import { createAuthGatedAdapter } from '@/transport/socketio/connection/authGatedAdapter'
-import type { SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/application/auth/sessionStore'
 import type { GameSocket } from '@/transport/socketio/gameServer'
 
 type Nsp = ConstructorParameters<typeof SessionAwareAdapter>[0]

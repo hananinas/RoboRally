@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Direction, EmptyTile, EnergyTile, LaserTile, PitTile, createBoard } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
+import { EMPTY_MAP_LAYOUT, TEST_MAP_LAYOUT } from '../../../fixtures/boardLayouts.ts'
 
 const LAYOUTS = [
   ['empty map', EMPTY_MAP_LAYOUT],

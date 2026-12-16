@@ -7,7 +7,7 @@ import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID } from './fixtures/boardLay
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
 import { withAddableMaps, type FakeMapCatalog } from './mapCatalogTestHelper.ts'
-import type { SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/application/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>

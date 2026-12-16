@@ -1,9 +1,9 @@
 import type { DecisionGroup, ProgramFinalized, VotesChanged, Winner } from '@robo-rally/game-events'
 import type { ProgrammingTimerState } from '@/application/game/programmingTimer'
 import type {
-  Card, CompletedProgram, GameId, NextActionResult, PlayerId, RegisterView, RobotId,
+  Card, CompletedProgram, EnvironmentStepResult, GameId, NextActionResult, PlayerId,
+  RebootResult, RegisterView, RobotId, StartedAction,
 } from '@/domain/game/index'
-import type { EnvironmentStepResult, RebootResult, StartedAction } from '@/domain/game/activation'
 import type { AssemblySession } from '@/application/assembly/AssemblySession'
 import type { GameSession } from '@/application/game/GameSession'
 import type { LobbySession } from '@/application/lobby/LobbySession'

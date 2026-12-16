@@ -1,7 +1,7 @@
 import { ok } from 'neverthrow'
 import { emptyRequestSchema, type ClockResult, type EmptyRequest } from '@robo-rally/game-events'
 import type { GameSocket } from '@/transport/socketio/gameServer'
-import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
+import { withValidatedRequest } from '@/transport/socketio/requests/withValidatedRequest'
 
 export function handleClockGet(
   socket: GameSocket,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { StoredGame } from '@/infra/GameRepository'
-import type { CatalogMap } from '@/maps/MapCatalog'
+import type { CatalogMap } from '@/infra/MapCatalog'
 import { AssemblySession, RECONNECT_GRACE_MS } from '@/application/assembly/AssemblySession'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { EMPTY_MAP_ID } from '../../fixtures/boardLayouts.ts'

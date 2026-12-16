@@ -5,7 +5,7 @@ import type { MembershipRegistry } from '@/application/MembershipRegistry'
 import type { Publish } from '@/application/events'
 import type { ColorRepository } from '@/infra/ColorRepository'
 import type { RobotDesignRepository } from '@/infra/RobotDesignRepository'
-import type { CatalogMap } from '@/maps/MapCatalog'
+import type { CatalogMap } from '@/infra/MapCatalog'
 
 export type CreateLobbyDeps = Readonly<{
   publish: Publish

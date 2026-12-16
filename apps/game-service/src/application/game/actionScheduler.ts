@@ -1,6 +1,8 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
-import { GAME_PHASES, type Game, type GameProgress, type PlayerId } from '@/domain/game/index'
-import { isObservable, type RebootResult, type StartedAction } from '@/domain/game/activation'
+import {
+  GAME_PHASES, isObservable,
+  type Game, type GameProgress, type PlayerId, type RebootResult, type StartedAction,
+} from '@/domain/game/index'
 import type { Publish } from '@/application/events'
 import { logError } from '@/logger'
 

@@ -1,5 +1,5 @@
 import { parseCookie } from 'cookie'
-import { SESSION_COOKIE_NAME, type Session, type SessionStore } from '@/auth/sessionStore'
+import { SESSION_COOKIE_NAME, type Session, type SessionStore } from '@/application/auth/sessionStore'
 
 export function readSessionCookie(
   cookieHeader: string | undefined,

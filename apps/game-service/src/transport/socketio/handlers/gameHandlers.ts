@@ -18,7 +18,7 @@ import {
 } from '@robo-rally/game-events'
 import { err, ok } from 'neverthrow'
 import { z } from 'zod'
-import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
+import { withValidatedRequest } from '@/transport/socketio/requests/withValidatedRequest'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { gameRoomsFor } from '@/transport/socketio/rooms'
 

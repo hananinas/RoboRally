@@ -5,7 +5,7 @@ import type {
 } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/application/auth/sessionStore'
 import { DECK_INSTRUCTIONS, HAND_SIZE } from '@/domain/game/index'
 import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'

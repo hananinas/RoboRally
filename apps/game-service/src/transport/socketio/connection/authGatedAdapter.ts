@@ -1,5 +1,5 @@
 import { SessionAwareAdapter, type BroadcastOptions } from 'socket.io-adapter'
-import type { SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/application/auth/sessionStore'
 import type { GameSocket, GameSocketData } from '@/transport/socketio/gameServer'
 import { MembershipRegistry } from '@/application/MembershipRegistry'
 import { recoveryError } from '@/transport/socketio/connection/socketConnection'

@@ -1,4 +1,4 @@
-import type { GameId, PlayerId } from '@/domain/game/ids'
+import type { GameId, PlayerId } from '@/domain/game/index'
 import type { GameSession } from '@/application/game/GameSession'
 
 export function publicRoom(gameId: GameId): string {

@@ -1,5 +1,5 @@
 import express, { type Router } from 'express'
-import type { SessionStore } from '@/auth/sessionStore'
+import type { SessionStore } from '@/application/auth/sessionStore'
 import type { GameLibrary } from '@/infra/GameRepository'
 import type { MembershipRegistry } from '@/application/MembershipRegistry'
 import { requireSession, sessionUser } from '@/transport/http/session'

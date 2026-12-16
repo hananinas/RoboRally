@@ -4,8 +4,8 @@ import { calculatePKCECodeChallenge, randomPKCECodeVerifier, randomState } from 
 import { err, ok, type Result } from 'neverthrow'
 import { API_ROOT } from '@/config'
 import type { OidcClient } from '@/infra/oidcClient'
-import { readSessionCookie } from '@/auth/sessionCookie'
-import { SESSION_COOKIE_NAME, type SessionStore } from '@/auth/sessionStore'
+import { readSessionCookie } from '@/transport/sessionCookie'
+import { SESSION_COOKIE_NAME, type SessionStore } from '@/application/auth/sessionStore'
 import { logError, logInfo, logWarn } from '@/logger'
 
 const TRANSACTION_COOKIE_PATH = `${API_ROOT}/auth/callback`

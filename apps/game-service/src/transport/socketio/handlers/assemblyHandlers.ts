@@ -10,7 +10,7 @@ import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import { assemblyRoom, gameRoomsFor } from '@/transport/socketio/rooms'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
-import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
+import { withValidatedRequest } from '@/transport/socketio/requests/withValidatedRequest'
 
 function startStoredGame(context: SocketContext, assembly: AssemblySession): void {
   const connected = assembly.connectedSeats()

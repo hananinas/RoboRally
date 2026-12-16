@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSessionStore, type SessionStoreDeps } from '@/auth/sessionStore.ts'
+import { createSessionStore, type SessionStoreDeps } from '@/application/auth/sessionStore'
 
 const noRefresh: SessionStoreDeps = {
   oidcClient: { refreshToken: () => Promise.reject(new Error('not used in this test')) },

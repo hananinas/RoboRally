@@ -8,6 +8,7 @@ import {
   type ActivationStep,
   type AppliedEnvironmentChanges,
   type CardMovement,
+  type CheckpointChanges,
   type ConveyorChanges,
   type EnergyChanges,
   type EnergyCollection,
@@ -21,7 +22,7 @@ import {
   type StagedReboot,
   type StartedAction,
 } from '@/domain/game/activation'
-import { captureEnvironmentSnapshot, environmentStepsFor, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
+import { captureEnvironmentSnapshot, environmentStepsFor, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import type { GameSnapshot } from '@/domain/game/GameSnapshot'
 import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
@@ -617,7 +618,7 @@ export class Game {
     })
   }
 
-  private applyCheckpoints(progress: Extract<EnvironmentChanges, { kind: 'CHECKPOINTS' }>['checkpointProgress']): void {
+  private applyCheckpoints(progress: CheckpointChanges['checkpointProgress']): void {
     for (const { playerId, lastCheckpoint } of progress) {
       this.roster.requirePlayer(playerId).completeCheckpoint(lastCheckpoint)
       if (lastCheckpoint === this.board.checkpointCount) this.lifecycle.finish(playerId)
