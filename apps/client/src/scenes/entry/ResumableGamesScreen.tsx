@@ -1,42 +1,31 @@
 import type { MapSummary, ResumableGame } from '@robo-rally/game-events'
+import useGameResource from './useGameResource.ts'
+import GameRow from './GameRow.tsx'
 
 type Props = {
-  games: readonly ResumableGame[] | null
-  failed: boolean
+  revision: number
   maps: readonly MapSummary[]
-  assembledByGameId: ReadonlyMap<string, number>
   disabled: boolean
   error: string | null
   onReopen: (gameId: string) => void
 }
 
 export default function ResumableGamesScreen(
-  { games, failed, maps, assembledByGameId, disabled, error, onReopen }: Props,
+  { revision, maps, disabled, error, onReopen }: Props,
 ) {
-  if (games === null) {
-    return failed
-      ? <p role="alert">Your games could not be loaded. Refresh and try again.</p>
-      : <p role="status">Loading your games…</p>
-  }
+  const games = useGameResource<readonly ResumableGame[]>('/games/resumable', revision)
+  if (games === 'failed') return <p role="alert">Couldn’t load saved games. Select Saved games to retry.</p>
+  if (!games) return <p role="status">Loading your games…</p>
 
   return (
     <>
       {error && <p className="entry-validation entry-validation--error" role="alert">{error}</p>}
-      <ul aria-label="Resumable games">
-        {games.length === 0 && <li role="status">No game is waiting for you.</li>}
-        {games.map((game) => {
-          const assembled = assembledByGameId.get(game.gameId) ?? (game.assembling ? 1 : 0)
-          return (
-            <li key={game.gameId}>
-              <button type="button" disabled={disabled} onClick={() => onReopen(game.gameId)}>
-                {game.name} · {maps.find((map) => map.id === game.mapId)?.name} · {game.roundCount} rounds played
-                · {game.playerCount} {game.playerCount === 1 ? 'seat' : 'seats'} held
-                · last played {new Date(game.lastPlayedAt).toLocaleString()}
-                {assembled > 0 && ' · being assembled now'}
-              </button>
-            </li>
-          )
-        })}
+      <ul className="lobby-list game-list" aria-label="Saved games">
+        {games.length === 0 && <li role="status">No saved games yet.</li>}
+        {games.map((game) => (
+          <GameRow key={game.gameId} game={game} map={maps.find((map) => map.id === game.mapId)}
+            disabled={disabled} onClick={() => onReopen(game.gameId)} />
+        ))}
       </ul>
     </>
   )
