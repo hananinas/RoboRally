@@ -14,6 +14,7 @@ import {
   type EnergyCollection,
   type EnvironmentProgress,
   type GameProgress,
+  type LaserChanges,
   type NextActionResult,
   type PendingRebootAction,
   type RebootResult,
@@ -22,7 +23,7 @@ import {
   type StagedReboot,
   type StartedAction,
 } from '@/domain/game/activation'
-import { captureEnvironmentSnapshot, environmentStepsFor, type EnvironmentChanges, type EnvironmentRobotState } from '@/domain/game/environment'
+import { captureEnvironmentSnapshot, environmentStepsFor, type EnvironmentRobotState } from '@/domain/game/environment'
 import { Card } from '@/domain/game/Card'
 import { DAMAGE_CARD_COUNT, DamageSupply } from '@/domain/game/DamageSupply'
 import type { GameSnapshot } from '@/domain/game/GameSnapshot'
@@ -891,7 +892,7 @@ export class Game {
     return undefined
   }
 
-  private *awardLaserDamage(beams: Extract<EnvironmentChanges, { kind: 'LASERS' }>['beams']): Resolution<void> {
+  private *awardLaserDamage(beams: LaserChanges['beams']): Resolution<void> {
     for (const { robotId, strength } of beams) {
       if (robotId === undefined) continue
       const target = this.roster.getOwner(robotId)
