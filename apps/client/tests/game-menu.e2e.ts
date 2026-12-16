@@ -10,12 +10,14 @@ test('toggles game options with a leave action', async ({ page }) => {
   const trigger = page.getByRole('button', { name: 'Game options', exact: true })
   const options = page.getByRole('region', { name: 'Game options' })
 
+  await expect(trigger).toHaveText('Player 1')
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await expect(options).toBeHidden()
   await trigger.click()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await expect(options).toBeVisible()
-  await expect(options.locator('.game-menu__heading')).toHaveText('👤Player 1')
+  await expect(options.locator('.game-menu__heading')).toHaveCount(0)
+  await expect(options.getByText('Player 1', { exact: true })).toHaveCount(0)
   await expect(options.getByRole('button', {
     name: 'Leave game',
   })).toBeEnabled()
@@ -214,17 +216,20 @@ test('leaves the game from the menu', async ({ page }) => {
 })
 })
 
-test('shows a long signed-in name inside the lobby menu on a narrow screen', async ({ page, game }) => {
+test('shows a long signed-in name next to the menu button on a narrow screen', async ({ page, game }) => {
   const username = 'A very long signed-in player name for the lobby'
   await page.setViewportSize({ width: 320, height: 568 })
   await page.setExtraHTTPHeaders({ 'x-fixture-id': game.initial.id, 'x-fixture-user': username })
   await page.goto('/')
   const trigger = page.getByRole('button', { name: 'Game options', exact: true })
   await expect(trigger).toBeInViewport({ ratio: 1 })
-  await expect(page.locator('.entry-panel').getByText(username, { exact: true })).toHaveCount(0)
-  await expect(page.getByText(username, { exact: true })).toBeHidden()
+  await expect(trigger).toHaveText(username)
+  const triggerBox = await trigger.boundingBox()
+  if (!triggerBox) throw new Error('Menu button position is unavailable')
+  expect(triggerBox.x).toBeGreaterThanOrEqual(0)
+  expect(triggerBox.x + triggerBox.width).toBeLessThanOrEqual(320)
   await trigger.click()
-  await expect(page.getByRole('region', { name: 'Game options' }).locator('.game-menu__heading')).toContainText(username)
+  await expect(page.getByRole('region', { name: 'Game options' }).getByText(username, { exact: true })).toHaveCount(0)
 })
 
 test('keeps lobby menu options dark and readable', async ({ page }) => {
@@ -254,7 +259,7 @@ test('keeps lobby menu options dark and readable', async ({ page }) => {
 
 for (const view of ['lobby', 'waiting lobby', 'game'] as const) {
   for (const [action, destination] of [['Account settings', '/auth/settings'], ['Log out', '/auth/logout']] as const) {
-    test(`${view} menu shows the signed-in user and ${action} opens ${destination}`, async ({ page, game }) => {
+    test(`${view} menu keeps the username on its button and ${action} opens ${destination}`, async ({ page, game }) => {
       await page.setExtraHTTPHeaders({ 'x-fixture-id': game.initial.id, 'x-fixture-user': 'Menu Test User' })
       await page.route(`**${destination}`, (route) => route.fulfill({ status: 200, body: destination }))
       await page.goto('/')
@@ -273,11 +278,9 @@ for (const view of ['lobby', 'waiting lobby', 'game'] as const) {
       if (!triggerBox) throw new Error('Control position is unavailable')
       expect(page.viewportSize()!.width - triggerBox.x - triggerBox.width).toBeLessThan(40)
       expect(triggerBox.y).toBeLessThan(40)
-      if (view === 'lobby') {
-        await expect(page.locator('.entry-panel').getByText('Menu Test User', { exact: true })).toHaveCount(0)
-      }
+      await expect(trigger).toHaveText('Menu Test User')
       await trigger.click()
-      await expect(options.locator('.game-menu__heading')).toHaveText('👤Menu Test User')
+      await expect(options.getByText('Menu Test User', { exact: true })).toHaveCount(0)
       await expect(options.getByRole('button', { name: 'Profile', exact: true })).toHaveCount(0)
       await expect(options.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0)
       await expect(options.getByRole('button', { name: 'Leave game' })).toHaveCount(view === 'game' ? 1 : 0)

@@ -25,11 +25,7 @@ function GameMenu({ username, onLeave, leaveDisabled, onAdjourn, onLogout, onSet
         popoverTarget={menuId}
         title="Game options"
       >
-        <svg className="game-menu__trigger-icon" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="5" cy="12" r="2" fill="currentColor" />
-          <circle cx="12" cy="12" r="2" fill="currentColor" />
-          <circle cx="19" cy="12" r="2" fill="currentColor" />
-        </svg>
+        {username}
       </button>
       <section
         id={menuId}
@@ -41,10 +37,6 @@ function GameMenu({ username, onLeave, leaveDisabled, onAdjourn, onLogout, onSet
           setOpen(event.newState === 'open')
         }}
       >
-        <p className="game-menu__heading">
-          <span aria-hidden="true">👤</span>
-          {username}
-        </p>
         <div className="game-menu__group">
           <button className="game-menu__option" type="button" onClick={onSettings}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
