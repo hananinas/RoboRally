@@ -20,6 +20,7 @@ import { err, ok } from 'neverthrow'
 import { z } from 'zod'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
+import { gameRoomsFor } from '@/transport/socketio/rooms'
 
 function excludeAbandoned<T extends string>(error: T): Exclude<T, 'GAME_ABANDONED'> {
   if (error === 'GAME_ABANDONED') throw new Error('A member cannot act on an abandoned game')
@@ -103,7 +104,7 @@ export function handleLeaveGame(
     },
     run: (gameSession, ack) => {
       const { userId } = socket.data.user
-      const rooms = gameSession.roomsFor(userId)
+      const rooms = gameRoomsFor(gameSession, userId)
       gameSession.leave(userId, socket.id).match((departures) => {
         for (const room of rooms) void socket.leave(room)
         for (const left of departures.removedUserIds) context.membershipRegistry.clearActiveMembership(left)

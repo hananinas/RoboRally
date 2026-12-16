@@ -6,7 +6,7 @@ import {
 import { Game, type GameId, type PlayerId } from '@/domain/game/index'
 import { AssemblySession } from '@/transport/socketio/AssemblySession'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
-import { assemblyRoom } from '@/transport/socketio/rooms'
+import { assemblyRoom, gameRoomsFor } from '@/transport/socketio/rooms'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
@@ -58,7 +58,7 @@ function startStoredGame(context: SocketContext, assembly: AssemblySession): Gam
     const seated = requireSocket(context.io, connectionId)
     if (seated.isErr()) continue
     void seated.value.leave(assemblyRoom(assembly.gameId))
-    void seated.value.join(gameSession.roomsFor(seat.userId))
+    void seated.value.join(gameRoomsFor(gameSession, seat.userId))
   }
   context.publish({ kind: 'gameStarted', session: gameSession })
   return gameSession

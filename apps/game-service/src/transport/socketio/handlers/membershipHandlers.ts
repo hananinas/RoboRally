@@ -6,7 +6,7 @@ import { presentGameState, presentInitialization } from '@/transport/socketio/pr
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
 import type { Seat } from '@/transport/socketio/gameSession/GameSession'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
-import { assemblyRoom, lobbyRoom } from '@/transport/socketio/rooms'
+import { assemblyRoom, gameRoomsFor, lobbyRoom } from '@/transport/socketio/rooms'
 import { logError } from '@/logger'
 
 function resolveLobbyMembership(context: SocketContext, socket: GameSocket, user: User): MembershipResult {
@@ -33,7 +33,7 @@ function resolveGameMembership(context: SocketContext, socket: GameSocket, user:
 } {
   const gameSession = context.membershipRegistry.getCurrentGame(user.userId)
   if (!gameSession) throw new Error('Membership references a missing game')
-  const rooms = gameSession.roomsFor(user.userId)
+  const rooms = gameRoomsFor(gameSession, user.userId)
   const previousRooms = new Set(socket.rooms)
   void socket.join(rooms)
   const result = gameSession.reattach(user.userId, socket.id)

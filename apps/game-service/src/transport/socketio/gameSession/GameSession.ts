@@ -14,7 +14,6 @@ import { createGameRecorder, type GameRecorder } from '@/transport/socketio/game
 import { createProgrammingTimer, type ProgrammingTimer, type ProgrammingTimerState } from '@/programmingTimer'
 import { castVote, reconcileProposals, voteSummaries, type Voting, type VoteUpdate } from '@/transport/socketio/gameSession/voting'
 import { logError } from '@/logger'
-import * as rooms from '@/transport/socketio/rooms'
 import { Seats, type Seated, type SessionHandlers } from '@/transport/socketio/seats'
 
 export const UNATTENDED_GRACE_MS = 5 * 60_000
@@ -37,7 +36,6 @@ export type GameSessionHandlers = SessionHandlers & Readonly<{ onAdjourned?: () 
 export class GameSession {
   private readonly publish: Publish
   readonly game: Game
-  readonly publicRoom: string
   private readonly seats = new Seats<GameOccupant>()
   private ballots: Voting<VoteAction> = []
   private unattendedTimer: ReturnType<typeof setTimeout> | undefined
@@ -51,7 +49,6 @@ export class GameSession {
   constructor(publish: Publish, game: Game, gameRepository: GameRepository, mapId: string) {
     this.publish = publish
     this.game = game
-    this.publicRoom = rooms.publicRoom(game.id)
 
     this.recorder = createGameRecorder({
       gameRepository, game, mapId, seats: () => this.seats.values(),
@@ -104,10 +101,6 @@ export class GameSession {
 
   get gameId(): GameId {
     return this.game.id
-  }
-
-  playerRoom(playerId: string): string {
-    return rooms.playerRoom(this.game.id, playerId)
   }
 
   dispose(): void {
@@ -334,10 +327,8 @@ export class GameSession {
     this.onAdjourned?.()
   }
 
-  /** The session's rooms this user belongs in, empty when they have no seat. */
-  roomsFor(userId: string): string[] {
-    const seat = this.seats.get(userId)
-    return seat ? [this.publicRoom, this.playerRoom(seat.player.id)] : []
+  playerIdOf(userId: string): PlayerId | undefined {
+    return this.seats.get(userId)?.player.id
   }
 
   get memberUserIds(): readonly string[] {

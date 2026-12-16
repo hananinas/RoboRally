@@ -11,7 +11,7 @@ import {
 } from '@robo-rally/game-events'
 import { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
-import { lobbyRoom } from '@/transport/socketio/rooms'
+import { gameRoomsFor, lobbyRoom } from '@/transport/socketio/rooms'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { LobbySession, type ConnectedLobbyMember } from '@/transport/socketio/LobbySession'
 import { presentLobby, presentLobbySummary } from '@/transport/socketio/presenters/lobbyPresenter'
@@ -214,7 +214,7 @@ export function handleStartLobby(
         const seated = requireSocket(context.io, connectionId)
         if (seated.isErr()) continue
         void seated.value.leave(lobbyRoom(lobbySession.lobbyId))
-        void seated.value.join(gameSession.roomsFor(user.userId))
+        void seated.value.join(gameRoomsFor(gameSession, user.userId))
       }
       context.publish({ kind: 'gameStarted', session: gameSession })
       context.membershipRegistry.replaceLobbyWithGame(lobbySession, gameSession)
