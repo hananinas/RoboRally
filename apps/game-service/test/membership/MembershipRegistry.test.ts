@@ -1,11 +1,11 @@
 import { describe, expect, it, vi, type Mock } from 'vitest'
 import type { User } from '@robo-rally/game-events'
-import type { AssemblySession } from '@/transport/socketio/AssemblySession'
-import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
-import { Lobby, type Designs, type Palette } from '@/domain/lobby/Lobby'
-import { MembershipRegistry } from '@/membership/MembershipRegistry'
+import type { AssemblySession } from '@/application/assembly/AssemblySession'
+import type { GameSession } from '@/application/game/GameSession'
+import { Lobby, type Designs, type Palette } from '@/application/lobby/Lobby'
+import { MembershipRegistry } from '@/application/MembershipRegistry'
 import type { CatalogMap } from '@/maps/MapCatalog'
-import { LobbySession } from '@/transport/socketio/LobbySession'
+import { LobbySession } from '@/application/lobby/LobbySession'
 import { TEST_MAP_ID } from '../fixtures/boardLayouts.ts'
 
 const DESIGNS: Designs = ['tank']

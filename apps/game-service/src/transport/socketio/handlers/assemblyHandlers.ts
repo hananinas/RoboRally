@@ -4,11 +4,11 @@ import {
   type DetachResult, type EmptyRequest, type GameRequest, type ReopenResult, type StartResult, type User,
 } from '@robo-rally/game-events'
 import { Game, type GameId, type PlayerId } from '@/domain/game/index'
-import { AssemblySession } from '@/transport/socketio/AssemblySession'
+import { AssemblySession } from '@/application/assembly/AssemblySession'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import { assemblyRoom, gameRoomsFor } from '@/transport/socketio/rooms'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
-import { GameSession } from '@/transport/socketio/gameSession/GameSession'
+import { GameSession } from '@/application/game/GameSession'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 

@@ -1,7 +1,7 @@
 import type { LobbyState, LobbySummary } from '@robo-rally/game-events'
-import { Lobby } from '@/domain/lobby/Lobby'
+import { Lobby } from '@/application/lobby/Lobby'
 import type { CatalogMap } from '@/maps/MapCatalog'
-import type { LobbySession } from '@/transport/socketio/LobbySession'
+import type { LobbySession } from '@/application/lobby/LobbySession'
 
 export function presentLobbySummary(lobby: Lobby, map: CatalogMap): LobbySummary {
   return {

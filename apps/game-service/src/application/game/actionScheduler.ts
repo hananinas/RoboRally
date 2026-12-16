@@ -1,7 +1,7 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
 import { GAME_PHASES, type Game, type GameProgress, type PlayerId } from '@/domain/game/index'
 import { isObservable, type RebootResult, type StartedAction } from '@/domain/game/activation'
-import type { Publish } from '@/transport/socketio/events'
+import type { Publish } from '@/application/events'
 import { logError } from '@/logger'
 
 export type ActionSchedulerDeps = {

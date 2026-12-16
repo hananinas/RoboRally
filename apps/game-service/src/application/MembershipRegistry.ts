@@ -1,6 +1,6 @@
-import type { AssemblySession } from '@/transport/socketio/AssemblySession'
-import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
-import type { LobbySession } from '@/transport/socketio/LobbySession'
+import type { AssemblySession } from '@/application/assembly/AssemblySession'
+import type { GameSession } from '@/application/game/GameSession'
+import type { LobbySession } from '@/application/lobby/LobbySession'
 
 export type ActiveMembership =
   | { kind: 'lobby'; lobbyId: string }

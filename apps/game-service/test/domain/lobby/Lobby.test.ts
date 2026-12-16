@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { User } from '@robo-rally/game-events'
-import { Lobby, type Designs, type Palette } from '@/domain/lobby/Lobby'
+import { Lobby, type Designs, type Palette } from '@/application/lobby/Lobby'
 import { TEST_MAP_ID, TEST_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 
 const TEST_MAP = { id: TEST_MAP_ID, maxPlayers: TEST_MAP_LAYOUT.startTiles.length }

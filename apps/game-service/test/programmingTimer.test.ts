@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createProgrammingTimer } from '@/programmingTimer'
+import { createProgrammingTimer } from '@/application/game/programmingTimer'
 
 beforeEach(() => {
   vi.useFakeTimers()

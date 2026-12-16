@@ -16,7 +16,7 @@ import { openDatabase } from '@/infra/database'
 import { createGameRepository } from '@/infra/GameRepository'
 import { createMapRepository } from '@/infra/MapRepository'
 import { MapCatalog } from '@/maps/MapCatalog'
-import { MembershipRegistry } from '@/membership/MembershipRegistry'
+import { MembershipRegistry } from '@/application/MembershipRegistry'
 import { logError } from '@/logger'
 
 process.on('uncaughtExceptionMonitor', (error, origin) => {

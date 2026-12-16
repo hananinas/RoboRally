@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { createBoard } from '@/domain/game/index'
 import { createStandardTestGame } from '../../../fixtures.ts'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
-import { GameSession, UNATTENDED_GRACE_MS } from '@/transport/socketio/gameSession/GameSession'
+import { GameSession, UNATTENDED_GRACE_MS } from '@/application/game/GameSession'
 import { EMPTY_MAP_LAYOUT, TEST_MAP_ID } from '../../../fixtures/boardLayouts.ts'
 import { createTestSocketServer } from '../../../gameServerTestHelper.ts'
 import { createFakeGameRepository } from '../../../repositoryTestHelper.ts'

@@ -3,8 +3,8 @@ import type { SeatPresence, User } from '@robo-rally/game-events'
 import type { GameId } from '@/domain/game/index'
 import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
 import type { CatalogMap } from '@/maps/MapCatalog'
-import type { Publish } from '@/transport/socketio/events'
-import { Seats, type SessionHandlers } from '@/transport/socketio/seats'
+import type { Publish } from '@/application/events'
+import { Seats, type SessionHandlers } from '@/application/seats'
 
 export const RECONNECT_GRACE_MS = 10_000
 

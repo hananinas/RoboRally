@@ -39,7 +39,7 @@ import {
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import type { EnvironmentStepResult, RebootResult } from '@/domain/game/activation'
-import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
+import type { GameSession } from '@/application/game/GameSession'
 import type { EnvironmentRobotState } from '@/domain/game/environment'
 import { ConveyorTile, EnergyTile, GearTile, LaserTile, RebootTile } from '@/domain/game/board/Tile'
 

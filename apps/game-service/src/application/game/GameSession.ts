@@ -2,19 +2,19 @@ import type {
   ProgramFinalized, RobotDesignId, SubmitDecisions, User, VoteAction, VotesChanged, Winner,
 } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
-import type { Publish } from '@/transport/socketio/events'
+import type { Publish } from '@/application/events'
 import {
   GAME_PHASES, mergeProgress, NO_PROGRESS,
   type CardId, type CompletedProgram, type Game, type GameId, type GameProgress, type PhaseError, type Player, type PlayerId,
   type SubmitProgramError, type UpdateRegistersError, type UpgradeDoneError,
 } from '@/domain/game/index'
 import type { GameRepository } from '@/infra/GameRepository'
-import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
-import { createGameRecorder, type GameRecorder } from '@/transport/socketio/gameSession/gameRecorder'
-import { createProgrammingTimer, type ProgrammingTimer, type ProgrammingTimerState } from '@/programmingTimer'
-import { castVote, reconcileProposals, voteSummaries, type Voting, type VoteUpdate } from '@/transport/socketio/gameSession/voting'
+import { createActionScheduler, type ActionScheduler } from '@/application/game/actionScheduler'
+import { createGameRecorder, type GameRecorder } from '@/application/game/gameRecorder'
+import { createProgrammingTimer, type ProgrammingTimer, type ProgrammingTimerState } from '@/application/game/programmingTimer'
+import { castVote, reconcileProposals, voteSummaries, type Voting, type VoteUpdate } from '@/application/game/voting'
 import { logError } from '@/logger'
-import { Seats, type Seated, type SessionHandlers } from '@/transport/socketio/seats'
+import { Seats, type Seated, type SessionHandlers } from '@/application/seats'
 
 export const UNATTENDED_GRACE_MS = 5 * 60_000
 

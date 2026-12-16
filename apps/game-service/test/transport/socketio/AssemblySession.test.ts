@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { StoredGame } from '@/infra/GameRepository'
 import type { CatalogMap } from '@/maps/MapCatalog'
-import { AssemblySession, RECONNECT_GRACE_MS } from '@/transport/socketio/AssemblySession'
+import { AssemblySession, RECONNECT_GRACE_MS } from '@/application/assembly/AssemblySession'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { EMPTY_MAP_ID } from '../../fixtures/boardLayouts.ts'
 import { createFakeMapCatalog } from '../../mapCatalogTestHelper.ts'

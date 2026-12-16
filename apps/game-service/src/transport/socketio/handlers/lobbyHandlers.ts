@@ -1,5 +1,5 @@
 import { err, ok, Result } from 'neverthrow'
-import { Lobby, type Designs, type Palette } from '@/domain/lobby/Lobby'
+import { Lobby, type Designs, type Palette } from '@/application/lobby/Lobby'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 import { randomUUID } from 'node:crypto'
 import { Game } from '@/domain/game/Game'
@@ -9,11 +9,11 @@ import {
   type EmptyRequest, type LobbyRequest, type CreateLobbyRequest, type RobotSelectionRequest,
   type LobbyListResult, type LobbyJoinResult, type LobbyLeaveResult, type LobbyStartResult, type RobotSelectionResult,
 } from '@robo-rally/game-events'
-import { GameSession } from '@/transport/socketio/gameSession/GameSession'
+import { GameSession } from '@/application/game/GameSession'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import { gameRoomsFor, lobbyRoom } from '@/transport/socketio/rooms'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
-import { LobbySession, type ConnectedLobbyMember } from '@/transport/socketio/LobbySession'
+import { LobbySession, type ConnectedLobbyMember } from '@/application/lobby/LobbySession'
 import { presentLobby, presentLobbySummary } from '@/transport/socketio/presenters/lobbyPresenter'
 
 function palette(context: SocketContext): Palette {

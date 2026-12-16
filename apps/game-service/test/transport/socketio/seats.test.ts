@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { User } from '@robo-rally/game-events'
-import { Seats } from '@/transport/socketio/seats'
+import { Seats } from '@/application/seats'
 
 type Occupant = { user: User; label: string }
 

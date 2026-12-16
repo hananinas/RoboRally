@@ -1,5 +1,5 @@
 import type { GameId, PlayerId } from '@/domain/game/ids'
-import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
+import type { GameSession } from '@/application/game/GameSession'
 
 export function publicRoom(gameId: GameId): string {
   return `game:${gameId}:public`

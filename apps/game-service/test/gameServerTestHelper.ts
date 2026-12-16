@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
-import { MembershipRegistry } from '@/membership/MembershipRegistry'
+import { MembershipRegistry } from '@/application/MembershipRegistry'
 import { userRoom } from '@/transport/socketio/rooms'
 import {
   createGameSocketServer, type GameSocket, type GameSocketServer, type GameSocketServerDeps,

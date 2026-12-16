@@ -4,7 +4,7 @@ import { handleDetachGame, handleReopenGame, handleStartGame } from '@/transport
 import { handleSubmitDecisions, handleLeaveGame, handleSubmitProgram, handleUpdateRegisters, handleUpgradeDone, handleVote } from '@/transport/socketio/handlers/gameHandlers'
 import { handleClockGet } from '@/transport/socketio/handlers/clockHandlers'
 import { authenticateSocket, rejectExpiredSession, validateSocketSession, recoverSocketSession } from '@/transport/socketio/connection/socketConnection'
-import type { MembershipRegistry } from '@/membership/MembershipRegistry'
+import type { MembershipRegistry } from '@/application/MembershipRegistry'
 import type { Server as HttpServer } from 'node:http'
 import type {
   ClientToServerEvents,
@@ -19,7 +19,7 @@ import type { RobotDesignRepository } from '@/infra/RobotDesignRepository'
 import type { MapCatalog } from '@/maps/MapCatalog'
 import { createAuthGatedAdapter } from '@/transport/socketio/connection/authGatedAdapter'
 import { createSessionBridge } from '@/transport/socketio/sessionBridge'
-import type { Publish } from '@/transport/socketio/events'
+import type { Publish } from '@/application/events'
 
 export type GameSocketData = { user: User; authSession: Session; sessionId: string }
 

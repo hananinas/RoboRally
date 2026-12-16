@@ -1,12 +1,12 @@
 import type { DecisionGroup, ProgramFinalized, VotesChanged, Winner } from '@robo-rally/game-events'
-import type { ProgrammingTimerState } from '@/programmingTimer'
+import type { ProgrammingTimerState } from '@/application/game/programmingTimer'
 import type {
   Card, CompletedProgram, GameId, NextActionResult, PlayerId, RegisterView, RobotId,
 } from '@/domain/game/index'
 import type { EnvironmentStepResult, RebootResult, StartedAction } from '@/domain/game/activation'
-import type { AssemblySession } from '@/transport/socketio/AssemblySession'
-import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
-import type { LobbySession } from '@/transport/socketio/LobbySession'
+import type { AssemblySession } from '@/application/assembly/AssemblySession'
+import type { GameSession } from '@/application/game/GameSession'
+import type { LobbySession } from '@/application/lobby/LobbySession'
 
 /**
  * What a session reports when its state changes. A session never says how to word it or who

@@ -1,4 +1,4 @@
-import type { Publish } from '@/transport/socketio/events'
+import type { Publish } from '@/application/events'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
