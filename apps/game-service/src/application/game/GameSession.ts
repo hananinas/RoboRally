@@ -209,8 +209,8 @@ export class GameSession {
     }))
   }
 
-  castVote(player: Player, proposalId: string, inFavour: boolean): Result<SessionChange | null, 'PROPOSAL_CLOSED'> {
-    return castVote(this.ballots, player.id, proposalId, inFavour).map((update) => {
+  castVote(playerId: PlayerId, proposalId: string, inFavour: boolean): Result<SessionChange | null, 'PROPOSAL_CLOSED'> {
+    return castVote(this.ballots, playerId, proposalId, inFavour).map((update) => {
       if (update.passed.length > 0) return this.applyVoteActions(update)
       this.ballots = update.ballots
       if (update.shouldPublishVotes) this.publishVotes()
@@ -274,9 +274,9 @@ export class GameSession {
     if (!this.closeTimerIfRoundConcluded()) this.programmingTimer.start()
   }
 
-  submitProgram(player: Player, cardIds: readonly CardId[]): Result<() => void, SubmitProgramError> {
+  submitProgram(playerId: PlayerId, cardIds: readonly CardId[]): Result<() => void, SubmitProgramError> {
     return this.expireProgrammingIfDue()
-      .andThen(() => this.game.submitProgram(player.id, cardIds))
+      .andThen(() => this.game.submitProgram(playerId, cardIds))
       .map((program) => () => {
         this.announceProgramFinalized(program, 'SUBMITTED')
         this.noteProgramSubmitted()
@@ -295,13 +295,13 @@ export class GameSession {
     })
   }
 
-  updateRegisters(player: Player, cardIds: readonly (CardId | null)[]): Result<() => void, UpdateRegistersError> {
+  updateRegisters(playerId: PlayerId, cardIds: readonly (CardId | null)[]): Result<() => void, UpdateRegistersError> {
     return this.expireProgrammingIfDue()
-      .andThen(() => this.game.updateRegisters(player.id, cardIds))
+      .andThen(() => this.game.updateRegisters(playerId, cardIds))
       .map(() => () => {
         this.publish({
           kind: 'registersChanged',
-          gameId: this.gameId, playerId: player.id, registers: this.game.registerViewsFor(player.id),
+          gameId: this.gameId, playerId, registers: this.game.registerViewsFor(playerId),
         })
       })
   }

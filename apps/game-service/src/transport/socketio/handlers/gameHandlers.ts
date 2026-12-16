@@ -31,7 +31,7 @@ function resolveActiveMember(context: SocketContext, socket: GameSocket, user: U
   const gameSession = context.membershipRegistry.getCurrentGame(user.userId)
   if (!gameSession) return err({ outcome: 'NOT_A_MEMBER' as const })
   return gameSession.requireActiveSeat(user.userId, socket.id)
-    .map((seat) => ({ gameSession, player: seat.player }))
+    .map((seat) => ({ gameSession, playerId: seat.player.id }))
     .mapErr(() => ({ outcome: 'NOT_A_MEMBER' as const }))
 }
 
@@ -44,8 +44,8 @@ export function handleSubmitProgram(
   withValidatedRequest({
     socket, command: 'program.submit', schema: submitProgramSchema, payload, acknowledge,
     resolve: (user) => resolveActiveMember(context, socket, user),
-    run: ({ gameSession, player }, ack) => {
-      gameSession.submitProgram(player, payload.cardIds).match((announce) => {
+    run: ({ gameSession, playerId }, ack) => {
+      gameSession.submitProgram(playerId, payload.cardIds).match((announce) => {
         ack({ outcome: 'ACCEPTED' })
         announce()
       }, (error) => ack({ outcome: excludeAbandoned(error) }))
@@ -62,8 +62,8 @@ export function handleUpgradeDone(
   withValidatedRequest({
     socket, command: 'upgrade.done', schema: emptyRequestSchema, payload, acknowledge,
     resolve: (user) => resolveActiveMember(context, socket, user),
-    run: ({ gameSession, player }, ack) => {
-      gameSession.markUpgradeDone(player.id).match((announce) => {
+    run: ({ gameSession, playerId }, ack) => {
+      gameSession.markUpgradeDone(playerId).match((announce) => {
         ack({ outcome: 'ACCEPTED' })
         announce()
       }, (error) => ack({ outcome: excludeAbandoned(error) }))
@@ -80,8 +80,8 @@ export function handleVote(
   withValidatedRequest({
     socket, command: 'game.vote', schema: voteSchema, payload, acknowledge,
     resolve: (user) => resolveActiveMember(context, socket, user),
-    run: ({ gameSession, player }, ack) => {
-      gameSession.castVote(player, payload.proposalId, payload.inFavour).match((change) => {
+    run: ({ gameSession, playerId }, ack) => {
+      gameSession.castVote(playerId, payload.proposalId, payload.inFavour).match((change) => {
         for (const userId of change?.removedUserIds ?? []) context.membershipRegistry.clearActiveMembership(userId)
         ack({ outcome: 'ACCEPTED' })
         change?.announce()
@@ -128,8 +128,8 @@ export function handleUpdateRegisters(
   withValidatedRequest({
     socket, command: 'game.updateRegisters', schema: updateRegistersSchema, payload, acknowledge,
     resolve: (user) => resolveActiveMember(context, socket, user),
-    run: ({ gameSession, player }, ack) => {
-      gameSession.updateRegisters(player, payload.cardIds).match((announce) => {
+    run: ({ gameSession, playerId }, ack) => {
+      gameSession.updateRegisters(playerId, payload.cardIds).match((announce) => {
         ack({ outcome: 'ACCEPTED' })
         announce()
       }, (error) => ack({ outcome: excludeAbandoned(error) }))
@@ -152,8 +152,8 @@ export function handleSubmitDecisions(
     socket, command: 'game.submitDecisions', schema: submitDecisionsSchema, payload, acknowledge,
     resolve: (user, choice) => resolveActiveMember(context, socket, user)
       .map((member) => ({ ...member, choice })),
-    run: ({ gameSession, player, choice }, ack) => {
-      gameSession.submitDecisions(player.id, choice).match((announce) => {
+    run: ({ gameSession, playerId, choice }, ack) => {
+      gameSession.submitDecisions(playerId, choice).match((announce) => {
         ack({ outcome: 'ACCEPTED' })
         announce()
       }, (error) => ack({ outcome: excludeAbandoned(error) }))
