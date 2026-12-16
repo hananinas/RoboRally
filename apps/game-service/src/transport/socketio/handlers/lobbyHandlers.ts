@@ -1,32 +1,16 @@
 import { err, ok, Result } from 'neverthrow'
-import { Lobby, type Designs, type Palette } from '@/application/lobby/Lobby'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
-import { randomUUID } from 'node:crypto'
-import { Game } from '@/domain/game/Game'
-import { initialGame } from '@/domain/game/initialGame'
 import {
   emptyRequestSchema, lobbyRequestSchema, createLobbyRequestSchema, robotSelectionRequestSchema,
   type EmptyRequest, type LobbyRequest, type CreateLobbyRequest, type RobotSelectionRequest,
   type LobbyListResult, type LobbyJoinResult, type LobbyLeaveResult, type LobbyStartResult, type RobotSelectionResult,
 } from '@robo-rally/game-events'
-import { GameSession } from '@/application/game/GameSession'
+import { startGame } from '@/application/game/createGame'
+import { createLobby } from '@/application/lobby/createLobby'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import { gameRoomsFor, lobbyRoom } from '@/transport/socketio/rooms'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
-import { LobbySession, type ConnectedLobbyMember } from '@/application/lobby/LobbySession'
 import { presentLobby, presentLobbySummary } from '@/transport/socketio/presenters/lobbyPresenter'
-
-function palette(context: SocketContext): Palette {
-  const [first, ...rest] = context.colorRepository.loadOffered().map((color) => color.hex)
-  if (first === undefined) throw new Error('No colour is offered, so nobody can be seated')
-  return [first, ...rest]
-}
-
-function offeredDesigns(context: SocketContext): Designs {
-  const [first, ...rest] = context.robotDesignRepository.loadAll().filter((design) => !design.retired).map((design) => design.id)
-  if (first === undefined) throw new Error('No robot design is offered, so nobody can be seated')
-  return [first, ...rest]
-}
 
 export function leaveLobby(context: SocketContext, socket: GameSocket): Result<void, 'NO_MEMBERSHIP' | 'NOT_A_MEMBER'> {
   const userId = socket.data.user.userId
@@ -77,19 +61,8 @@ export function handleCreateLobby(
           ? { outcome: 'LOBBY_JOINED', lobby: presentLobby(existingLobbySession) }
           : { outcome: 'ALREADY_HAS_MEMBERSHIP' })
       }
-      // Seat the owner before registering anything, so a failed room join retains no lobby.
-      const lobby = new Lobby(
-        name,
-        { id: map.id, maxPlayers: map.board.maxPlayers },
-        user,
-        offeredDesigns(context),
-        palette(context),
-      )
-      const lobbySession = new LobbySession(context.publish, lobby, map)
-      lobbySession.attach(user, socket.id)
+      const lobbySession = createLobby(context, user, map, name, socket.id)
       void socket.join(lobbyRoom(lobbySession.lobbyId))
-      context.membershipRegistry.addLobby(lobbySession)
-      context.membershipRegistry.enterMembership(user.userId, { kind: 'lobby', lobbyId: lobbySession.lobbyId })
       ack({ outcome: 'LOBBY_JOINED', lobby: presentLobby(lobbySession) })
     },
   })
@@ -166,26 +139,6 @@ export function handleLeaveLobby(
   })
 }
 
-function startNewGame(context: SocketContext, lobbySession: LobbySession, connectedMembers: ConnectedLobbyMember[]) {
-  const { lobby, map } = lobbySession
-  const game = Game.fromSnapshot({
-    id: randomUUID(),
-    name: lobby.name,
-    board: map.board,
-    snapshot: initialGame(map.board, connectedMembers.length),
-  })
-  const players = game.players
-  if (players.length !== connectedMembers.length) {
-    throw new Error('The new game seated a different number of players than the lobby holds')
-  }
-  const assignments = connectedMembers.map(({ user, robotDesignId, colorHex, connectionId }, index) => ({
-    user, player: players[index]!, robotDesignId, colorHex, connectionId,
-  }))
-  const gameSession = new GameSession(context.publish, game, context.gameRepository, map.id)
-  gameSession.attach(assignments)
-  return { gameSession, assignments }
-}
-
 export function handleStartLobby(
   context: SocketContext,
   socket: GameSocket,
@@ -209,15 +162,14 @@ export function handleStartLobby(
         .mapErr(refuseOutcomes)
     },
     run: ({ lobbySession, connectedMembers }, ack) => {
-      const { gameSession, assignments } = startNewGame(context, lobbySession, connectedMembers)
-      for (const { connectionId, user } of assignments) {
-        const seated = requireSocket(context.io, connectionId)
-        if (seated.isErr()) continue
-        void seated.value.leave(lobbyRoom(lobbySession.lobbyId))
-        void seated.value.join(gameRoomsFor(gameSession, user.userId))
+      const gameSession = startGame(context, lobbySession, connectedMembers)
+      for (const { connectionId, user } of connectedMembers) {
+        requireSocket(context.io, connectionId).andTee((seated) => {
+          void seated.leave(lobbyRoom(lobbySession.lobbyId))
+          void seated.join(gameRoomsFor(gameSession, user.userId))
+        })
       }
       context.publish({ kind: 'gameStarted', session: gameSession })
-      context.membershipRegistry.replaceLobbyWithGame(lobbySession, gameSession)
       ack({ outcome: 'STARTED', gameId: gameSession.gameId })
     },
   })

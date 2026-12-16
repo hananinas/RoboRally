@@ -1,67 +1,28 @@
 import { err, ok } from 'neverthrow'
 import {
   emptyRequestSchema, gameRequestSchema,
-  type DetachResult, type EmptyRequest, type GameRequest, type ReopenResult, type StartResult, type User,
+  type DetachResult, type EmptyRequest, type GameRequest, type ReopenResult, type StartResult,
 } from '@robo-rally/game-events'
-import { Game, type GameId, type PlayerId } from '@/domain/game/index'
-import { AssemblySession } from '@/application/assembly/AssemblySession'
+import type { AssemblySession } from '@/application/assembly/AssemblySession'
+import { enterAssembly } from '@/application/assembly/enterAssembly'
+import { restartStoredGame } from '@/application/game/createGame'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import { assemblyRoom, gameRoomsFor } from '@/transport/socketio/rooms'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
-import { GameSession } from '@/application/game/GameSession'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 
-function resolveReopening(context: SocketContext, user: User, gameId: GameId) {
-  const { gameRepository, membershipRegistry, mapCatalog } = context
-  return gameRepository.loadGame(gameId)
-    .andThen((storedGame) => gameRepository.requireSeat(gameId, user.userId).map(() => storedGame))
-    .andThen((storedGame) => {
-      const assembly = membershipRegistry.getAssembly(gameId)
-      return (assembly
-        ? ok(assembly.map)
-        : mapCatalog.requireMap(storedGame.mapId).mapErr(() => 'BOARD_UNAVAILABLE' as const))
-        .map((map) => ({ user, gameId, assembly, storedGame, map }))
-    })
-    .mapErr((outcome) => ({ outcome }))
-}
-
-function restoredPlayer(game: Game, playerId: PlayerId) {
-  const player = game.players.find((candidate) => candidate.id === playerId)
-  if (player === undefined) throw new Error(`Restored no player for seat ${playerId}`)
-  return player
-}
-
-function startStoredGame(context: SocketContext, assembly: AssemblySession): GameSession {
-  const { storedGame, map } = assembly
+function startStoredGame(context: SocketContext, assembly: AssemblySession): void {
   const connected = assembly.connectedSeats()
     .filter(({ connectionId }) => requireSocket(context.io, connectionId).isOk())
-  const game = Game.fromSnapshot({
-    id: storedGame.id,
-    name: storedGame.name,
-    board: map.board,
-    snapshot: {
-      completedRounds: storedGame.completedRounds,
-      players: connected.map(({ seat }) => seat.player),
-      energyCubes: storedGame.energyCubes,
-    },
-  })
-  const gameSession = new GameSession(context.publish, game, context.gameRepository, map.id)
-  gameSession.attach(connected.map(({ seat, connectionId }) => ({
-    user: { userId: seat.userId, username: seat.username },
-    player: restoredPlayer(game, seat.player.playerId),
-    robotDesignId: seat.robotDesignId,
-    colorHex: seat.colorHex,
-    connectionId,
-  })))
+  const gameSession = restartStoredGame(context, assembly, connected)
   for (const { seat, connectionId } of connected) {
-    const seated = requireSocket(context.io, connectionId)
-    if (seated.isErr()) continue
-    void seated.value.leave(assemblyRoom(assembly.gameId))
-    void seated.value.join(gameRoomsFor(gameSession, seat.userId))
+    requireSocket(context.io, connectionId).andTee((seated) => {
+      void seated.leave(assemblyRoom(assembly.gameId))
+      void seated.join(gameRoomsFor(gameSession, seat.userId))
+    })
   }
   context.publish({ kind: 'gameStarted', session: gameSession })
-  return gameSession
 }
 
 export function handleStartGame(
@@ -82,11 +43,7 @@ export function handleStartGame(
       return ok({ assembly })
     },
     run: ({ assembly }, ack) => {
-      const gameSession = startStoredGame(context, assembly)
-      for (const seat of assembly.absentSeats()) {
-        context.gameRepository.markPlayerLeft(assembly.gameId, seat.player.playerId)
-      }
-      context.membershipRegistry.replaceAssemblyWithGame(assembly, gameSession)
+      startStoredGame(context, assembly)
       ack({ outcome: 'STARTED' })
     },
   })
@@ -122,19 +79,12 @@ export function handleReopenGame(
 ): void {
   withValidatedRequest({
     socket, command: 'game.reopen', schema: gameRequestSchema, payload, acknowledge,
-    resolve: (user, data) => resolveReopening(context, user, data.gameId),
-    run: ({ user, gameId, assembly, storedGame, map }, ack) => {
-      const membership = context.membershipRegistry.getActiveMembership(user.userId)
-      if (membership && !(membership.kind === 'assembly' && membership.gameId === gameId)) {
-        return ack({ outcome: 'ALREADY_HAS_MEMBERSHIP' })
-      }
-      const reopened = assembly ?? new AssemblySession(context.publish, storedGame, map, user.userId)
-      const attached = reopened.attach(user.userId, socket.id)
-      if (attached.isErr()) return ack({ outcome: attached.error })
-      void socket.join(assemblyRoom(reopened.gameId))
-      if (assembly === undefined) context.membershipRegistry.addAssembly(reopened)
-      context.membershipRegistry.enterMembership(user.userId, { kind: 'assembly', gameId })
-      ack({ outcome: 'ASSEMBLING', assembly: presentAssembly(reopened) })
+    resolve: (user, data) => ok({ user, gameId: data.gameId }),
+    run: ({ user, gameId }, ack) => {
+      enterAssembly(context, user, gameId, socket.id).match((assembly) => {
+        void socket.join(assemblyRoom(assembly.gameId))
+        ack({ outcome: 'ASSEMBLING', assembly: presentAssembly(assembly) })
+      }, (outcome) => ack({ outcome }))
     },
   })
 }
