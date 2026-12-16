@@ -84,7 +84,7 @@ export type EnergyCollection = Readonly<{
 export type ConveyorChanges = Extract<EnvironmentChanges, { kind: 'CONVEYORS' }>
 export type EnergyChanges = Extract<EnvironmentChanges, { kind: 'ENERGY' }>
 export type CheckpointChanges = Extract<EnvironmentChanges, { kind: 'CHECKPOINTS' }>
-export type LaserChanges = Extract<EnvironmentChanges, { kind: 'LASERS' }>
+export type LaserChanges = Extract<EnvironmentChanges, { kind: 'LASERS' | 'ROBOT_LASERS' }>
 export type AppliedEnvironmentChanges =
   | Exclude<EnvironmentChanges, ConveyorChanges | EnergyChanges>
   | Readonly<{ kind: 'CONVEYORS'; robots: readonly EnvironmentRobotState[]; reboots: readonly RebootResult[] }>
@@ -95,14 +95,14 @@ export type EnvironmentProgress = { stepIndex: number; rebooted?: Set<RobotId> }
 export type EnvironmentStepResult = AppliedEnvironmentChanges & GameProgress
 export type StartedAction = NextActionResult | Extract<EnvironmentStepResult, { kind: 'CONVEYORS' }>
 
-// A laser step is always observable: the beam flash is the content.
 export function isObservable(changes: AppliedEnvironmentChanges): boolean {
   switch (changes.kind) {
     case 'CONVEYORS':
     case 'GEARS':
       return changes.robots.length > 0
     case 'LASERS':
-      return true
+    case 'ROBOT_LASERS':
+      return changes.beams.length > 0
     case 'ENERGY':
       return changes.energyCollected.length > 0
     case 'CHECKPOINTS':

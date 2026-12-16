@@ -508,7 +508,7 @@ export class Game {
     }
 
     const steps = this.environmentSteps
-    const snapshot = captureEnvironmentSnapshot(this.board, this.robotPlacements, this.roster.players)
+    const snapshot = captureEnvironmentSnapshot(this.board, this.robotPlacements, this.roster.players, this.cancelledRobotIds)
     const changes = steps[environment.stepIndex](snapshot, this.board, environment.rebooted)
     let applied: AppliedEnvironmentChanges
     switch (changes.kind) {
@@ -520,6 +520,7 @@ export class Game {
         applied = changes
         break
       case 'LASERS':
+      case 'ROBOT_LASERS':
         yield* this.awardLaserDamage(changes.beams)
         applied = changes
         break

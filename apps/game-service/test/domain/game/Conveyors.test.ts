@@ -37,6 +37,23 @@ function pass(game: Game) {
 }
 
 describe('conveyor activation', () => {
+  it.each([1, 2] as const)('stops a speed-%i belt rider before an occupied floor tile', (speed) => {
+    const { game, robots: [rider, blocker] } = startRegister([
+      [new EmptyTile(), new EmptyTile(), new EmptyTile()],
+      [new ConveyorTile(speed, 'straight', EAST), new EmptyTile(), new EmptyTile()],
+      [new EmptyTile(), new EmptyTile(), new EmptyTile()],
+    ], [{ x: 0 }, { x: 1 }])
+
+    playRobotAction(game)
+    playRobotAction(game)
+
+    for (let passIndex = 0; passIndex < 3; passIndex++) {
+      expect(pass(game).robots).toEqual([])
+      expect(game.getRobotPosition(rider.id)).toEqual(at(0, 1))
+      expect(game.getRobotPosition(blocker.id)).toEqual(at(1, 1))
+    }
+  })
+
   it('carries a robot pushed onto blue and stops the follower at the occupied floor on pass two', () => {
     const { game, robots: [pusher, pushed] } = startRegister([
       [new EmptyTile(), new EmptyTile(), new EmptyTile(), new EmptyTile()],

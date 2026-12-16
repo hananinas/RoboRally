@@ -1,3 +1,4 @@
+import { resolveEnvironment } from '../../activationTestHelper.ts'
 import { playRobotAction } from '../../activationTestHelper.ts'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
@@ -97,8 +98,7 @@ describe('gear activation', () => {
     })
     expect(robot.direction).toBe(expected)
     expect(game.getRobotPosition(robot.id)).toEqual(position)
-    game.executeNextStep() // Energy and checkpoints must not rotate the robot again.
-    game.executeNextStep()
+    resolveEnvironment(game)
     expect(robot.direction).toBe(expected)
   })
 
@@ -139,8 +139,7 @@ describe('gear activation', () => {
         const direction = expected[(round * 5 + register) % 4]
         expect(player.robot.direction).toBe(direction)
         expect(game.getRobotPosition(player.robot.id)).toEqual({ x: 0, y: 1 })
-        game.executeNextStep()
-        game.executeNextStep()
+        resolveEnvironment(game)
         expect(player.robot.direction).toBe(direction)
       }
     }
@@ -197,8 +196,7 @@ describe('gear activation', () => {
     expect(new Map(step.result.robots.map(({ robotId, direction }) => [robotId, direction])))
       .toEqual(new Map([[pushed.id, E], [pusher.id, N]]))
     expect([pushed.direction, pusher.direction]).toEqual([E, N])
-    expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: { kind: 'ENERGY' } })
-    expect(game.executeNextStep()).toMatchObject({ type: 'environment', result: { kind: 'CHECKPOINTS' } })
+    resolveEnvironment(game)
     expect(game.executeNextStep()).toMatchObject({
       type: 'robot',
       result: { registerIndex: 1, action: { robotId: pushed.id, position: position(3), direction: E } },
@@ -216,8 +214,7 @@ describe('gear activation', () => {
     expect(() => game.executeNextStep()).toThrow()
     expect(game.hasPendingEnvironment).toBe(pending)
     game.resume()
-    game.executeNextStep()
-    game.executeNextStep()
+    resolveEnvironment(game)
     expect(robot.direction).toBe(W)
     expect(game.currentRegister).toBe(1)
   })

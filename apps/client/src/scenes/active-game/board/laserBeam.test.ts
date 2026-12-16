@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import laserSprites from './assets/lasers.hbls?raw'
 import { BOARD_CONFIG, LASER_BEAM } from './boardConfig.ts'
-import { beamReach, laserAngle } from './laserBeam.ts'
+import { beamReach, laserAngle, laserRippleSources } from './laserBeam.ts'
 
 describe('laser artwork', () => {
   // Each beam leaves the middle of an emitter box drawn in the sprite.
@@ -36,5 +36,21 @@ describe('laserAngle', () => {
     expect(laserAngle('SOUTH')).toBe(90)
     expect(laserAngle('WEST')).toBe(180)
     expect(laserAngle('NORTH')).toBe(-90)
+  })
+})
+
+describe('laserRippleSources', () => {
+  it('uses the traced impact tile once when several beams hit it', () => {
+    const { fire, hit } = LASER_BEAM.ripple
+    expect(laserRippleSources([
+      { origin: { x: 1, y: 3 }, orientation: 'EAST', cells: 2, strength: 1, end: 'ROBOT' },
+      { origin: { x: 3, y: 1 }, orientation: 'SOUTH', cells: 2, strength: 1, end: 'ROBOT' },
+      { origin: { x: 2, y: 5 }, orientation: 'NORTH', cells: 1, strength: 3, end: 'WALL' },
+    ])).toEqual([
+      { x: 1, y: 3, amplitudeScale: fire },
+      { x: 3, y: 3, amplitudeScale: hit },
+      { x: 3, y: 1, amplitudeScale: fire },
+      { x: 2, y: 5, amplitudeScale: fire },
+    ])
   })
 })

@@ -11,6 +11,7 @@ import {
   zoomAround,
   type Camera,
   type Ripple,
+  type RippleSource,
   type ScreenPoint,
 } from './boardMath.ts'
 import type { BoardScene } from './boardScene.ts'
@@ -22,6 +23,7 @@ export type BoardFocus = Readonly<{ x: number; y: number }>
 type BoardInteractionOptions = Readonly<{
   canvasRef: RefObject<HTMLDivElement | null>
   focus?: BoardFocus | null
+  rippleSources?: readonly RippleSource[]
   robots: readonly DisplayRobot[]
   scene: BoardScene
   viewportRef: RefObject<HTMLElement | null>
@@ -77,6 +79,7 @@ type DragState = {
 export default function useBoardInteraction({
   canvasRef,
   focus = null,
+  rippleSources,
   robots,
   scene,
   viewportRef,
@@ -91,6 +94,11 @@ export default function useBoardInteraction({
     ),
   })
   const appliedFocusRef = useRef<BoardFocus | null>(null)
+  const rippleStateRef = useRef<{
+    scene: BoardScene
+    ripples: Ripple[]
+    sources?: readonly RippleSource[]
+  } | null>(null)
   // Primitive deps, so a new focus object for the same tile does not glide again.
   const focusX = focus?.x
   const focusY = focus?.y
@@ -138,7 +146,17 @@ export default function useBoardInteraction({
       tileCentre: tile.tileCentre,
     }))
     const camera = cameraRef.current
-    const ripples: Ripple[] = []
+    const rippleState = rippleStateRef.current?.scene === scene
+      ? rippleStateRef.current : { scene, ripples: [] }
+    rippleStateRef.current = rippleState
+    const { ripples } = rippleState
+    if (rippleState.sources !== rippleSources) {
+      rippleState.sources = rippleSources
+      if (rippleSources && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const startedAt = performance.now()
+        ripples.push(...rippleSources.map((source) => ({ ...source, startedAt })))
+      }
+    }
     let viewport = view.getBoundingClientRect()
     let drag: DragState | null = null
     let hoveredTile: RuntimeTile | null = null
@@ -491,5 +509,5 @@ export default function useBoardInteraction({
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [canvasRef, focusX, focusY, robots, scene, viewportRef])
+  }, [canvasRef, focusX, focusY, rippleSources, robots, scene, viewportRef])
 }

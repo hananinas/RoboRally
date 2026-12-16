@@ -101,6 +101,13 @@ test('plays the pushing card and movement before the pushed robot falls', async 
   const faller = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
   const panel = page.getByRole('region', { name: 'Player Interaction Console' })
   const id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  await page.evaluate(() => {
+    document.addEventListener('transitionrun', (event) => {
+      if (event.propertyName === 'top' && event.target instanceof SVGElement && event.target.dataset.robotId) {
+        event.target.dataset.testDriving = 'true'
+      }
+    })
+  })
   await game.control({
     type: 'decision-group',
     group: { id, playerId: PLAYER_ID, decisions: [{
@@ -114,9 +121,9 @@ test('plays the pushing card and movement before the pushed robot falls', async 
   await expect(page.getByRole('group', { name: /Pusher.*Register 1: Move 1.*executing/i })).toBeVisible()
   await page.clock.runFor(150)
   await expect(pusher).toHaveAttribute('data-board-tile', '5,5')
-  await expectDriving(pusher)
+  await expect(pusher).toHaveAttribute('data-test-driving', 'true')
   await expect(faller).toHaveAttribute('data-board-tile', '5,4')
-  await expectDriving(faller)
+  await expect(faller).toHaveAttribute('data-test-driving', 'true')
   await expect(panel).toHaveCount(0)
   await page.clock.runFor(350)
   await expect(faller).toHaveAttribute('data-playback-phase', 'pit-fall')
