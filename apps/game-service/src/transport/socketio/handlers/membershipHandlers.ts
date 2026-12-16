@@ -1,8 +1,10 @@
-import { ok } from 'neverthrow'
+import { ok, Result } from 'neverthrow'
 import { emptyRequestSchema, type EmptyRequest, type MembershipResult, type User } from '@robo-rally/game-events'
 import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
+import { presentGameState, presentInitialization } from '@/transport/socketio/presenters/gamePresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
+import type { Seat } from '@/transport/socketio/gameSession/GameSession'
 import { withValidatedRequest } from '@/transport/socketio/utilities/withValidatedRequest'
 import { assemblyRoom, lobbyRoom } from '@/transport/socketio/rooms'
 import { logError } from '@/logger'
@@ -35,12 +37,23 @@ function resolveGameMembership(context: SocketContext, socket: GameSocket, user:
   const previousRooms = new Set(socket.rooms)
   void socket.join(rooms)
   const result = gameSession.reattach(user.userId, socket.id)
-  if (result.isErr()) {
-    for (const room of rooms) if (!previousRooms.has(room)) void socket.leave(room)
-    return { result: { outcome: result.error }, announceReconnected: () => {} }
-  }
-  const { initialization, announceReconnected } = result.value
-  return { result: { outcome: 'IN_GAME', initialization, user }, announceReconnected }
+  const present = Result.fromThrowable(
+    (seat: Seat) => presentInitialization(gameSession.game, seat.player, presentGameState(gameSession)),
+    (error) => {
+      logError('Failed to present the game on reattach', error, { command: 'membership.get', gameId: gameSession.gameId })
+      gameSession.abort()
+      return 'INTERNAL_ERROR' as const
+    },
+  )
+  return result
+    .andThen(({ seat, announceReconnected }) => present(seat)
+      .map((initialization) => ({ initialization, announceReconnected })))
+    .match(({ initialization, announceReconnected }) => ({
+      result: { outcome: 'IN_GAME' as const, initialization, user }, announceReconnected,
+    }), (outcome) => {
+      for (const room of rooms) if (!previousRooms.has(room)) void socket.leave(room)
+      return { result: { outcome }, announceReconnected: () => {} }
+    })
 }
 
 export function handleGetMembership(

@@ -9,6 +9,7 @@ import { completeUpgrade } from './activationTestHelper.ts'
 describe('activation scheduler', () => {
   let scheduler: ActionScheduler
   let onRoundConcluded: Mock<() => void>
+  let onAborted: Mock<() => void>
 
   beforeEach(() => vi.useFakeTimers({ toFake: ['setImmediate', 'clearImmediate'] }))
   afterEach(() => {
@@ -38,8 +39,9 @@ describe('activation scheduler', () => {
     game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
     const published: SessionEvent[] = []
     onRoundConcluded = vi.fn()
+    onAborted = vi.fn()
     scheduler = createActionScheduler({ publish: (event) => published.push(event), game, onWinnerDeclared: vi.fn(),
-      onRoundConcluded, onAborted: vi.fn(), onProgrammingStarted: vi.fn(), onStop: vi.fn() })
+      onRoundConcluded, onAborted, onProgrammingStarted: vi.fn(), onStop: vi.fn() })
     const events = () => published
     const environmentChanges = () => published.flatMap((event) => event.kind === 'environmentResolved' ? [event.changes] : [])
     return { game, board, player, events, environmentChanges }
@@ -159,20 +161,20 @@ describe('activation scheduler', () => {
     expect(events()).toEqual([])
   })
 
-  it('aborts on an environment failure without publishing a result or dealing hands', () => {
+  it('reports an environment failure without publishing a result or dealing hands', () => {
     const { game, board, events } = createGame()
     scheduler.scheduleNextAction()
     vi.advanceTimersToNextTimer()
     const before = game.hasPendingEnvironment
     vi.spyOn(board, 'getTile').mockImplementationOnce(() => { throw new Error('Environment failed') })
     vi.runAllTimers()
-    expect(game.aborted).toBe(true)
+    expect(onAborted).toHaveBeenCalledOnce()
     expect(game.hasPendingEnvironment).toBe(before)
-    expect(events().map((event) => event.kind)).toEqual(['robotActed', 'gameAborted'])
+    expect(events().map((event) => event.kind)).toEqual(['robotActed'])
     game.resume()
     scheduler.scheduleNextAction()
     vi.runAllTimers()
-    expect(events()).toHaveLength(2)
+    expect(events()).toHaveLength(1)
   })
 
   it('cancels queued environment work when the last member leaves', () => {

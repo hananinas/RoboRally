@@ -39,6 +39,7 @@ import {
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import type { EnvironmentStepResult, RebootResult } from '@/domain/game/activation'
+import type { GameSession } from '@/transport/socketio/gameSession/GameSession'
 import type { EnvironmentRobotState } from '@/domain/game/environment'
 import { ConveyorTile, EnergyTile, GearTile, LaserTile, RebootTile } from '@/domain/game/board/Tile'
 
@@ -140,10 +141,6 @@ export function presentPlayerState(game: Game, player: Player, username: string,
   }
 }
 
-export function presentWinner(playerId: PlayerId, username: string): Winner {
-  return { playerId, username }
-}
-
 export function presentPublicGameState(
   game: Game,
   programmingTimer: ProgrammingTimer,
@@ -195,6 +192,12 @@ export function presentPublicGameState(
     aborted: game.aborted,
     winner,
   }
+}
+
+export function presentGameState(session: GameSession): PublicGameState {
+  return presentPublicGameState(
+    session.game, session.timerState(), session.seatsView(), session.winner, session.voteSummaries(),
+  )
 }
 
 export function presentProgrammingTimer(gameId: GameId, timer: ProgrammingTimer): ProgramTimerChanged {

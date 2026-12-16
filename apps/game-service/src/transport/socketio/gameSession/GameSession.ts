@@ -1,8 +1,7 @@
 import type {
-  GameInitialization, ProgramFinalized, PublicGameState, RobotDesignId, SubmitDecisions, User, VoteAction, Winner,
+  ProgramFinalized, RobotDesignId, SubmitDecisions, User, VoteAction, VotesChanged, Winner,
 } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import type { Publish } from '@/transport/socketio/events'
 import {
   GAME_PHASES, mergeProgress, NO_PROGRESS,
@@ -10,16 +9,11 @@ import {
   type SubmitProgramError, type UpdateRegistersError, type UpgradeDoneError,
 } from '@/domain/game/index'
 import type { GameRepository } from '@/infra/GameRepository'
-import {
-  presentInitialization, presentProgrammingTimer, presentPublicGameState,
-  presentWinner,
-} from '@/transport/socketio/presenters/gamePresenter'
 import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
 import { createGameRecorder, type GameRecorder } from '@/transport/socketio/gameSession/gameRecorder'
 import { createProgrammingTimer, type ProgrammingTimer, type ProgrammingTimerState } from '@/programmingTimer'
 import { castVote, reconcileProposals, voteSummaries, type Voting, type VoteUpdate } from '@/transport/socketio/gameSession/voting'
 import { logError } from '@/logger'
-import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import * as rooms from '@/transport/socketio/rooms'
 import { Seats, type Seated, type SessionHandlers } from '@/transport/socketio/seats'
 
@@ -34,14 +28,13 @@ export type SeatAssignment = GameOccupant & { connectionId: string }
 type SessionChange = { removedUserIds: string[]; announce: () => void }
 
 export type ReattachedMembership = {
-  initialization: GameInitialization
+  seat: Seat
   announceReconnected: () => void
 }
 
 export type GameSessionHandlers = SessionHandlers & Readonly<{ onAdjourned?: () => void }>
 
 export class GameSession {
-  readonly io: GameSocketServer
   private readonly publish: Publish
   readonly game: Game
   readonly publicRoom: string
@@ -55,8 +48,7 @@ export class GameSession {
   private readonly recorder: GameRecorder
   private declaredWinner: Winner | null = null
 
-  constructor(io: GameSocketServer, publish: Publish, game: Game, gameRepository: GameRepository, mapId: string) {
-    this.io = io
+  constructor(publish: Publish, game: Game, gameRepository: GameRepository, mapId: string) {
     this.publish = publish
     this.game = game
     this.publicRoom = rooms.publicRoom(game.id)
@@ -68,7 +60,7 @@ export class GameSession {
       publish, game,
       onWinnerDeclared: (playerId) => this.announceWinner(playerId),
       onRoundConcluded: () => this.recorder.saveState(),
-      onAborted: () => this.recorder.saveAborted(),
+      onAborted: () => this.abort(),
       onProgrammingStarted: () => this.programmingTimer.reset(),
       onStop: () => this.programmingTimer.stop(),
     })
@@ -91,16 +83,20 @@ export class GameSession {
       }
     } catch (error) {
       logError('Failed to complete programs at the deadline', error, { gameId: this.game.id, source: 'programmingTimer' })
-      this.actionScheduler.stop()
-      this.game.abort()
-      this.ballots = []
-      this.io.to(this.publicRoom).emit('game.aborted', { gameId: this.game.id })
-      this.recorder.saveAborted()
+      this.abort()
     }
   }
 
+  abort(): void {
+    this.actionScheduler.stop()
+    this.game.abort()
+    this.ballots = []
+    this.publish({ kind: 'gameAborted', gameId: this.gameId })
+    this.recorder.saveAborted()
+  }
+
   private onProgrammingTimerChanged(timer: ProgrammingTimerState): void {
-    this.io.to(this.publicRoom).emit('program.timerChanged', presentProgrammingTimer(this.game.id, timer))
+    this.publish({ kind: 'programmingTimerChanged', gameId: this.gameId, timer })
     if (timer.status !== 'CLOSED' || this.game.requireActive().isErr()
       || this.game.requirePhase(GAME_PHASES.ACTIVATION).isErr()) return
     this.actionScheduler.scheduleNextAction()
@@ -151,13 +147,25 @@ export class GameSession {
   // Recorded when the win is declared: the winner may leave before anyone asks.
   private announceWinner(playerId: PlayerId): void {
     const seat = this.seats.values().find(({ player }) => player.id === playerId)
-    this.declaredWinner = presentWinner(playerId, seat?.user.username ?? '')
-    this.io.to(this.publicRoom).emit('game.won', { gameId: this.game.id, ...this.declaredWinner })
+    this.declaredWinner = { playerId, username: seat?.user.username ?? '' }
+    this.publish({ kind: 'gameWon', gameId: this.gameId, winner: this.declaredWinner })
     this.recorder.saveFinished(playerId)
   }
 
-  publicState(): PublicGameState {
-    return presentPublicGameState(this.game, this.programmingTimer.state(), this.seats.values(), this.declaredWinner, voteSummaries(this.ballots))
+  seatsView(): readonly Readonly<Seat>[] {
+    return this.seats.values()
+  }
+
+  timerState(): ProgrammingTimerState {
+    return this.programmingTimer.state()
+  }
+
+  get winner(): Winner | null {
+    return this.declaredWinner
+  }
+
+  voteSummaries(): VotesChanged['proposals'] {
+    return voteSummaries(this.ballots)
   }
 
   private announceProgramFinalized(program: CompletedProgram, reason: ProgramFinalized['reason']): void {
@@ -289,7 +297,7 @@ export class GameSession {
 
   markUpgradeDone(playerId: PlayerId): Result<() => void, UpgradeDoneError> {
     return this.game.markUpgradeDone(playerId).map((progress) => () => {
-      this.io.to(this.publicRoom).emit('upgrade.playerDone', { gameId: this.game.id, playerId })
+      this.publish({ kind: 'upgradeDone', gameId: this.gameId, playerId })
       this.actionScheduler.announceProgress(progress)
     })
   }
@@ -317,12 +325,12 @@ export class GameSession {
   }
 
   private adjourn(): void {
-    this.io.to(this.publicRoom).emit('game.adjourned', { gameId: this.game.id })
-    for (const seat of this.seats.values()) {
-      const socket = this.seats.requireConnectionId(seat.user.userId)
-        .andThen((connectionId) => requireSocket(this.io, connectionId))
-      if (socket.isOk()) for (const room of this.roomsFor(seat.user.userId)) void socket.value.leave(room)
-    }
+    this.publish({
+      kind: 'gameAdjourned',
+      gameId: this.gameId,
+      seats: this.seats.values().flatMap(({ player, connectionId }) =>
+        connectionId === null ? [] : [{ connectionId, playerId: player.id }]),
+    })
     this.onAdjourned?.()
   }
 
@@ -382,15 +390,6 @@ export class GameSession {
     this.refreshProposals()
   }
 
-  announceStarted(): void {
-    const state = this.publicState()
-    for (const { player } of this.seats.values()) {
-      this.io.to(this.playerRoom(player.id)).emit('game.started', {
-        initialization: presentInitialization(this.game, player, state),
-      })
-    }
-  }
-
   leave(userId: string, connectionId: string): Result<SessionChange, 'NOT_A_MEMBER'> {
     return this.requireActiveSeat(userId, connectionId).map((seat) => this.refreshProposals(seat))
   }
@@ -435,28 +434,16 @@ export class GameSession {
     const { seat, reconnected } = bound.value
     this.reviewAttendance()
 
-    const previousBallots = this.ballots
-    const wasPaused = this.game.paused
-    try {
-      const announceResumed = this.resumeUnlessStillDisconnected()
-      const votes = reconnected ? this.refreshProposals() : undefined
-      const initialization = presentInitialization(this.game, seat.player, this.publicState())
-      return ok({
-        initialization,
-        announceReconnected: () => {
-          announceResumed()
-          votes?.announce()
-          if (reconnected) this.notifyReconnected(seat.player)
-        },
-      })
-    } catch (error) {
-      logError('Failed to reattach game membership', error, { command: 'membership.get', gameId: this.game.id })
-      this.ballots = previousBallots
-      if (reconnected) this.seats.connectionLost(userId)
-      this.reviewAttendance()
-      if (wasPaused) this.game.pause()
-      return err('INTERNAL_ERROR')
-    }
+    const announceResumed = this.resumeUnlessStillDisconnected()
+    const votes = reconnected ? this.refreshProposals() : undefined
+    return ok({
+      seat,
+      announceReconnected: () => {
+        announceResumed()
+        votes?.announce()
+        if (reconnected) this.notifyReconnected(seat.player)
+      },
+    })
   }
 
   private resumeUnlessStillDisconnected(): () => void {
@@ -471,7 +458,7 @@ export class GameSession {
       kind: 'playerConnectionChanged',
       gameId: this.gameId, playerId: player.id, connected: true, paused: this.game.paused,
     })
-    this.io.to(this.playerRoom(player.id)).emit('program.timerChanged', presentProgrammingTimer(this.game.id, this.programmingTimer.state()))
+    this.publish({ kind: 'programmingTimerChanged', gameId: this.gameId, timer: this.programmingTimer.state(), playerId: player.id })
     this.actionScheduler.scheduleNextAction()
   }
 

@@ -103,8 +103,6 @@ export function createActionScheduler(
           registerIndex: game.currentRegister,
         })
         stop()
-        game.abort()
-        publish({ kind: 'gameAborted', gameId: game.id })
         onAborted()
       }
     })

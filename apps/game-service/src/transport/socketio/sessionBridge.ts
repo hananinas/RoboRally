@@ -3,9 +3,11 @@ import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
 import {
-  presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentProgramFinalized,
-  presentRebootEffect, presentRegistersChanged, presentRobotActionResolved,
+  presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentGameState,
+  presentInitialization, presentProgramFinalized,
+  presentProgrammingTimer, presentRebootEffect, presentRegistersChanged, presentRobotActionResolved,
 } from '@/transport/socketio/presenters/gamePresenter'
+import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import { assemblyRoom, lobbyRoom, playerRoom, publicRoom, userRoom } from '@/transport/socketio/rooms'
 
 export function createSessionBridge(io: GameSocketServer): Publish {
@@ -96,6 +98,39 @@ export function createSessionBridge(io: GameSocketServer): Publish {
       }
       case 'gameAborted': {
         io.to(publicRoom(event.gameId)).emit('game.aborted', { gameId: event.gameId })
+        return
+      }
+      case 'gameWon': {
+        io.to(publicRoom(event.gameId)).emit('game.won', { gameId: event.gameId, ...event.winner })
+        return
+      }
+      case 'gameStarted': {
+        const state = presentGameState(event.session)
+        for (const { player } of event.session.seatsView()) {
+          io.to(playerRoom(event.session.gameId, player.id)).emit('game.started', {
+            initialization: presentInitialization(event.session.game, player, state),
+          })
+        }
+        return
+      }
+      case 'gameAdjourned': {
+        io.to(publicRoom(event.gameId)).emit('game.adjourned', { gameId: event.gameId })
+        for (const { connectionId, playerId } of event.seats) {
+          requireSocket(io, connectionId).andTee((seated) => {
+            void seated.leave(publicRoom(event.gameId))
+            void seated.leave(playerRoom(event.gameId, playerId))
+          })
+        }
+        return
+      }
+      case 'upgradeDone': {
+        io.to(publicRoom(event.gameId)).emit('upgrade.playerDone', { gameId: event.gameId, playerId: event.playerId })
+        return
+      }
+      case 'programmingTimerChanged': {
+        const { gameId, timer, playerId } = event
+        const audience = playerId === undefined ? publicRoom(gameId) : playerRoom(gameId, playerId)
+        io.to(audience).emit('program.timerChanged', presentProgrammingTimer(gameId, timer))
         return
       }
       case 'programFinalized': {

@@ -622,18 +622,16 @@ describe('started game membership over Socket.IO', () => {
     await disconnected
     expect(firstReceivedStart).not.toHaveBeenCalled()
   })
-  it('keeps the game paused when a reconnect snapshot fails and permits retry', async () => {
+  it('aborts the game when a reconnect snapshot fails', async () => {
     const { members: [first], initializations: [initial] } = await startGame(['First'])
     const game = currentGame()
     game.submitProgram(initial.assignment.playerId, submission(initial).cardIds)._unsafeUnwrap()
     await disconnect(first)
     const replacement = await connect('First')
-    vi.spyOn(game.board, 'getTile').mockImplementationOnce(() => { throw new Error('Snapshot failed') })
+    vi.spyOn(game.board, 'getTile').mockImplementation(() => { throw new Error('Snapshot failed') })
     expect(await replacement.emitWithAck('membership.get', {})).toEqual({ outcome: 'INTERNAL_ERROR' })
-    expect(game.paused).toBe(true)
+    expect(game.aborted).toBe(true)
     expect(sessionRooms(server.sockets.sockets.get(replacement.id!)!)).toEqual(new Set([replacement.id]))
-    expect((await getSnapshot(replacement)).assignment).toEqual(initial.assignment)
-    expect(game.paused).toBe(false)
   })
   it('announces the winner instead of dealing hands when a departure completes the final checkpoint', async () => {
     // Four cancelling turns leave both robots facing north and in place, so nobody

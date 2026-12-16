@@ -16,7 +16,7 @@ describe('GameSession with nobody connected', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     io = createTestSocketServer()
-    session = new GameSession(io, () => {}, createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2), createFakeGameRepository(), TEST_MAP_ID)
+    session = new GameSession(() => {}, createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2), createFakeGameRepository(), TEST_MAP_ID)
     close = vi.fn()
     session.setHandlers({ onUnattended: close })
   })
@@ -98,7 +98,7 @@ describe('GameSession at the programming deadline', () => {
   // One player submits and the other does not, so the round stays open and the timer runs.
   function startProgramming() {
     io = createTestSocketServer()
-    session = new GameSession(io, () => {}, createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2), createFakeGameRepository(), TEST_MAP_ID)
+    session = new GameSession(() => {}, createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2), createFakeGameRepository(), TEST_MAP_ID)
     const seated = [0, 1].map((index) => ({ index, player: session.game.players[index]! }))
     session.attach(seated.map(({ index, player }) => ({
       user: { userId: `user-${index}`, username: `Player ${index}` },
@@ -115,12 +115,12 @@ describe('GameSession at the programming deadline', () => {
 
   it('completes every program and closes the timer when the deadline passes', () => {
     const { waiter } = startProgramming()
-    expect(session.publicState().programmingTimer).toMatchObject({ status: 'RUNNING' })
+    expect(session.timerState()).toMatchObject({ status: 'RUNNING' })
     expect(session.game.hasSubmittedProgram(waiter.id)).toBe(false)
 
     vi.advanceTimersByTime(PROGRAMMING_DURATION_MS)
 
-    expect(session.publicState().programmingTimer).toEqual({ status: 'CLOSED' })
+    expect(session.timerState()).toEqual({ status: 'CLOSED' })
     expect(session.game.hasSubmittedProgram(waiter.id)).toBe(true)
     expect(session.game.aborted).toBe(false)
   })
