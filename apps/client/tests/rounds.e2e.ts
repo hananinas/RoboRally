@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { expect, test } from './real-game-fixture.ts'
-import { browse, createLobby } from './browserClient.ts'
+import { browse, createLobby, gameStatus } from './browserClient.ts'
 
 test.use({
   reducedMotion: 'reduce',
@@ -40,7 +40,7 @@ test('plays every register of two consecutive programs through the real Game Ser
   await expect(beams).toHaveCount(0)
   await expect(hand).toHaveCount(9)
   for (const card of await hand.all()) await expect(card).toBeEnabled()
-  await expect(page.getByRole('status')).toHaveText('Programming')
+  await expect(gameStatus(page)).toHaveText('Programming')
   await expect(done).toBeDisabled()
 
   // Pause only browser time; service execution and Socket.IO delivery stay real.
@@ -63,7 +63,7 @@ test('plays every register of two consecutive programs through the real Game Ser
 
     for (const [index, name] of clicked.entries()) {
       await test.step(`round ${round}, register ${index + 1}: ${name}`, async () => {
-        await expect(page.getByRole('status')).toHaveText('Executing')
+        await expect(gameStatus(page)).toHaveText('Executing')
         await expect(page.getByRole('button', { name: 'Confirmed', exact: true })).toBeHidden()
         await expect(registered).toHaveCount(5)
         for (const card of await hand.all()) await expect(card).toBeDisabled()
@@ -78,14 +78,14 @@ test('plays every register of two consecutive programs through the real Game Ser
     }
 
     // The upgrade phase replaces the hand and registers until the player is done.
-    await expect(page.getByRole('status')).toHaveText('Press Done to continue')
+    await expect(gameStatus(page)).toHaveText('Press Done to continue')
     await expect(page.getByRole('heading', { name: 'Upgrade phase', exact: true })).toBeVisible()
     await expect(registered).toHaveCount(0)
     await expect(hand).toHaveCount(0)
     await expect(done).toBeEnabled()
     await done.click()
 
-    await expect(page.getByRole('status')).toHaveText('Programming')
+    await expect(gameStatus(page)).toHaveText('Programming')
     await expect(page.getByRole('heading', { name: 'Upgrade phase', exact: true })).toHaveCount(0)
     await expect(registered).toHaveCount(0)
     await expect(hand).toHaveCount(9)
