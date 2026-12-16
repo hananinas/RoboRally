@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import type { DamageCounts } from '@robo-rally/game-events'
 import CheckpointProgress from './CheckpointProgress.tsx'
 import EnergyCount from './EnergyCount.tsx'
 import GameMenu from './GameMenu.tsx'
@@ -9,6 +10,7 @@ type PlayerPanelProps = {
   robotColour?: string
   checkpointCount: number
   round?: number
+  damageCounts: DamageCounts
   onLeave?: () => void
   leaveDisabled?: boolean
   onAdjourn?: () => void
@@ -18,7 +20,7 @@ type PlayerPanelProps = {
 
 // Shows collapsible player details.
 function PlayerPanel({
-  player, robotColour, checkpointCount, round, onLeave, leaveDisabled, onAdjourn, onLogout, onSettings,
+  player, robotColour, checkpointCount, damageCounts, round, onLeave, leaveDisabled, onAdjourn, onLogout, onSettings,
 }: PlayerPanelProps) {
   const [expanded, setExpanded] = useState(true)
   const detailsId = useId()
@@ -52,10 +54,20 @@ function PlayerPanel({
         </div>
       </header>
       <div id={detailsId} className="player-panel__details" hidden={!expanded}>
-        {['Checkpoints', 'Health', 'Energy', 'Upgrades'].map((section) => (
+        <section className="player-panel__detail">
+          <h2>Checkpoints</h2>
+          <CheckpointProgress collected={player.lastCheckpoint} total={checkpointCount} />
+        </section>
+        <section className="player-panel__detail">
+          <h2>Damage</h2>
+          <dl className="player-panel__damage" aria-label="Damage cards">
+            <div><dt>Deck</dt><dd>{damageCounts.drawPile}</dd></div>
+            <div><dt>Discard</dt><dd>{damageCounts.discardPile}</dd></div>
+          </dl>
+        </section>
+        {['Energy', 'Upgrades'].map((section) => (
           <section key={section} className="player-panel__detail">
             <h2>{section}</h2>
-            {section === 'Checkpoints' && <CheckpointProgress collected={player.lastCheckpoint} total={checkpointCount} />}
             {section === 'Energy' && <EnergyCount energy={player.energy} />}
           </section>
         ))}

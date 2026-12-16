@@ -166,6 +166,7 @@ export class GameSession {
       kind: 'programFinalized',
       gameId: this.gameId, program, reason, registers: this.game.registerViewsFor(program.playerId),
     })
+    this.actionScheduler.announceDamage()
   }
 
   private publishVotes(): void {

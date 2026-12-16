@@ -31,12 +31,16 @@ function ProgramCard({
   label = cardPresentation[card.instruction].label,
   ...buttonProps
 }: ProgramCardProps) {
+  const { kind, description } = cardPresentation[card.instruction]
   return (
     <button
       {...buttonProps}
       type="button"
       data-card-id={card.id}
+      data-card-kind={kind}
       aria-label={label}
+      aria-description={description}
+      title={description}
       className={`program-card program-card--${size}${dragging ? ' program-card--dragging' : ''}`}
     >
       <ProgramCardFace instruction={card.instruction} />

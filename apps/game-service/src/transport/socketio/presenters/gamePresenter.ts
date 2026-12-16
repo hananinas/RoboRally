@@ -225,6 +225,7 @@ export function presentInitialization(game: Game, player: Player, state: PublicG
     assignment: { gameId: game.id, playerId: player.id, robotId: player.robot.id },
     state,
     hand: presentCardsDealt(game.id, player.id, player.hand).cards,
+    damageCounts: player.damageCounts,
     program: presentProgram(player.registers),
     programSubmitted: game.hasSubmittedProgram(player.id),
   }
@@ -276,9 +277,10 @@ function rebootPlaybackStatus(reboots: readonly RebootResult[]): { rebootsStaged
   return reboots.some(({ direction }) => direction !== undefined) ? { rebootsStaged: true } : {}
 }
 
-export function presentRebootEffect({ robotId, fellAt, landedAt, direction, clearance }: RebootResult): RebootEffect {
+export function presentRebootEffect({ robotId, fellAt, landedAt, direction, clearance, cause }: RebootResult): RebootEffect {
   return {
     robotId, fellAt, landedAt,
+    ...(cause ? { cause } : {}),
     ...(direction === undefined ? {} : { orientation: orientationOf(direction) }),
     ...(clearance ? { clearance: {
       robotId: clearance.robotId,

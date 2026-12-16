@@ -67,6 +67,7 @@ function forget(database: ReturnType<typeof openDatabase>, gameCount: number): v
   const ids = Array.from({ length: gameCount }, (_, index) => seededGameId(index))
   const holes = ids.map(() => '?').join(', ')
   database.prepare(`DELETE FROM card WHERE player_id IN (SELECT player_id FROM seat WHERE game_id IN (${holes}))`).run(...ids)
+  database.prepare(`DELETE FROM energy_cube WHERE game_id IN (${holes})`).run(...ids)
   database.prepare(`UPDATE game SET winner_player_id = NULL WHERE id IN (${holes})`).run(...ids)
   database.prepare(`DELETE FROM seat WHERE game_id IN (${holes})`).run(...ids)
   database.prepare(`DELETE FROM game WHERE id IN (${holes})`).run(...ids)

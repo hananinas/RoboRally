@@ -56,6 +56,11 @@ export function createSessionBridge(io: GameSocketServer): Publish {
         }
         return
       }
+      case 'damageChanged': {
+        const { gameId, playerId, counts } = event
+        io.to(playerRoom(gameId, playerId)).emit('cards.damageChanged', { gameId, ...counts })
+        return
+      }
       case 'registersChanged': {
         io.to(publicRoom(event.gameId))
           .emit('game.registersChanged', presentRegistersChanged(event.gameId, event.playerId, event.registers))

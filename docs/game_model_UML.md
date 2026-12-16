@@ -233,11 +233,12 @@ while game is actively executing:
 
 ## Laser obstacle:
 
-A laser tile has an orientation and a strength (1, 2 or 3 beams). Currently lasers
-do no damage: `calculateLasers` runs between gears and checkpoints on boards
-that have lasers. It traces every laser's beam on the server with `traceBeam` (in `environment.ts`),
-stopping at the first robot, the priority antenna or a wall, and reports where each
-beam ends and which robot it hits. The client only draws the beams it is given.
+A laser tile has an orientation and a strength of one to three beams.
+`calculateLasers` traces each board laser after gears and before energy collection.
+A beam stops at the first robot, the priority antenna or a wall. A robot hit
+awards one SPAM card per strength point to its player's discard pile. The client
+draws the beam from the server's reported trace.
+
 
 ## Robot priority (TypeScript reference implementation):
 

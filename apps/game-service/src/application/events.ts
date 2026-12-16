@@ -1,4 +1,4 @@
-import type { DecisionGroup, ProgramFinalized, VotesChanged, Winner } from '@robo-rally/game-events'
+import type { DamageCounts, DecisionGroup, ProgramFinalized, VotesChanged, Winner } from '@robo-rally/game-events'
 import type { ProgrammingTimerState } from '@/application/game/programmingTimer'
 import type {
   Card, CompletedProgram, EnvironmentStepResult, GameId, NextActionResult, PlayerId,
@@ -20,6 +20,7 @@ export type SessionEvent =
   | Readonly<{ kind: 'playerLeft'; gameId: GameId; playerId: PlayerId; robotId: RobotId; paused?: boolean }>
   | Readonly<{ kind: 'votesChanged'; gameId: GameId; proposals: VotesChanged['proposals'] }>
   | Readonly<{ kind: 'handsDealt'; gameId: GameId; hands: readonly Readonly<{ playerId: PlayerId; cards: readonly Card[] }>[] }>
+  | Readonly<{ kind: 'damageChanged'; gameId: GameId; playerId: PlayerId; counts: DamageCounts }>
   | Readonly<{ kind: 'registersChanged'; gameId: GameId; playerId: PlayerId; registers: readonly RegisterView[] }>
   | Readonly<{ kind: 'decisionsChanged'; gameId: GameId; group: DecisionGroup | null; chooserId: PlayerId | null; startedAction?: StartedAction; completedReboot?: RebootResult }>
   | Readonly<{ kind: 'upgradeStarted'; gameId: GameId }>

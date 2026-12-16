@@ -1,4 +1,4 @@
-import type { DecisionGroup } from '@robo-rally/game-events'
+import type { DamageCounts, DecisionGroup } from '@robo-rally/game-events'
 import {
   GAME_PHASES, isObservable,
   type Game, type GameProgress, type PlayerId, type RebootResult, type StartedAction,
@@ -18,6 +18,7 @@ export type ActionSchedulerDeps = {
 
 export type ActionScheduler = {
   scheduleNextAction: (completed?: RebootResult) => void
+  announceDamage: () => void
   announceProgress: (progress: GameProgress) => void
   stop: () => void
 }
@@ -32,12 +33,25 @@ export function createActionScheduler(
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
 
+  const damageCounts = new Map<PlayerId, DamageCounts>()
+
+  function announceDamage(): void {
+    for (const player of game.players) {
+      const previous = damageCounts.get(player.id) ?? { drawPile: 0, discardPile: 0 }
+      const counts = player.damageCounts
+      if (previous.drawPile === counts.drawPile && previous.discardPile === counts.discardPile) continue
+      damageCounts.set(player.id, counts)
+      publish({ kind: 'damageChanged', gameId: game.id, playerId: player.id, counts })
+    }
+  }
+
   function announceHands(): void {
     publish({
       kind: 'handsDealt',
       gameId: game.id,
       hands: game.players.map((player) => ({ playerId: player.id, cards: player.hand })),
     })
+    announceDamage()
     onProgrammingStarted()
   }
 
@@ -86,8 +100,11 @@ export function createActionScheduler(
       if (closed || game.requireActive().isErr() || game.requirePhase(GAME_PHASES.ACTIVATION).isErr()) return
       try {
         const group = game.prepareNextDecisions()
-        announceDecisions(group)
-        if (group || game.paused) return
+        if (group) {
+          announceDecisions(group)
+          announceDamage()
+          return
+        }
 
         const step = game.executeNextStep()
         if (step.type === 'robot') {
@@ -95,6 +112,7 @@ export function createActionScheduler(
         } else if (step.type === 'environment' && isObservable(step.result)) {
           publish({ kind: 'environmentResolved', gameId: game.id, changes: step.result })
         }
+        announceDamage()
         announceProgress(step.result, step.type === 'reboot' ? step.startedAction : undefined)
         scheduleNextAction()
       } catch (error) {
@@ -116,5 +134,5 @@ export function createActionScheduler(
     onStop()
   }
 
-  return { scheduleNextAction, announceProgress, stop }
+  return { scheduleNextAction, announceProgress, announceDamage, stop }
 }

@@ -54,6 +54,29 @@ describe('environment execution', () => {
     })
   })
 
+  it.each([1, 2, 3] as const)('awards %i SPAM for a board laser hit to the nearest robot only', (strength) => {
+    const board = createTestBoard([
+      [new LaserTile(Direction.EAST, strength), new EmptyTile(), new EmptyTile()],
+      [new EmptyTile(), new EmptyTile(), new EmptyTile()],
+    ], { x: Integer(0), y: Integer(1), angle: 0 }, { x: Integer(1), y: Integer(1) })
+    const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'TURN_LEFT'))
+    const game = createTestGame({
+      board,
+      players: [1, 2].map((x) => createTestPlayerSnapshot({ x: Integer(x), y: Integer(0) }, {
+        direction: Direction.EAST, deck: new Deck(cards),
+      })),
+    })
+    for (const player of game.players) {
+      game.submitProgram(player.id, cards.map(({ id }) => id))._unsafeUnwrap()
+    }
+    for (const _player of game.players) game.executeNextStep()
+    resolveEnvironment(game)
+    expect(game.players.map(({ damageCounts }) => damageCounts)).toEqual([
+      { drawPile: 0, discardPile: strength },
+      { drawPile: 0, discardPile: 0 },
+    ])
+  })
+
   it('finishes environment steps before advancing each register across two rounds', () => {
     const { game, players, cards } = createGame()
     for (let roundNumber = 1; roundNumber <= 2; roundNumber++) {

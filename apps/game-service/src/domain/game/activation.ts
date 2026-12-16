@@ -18,6 +18,7 @@ export type RebootResult = Readonly<{
   fellAt: Position
   landedAt: Position
   direction?: Direction
+  cause?: 'WORM'
   clearance?: Readonly<{ robotId: RobotId; from: Position; to: Position; direction: Direction }>
 }>
 
