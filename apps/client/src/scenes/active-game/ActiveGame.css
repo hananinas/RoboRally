@@ -952,10 +952,24 @@
   cursor: default;
 }
 
-.game-popup__note {
-  margin: var(--ui-space-md) 0 0;
-  max-width: 28rem;
-  color: var(--hud-text-muted);
+.adjourn-vote {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.adjourn-vote .vote-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: var(--ui-space-xs);
+}
+
+.adjourn-vote > button { margin-top: var(--ui-space-xs); }
+
+.game-popup .adjourn-vote {
+  margin-top: var(--ui-space-md);
+  max-width: 24rem;
 }
 
 /* Game over */
