@@ -7,7 +7,7 @@
 @property --board-hole-bottom {
   syntax: '<color>';
   inherits: true;
-  initial-value: #12161a;
+  initial-value: transparent;
 }
 
 .board-viewport {
@@ -17,6 +17,7 @@
   --board-ground: #252a31;
   --board-surface: #606a76;
   --board-background: #3f4651;
+  --board-hole-bottom: #12161a;
   --board-ground-shadow: 0 0 5px #0007;
   --board-surface-shading: inset 0 0 8px #0002, inset 0 0 2px #0006;
   --board-hole-shadow: 0 0 2px #0004;
