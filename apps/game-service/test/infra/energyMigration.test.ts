@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,20 +15,24 @@ describe('the energy migration', () => {
     for (const dir of dataDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
   })
 
-  function dbmate(dataDir: string, command: 'up' | 'rollback') {
+  function migrate(dataDir: string, migrationsDir = MIGRATIONS_DIR) {
     execFileSync('dbmate', [
       '--url', `sqlite:${resolve(dataDir, DATABASE_FILE_NAME)}`,
-      '--migrations-dir', MIGRATIONS_DIR,
+      '--migrations-dir', migrationsDir,
       '--no-dump-schema',
-      command,
+      'up',
     ], { stdio: 'pipe' })
   }
 
   it('gives a game saved before energy existed the starting five and a cube on every energy tile', () => {
     const dataDir = mkdtempSync(resolve(tmpdir(), 'robo-rally-'))
     dataDirs.push(dataDir)
-    dbmate(dataDir, 'up')
-    dbmate(dataDir, 'rollback')
+    const beforeEnergyMigrations = resolve(dataDir, 'before-energy')
+    mkdirSync(beforeEnergyMigrations)
+    for (const migration of readdirSync(MIGRATIONS_DIR).filter((file) => file.endsWith('.sql') && file < '0015_')) {
+      copyFileSync(resolve(MIGRATIONS_DIR, migration), resolve(beforeEnergyMigrations, migration))
+    }
+    migrate(dataDir, beforeEnergyMigrations)
 
     const before = openDatabase(dataDir)
     const map = before.prepare(`
@@ -47,7 +51,7 @@ describe('the energy migration', () => {
     `).run(hex, designId)
     before.close()
 
-    dbmate(dataDir, 'up')
+    migrate(dataDir)
 
     const after = openDatabase(dataDir)
     const tiles = (JSON.parse(map.layout) as { energySpaces: [number, number][] }).energySpaces

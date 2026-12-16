@@ -1,26 +1,27 @@
-import type { CardDecision, ResolvedInstruction } from '@robo-rally/game-events'
+import type { CardDecision, DamageDecision } from '@robo-rally/game-events'
 import { ProgramCardFace } from './ProgramCard.tsx'
 
 type Props = {
-  choice: CardDecision
+  choice: CardDecision | DamageDecision
   selected?: string
   disabled: boolean
-  onChoose: (instruction: ResolvedInstruction) => void
+  onChoose: (option: string) => void
 }
 
 export default function CardChoicePanel({ choice, selected, disabled, onChoose }: Props) {
   return (
     <div className="card-choice__actions">
-      {choice.options.map((instruction) => (
-        <div className="card-choice__slot" key={instruction}>
+      {choice.options.map((value) => (
+        <div className="card-choice__slot" key={value}>
           <button
             type="button"
             className="program-card program-card--hand"
-            aria-pressed={selected === instruction}
+            data-card-kind={choice.kind === 'damage' ? 'damage' : undefined}
+            aria-pressed={selected === value}
             disabled={disabled}
-            onClick={() => onChoose(instruction)}
+            onClick={() => onChoose(value)}
           >
-            <ProgramCardFace instruction={instruction} />
+            <ProgramCardFace instruction={value} />
           </button>
         </div>
       ))}

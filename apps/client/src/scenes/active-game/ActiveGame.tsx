@@ -13,7 +13,7 @@ import {
   canProgram, 
   canFinishUpgrade,
   isUpgrading,
-  registersAreFilled, 
+  isSubmittableProgram,
   getOtherPlayers,
   getFinalStandings,
   type ClientGameState , 
@@ -118,7 +118,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   )
   const [highlightedIndex, highlightCard, pendingDelete, awaitingSubmitConfirm] = useGameKeybinds(
     hand, registeredCardIds, disabled, handlePlaceCard, handleRemove,
-    handleClearRegisters, handleUndo, handleRedo, submit, registersAreFilled(state.registers),
+    handleClearRegisters, handleUndo, handleRedo, submit, isSubmittableProgram(state.registers),
   )
   const cardDrag = useCardDrag({
     cards: hand,
@@ -153,6 +153,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               robotColour={robotColour}
               checkpointCount={state.checkpointCount}
               round={gameOver ? undefined : state.currentRound}
+              damageCounts={state.damageCounts}
               onLeave={onLeave}
               leaveDisabled={leaving || !state.connected}
               onAdjourn={gameOver ? undefined : () => setAdjourning(true)}

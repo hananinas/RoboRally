@@ -75,6 +75,23 @@ describe('GameRepository', () => {
     repository.saveRound(gameOf(0, [red, blue]))
   }
 
+  it('round-trips damage cards in a saved game', () => {
+    const seat = {
+      ...red,
+      player: {
+        ...red.player,
+        hand: [{ id: 'spam', instruction: 'SPAM' as const }],
+        deck: {
+          drawPile: [{ id: 'worm', instruction: 'WORM' as const }],
+          discardPile: [{ id: 'virus', instruction: 'VIRUS' as const }],
+        },
+      },
+    }
+    const game = gameOf(1, [seat])
+    repository.saveRound(game)
+    expect(repository.loadGame(game.id)._unsafeUnwrap()).toEqual(game)
+  })
+
   it('creates the game, a seat per player and every card', () => {
     saveFirstRound()
 

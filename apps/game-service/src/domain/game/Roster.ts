@@ -42,12 +42,15 @@ export class Roster {
     return player
   }
 
-  requireOwner(robotId: RobotId): Player {
+  getOwner(robotId: RobotId): Result<Player, RosterError> {
     const player = this.#players.find((candidate) => candidate.robot.id === robotId)
-    if (player === undefined) {
-      throw new Error(`Robot ${robotId} is not in the game`)
-    }
-    return player
+    return player === undefined ? err('PLAYER_NOT_IN_GAME') : ok(player)
+  }
+
+  requireOwner(robotId: RobotId): Player {
+    const owner = this.getOwner(robotId)
+    if (owner.isErr()) throw new Error(`Robot ${robotId} is not in the game`)
+    return owner.value
   }
 
   #findPlayer(playerId: PlayerId): Player | undefined {

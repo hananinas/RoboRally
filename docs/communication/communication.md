@@ -373,7 +373,7 @@ Each step that changes anything is emitted to the [public room](#the-public-game
 |---|---|
 | `CONVEYORS` | the robots a belt moved, and where they ended up |
 | `GEARS` | the robots a gear turned, which changes their facing without moving them |
-| `LASERS` | each board laser's beam: where it ends and what it hits. Emitted on every board with lasers, even when no beam hits a robot; lasers have no gameplay effect yet |
+| `LASERS` | each board laser's beam: where it ends and what it hits. Emitted on every board with lasers, even when no beam hits a robot. A hit awards one SPAM card per beam in the laser’s strength |
 | `ENERGY` | the players who took an energy cube, and the tile each took it from |
 | `CHECKPOINTS` | the players who advanced a checkpoint |
 

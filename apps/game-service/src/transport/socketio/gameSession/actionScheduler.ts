@@ -1,4 +1,4 @@
-import type { DecisionGroup } from '@robo-rally/game-events'
+import type { DamageCounts, DecisionGroup } from '@robo-rally/game-events'
 import { GAME_PHASES, type Game, type GameProgress, type PlayerId } from '@/domain/game/index'
 import type { RebootResult, StartedAction } from '@/domain/game/Game'
 import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/transport/socketio/presenters/gamePresenter'
@@ -19,6 +19,7 @@ export type ActionSchedulerDeps = {
 
 export type ActionScheduler = {
   scheduleNextAction: (completed?: RebootResult) => void
+  announceDamage: () => void
   announceProgress: (progress: GameProgress) => void
   stop: () => void
 }
@@ -33,10 +34,23 @@ export function createActionScheduler(
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
 
+  const damageCounts = new Map<PlayerId, DamageCounts>()
+
+  function announceDamage(): void {
+    for (const player of game.players) {
+      const previous = damageCounts.get(player.id) ?? { drawPile: 0, discardPile: 0 }
+      const counts = player.damageCounts
+      if (previous.drawPile === counts.drawPile && previous.discardPile === counts.discardPile) continue
+      damageCounts.set(player.id, counts)
+      io.to(playerRoom(player.id)).emit('cards.damageChanged', { gameId: game.id, ...counts })
+    }
+  }
+
   function announceHands(): void {
     for (const player of game.players) {
       io.to(playerRoom(player.id)).emit('cards.dealt', presentCardsDealt(game.id, player))
     }
+    announceDamage()
     onProgrammingStarted()
   }
 
@@ -62,7 +76,7 @@ export function createActionScheduler(
     }
     const chooser = game.players.find(({ id }) => id === decisionGroup.playerId)!
     const room = playerRoom(chooser.id)
-    if (!rebootDecision) io.to(publicRoom).emit('game.registersChanged', presentRegistersChanged(game, chooser))
+    if (decision?.kind === 'card') io.to(publicRoom).emit('game.registersChanged', presentRegistersChanged(game, chooser))
     // A broadcast can disconnect an expired session and trigger a vote that removes the chooser.
     if (game.pendingDecisions !== decisionGroup) return
     io.to(publicRoom).except(room).emit('game.decisionsChanged', update)
@@ -95,8 +109,11 @@ export function createActionScheduler(
       if (closed || game.requireActive().isErr() || game.requirePhase(GAME_PHASES.ACTIVATION).isErr()) return
       try {
         const group = game.prepareNextDecisions()
-        announceDecisions(group)
-        if (group || game.paused) return
+        if (group) {
+          announceDecisions(group)
+          announceDamage()
+          return
+        }
 
         const step = game.executeNextStep()
         if (step.type === 'robot') {
@@ -109,6 +126,7 @@ export function createActionScheduler(
                 : result.robots.length > 0
           if (changed) io.to(publicRoom).emit('environment.stepResolved', result)
         }
+        announceDamage()
         announceProgress(step.result, step.type === 'reboot' ? step.startedAction : undefined)
         scheduleNextAction()
       } catch (error) {
@@ -132,5 +150,5 @@ export function createActionScheduler(
     onStop()
   }
 
-  return { scheduleNextAction, announceProgress, stop }
+  return { scheduleNextAction, announceProgress, announceDamage, stop }
 }
