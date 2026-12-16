@@ -1,4 +1,4 @@
-import { test, expect, openGame } from './game-fixture.ts'
+import { test, expect, openGame, playRegisterPreview } from './game-fixture.ts'
 import { GAME_ID, PLAYER_ID, OTHER_PLAYER_ID, ROBOT_ID, OTHER_ROBOT_ID } from './game-fixture-data.ts'
 
 test('plays a push as one action and updates a robot that already acted', async ({ page, game }) => {
@@ -43,12 +43,13 @@ test('plays a push as one action and updates a robot that already acted', async 
   await expect.poll(() => pushed.evaluate((element) => element.style.getPropertyValue('--board-piece-angle'))).toBe('-180deg')
   await expect(actor).toHaveAttribute('data-board-tile', '5,5')
   await page.clock.runFor(300)
+  await playRegisterPreview(page, 0)
   await expect(actor).toHaveAttribute('data-board-tile', '7,5')
   await expect(pushed).toHaveAttribute('data-board-tile', '8,5')
   expect(await actor.evaluate((element, original) => element === original, actorSprite)).toBe(true)
   expect(await pushed.evaluate((element, original) => element === original, pushedSprite)).toBe(true)
   await expect.poll(() => pushed.evaluate((element) => element.style.getPropertyValue('--board-piece-angle'))).toBe('-180deg')
-  await page.clock.runFor(600)
+  await page.clock.runFor(525)
   await expect(page.getByRole('region', { name: 'Programming hand' }).getByRole('button').first()).toBeEnabled()
 
   const snapshot = await game.snapshot()

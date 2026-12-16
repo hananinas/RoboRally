@@ -2,7 +2,7 @@ asyncapi: 3.1.0
 
 info:
   title: Game Service
-  version: 1.3.0
+  version: 1.5.0
   description: |-
     This document describes RoboRally's client-server communication. No code change
     regarding communication should be made without updating this document.
@@ -30,12 +30,20 @@ channels:
         $ref: '#/components/messages/LobbyStart'
       getMembership:
         $ref: '#/components/messages/MembershipGet'
+      reopenGame:
+        $ref: '#/components/messages/GameReopen'
+      startGame:
+        $ref: '#/components/messages/GameStart'
+      detachGame:
+        $ref: '#/components/messages/GameDetach'
       leaveGame:
         $ref: '#/components/messages/LeaveGame'
       vote:
         $ref: '#/components/messages/Vote'
       submitProgram:
         $ref: '#/components/messages/SubmitProgram'
+      finishUpgrade:
+        $ref: '#/components/messages/FinishUpgrade'
       submitDecisions:
         $ref: '#/components/messages/SubmitDecisions'
       updateRegisters:
@@ -92,6 +100,27 @@ channels:
       result:
         $ref: '#/components/messages/MembershipGetReply'
 
+  gameReopenReplies:
+    address: null
+    description: Socket.IO acknowledgement of game.reopen.
+    messages:
+      result:
+        $ref: '#/components/messages/GameReopenReply'
+
+  gameStartReplies:
+    address: null
+    description: Socket.IO acknowledgement of game.start.
+    messages:
+      result:
+        $ref: '#/components/messages/GameStartReply'
+
+  gameDetachReplies:
+    address: null
+    description: Socket.IO acknowledgement of game.detach.
+    messages:
+      result:
+        $ref: '#/components/messages/GameDetachReply'
+
   lobby:
     address: 'lobby:{lobbyId}'
     parameters:
@@ -100,6 +129,17 @@ channels:
     messages:
       updated:
         $ref: '#/components/messages/LobbyUpdated'
+
+  user:
+    address: 'user:{userId}'
+    parameters:
+      userId:
+        description: Authenticated identity
+    messages:
+      assemblyUpdated:
+        $ref: '#/components/messages/AssemblyUpdated'
+      assemblyClosed:
+        $ref: '#/components/messages/AssemblyClosed'
 
   leaveReplies:
     address: null
@@ -125,6 +165,13 @@ channels:
     messages:
       programResult:
         $ref: '#/components/messages/ProgramResult'
+
+  upgradeDoneReplies:
+    address: null
+    description: Delivered through the acknowledgement of upgrade.done.
+    messages:
+      result:
+        $ref: '#/components/messages/UpgradeDoneResult'
 
   updateRegistersReplies:
     address: null
@@ -152,6 +199,8 @@ channels:
         $ref: '#/components/messages/GameStarted'
       cardsDealt:
         $ref: '#/components/messages/CardsDealt'
+      damageCountsChanged:
+        $ref: '#/components/messages/DamageCountsChanged'
       programFinalized:
         $ref: '#/components/messages/ProgramFinalized'
       programTimerChanged:
@@ -163,8 +212,14 @@ channels:
       gameId:
         description: Game identifier
     messages:
+      assemblyUpdated:
+        $ref: '#/components/messages/AssemblyUpdated'
       programSubmitted:
         $ref: '#/components/messages/ProgramSubmitted'
+      upgradeStarted:
+        $ref: '#/components/messages/UpgradeStarted'
+      upgradePlayerDone:
+        $ref: '#/components/messages/UpgradePlayerDone'
       programTimerChanged:
         $ref: '#/components/messages/ProgramTimerChanged'
       decisionsChanged:
@@ -183,6 +238,8 @@ channels:
         $ref: '#/components/messages/PlayerConnectionChanged'
       gameAborted:
         $ref: '#/components/messages/GameAborted'
+      gameAdjourned:
+        $ref: '#/components/messages/GameAdjourned'
       gameWon:
         $ref: '#/components/messages/GameWon'
 
@@ -233,6 +290,20 @@ operations:
         $ref: '#/channels/programReplies'
       messages:
         - $ref: '#/channels/programReplies/messages/programResult'
+      x-socketio:
+        acknowledgement: true
+
+  handleUpgradeDone:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/finishUpgrade'
+    reply:
+      channel:
+        $ref: '#/channels/upgradeDoneReplies'
+      messages:
+        - $ref: '#/channels/upgradeDoneReplies/messages/result'
       x-socketio:
         acknowledgement: true
 
@@ -358,6 +429,48 @@ operations:
       x-socketio:
         acknowledgement: true
 
+  handleGameReopen:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/reopenGame'
+    reply:
+      channel:
+        $ref: '#/channels/gameReopenReplies'
+      messages:
+        - $ref: '#/channels/gameReopenReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
+  handleGameStart:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/startGame'
+    reply:
+      channel:
+        $ref: '#/channels/gameStartReplies'
+      messages:
+        - $ref: '#/channels/gameStartReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
+  handleGameDetach:
+    action: receive
+    channel:
+      $ref: '#/channels/commands'
+    messages:
+      - $ref: '#/channels/commands/messages/detachGame'
+    reply:
+      channel:
+        $ref: '#/channels/gameDetachReplies'
+      messages:
+        - $ref: '#/channels/gameDetachReplies/messages/result'
+      x-socketio:
+        acknowledgement: true
+
   broadcastLobbyUpdates:
     action: send
     channel:
@@ -422,13 +535,14 @@ components:
         $ref: '#/components/schemas/LobbyJoinResult'
     LobbySelectRobot:
       name: lobby.selectRobot
-      description: Selects a robot sprite for the authenticated lobby member.
+      description: Selects a robot sprite, and optionally a colour, for the authenticated lobby member.
       payload:
         $ref: '#/components/schemas/RobotSelectionRequest'
       examples:
         - name: selectScout
           payload:
-            robotSpriteId: scout
+            robotDesignId: scout
+            colorHex: '#4d8deb'
     LobbySelectRobotReply:
       name: lobby.selectRobotResult
       description: Delivered only through the request acknowledgement.
@@ -467,6 +581,52 @@ components:
       description: Delivered only through the request acknowledgement.
       payload:
         $ref: '#/components/schemas/MembershipResult'
+    GameReopen:
+      name: game.reopen
+      description: >-
+        Reopens a game the sender holds a seat in but is not a member of, loading it back into
+        memory, or makes the sender a member of an assembly another member has already opened.
+      payload:
+        $ref: '#/components/schemas/GameRequest'
+    GameReopenReply:
+      name: game.reopenResult
+      description: Delivered only through the request acknowledgement.
+      payload:
+        $ref: '#/components/schemas/ReopenResult'
+    GameStart:
+      name: game.start
+      description: >-
+        Continues an assembled game. Only its owner may send it. Every seat-holder not connected at
+        that moment must be confirmed for permanent removal.
+      payload:
+        $ref: '#/components/schemas/StartRequest'
+    GameStartReply:
+      name: game.startResult
+      description: Delivered only through the request acknowledgement.
+      payload:
+        $ref: '#/components/schemas/StartResult'
+    GameDetach:
+      name: game.detach
+      description: >-
+        Releases the sender's membership of an assembly while keeping their seat, so the game stays
+        in their resumable list. Not the same as game.leave, which gives the seat up.
+      payload:
+        $ref: '#/components/schemas/EmptyRequest'
+    GameDetachReply:
+      name: game.detachResult
+      description: Delivered only through the request acknowledgement.
+      payload:
+        $ref: '#/components/schemas/DetachResult'
+    AssemblyUpdated:
+      name: game.assemblyUpdated
+      payload:
+        $ref: '#/components/schemas/AssemblyUpdated'
+    AssemblyClosed:
+      name: game.assemblyClosed
+      description: |
+        Sent to the same seat-holders once the assembly is gone, whether it started the game or was given up.
+      payload:
+        $ref: '#/components/schemas/AssemblyClosed'
     LobbyUpdated:
       name: lobby.updated
       payload:
@@ -482,7 +642,6 @@ components:
         - name: started
           summary: One-tile illustrative board; normal initial hand
           payload:
-            lobbyId: 00000000-0000-4000-8000-000000000005
             initialization:
               outcome: JOINED
               assignment:
@@ -506,7 +665,7 @@ components:
                 robots:
                   - robotId: 00000000-0000-4000-8000-000000000003
                     playerId: 00000000-0000-4000-8000-000000000002
-                    robotSpriteId: tank
+                    robotDesignId: tank
                     colour: red
                     position:
                       coordinate:
@@ -522,7 +681,9 @@ components:
                   - playerId: 00000000-0000-4000-8000-000000000002
                     username: Dane
                     lastCheckpoint: 0
+                    energy: 5
                     programSubmitted: false
+                    upgradeDone: false
                     connected: true
                     registers:
                       - status: EMPTY
@@ -619,23 +780,32 @@ components:
 
     Vote:
       name: game.vote
-      description: Casts a vote in favour of an open proposal in the authenticated player's game.
+      description: Sets the authenticated player's vote on an open proposal in their game.
       payload:
         type: object
         additionalProperties: false
-        required: [ proposalId ]
+        required: [ proposalId, inFavour ]
         properties:
           proposalId:
             $ref: '#/components/schemas/ProposalId'
+          inFavour:
+            type: boolean
+            description: |-
+              `true` records a vote in favour, `false` takes one back. A proposal passes on votes in favour alone, so holding no vote and voting against are the same thing.
       examples:
         - name: voteForProposal
           payload:
             proposalId: 00000000-0000-4000-8000-000000000004
+            inFavour: true
+        - name: withdrawVote
+          payload:
+            proposalId: 00000000-0000-4000-8000-000000000004
+            inFavour: false
 
     VoteResult:
       name: game.voteResult
       description: |
-        ACCEPTED: the service recorded the vote or had already counted it. Repeated votes count once while the proposal is open.
+        ACCEPTED: the proposal now holds the requested vote, whether or not this request changed it.
         PROPOSAL_CLOSED: the proposal is no longer open in this game.
         NOT_A_MEMBER: this connection does not own a game membership.
         INVALID_REQUEST: the request does not match the expected shape.
@@ -673,7 +843,7 @@ components:
                 action:
                   kind: KICK_DISCONNECTED_PLAYER
                   targetPlayerId: 00000000-0000-4000-8000-000000000002
-                votesCast: 1
+                voters: [ 00000000-0000-4000-8000-000000000003 ]
                 votesRequired: 2
 
     SubmitProgram:
@@ -757,6 +927,84 @@ components:
             $ref: "#/components/schemas/GameId"
       examples:
         - name: ready
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+            playerId: 00000000-0000-4000-8000-000000000002
+
+    FinishUpgrade:
+      name: upgrade.done
+      description: >-
+        Marks the upgrade phase as done for the player identified by the
+        authenticated session. The next programming round starts once every
+        player is done.
+      payload:
+        $ref: '#/components/schemas/EmptyRequest'
+
+    UpgradeDoneResult:
+      name: upgrade.doneResult
+      payload:
+        type: object
+        required: [ outcome ]
+        properties:
+          outcome:
+            type: string
+            enum:
+              - ACCEPTED
+              - INVALID_REQUEST
+              - NOT_A_MEMBER
+              - GAME_PAUSED
+              - GAME_ABORTED
+              - GAME_FINISHED
+              - PLAYER_NOT_IN_GAME
+              - WRONG_PHASE
+              - ALREADY_DONE
+              - INTERNAL_ERROR
+      description: |
+        ACCEPTED: the player is marked as done.
+        INVALID_REQUEST: the request did not match the expected shape.
+        NOT_A_MEMBER: this connection does not own a membership for this game.
+        GAME_PAUSED: rejected because the game is paused.
+        GAME_ABORTED: rejected because the game has stopped irrecoverably after an unexpected service failure.
+        GAME_FINISHED: rejected because a player has won and the game has ended.
+        PLAYER_NOT_IN_GAME: the player is no longer part of the game (left or otherwise removed).
+        WRONG_PHASE: the game is not in the upgrade phase.
+        ALREADY_DONE: this player is already marked as done; nothing changed.
+        INTERNAL_ERROR: unexpected service failure.
+        No acknowledgement means the outcome is unknown.
+
+    UpgradeStarted:
+      name: upgrade.started
+      description: >-
+        Announces to all game members that the round has ended and the upgrade
+        phase has started. The next hands are dealt with cards.dealt once every
+        player has sent upgrade.done.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ gameId ]
+        properties:
+          gameId:
+            $ref: "#/components/schemas/GameId"
+      examples:
+        - name: started
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+
+    UpgradePlayerDone:
+      name: upgrade.playerDone
+      description: >-
+        Announces to all game members that a player has finished the upgrade phase.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [ gameId, playerId ]
+        properties:
+          gameId:
+            $ref: "#/components/schemas/GameId"
+          playerId:
+            $ref: "#/components/schemas/PlayerId"
+      examples:
+        - name: done
           payload:
             gameId: 00000000-0000-4000-8000-000000000001
             playerId: 00000000-0000-4000-8000-000000000002
@@ -883,7 +1131,7 @@ components:
 
     SubmitDecisions:
       name: game.submitDecisions
-      description: The authenticated chooser submits one answer. The service supports one decision per activation.
+      description: The authenticated chooser submits one answer to the current decision.
       payload:
         type: object
         additionalProperties: false
@@ -933,6 +1181,16 @@ components:
               - type: 'null'
           decisionGroup:
             $ref: '#/components/schemas/DecisionGroup'
+          rebootDecision:
+            $ref: '#/components/schemas/RebootDecision'
+          completedReboot:
+            $ref: '#/components/schemas/RebootEffect'
+          startedAction:
+            description: Play the card movement or simultaneous belt or panel arrivals before the first fall.
+            oneOf:
+              - $ref: '#/components/messages/RobotActionResolved/payload'
+              - $ref: '#/components/schemas/ConveyorsResolved'
+              - $ref: '#/components/schemas/PushPanelsResolved'
 
     ProgramTimerChanged:
       name: program.timerChanged
@@ -987,7 +1245,9 @@ components:
           instruction:
             $ref: "#/components/schemas/Instruction"
           resolvedInstruction:
-            description: Concrete movement or rotation selected or repeated by the card; null when a repeat has nothing to repeat.
+            description: >-
+              Concrete movement, rotation or POWER_UP selected, repeated or drawn as a replacement;
+              null when no command was executed.
             oneOf:
               - $ref: "#/components/schemas/ResolvedInstruction"
               - type: 'null'
@@ -995,7 +1255,7 @@ components:
             $ref: "#/components/schemas/Position"
           pushedRobots:
             type: array
-            description: Final states of other robots displaced by this instruction, after all movement steps and reboots. Empty when no other robot changed position.
+            description: Final states of other robots whose position or facing changed after movement and reboots.
             items:
               type: object
               required: [robotId, position]
@@ -1010,11 +1270,18 @@ components:
               Every reboot this instruction caused, in the order it happened, for the
               acting robot and pushed robots alike. Use it to show each fall before
               the robot appears on its reboot tile. Empty when no robot rebooted.
-              position and pushedRobots still give the final states. A reboot keeps
-              the robot's facing. A pushed robot that reboots onto the tile it started
-              from is not in pushedRobots, so only this list shows that it fell.
+              position and pushedRobots give the final states. Each reboot supplies
+              its landing orientation and any movement used to clear the pad.
             items:
               $ref: "#/components/schemas/RebootEffect"
+          rebootsStaged:
+            const: true
+            description: Reboot animations were sent through game.decisionsChanged.
+          energy:
+            $ref: '#/components/schemas/Energy'
+            description: >-
+              The acting player's energy after a Power Up (or an Again repeating one).
+              Absent when the action did not change energy.
           gameId:
             $ref: "#/components/schemas/GameId"
           registerIndex:
@@ -1069,11 +1336,27 @@ components:
     EnvironmentStepResolved:
       name: environment.stepResolved
       description: >-
-        Reports changed robots or checkpoint progress. Apply changes together after
-        the register's robot actions, in event order. Steps without changes produce no event.
+        Reports changed robots, collected energy, checkpoint progress or fired
+        laser beams. Apply changes together after the register's robot actions,
+        in event order. Steps without changes produce no event. A LASERS step is
+        sent on boards that have lasers and lists every beam with the cells it
+        crosses and what stops it; clients only draw the beams while the step
+        plays.
+        ROBOT_LASERS follows board lasers and lists only shots that hit a robot.
       payload:
         $ref: '#/components/schemas/EnvironmentStepResolved'
       examples:
+        - name: energyStep
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+            kind: ENERGY
+            energyCollected:
+              - playerId: 00000000-0000-4000-8000-000000000002
+                position:
+                  x: 5
+                  y: 2
+                source: TILE
+                energy: 1
         - name: firstCheckpointStep
           payload:
             gameId: 00000000-0000-4000-8000-000000000001
@@ -1081,6 +1364,18 @@ components:
             checkpointProgress:
               - playerId: 00000000-0000-4000-8000-000000000002
                 lastCheckpoint: 1
+
+    DamageCountsChanged:
+      name: cards.damageChanged
+      description: Sends updated damage card counts privately to the player.
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/DamageCounts'
+          - type: object
+            required: [gameId]
+            properties:
+              gameId:
+                $ref: '#/components/schemas/GameId'
 
     CardsDealt:
       name: cards.dealt
@@ -1156,11 +1451,22 @@ components:
     GameAborted:
       name: game.aborted
       description: >-
-        Announces that gameplay has stopped irrecoverably after an unexpected service failure. 
+        Announces that gameplay has stopped irrecoverably after an unexpected service failure.
       payload:
         $ref: '#/components/schemas/GameAborted'
       examples:
         - name: aborted
+          payload:
+            gameId: 00000000-0000-4000-8000-000000000001
+
+    GameAdjourned:
+      name: game.adjourned
+      description: |
+        The members voted to adjourn. The game is released and its seat-holders return to their resumable lists.
+      payload:
+        $ref: '#/components/schemas/GameAdjourned'
+      examples:
+        - name: adjourned
           payload:
             gameId: 00000000-0000-4000-8000-000000000001
 
@@ -1230,70 +1536,55 @@ components:
         lobbyId:
           type: string
           format: uuid
+    GameRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - gameId
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
     RobotSelectionRequest:
       type: object
       additionalProperties: false
       required:
-        - robotSpriteId
+        - robotDesignId
       properties:
-        robotSpriteId:
-          $ref: '#/components/schemas/RobotSpriteId'
-          description: ID of a robot returned in the lobby's robot catalog.
+        robotDesignId:
+          $ref: '#/components/schemas/RobotDesignId'
+          description: ID of a robot offered by `GET /api/robot-designs`.
+        colorHex:
+          description: One of the offered colours. Omitted to keep the colour already held.
+          type: string
+          pattern: '^#[0-9a-f]{6}$'
     CreateLobbyRequest:
       type: object
       additionalProperties: false
       required:
-        - mapName
+        - mapId
       properties:
-        mapName:
+        mapId:
           type: string
+          format: uuid
         name:
           type: string
           minLength: 1
           maxLength: 50
-    RobotDefinition:
-      type: object
-      additionalProperties: false
-      required:
-        - id
-        - name
-        - icon
-      properties:
-        id:
-          $ref: '#/components/schemas/RobotSpriteId'
-        name:
-          type: string
-        icon:
-          type: string
-          format: uri
-    BoardMapSummary:
-      type: object
-      additionalProperties: false
-      required:
-        - mapName
-        - name
-        - icon
+    MapId:
+      type: string
+      format: uuid
+      description: |-
+        Names a map without describing it. The catalogue is fetched from
+        GET /api/maps and the icon from GET /api/maps/{mapId}/icon. See openapi.yaml.
       examples:
-        - mapName: test-map
-          name: Test Map
-          icon: data:image/svg+xml;base64,PHN2Zy8+
-      properties:
-        mapName:
-          type: string
-        name:
-          type: string
-        icon:
-          type: string
-          format: uri
+        - d04a8035-abc8-4a5e-bffb-18f968043095
     LobbySummary:
       type: object
       additionalProperties: false
       required:
         - lobbyId
         - name
-        - mapName
-        - mapDisplayName
-        - mapIcon
+        - mapId
         - playerCount
         - maxPlayers
       properties:
@@ -1302,13 +1593,8 @@ components:
           format: uuid
         name:
           type: string
-        mapName:
-          type: string
-        mapDisplayName:
-          type: string
-        mapIcon:
-          type: string
-          format: uri
+        mapId:
+          $ref: '#/components/schemas/MapId'
         playerCount:
           type: integer
           minimum: 0
@@ -1321,44 +1607,32 @@ components:
       examples:
         - lobbyId: 00000000-0000-4000-8000-000000000001
           name: Lobby 1
-          mapName: test-map
-          mapDisplayName: Test Map
-          mapIcon: data:image/svg+xml;base64,PHN2Zy8+
+          mapId: d04a8035-abc8-4a5e-bffb-18f968043095
           playerCount: 1
           maxPlayers: 6
           ownerUserId: 00000000-0000-4000-8000-000000000004
           players:
             - userId: 00000000-0000-4000-8000-000000000004
               username: Dane
-              robotSpriteId: tank
-          robots:
-            - id: tank
-              name: Tank
-              icon: data:image/svg+xml;base64,PHN2Zy8+
+              robotDesignId: tank
+              colorHex: '#4d8deb'
+              connected: true
       required:
         - lobbyId
         - name
-        - mapName
-        - mapDisplayName
-        - mapIcon
+        - mapId
         - playerCount
         - maxPlayers
         - ownerUserId
         - players
-        - robots
       properties:
         lobbyId:
           type: string
           format: uuid
         name:
           type: string
-        mapName:
-          type: string
-        mapDisplayName:
-          type: string
-        mapIcon:
-          type: string
-          format: uri
+        mapId:
+          $ref: '#/components/schemas/MapId'
         playerCount:
           type: integer
           minimum: 0
@@ -1374,11 +1648,6 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/LobbyPlayer'
-        robots:
-          type: array
-          description: Backend-owned robot catalog used to display and select robot types.
-          items:
-            $ref: '#/components/schemas/RobotDefinition'
     LobbyFailure:
       type: object
       additionalProperties: false
@@ -1401,8 +1670,6 @@ components:
           required:
             - outcome
             - lobbies
-            - maps
-            - robots
           properties:
             outcome:
               const: LOBBIES_FOUND
@@ -1410,16 +1677,6 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/LobbySummary'
-            maps:
-              type: array
-              minItems: 1
-              items:
-                $ref: '#/components/schemas/BoardMapSummary'
-            robots:
-              type: array
-              minItems: 1
-              items:
-                $ref: '#/components/schemas/RobotDefinition'
         - $ref: '#/components/schemas/LobbyFailure'
     LobbyJoinResult:
       oneOf:
@@ -1443,7 +1700,11 @@ components:
             - lobby
           properties:
             outcome:
-              const: ROBOT_SELECTED
+              enum:
+                - ROBOT_SELECTED
+                - COLOUR_TAKEN
+              description: >-
+                COLOUR_TAKEN leaves the robot selected and the colour as it was.
             lobby:
               $ref: '#/components/schemas/LobbyState'
         - $ref: '#/components/schemas/LobbyFailure'
@@ -1517,7 +1778,172 @@ components:
               $ref: '#/components/schemas/JoinAccepted'
             user:
               $ref: '#/components/schemas/User'
+        - type: object
+          additionalProperties: false
+          required:
+            - outcome
+            - assembly
+            - user
+          properties:
+            outcome:
+              const: IN_ASSEMBLY
+            assembly:
+              $ref: '#/components/schemas/AssemblyView'
+            user:
+              $ref: '#/components/schemas/User'
         - $ref: '#/components/schemas/LobbyFailure'
+    AssemblySeat:
+      type: object
+      additionalProperties: false
+      description: One seat in a game being assembled.
+      required: [ userId, username, robotDesignId, colorHex, lastCheckpoint, presence ]
+      properties:
+        userId:
+          $ref: '#/components/schemas/UserId'
+        username:
+          $ref: '#/components/schemas/Username'
+        robotDesignId:
+          $ref: '#/components/schemas/RobotDesignId'
+        colorHex:
+          type: string
+          pattern: '^#[0-9a-f]{6}$'
+        lastCheckpoint:
+          $ref: '#/components/schemas/LastCheckpoint'
+        presence:
+          type: string
+          enum: [ CONNECTED, RECONNECTING, ABSENT ]
+          description: |
+            CONNECTED: a connection holds the seat.
+            RECONNECTING: no connection holds the seat, and it is being kept while the member comes
+            back. The game cannot be started until they do, or until the wait runs out.
+            ABSENT: nobody is coming back to this seat. Starting the game removes it.
+
+    AssemblyView:
+      type: object
+      additionalProperties: false
+      description: A reopened game waiting to continue.
+      required: [ gameId, name, mapId, roundCount, ownerUserId, seats ]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        name:
+          type: string
+        mapId:
+          $ref: '#/components/schemas/MapId'
+        roundCount:
+          type: integer
+          minimum: 0
+          description: Rounds completed at the last save.
+        ownerUserId:
+          description: >-
+            The only member who may start. The member who reopened the game, or the next connected
+            member once they detach.
+          $ref: '#/components/schemas/UserId'
+        seats:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AssemblySeat'
+
+    AssemblyUpdated:
+      type: object
+      additionalProperties: false
+      description: Broadcast when a seat's connection changes.
+      required:
+        - assembly
+      properties:
+        assembly:
+          $ref: '#/components/schemas/AssemblyView'
+
+    AssemblyClosed:
+      type: object
+      additionalProperties: false
+      description: The assembly for this game is no longer open.
+      required: [ gameId ]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+
+    ReopenResult:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - outcome
+            - assembly
+          properties:
+            outcome:
+              const: ASSEMBLING
+            assembly:
+              $ref: '#/components/schemas/AssemblyView'
+        - type: object
+          additionalProperties: false
+          required: [ outcome ]
+          properties:
+            outcome:
+              enum:
+                - NOT_A_MEMBER
+                - NO_LONGER_A_MEMBER
+                - GAME_ENDED
+                - ALREADY_HAS_MEMBERSHIP
+                - BOARD_UNAVAILABLE
+                - GAME_NOT_FOUND
+                - INVALID_REQUEST
+                - INTERNAL_ERROR
+      description: |
+        ASSEMBLING: the game is in memory and the sender is a member of it.
+        NOT_A_MEMBER: the sender never held a seat in this game.
+        NO_LONGER_A_MEMBER: the other members restarted the game without the sender, who was
+        removed.
+        GAME_ENDED: the game finished or was aborted; fetch it from GET /api/games/past/{gameId}.
+        ALREADY_HAS_MEMBERSHIP: the sender is already a member of another lobby or game.
+        BOARD_UNAVAILABLE: the game's map can no longer be loaded, so it cannot be reopened.
+        GAME_NOT_FOUND: unknown game.
+        INVALID_REQUEST: the request did not match the expected shape.
+        INTERNAL_ERROR: unexpected service failure; do not expose internals.
+
+    StartRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        absentUserIds:
+          type: array
+          description: Exact set of absent users confirmed by the host. Defaults to empty.
+          items:
+            type: string
+
+    StartResult:
+      type: object
+      additionalProperties: false
+      required: [ outcome ]
+      properties:
+        outcome:
+          type: string
+          enum: [ STARTED, ROSTER_CHANGED, MEMBER_RECONNECTING, NOT_OWNER, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
+      description: |
+        STARTED: the game is active again.
+        ROSTER_CHANGED: review current attendance and confirm again. No seats were removed.
+        MEMBER_RECONNECTING: a seat is being kept while its member comes back, so starting would
+        remove someone who is on their way. Wait for their presence to settle.
+        NOT_OWNER: only the assembly's owner may start it.
+        NOT_A_MEMBER: the sender is not a member of an assembly.
+        INVALID_REQUEST: the request did not match the expected shape.
+        INTERNAL_ERROR: unexpected service failure; do not expose internals.
+
+    DetachResult:
+      type: object
+      additionalProperties: false
+      required: [ outcome ]
+      properties:
+        outcome:
+          type: string
+          enum: [ DETACHED, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
+      description: |
+        DETACHED: the membership is released and the seat kept.
+        NOT_A_MEMBER: the sender is not a member of an assembly.
+        INVALID_REQUEST: the request did not match the expected shape.
+        INTERNAL_ERROR: unexpected service failure; do not expose internals.
+
     LobbyUpdated:
       type: object
       additionalProperties: false
@@ -1531,12 +1957,8 @@ components:
       type: object
       additionalProperties: false
       required:
-        - lobbyId
         - initialization
       properties:
-        lobbyId:
-          type: string
-          format: uuid
         initialization:
           $ref: '#/components/schemas/JoinAccepted'
 
@@ -1561,14 +1983,21 @@ components:
     LobbyPlayer:
       type: object
       additionalProperties: false
-      required: [ userId, username, robotSpriteId ]
+      required: [ userId, username, robotDesignId, colorHex, connected ]
       properties:
         userId:
           $ref: '#/components/schemas/UserId'
         username:
           $ref: '#/components/schemas/Username'
-        robotSpriteId:
-          $ref: '#/components/schemas/RobotSpriteId'
+        robotDesignId:
+          $ref: '#/components/schemas/RobotDesignId'
+        colorHex:
+          description: One of the offered colours, held by no other member.
+          type: string
+          pattern: '^#[0-9a-f]{6}$'
+        connected:
+          description: False while the member's seat is held for them after a lost connection.
+          type: boolean
 
     # Membership
     PlayerAssignment:
@@ -1602,6 +2031,8 @@ components:
           $ref: "#/components/schemas/PlayerAssignment"
         decisionGroup:
           $ref: '#/components/schemas/DecisionGroup'
+        damageCounts:
+          $ref: '#/components/schemas/DamageCounts'
         state:
           $ref: "#/components/schemas/PublicGameState"
         hand:
@@ -1669,28 +2100,40 @@ components:
     VoteProposal:
       type: object
       additionalProperties: false
-      required: [ proposalId, action, votesCast, votesRequired ]
+      required: [ proposalId, action, voters, votesRequired ]
       properties:
         proposalId:
           $ref: '#/components/schemas/ProposalId'
         action:
-          type: object
-          additionalProperties: false
-          required: [ kind, targetPlayerId ]
-          properties:
-            kind:
-              type: string
-              enum: [ KICK_DISCONNECTED_PLAYER ]
-            targetPlayerId:
-              $ref: '#/components/schemas/PlayerId'
-        votesCast:
-          type: integer
-          minimum: 0
-          description: Number of currently connected players whose vote in favour is counted.
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [ kind, targetPlayerId ]
+              properties:
+                kind:
+                  type: string
+                  enum: [ KICK_DISCONNECTED_PLAYER ]
+                targetPlayerId:
+                  $ref: '#/components/schemas/PlayerId'
+            - type: object
+              additionalProperties: false
+              required: [ kind ]
+              description: |
+                Release the game, leaving it stored as it stood at the start of the current round. Everything after that boundary is lost. Offered for the whole game.
+              properties:
+                kind:
+                  type: string
+                  enum: [ ADJOURN_GAME ]
+        voters:
+          type: array
+          description: The connected players whose vote in favour currently stands.
+          items:
+            $ref: '#/components/schemas/PlayerId'
         votesRequired:
           type: integer
           minimum: 1
-          description: Two-thirds of the connected players, rounded up. The proposal passes as soon as the current tally meets this threshold.
+          description: |-
+            The tally the proposal passes at: two-thirds of the connected players rounded up for `KICK_DISCONNECTED_PLAYER`, every connected player for `ADJOURN_GAME`.
 
     PlayerState:
       type: object
@@ -1699,8 +2142,10 @@ components:
         - playerId
         - username
         - programSubmitted
+        - upgradeDone
         - connected
         - lastCheckpoint
+        - energy
         - registers
       properties:
         playerId:
@@ -1710,10 +2155,15 @@ components:
         programSubmitted:
           type: boolean
           description: True for a manually submitted or automatically completed program.
+        upgradeDone:
+          type: boolean
+          description: True once the player has sent upgrade.done in the current upgrade phase.
         connected:
           type: boolean
         lastCheckpoint:
           $ref: '#/components/schemas/LastCheckpoint'
+        energy:
+          $ref: '#/components/schemas/Energy'
         registers:
           $ref: '#/components/schemas/PublicRegisters'
       description: >-
@@ -1790,12 +2240,15 @@ components:
         - paused
         - aborted
         - checkpointCount
+        - currentRound
         - winner
       properties:
         serverTime:
           $ref: '#/components/schemas/ServerTime'
         programmingTimer:
           $ref: '#/components/schemas/ProgrammingTimer'
+        rebootDecision:
+          $ref: '#/components/schemas/RebootDecision'
         gameId:
           $ref: "#/components/schemas/GameId"
         board:
@@ -1828,6 +2281,10 @@ components:
             service failure.
         checkpointCount:
           $ref: '#/components/schemas/CheckpointCount'
+        currentRound:
+          type: integer
+          minimum: 1
+          description: The round being played. The stored game stands as it was at the start of it.
         winner:
           description: The winning player, or null while the game runs.
           oneOf:
@@ -1892,7 +2349,10 @@ components:
     EnvironmentStepResolved:
       oneOf:
         - $ref: '#/components/schemas/ConveyorsResolved'
+        - $ref: '#/components/schemas/PushPanelsResolved'
         - $ref: '#/components/schemas/GearsResolved'
+        - $ref: '#/components/schemas/LasersResolved'
+        - $ref: '#/components/schemas/EnergyResolved'
         - $ref: '#/components/schemas/CheckpointsResolved'
 
     ConveyorsResolved:
@@ -1911,6 +2371,38 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RebootEffect'
+        rebootsStaged:
+          const: true
+          description: Reboot animations were sent through game.decisionsChanged.
+
+    PushPanelsResolved:
+      type: object
+      additionalProperties: false
+      description: One simultaneous push after conveyors and before gears.
+      required: [gameId, kind, registerIndex, panels, robots, reboots]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        kind:
+          const: PUSH_PANELS
+        registerIndex:
+          type: integer
+          minimum: 0
+          maximum: 4
+        panels:
+          description: Positions of panels that moved a robot.
+          type: array
+          items:
+            $ref: '#/components/schemas/Coordinate'
+        robots:
+          $ref: '#/components/schemas/EnvironmentRobotPositions'
+        reboots:
+          type: array
+          items:
+            $ref: '#/components/schemas/RebootEffect'
+        rebootsStaged:
+          const: true
+          description: Reboot animations were sent through game.decisionsChanged.
 
     GearsResolved:
       type: object
@@ -1936,6 +2428,95 @@ components:
             $ref: '#/components/schemas/RobotId'
           position:
             $ref: '#/components/schemas/Position'
+
+    LasersResolved:
+      type: object
+      additionalProperties: false
+      required: [gameId, kind, beams]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        kind:
+          enum: [LASERS, ROBOT_LASERS]
+        beams:
+          type: array
+          description: One trace per board emitter in reading order, or one beam per successful robot shot.
+          items:
+            $ref: '#/components/schemas/LaserBeam'
+
+    LaserBeam:
+      type: object
+      additionalProperties: false
+      required: [origin, orientation, strength, cells, end]
+      description: >-
+        A beam leaves its laser's cell and stops at the first robot or the priority
+        antenna in its path, at the first wall on either side of a cell boundary,
+        or at the edge of the board.
+      properties:
+        origin:
+          $ref: '#/components/schemas/Coordinate'
+        orientation:
+          $ref: '#/components/schemas/Orientation'
+        strength:
+          type: integer
+          enum: [1, 2, 3]
+          description: Number of parallel beams the laser fires.
+        cells:
+          type: integer
+          minimum: 0
+          description: Cells the beam crosses beyond the laser's own cell.
+        end:
+          type: string
+          enum: [WALL, EDGE, ROBOT, ANTENNA]
+          description: >-
+            What stops the beam. ROBOT and ANTENNA are hit in the cell the beam
+            reaches; WALL stops it at the edge of the last cell.
+        robotId:
+          $ref: '#/components/schemas/RobotId'
+          description: The robot that is hit. Present only when end is ROBOT.
+
+    EnergyResolved:
+      type: object
+      additionalProperties: false
+      description: >-
+        Robots that ended the register on an energy tile (RoboRally 2016 Game Guide,
+        pages 8 and 13). A robot takes the tile's cube if it is still there, and the
+        tile stays empty for the rest of the game. A robot that ends the fifth register
+        on an empty energy tile takes a cube from the energy bank instead. A robot takes
+        at most one cube per register.
+      required: [gameId, kind, energyCollected]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        kind:
+          const: ENERGY
+        energyCollected:
+          type: array
+          description: One entry per robot that took a cube. Each playerId appears at most once.
+          items:
+            type: object
+            additionalProperties: false
+            required: [ playerId, position, source, energy ]
+            properties:
+              playerId:
+                $ref: '#/components/schemas/PlayerId'
+              position:
+                $ref: '#/components/schemas/Coordinate'
+                description: The energy tile.
+              source:
+                type: string
+                enum: [ TILE, BANK ]
+                description: TILE empties the energy tile; BANK leaves the board unchanged.
+              energy:
+                $ref: '#/components/schemas/Energy'
+
+    Energy:
+      type: integer
+      minimum: 0
+      description: >-
+        Energy cubes in a player's reserve. Every player starts with 5, as the rulebook
+        gives them. Gained from energy tiles and Power Up cards; nothing spends energy
+        until upgrades are implemented.
 
     CheckpointsResolved:
       type: object
@@ -1977,7 +2558,8 @@ components:
       enum:
         - PROGRAMMING
         - EXECUTING
-      description: EXECUTING means domain activation. No lobby/WAITING phase.
+        - UPGRADE
+      description: EXECUTING means domain activation. UPGRADE is the phase between a finished round and the next programming phase. No lobby/WAITING phase.
 
     # Shared types
     UserId:
@@ -1997,10 +2579,10 @@ components:
       type: string
       format: uuid
 
-    RobotSpriteId:
+    RobotDesignId:
       type: string
       minLength: 1
-      description: ID of a robot in the backend-provided robot catalog.
+      description: ID of a design in the robot catalogue served by GET /api/robot-designs.
 
     CardId:
       type: string
@@ -2008,6 +2590,11 @@ components:
 
     ResolvedInstruction:
       type: string
+      enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, POWER_UP]
+
+    RoutineOption:
+      type: string
+      description: A movement or rotation a routine offers for its register.
       enum: [MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN]
 
     DecisionGroup:
@@ -2023,7 +2610,10 @@ components:
           type: array
           minItems: 1
           items:
-            $ref: '#/components/schemas/CardDecision'
+            oneOf:
+              - $ref: '#/components/schemas/CardDecision'
+              - $ref: '#/components/schemas/DamageDecision'
+              - $ref: '#/components/schemas/RebootDecision'
 
     CardDecision:
       type: object
@@ -2045,11 +2635,48 @@ components:
         options:
           type: array
           items:
-            $ref: '#/components/schemas/ResolvedInstruction'
+            $ref: '#/components/schemas/RoutineOption'
+
+    DamageDecision:
+      type: object
+      required: [id, kind, registerIndex, instruction, options]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          const: damage
+        registerIndex:
+          type: integer
+          minimum: 0
+          maximum: 4
+        instruction:
+          $ref: '#/components/schemas/DamageInstruction'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/DamageInstruction'
+
+    DamageCounts:
+      type: object
+      description: Damage cards currently in the draw and discard piles.
+      required: [drawPile, discardPile]
+      properties:
+        drawPile:
+          type: integer
+          minimum: 0
+        discardPile:
+          type: integer
+          minimum: 0
+
+    DamageInstruction:
+      type: string
+      enum: [SPAM, TROJAN_HORSE, WORM, VIRUS]
 
     Instruction:
       type: string
-      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE ]
+      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, POWER_UP, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE, SPAM, TROJAN_HORSE, WORM, VIRUS ]
 
     Card:
       type: object
@@ -2077,12 +2704,34 @@ components:
           type: integer
           minimum: 0
 
+    RebootDecision:
+      type: object
+      required: [id, kind, robotId, registerIndex, orientation, options, fellAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          const: reboot
+        robotId:
+          $ref: '#/components/schemas/RobotId'
+        registerIndex:
+          type: integer
+          minimum: 0
+          maximum: 4
+        orientation:
+          $ref: '#/components/schemas/Orientation'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/Orientation'
+        fellAt:
+          $ref: '#/components/schemas/RebootEffect/properties/fellAt'
+
     RebootEffect:
       type: object
       additionalProperties: false
-      description: >-
-        One robot rebooting during movement. The robot keeps its facing
-        direction.
+      description: One robot rebooting during an instruction.
       required: [ robotId, fellAt, landedAt ]
       properties:
         robotId:
@@ -2090,8 +2739,8 @@ components:
         fellAt:
           type: object
           description: >-
-            The pit the robot entered, or the square just outside the board where
-            it left the board, so x or y can be -1, width or height.
+            The square the robot rebooted from. Its coordinates can be outside
+            the board if the robot drove off an edge.
           required: [ x, y ]
           properties:
             x:
@@ -2102,6 +2751,21 @@ components:
               minimum: -1
         landedAt:
           $ref: "#/components/schemas/Coordinate"
+        cause:
+          type: string
+          enum: [WORM]
+        orientation:
+          $ref: '#/components/schemas/Orientation'
+        clearance:
+          type: object
+          required: [robotId, from, to]
+          properties:
+            robotId:
+              $ref: '#/components/schemas/RobotId'
+            from:
+              $ref: '#/components/schemas/Position'
+            to:
+              $ref: '#/components/schemas/Position'
 
     Position:
       type: object
@@ -2114,14 +2778,14 @@ components:
 
     Robot:
       type: object
-      required: [ robotId, playerId, robotSpriteId, colour, position ]
+      required: [ robotId, playerId, robotDesignId, colour, position ]
       properties:
         robotId:
           $ref: '#/components/schemas/RobotId'
         playerId:
           $ref: '#/components/schemas/PlayerId'
-        robotSpriteId:
-          $ref: '#/components/schemas/RobotSpriteId'
+        robotDesignId:
+          $ref: '#/components/schemas/RobotDesignId'
         colour:
           type: string
           description: Server-assigned colour, fixed for the lifetime of this robot.
@@ -2151,16 +2815,22 @@ components:
           $ref: '#/components/schemas/Coordinate'
         type:
           type: string
-          enum: [ EMPTY, PIT, CONVEYOR, GEAR, REBOOT, START ]
+          enum: [ EMPTY, PIT, CONVEYOR, GEAR, REBOOT, START, LASER, ENERGY, PUSH_PANEL ]
           description: >-
             PIT triggers an immediate server-side reboot on entry during movement,
             discarding the remaining steps of that instruction. Walls can block entry.
             REBOOT is a reboot tile: a robot that falls into a pit or off the board
-            reappears on the free REBOOT tile closest to where it fell. Robots can
-            stand on and move across it like an EMPTY tile.
+            reappears on the nearest empty or clearable REBOOT tile. A blocking
+            robot can move one square along clearanceDirection into a safe, empty space.
+            Robots can stand on and move across it like an EMPTY tile.
             START marks a position where a robot spawns when the game begins; it
             behaves like an EMPTY tile for the rest of the game, and the number of
             START tiles is the map's player capacity.
+            LASER is a wall-mounted laser emitter on an otherwise ordinary tile; it
+            does not affect movement and always carries laserOrientation and
+            laserStrength.
+            ENERGY is an energy tile. Robots stand on and move across it like an
+            EMPTY tile; see EnergyResolved for when a robot takes energy there.
         walls:
           type: array
           uniqueItems: true
@@ -2177,8 +2847,31 @@ components:
           type: string
         direction:
           $ref: '#/components/schemas/Orientation'
+        clearanceDirection:
+          $ref: '#/components/schemas/Orientation'
         rotation:
           enum: [ CLOCKWISE, COUNTERCLOCKWISE ]
+        activeRegisters:
+          description: Printed register numbers on a PUSH_PANEL. Direction gives the push direction.
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+            maximum: 5
+        laserOrientation:
+          $ref: '#/components/schemas/Orientation'
+          description: Firing direction of a LASER tile. Omitted for other tile types.
+        laserStrength:
+          type: integer
+          enum: [ 1, 2, 3 ]
+          description: Number of beams a LASER tile fires. Omitted for other tile types.
+        energyCube:
+          type: boolean
+          description: >-
+            Whether the ENERGY tile still holds its cube. Every energy tile starts
+            with one; once taken, the tile stays empty for the rest of the game.
       allOf:
         - if:
             properties:
@@ -2195,6 +2888,21 @@ components:
                 const: CONVEYOR
           then:
             required: [ sprite, direction ]
+        - if:
+            properties:
+              type:
+                const: REBOOT
+          then:
+            required: [ clearanceDirection ]
+        - if:
+            properties:
+              type:
+                const: ENERGY
+          then:
+            required: [ energyCube ]
+          else:
+            not:
+              required: [ energyCube ]
     Antenna:
       type: object
       additionalProperties: false
@@ -2238,6 +2946,14 @@ components:
           description: Whether any game member remains disconnected after this change.
 
     GameAborted:
+      type: object
+      additionalProperties: false
+      required: [ gameId ]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+
+    GameAdjourned:
       type: object
       additionalProperties: false
       required: [ gameId ]

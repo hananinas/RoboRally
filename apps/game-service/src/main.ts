@@ -1,11 +1,16 @@
 import { createServer } from 'node:http'
 import { parseAppConfig } from '@/config'
-import { createGameSocketServer } from '@/socket/gameServer'
-import { createAuthApp } from '@/auth/httpRoutes'
-import { createSessionStore } from '@/auth/sessionStore'
+import { createSocketGateway } from '@/transport/socketio/socketGateway'
+import { createHttpGateway } from '@/transport/http/httpGateway'
+import { createColorRepository } from '@/infra/ColorRepository'
+import { createRobotDesignRepository } from '@/infra/RobotDesignRepository'
+import { createSessionStore } from '@/application/auth/sessionStore'
 import { createOidcClient } from '@/infra/oidcClient'
 import { openDatabase } from '@/infra/database'
 import { createGameRepository } from '@/infra/GameRepository'
+import { createMapRepository } from '@/infra/MapRepository'
+import { MapCatalog } from '@/infra/MapCatalog'
+import { MembershipRegistry } from '@/application/MembershipRegistry'
 import { logError } from '@/logger'
 
 process.on('uncaughtExceptionMonitor', (error, origin) => {
@@ -17,20 +22,34 @@ const config = parseAppConfig(process.env)
 const oidcClient = await createOidcClient(config.oidc)
 const sessionStore = createSessionStore({ oidcClient, refreshBufferSeconds: config.oidc.refreshBufferSeconds })
 const httpServer = createServer()
-const authApp = createAuthApp({
+const database = openDatabase(config.gameDataDir)
+const mapCatalog = MapCatalog.load(createMapRepository(database))
+const colorRepository = createColorRepository(database)
+const robotDesignRepository = createRobotDesignRepository(database)
+const gameRepository = createGameRepository(database)
+const membershipRegistry = new MembershipRegistry()
+
+httpServer.on('request', createHttpGateway({
   oidcClient,
   sessionStore,
   kratosSettingsUrl: config.kratosSettingsUrl,
   refreshTokenTtlSeconds: config.refreshTokenTtlSeconds,
-})
-httpServer.on('request', (req, res) => {
-  if (req.url?.startsWith('/auth/')) {
-    authApp(req, res)
-  }
-})
+  mapCatalog,
+  colorRepository,
+  robotDesignRepository,
+  gameLibrary: gameRepository,
+  membershipRegistry,
+}))
 
-const database = openDatabase(config.gameDataDir)
-const io = createGameSocketServer(httpServer, sessionStore, createGameRepository(database))
+const io = createSocketGateway({
+  httpServer,
+  sessionStore,
+  membershipRegistry,
+  gameRepository,
+  mapCatalog,
+  colorRepository,
+  robotDesignRepository,
+})
 
 httpServer.listen(config.port, host, () => {
   console.log(`Game Service listening at http://${host}:${config.port}`)

@@ -1,27 +1,26 @@
 import { randomUUID } from 'node:crypto'
 import type { Instruction } from '@robo-rally/game-events'
 import type { Card } from '@/domain/game/Card'
-import { Deck } from '@/domain/game/Deck'
+import { Deck, HAND_SIZE } from '@/domain/game/Deck'
 import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
-import { Game, type PlayerPlacement } from '@/domain/game/Game'
-import { Board, type Antenna } from '@/domain/game/Board'
-import { Player } from '@/domain/game/Player'
-import { Robot, ROBOT_COLOURS } from '@/domain/game/Robot'
-import { Direction, type Position } from '@/domain/game/spatial'
-import { EmptyTile, RebootTile, StartTile, type Tile } from '@/domain/game/Tile'
+import { Game } from '@/domain/game/Game'
+import { cardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
+import { initialGame } from '@/domain/game/initialGame'
+import { Board, type Antenna } from '@/domain/game/board/Board'
+import { Player, STARTING_ENERGY } from '@/domain/game/Player'
+import { Robot } from '@/domain/game/Robot'
+import { Direction, orientationOf, type Position } from '@/domain/game/spatial'
+import { EmptyTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
 
 type RobotOverrides = Partial<{
   id: string
   direction: Direction
-  colour: string
 }>
 
 export function createTestRobot(overrides: RobotOverrides = {}): Robot {
   return new Robot(
     overrides.id ?? randomUUID(),
     overrides.direction ?? Direction.NORTH,
-    overrides.colour ?? ROBOT_COLOURS[0],
-    'tank',
   )
 }
 
@@ -43,38 +42,53 @@ export function instructionsOf(cards: readonly Card[]): readonly Instruction[] {
 
 export function createTestGame(options: {
   board: Board
-  players?: readonly PlayerPlacement[]
-  deck?: readonly Instruction[]
+  players?: readonly PlayerSnapshot[]
   name?: string
 }): Game {
-  return new Game({
-    board: options.board,
-    players: options.players ?? [],
-    deck: options.deck ?? DECK_INSTRUCTIONS,
+  return Game.fromSnapshot({
+    id: randomUUID(),
     name: options.name ?? 'Test game',
+    board: options.board,
+    snapshot: {
+      completedRounds: 0,
+      players: options.players ?? [],
+      energyCubes: options.board.energyTiles.map(({ x, y }) => ({ x, y })),
+    },
   })
 }
 
-export function createTestPlacement(
-  position: Position,
-  overrides: RobotOverrides & Partial<{ deck: Deck }> = {},
-): PlayerPlacement {
-  const robot = createTestRobot(overrides)
-  return { player: createTestPlayer({ robot, deck: overrides.deck }), position }
+// A game seated exactly as production seats one: standard decks on the map's start tiles.
+export function createStandardTestGame(board: Board, playerCount: number, name = 'Test game'): Game {
+  return Game.fromSnapshot({ id: randomUUID(), name, board, snapshot: initialGame(board, playerCount) })
 }
 
-export function addTestPlayer(game: Game, colour?: string): Player {
-  return game.addPlayer('tank', colour)._unsafeUnwrap()
+export function createTestPlayerSnapshot(
+  position: Position,
+  overrides: Partial<{ id: string; direction: Direction; deck: Deck }> = {},
+): PlayerSnapshot {
+  const deck = overrides.deck ?? Deck.fromTemplate(DECK_INSTRUCTIONS)
+  const hand = deck.draw(HAND_SIZE)
+  return {
+    playerId: overrides.id ?? randomUUID(),
+    position: { x: position.x, y: position.y },
+    orientation: orientationOf(overrides.direction ?? Direction.NORTH),
+    lastCheckpoint: 0,
+    energy: STARTING_ENERGY,
+    hand: hand.map(cardSnapshot),
+    deck: deck.snapshot,
+  }
 }
 
 export function createEmptyTileGrid(width: number, height: number): Tile[][] {
   return Array.from({ length: height }, () => Array.from({ length: width }, () => new EmptyTile()))
 }
 
-export function gridWithRebootTiles(tiles: readonly (readonly Tile[])[], ...positions: Position[]): Tile[][] {
+type TestRebootTile = Position & { clearanceDirection?: Direction }
+
+export function gridWithRebootTiles(tiles: readonly (readonly Tile[])[], ...positions: TestRebootTile[]): Tile[][] {
   const grid = tiles.map((row) => [...row])
-  for (const { x, y } of positions) {
-    grid[y][x] = new RebootTile(grid[y][x].walls)
+  for (const { x, y, clearanceDirection } of positions) {
+    grid[y][x] = new RebootTile(grid[y][x].walls, clearanceDirection)
   }
   return grid
 }
@@ -90,7 +104,7 @@ export function gridWithStartTiles(tiles: readonly (readonly Tile[])[], ...posit
 export function createTestBoard(
   tiles: readonly (readonly Tile[])[],
   antenna: Antenna,
-  rebootTiles: Position | readonly Position[],
+  rebootTiles: TestRebootTile | readonly TestRebootTile[],
   startTiles: readonly Position[] = [],
 ): Board {
   const reboots = [rebootTiles].flat()

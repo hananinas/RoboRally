@@ -1,0 +1,31 @@
+%%{init: {'sequence': {'noteMargin': 20}}}%%
+sequenceDiagram
+    participant A as Player A
+    participant S as Game Service
+    participant Public as game:{gameId}:public
+    participant B as Player B
+
+    Note over A: Connection lost
+    S->>Public: game.playerConnectionChanged {connected: false, paused: true}
+    Public-->>B: game.playerConnectionChanged
+    S->>Public: game.votesChanged — a proposal to remove A
+    Public-->>B: game.votesChanged
+
+    alt A reconnects
+        A->>S: membership.get {}
+        S-->>A: Acknowledgement: IN_GAME {initialization, user}
+        S->>Public: game.playerConnectionChanged {connected: true, paused: false}
+        Public-->>B: game.playerConnectionChanged
+        S->>Public: game.votesChanged — proposal closed
+        Public-->>B: game.votesChanged
+    else The others vote A out
+        B->>S: game.vote {proposalId}
+        S-->>B: Acknowledgement: ACCEPTED
+        Note over S: Two thirds of the connected<br/>players are in favour
+        S->>Public: game.playerLeft {playerId: A}
+        Public-->>B: game.playerLeft
+        S->>Public: game.votesChanged — proposal closed
+        Public-->>B: game.votesChanged
+    end
+
+    Note over B: Play resumes

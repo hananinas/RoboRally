@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Card, Direction, EmptyTile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
 import { Integer } from '@/numbers'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
 function createGame(starts = [{ x: 0, y: 1, direction: Direction.EAST }]) {
   const tiles = createEmptyTileGrid(5, 3)
@@ -19,11 +19,10 @@ function createGame(starts = [{ x: 0, y: 1, direction: Direction.EAST }]) {
     right: new Card('right', 'TURN_RIGHT'),
     uturn: new Card('uturn', 'U_TURN'),
   }
-  const placements = starts.map(({ x, y, direction }) =>
-    createTestPlacement({ x: Integer(x), y: Integer(y) }, { direction, deck: new Deck(Object.values(cards)) }))
-  const players = placements.map(({ player }) => player)
-  const game = createTestGame({ board, players: placements, deck: instructionsOf(Object.values(cards)) })
-  return { board, players, cards, game }
+  const snapshots = starts.map(({ x, y, direction }) =>
+    createTestPlayerSnapshot({ x: Integer(x), y: Integer(y) }, { direction, deck: new Deck(Object.values(cards)) }))
+  const game = createTestGame({ board, players: snapshots })
+  return { board, players: game.players, cards, game }
 }
 
 describe('checkpoint activation', () => {
@@ -69,6 +68,7 @@ describe('checkpoint activation', () => {
     expect(game.lastActivePhase).toBe('activation')
     expect(game.currentRegister).toBe(1)
     expect(player.registers.slots).toEqual(program)
+    expect(game.snapshot.players[0].deck.discardPile).toEqual(expect.arrayContaining(program))
     expect(game.submitProgram(player.id, program.map((card) => card.id))._unsafeUnwrapErr()).toBe('GAME_FINISHED')
   })
 
@@ -104,7 +104,7 @@ describe('checkpoint activation', () => {
     expect(game.currentRegister).toBe(4)
     expect(game.hasSubmittedProgram(player.id)).toBe(false)
     expect(player.registers.slots).toEqual(program)
-    expect(game.registerViewsFor(player)).toEqual([
+    expect(game.registerViewsFor(player.id)).toEqual([
       ...program.slice(0, 4).map((card) => ({ kind: 'revealed', instruction: card.instruction })),
       { kind: 'hidden' },
     ])
@@ -116,7 +116,7 @@ describe('checkpoint activation', () => {
       aborted: game.aborted,
       winner: game.winner,
       players: game.players,
-      views: game.registerViewsFor(player),
+      views: game.registerViewsFor(player.id),
       registers: player.registers.slots,
       hand: player.hand,
       submitted: game.hasSubmittedProgram(player.id),

@@ -1,11 +1,13 @@
-import { resolveRobotAction } from '../../activationTestHelper.js'
+import { randomUUID } from 'node:crypto'
+import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card } from '@/domain/game/Card'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
-import { DECK_INSTRUCTIONS, Direction, EmptyTile, createGame } from '@/domain/game/index'
+import { DECK_INSTRUCTIONS, Direction, EmptyTile, Game, createBoard, initialGame } from '@/domain/game/index'
+import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 import { Integer } from '@/numbers'
-import { addTestPlayer, createTestBoard, createTestGame, createTestPlayer, createTestRobot, instructionsOf } from '../../fixtures.ts'
+import { createTestBoard, createTestGame, createTestPlayerSnapshot, instructionsOf } from '../../fixtures.ts'
 
 function counts(instructions: readonly Instruction[]): Record<string, number> {
   const result: Record<string, number> = {}
@@ -17,7 +19,7 @@ describe('deck composition', () => {
   it('matches the RoboRally 2017 composition', () => {
     expect(counts(DECK_INSTRUCTIONS)).toEqual({
       MOVE_1: 4, MOVE_2: 3, MOVE_3: 1, BACK_UP: 1,
-      TURN_RIGHT: 4, TURN_LEFT: 4, U_TURN: 1, AGAIN: 1,
+      TURN_RIGHT: 4, TURN_LEFT: 4, U_TURN: 1, AGAIN: 1, POWER_UP: 1,
       REPEAT_ROUTINE: 1,
       SANDBOX_ROUTINE: 1,
       SPEED_ROUTINE: 1,
@@ -66,24 +68,13 @@ describe('Deck', () => {
   })
 })
 
-describe('Deck.remove', () => {
-  it('removes a card from either pile', () => {
-    const cards = ['a', 'b'].map((id) => new Card(id, 'MOVE_1'))
-    const deck = new Deck(cards)
-    deck.discard(deck.draw(1))
-
-    expect(deck.remove('b')?.id).toBe('b')
-    expect(deck.remove('a')?.id).toBe('a')
-    expect(deck.remove('a')).toBeUndefined()
-    expect(deck.snapshot).toEqual({ drawPile: [], discardPile: [] })
-  })
-})
 
 describe('Game card cycle', () => {
   it('gives each player a private hand of nine and cycles cards through the discard pile', () => {
-    const game = createGame('empty-map', 'Test game')
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, 'blue')
+    const board = createBoard(EMPTY_MAP_LAYOUT)
+    const game = Game.fromSnapshot({ id: randomUUID(), name: 'Test game', board, snapshot: initialGame(board, 2) })
+    const first = game.players[0]!
+    const second = game.players[1]!
     expect(first.hand).toHaveLength(HAND_SIZE)
     const firstIds = new Set(first.hand.map((card) => card.id))
     expect(second.hand.some((card) => firstIds.has(card.id))).toBe(false)
@@ -97,6 +88,9 @@ describe('Game card cycle', () => {
     expect(game.lastActivePhase).toBe('activation')
     for (let i = 0; i < 10; i++) resolveRobotAction(game)
 
+    expect(game.lastActivePhase).toBe('upgrade')
+    expect(first.hand).toEqual([])
+    completeUpgrade(game)
     expect(game.lastActivePhase).toBe('programming')
     expect(first.hand).toHaveLength(HAND_SIZE)
     // 19-card deck: 9 drawn, 10 left, so the next hand has no overlap with the previous one.
@@ -106,18 +100,25 @@ describe('Game card cycle', () => {
 })
 
 describe('Again card', () => {
-  function run(instructions: Instruction[]) {
+  function setup(instructions: Instruction[]) {
     const board = createTestBoard(
       [Array.from({ length: 9 }, () => new EmptyTile())],
       { x: Integer(8), y: Integer(0), angle: 0 },
       { x: Integer(0), y: Integer(0) },
       [{ x: Integer(4), y: Integer(0) }],
     )
-    const robot = createTestRobot({ direction: Direction.EAST })
     const cards = instructions.map((instruction, index) => new Card(`card-${index}`, instruction))
-    const player = createTestPlayer({ robot, deck: new Deck(cards) })
     const position = { x: Integer(0), y: Integer(0) }
-    const game = createTestGame({ board, players: [{ player, position }], deck: instructionsOf(cards) })
+    const game = createTestGame({
+      board,
+      players: [createTestPlayerSnapshot(position, { direction: Direction.EAST, deck: new Deck(cards) })],
+    })
+    const player = game.players[0]!
+    return { game, player, cards }
+  }
+
+  function run(instructions: Instruction[]) {
+    const { game, player, cards } = setup(instructions)
     game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
     const results = cards.map(() => resolveRobotAction(game))
     return results.map(({ action }) => action)
@@ -138,7 +139,12 @@ describe('Again card', () => {
     ])
   })
 
-  it('does nothing in the first register', () => {
-    expect(run(['AGAIN', 'MOVE_1', 'AGAIN', 'AGAIN', 'AGAIN']).map((a) => a.position.x)).toEqual([0, 1, 2, 3, 4])
+  it('rejects Again in register one and fills a timed-out program with a legal starter', () => {
+    const { game, player, cards } = setup(['AGAIN', 'MOVE_1', 'AGAIN', 'AGAIN', 'AGAIN'])
+    const ids = cards.map(({ id }) => id)
+    expect(game.submitProgram(player.id, ids)._unsafeUnwrapErr()).toBe('INVALID_PROGRAM')
+    expect(game.updateRegisters(player.id, [ids[0], null, null, null, null])._unsafeUnwrapErr()).toBe('INVALID_PROGRAM')
+    game.updateRegisters(player.id, [null, ...ids.slice(1)])._unsafeUnwrap()
+    expect(game.completePrograms()._unsafeUnwrap()[0].cards[0].instruction).toBe('MOVE_1')
   })
 })

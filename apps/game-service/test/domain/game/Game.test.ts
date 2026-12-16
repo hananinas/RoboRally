@@ -1,8 +1,8 @@
 import { resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
-import { Card, Deck, Direction, EmptyTile, PitTile, type Position } from '@/domain/game/index'
+import { Card, Deck, Direction, EmptyTile, PitTile } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import { addTestPlayer, createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
 const emptyViews = Array.from({ length: 5 }, () => ({ kind: 'empty' }))
 
@@ -16,11 +16,10 @@ function createGame() {
     new Card('move-3', 'MOVE_1'),
     new Card('left-3', 'TURN_LEFT'),
   ]
-  const placement = createTestPlacement({ x: Integer(0), y: Integer(0) }, { direction: Direction.EAST, deck: new Deck(deck) })
-  const { player } = placement
-  const robot = player.robot
-  const game = createTestGame({ board, players: [placement], deck: instructionsOf(deck) })
-  return { board, robot, player, deck, game }
+  const placement = createTestPlayerSnapshot({ x: Integer(0), y: Integer(0) }, { direction: Direction.EAST, deck: new Deck(deck) })
+  const game = createTestGame({ board, players: [placement] })
+  const player = game.players[0]!
+  return { board, robot: player.robot, player, deck, game }
 }
 
 describe('Game programming', () => {
@@ -33,9 +32,9 @@ describe('Game programming', () => {
       new Card('right', 'TURN_RIGHT'),
       new Card('u-turn', 'U_TURN'),
     ]
-    const placement = createTestPlacement({ x: Integer(5), y: Integer(5) }, { direction: Direction.EAST, deck: new Deck(deck) })
-    const { player } = placement
-    const game = createTestGame({ board, players: [placement], deck: instructionsOf(deck) })
+    const placement = createTestPlayerSnapshot({ x: Integer(5), y: Integer(5) }, { direction: Direction.EAST, deck: new Deck(deck) })
+    const game = createTestGame({ board, players: [placement] })
+    const player = game.players[0]!
     game.submitProgram(player.id, deck.map((card) => card.id))
 
     const actions = Array.from({ length: 5 }, () => resolveRobotAction(game))
@@ -50,8 +49,8 @@ describe('Game programming', () => {
       { registerIndex: 3, position: { x: 9, y: 5 }, direction: Direction.SOUTH },
       { registerIndex: 4, position: { x: 9, y: 5 }, direction: Direction.NORTH },
     ])
-    expect(game.registerViewsFor(player)).toEqual(emptyViews)
-    expect(game.lastActivePhase).toBe('programming')
+    expect(game.registerViewsFor(player.id)).toEqual(emptyViews)
+    expect(game.lastActivePhase).toBe('upgrade')
   })
 
   it('starts in programming and deals its card supply to the player', () => {
@@ -67,30 +66,6 @@ describe('Game programming', () => {
 
     deck.pop()
     expect(player.hand).toHaveLength(6)
-  })
-
-  it('resets existing register state for every player at the initial deal', () => {
-    const board = createTestBoard(createEmptyTileGrid(2, 2), { x: Integer(1), y: Integer(1), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(1) }, [{ x: Integer(0), y: Integer(0) }, { x: Integer(1), y: Integer(0) }])
-    const deck = Array.from({ length: 5 }, (_, index) => new Card(`left-${index}`, 'TURN_LEFT'))
-    const placements = [0, 1].map((index) => {
-      const placement = createTestPlacement({ x: Integer(index), y: Integer(0) }, {
-        id: `player-${index}`, direction: Direction.EAST, deck: new Deck(deck),
-      })
-      const { player } = placement
-      if (index === 0) player.drawHand()
-      player.updateRegisters([deck[0], deck[1], deck[2], deck[3], deck[4]])
-      return placement
-    })
-    const players = placements.map(({ player }) => player)
-
-    const game = createTestGame({ board, players: placements, deck: instructionsOf(deck) })
-
-    for (const player of players) {
-      expect(player.registers.slots).toEqual([null, null, null, null, null])
-      expect(game.registerViewsFor(player)).toEqual(emptyViews)
-      expect(player.hand).toHaveLength(deck.length)
-      expect(player.hand).toEqual(expect.arrayContaining(deck))
-    }
   })
 
   it('preserves the selected order and enters activation after a valid submission', () => {
@@ -121,18 +96,16 @@ describe('Game programming', () => {
     expect(game.lastActivePhase).toBe('activation')
   })
 
-  it('accepts an empty roster but requires unique players and at least five distinct cards', () => {
+  it('accepts an empty roster but requires unique players', () => {
     const { deck } = createGame()
     const start = { x: Integer(0), y: Integer(0) }
     const freshBoard = () => createTestBoard(
       createEmptyTileGrid(2, 2), { x: Integer(1), y: Integer(1), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(1) }, [start],
     )
-    const placement = createTestPlacement(start, { direction: Direction.EAST, deck: new Deck(deck) })
+    const placement = createTestPlayerSnapshot(start, { direction: Direction.EAST, deck: new Deck(deck) })
 
-    const composition = instructionsOf(deck)
-    expect(createTestGame({ board: freshBoard(), players: [], deck: composition }).players).toEqual([])
-    expect(() => createTestGame({ board: freshBoard(), players: [placement, placement], deck: composition })).toThrow(RangeError)
-    expect(() => createTestGame({ board: freshBoard(), players: [placement], deck: composition.slice(0, 4) })).toThrow(RangeError)
+    expect(createTestGame({ board: freshBoard(), players: [] }).players).toEqual([])
+    expect(() => createTestGame({ board: freshBoard(), players: [placement, placement] })).toThrow(RangeError)
   })
 
   it('starts unpaused and toggles via pause/resume', () => {
@@ -179,104 +152,34 @@ describe('Game programming', () => {
   })
 })
 
-describe('Game.addPlayer', () => {
-  function createEmptyGame(width = 3, startTiles: Position[] = [{ x: Integer(1), y: Integer(0) }, { x: Integer(0), y: Integer(0) }]) {
-    const board = createTestBoard(createEmptyTileGrid(width, 2), { x: Integer(width - 1), y: Integer(0), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(1) }, startTiles)
-    const deck = [
-      new Card('move-1', 'MOVE_1'),
-      new Card('left-1', 'TURN_LEFT'),
-      new Card('move-2', 'MOVE_1'),
-      new Card('left-2', 'TURN_LEFT'),
-      new Card('move-3', 'MOVE_1'),
-    ]
-    return { board, deck, game: createTestGame({ board, players: [], deck: instructionsOf(deck) }) }
-  }
-
-  it('creates and places a player with a private hand drawn from the deck', () => {
-    const { deck, game } = createEmptyGame()
-
-    const result = game.addPlayer('tank', 'red')
-
-    expect(result.isOk()).toBe(true)
-    const player = result._unsafeUnwrap()
-    expect(game.players).toEqual([player])
-    expect(player.robot.direction).toBe(Direction.NORTH)
-    expect(game.getRobotPosition(player.robot.id)).toEqual({ x: 1, y: 0 })
-    expect(player.hand).toHaveLength(deck.length)
-    expect(player.hand.map((card) => card.instruction).sort()).toEqual(deck.map((card) => card.instruction).sort())
-    expect(player.hand.map((card) => card.id)).not.toEqual(deck.map((card) => card.id))
-  })
-
-  it('gives each added player a hand with distinct card IDs', () => {
-    const { game } = createEmptyGame()
-
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, 'blue')
-
-    expect(second.hand.every((card) => !first.hand.some((other) => other.id === card.id))).toBe(true)
-  })
-
-  it('rejects adding a player when no spawn tile is free', () => {
-    const { game } = createEmptyGame(2, [{ x: Integer(0), y: Integer(0) }])
-    addTestPlayer(game, 'red')
-
-    const result = game.addPlayer('tank', 'blue')
-
-    expect(result.isErr()).toBe(true)
-    expect(result._unsafeUnwrapErr()).toBe('NO_SPAWN_AVAILABLE')
-  })
-
-  it('spawns players at successive declared start tiles and reports exhaustion once they are all occupied', () => {
-    const { deck } = createGame()
-    const board = createTestBoard(createEmptyTileGrid(3, 2), {
-      x: Integer(1), y: Integer(0), angle: 0,
-    }, { x: Integer(0), y: Integer(1) }, [{ x: Integer(2), y: Integer(0) }, { x: Integer(0), y: Integer(0) }])
-    const game = createTestGame({ board, players: [], deck: instructionsOf(deck) })
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, 'blue')
-
-    expect(game.getRobotPosition(first.robot.id)).toEqual({ x: 2, y: 0 })
-    expect(game.getRobotPosition(second.robot.id)).toEqual({ x: 0, y: 0 })
-    expect(game.addPlayer('tank', 'green')._unsafeUnwrapErr()).toBe('NO_SPAWN_AVAILABLE')
-    expect(game.players).toEqual([first, second])
-  })
-
+describe('Game construction', () => {
   it('stores the given name', () => {
-    const { deck } = createGame()
     const named = createTestGame({
       board: createTestBoard(createEmptyTileGrid(2, 1), { x: Integer(0), y: Integer(0), angle: Math.PI / 2 }, { x: Integer(1), y: Integer(0) }),
       players: [],
-      deck: instructionsOf(deck),
       name: 'Shared game',
     })
     expect(named.name).toBe('Shared game')
   })
 })
 
-describe('Game roster validation and spawn skipping', () => {
+describe('Game roster validation', () => {
   it('rejects a roster whose robot starts on a pit', () => {
     const { deck } = createGame()
     const board = createTestBoard([[new EmptyTile(), new PitTile(), new EmptyTile()]], { x: Integer(2), y: Integer(0), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(0) })
     const pit = { x: Integer(1), y: Integer(0) }
-    const placement = createTestPlacement(pit, { direction: Direction.EAST, deck: new Deck(deck) })
+    const placement = createTestPlayerSnapshot(pit, { direction: Direction.EAST, deck: new Deck(deck) })
 
-    expect(() => createTestGame({ board, players: [placement], deck: instructionsOf(deck) }))
+    expect(() => createTestGame({ board, players: [placement] }))
       .toThrow('Robots cannot be placed on pits')
   })
 
-  it('reports no safe spawn once the only declared start tile is occupied', () => {
-    const { deck } = createGame()
-    const board = createTestBoard([
-      [new EmptyTile(), new PitTile(), new EmptyTile()],
-      [new EmptyTile(), new EmptyTile(), new EmptyTile()],
-    ], { x: Integer(2), y: Integer(0), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(1) }, [{ x: Integer(0), y: Integer(0) }])
-    const game = createTestGame({ board, players: [], deck: instructionsOf(deck) })
-    const first = addTestPlayer(game, 'red')
+  it('rejects a roster holding fewer cards than a program needs', () => {
+    const board = createTestBoard(createEmptyTileGrid(2, 2), { x: Integer(1), y: Integer(1), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(1) }, [{ x: Integer(0), y: Integer(0) }])
+    const short = createTestPlayerSnapshot({ x: Integer(0), y: Integer(0) }, {
+      deck: new Deck([new Card('only', 'MOVE_1')]),
+    })
 
-    expect(game.getRobotPosition(first.robot.id)).toEqual({ x: 0, y: 0 })
-    expect(first.hand).toHaveLength(deck.length)
-    expect(first.hand.map((card) => card.instruction).sort()).toEqual(deck.map((card) => card.instruction).sort())
-    expect(game.addPlayer('tank', 'blue')._unsafeUnwrapErr()).toBe('NO_SPAWN_AVAILABLE')
-    expect(game.players).toEqual([first])
+    expect(() => createTestGame({ board, players: [short] })).toThrow(RangeError)
   })
 })

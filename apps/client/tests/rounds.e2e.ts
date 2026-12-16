@@ -1,7 +1,14 @@
+import { fileURLToPath } from 'node:url'
 import { expect, test } from './real-game-fixture.ts'
 import { browse, createLobby } from './browserClient.ts'
 
-test.use({ reducedMotion: 'reduce' })
+test.use({
+  reducedMotion: 'reduce',
+  gameServiceArgs: [
+    '--experimental-test-module-mocks',
+    fileURLToPath(new URL('./laser-server.mjs', import.meta.url)),
+  ],
+})
 
 test('plays every register of two consecutive programs through the real Game Service', async ({ page }) => {
   await page.clock.install()
@@ -29,6 +36,8 @@ test('plays every register of two consecutive programs through the real Game Ser
   const hand = page.getByRole('region', { name: 'Programming hand' }).getByRole('button')
   const registered = page.getByRole('button', { name: /remove from register/ })
   const done = page.getByRole('button', { name: 'Done', exact: true })
+  const beams = page.locator('[data-board-laser-beam]')
+  await expect(beams).toHaveCount(0)
   await expect(hand).toHaveCount(9)
   for (const card of await hand.all()) await expect(card).toBeEnabled()
   await expect(page.getByRole('status')).toHaveText('Programming')
@@ -60,11 +69,24 @@ test('plays every register of two consecutive programs through the real Game Ser
         for (const card of await hand.all()) await expect(card).toBeDisabled()
         for (const card of await registered.all()) await expect(card).toBeDisabled()
         await expect(page.locator('.register[data-active]')).toContainText(String(index + 1))
+        await expect(beams).toHaveCount(0)
+        await page.clock.runFor(200)
+        // The register's lasers show only in their own slot, after the action.
+        await expect(beams).not.toHaveCount(0)
         await page.clock.runFor(200)
       })
     }
 
+    // The upgrade phase replaces the hand and registers until the player is done.
+    await expect(page.getByRole('status')).toHaveText('Press Done to continue')
+    await expect(page.getByRole('heading', { name: 'Upgrade phase', exact: true })).toBeVisible()
+    await expect(registered).toHaveCount(0)
+    await expect(hand).toHaveCount(0)
+    await expect(done).toBeEnabled()
+    await done.click()
+
     await expect(page.getByRole('status')).toHaveText('Programming')
+    await expect(page.getByRole('heading', { name: 'Upgrade phase', exact: true })).toHaveCount(0)
     await expect(registered).toHaveCount(0)
     await expect(hand).toHaveCount(9)
     for (const card of await hand.all()) await expect(card).toBeEnabled()

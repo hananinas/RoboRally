@@ -1,32 +1,28 @@
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type { ClientToServerEvents, GameInitialization, LobbyState, ServerToClientEvents } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import * as GameFactory from '@/domain/game/GameFactory'
-import { boardMaps } from '@/domain/game/boardMaps'
-import type { BoardMapName } from '@/domain/game/boardMaps'
-import { findRobotDefinition, robotCatalog } from '@/domain/game/robotCatalog'
-import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
-import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
+import * as InitialGame from '@/domain/game/initialGame'
+import * as gamePresenter from '@/transport/socketio/presenters/gamePresenter'
+import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
+import type { SocketGateway } from '@/transport/socketio/socketGateway'
+import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
+import { withAddableMaps, type FakeMapCatalog } from './mapCatalogTestHelper.ts'
+import type { SessionStore } from '@/application/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
 describe('lobby lifecycle over Socket.IO', () => {
-  let server: GameSocketServer
+  let server: SocketGateway
   let sessionStore: SessionStore
   let url: string
   let clients: Client[]
-  let createGame: MockInstance<typeof GameFactory.createGame>
+  let maps: FakeMapCatalog
+  let createGame: MockInstance<typeof InitialGame.initialGame>
   beforeEach(async () => {
     clients = []
-    createGame = vi.spyOn(GameFactory, 'createGame')
-    const http = createServer()
-    sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository())
-    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
-    url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
+    createGame = vi.spyOn(InitialGame, 'initialGame')
+    maps = withAddableMaps()
+    ;({ server, sessionStore, url } = await startTestSocketServer({ mapCatalog: maps.catalog }))
   })
   afterEach(async () => {
     for (const client of clients) client.disconnect()
@@ -44,8 +40,8 @@ describe('lobby lifecycle over Socket.IO', () => {
     await connected
     return client
   }
-  async function create(client: Client, mapName: BoardMapName = 'test-map'): Promise<LobbyState> {
-    const result = await client.emitWithAck('lobby.create', { mapName })
+  async function create(client: Client, mapId: string = TEST_MAP_ID): Promise<LobbyState> {
+    const result = await client.emitWithAck('lobby.create', { mapId })
     if (result.outcome !== 'LOBBY_JOINED') throw new Error(result.outcome)
     return result.lobby
   }
@@ -72,46 +68,42 @@ describe('lobby lifecycle over Socket.IO', () => {
     const client = await connect('Bence')
     const raw = client.emitWithAck.bind(client) as (event: string, payload: unknown) => Promise<unknown>
     expect(await raw('lobby.create', { unexpected: 'Custom' })).toEqual({ outcome: 'INVALID_REQUEST' })
-    expect(await raw('lobby.create', { mapName: 'not-a-map' })).toEqual({ outcome: 'INVALID_REQUEST' })
+    expect(await raw('lobby.create', { mapId: 'not-a-uuid' })).toEqual({ outcome: 'INVALID_REQUEST' })
+    expect(await raw('lobby.create', { mapId: '00000000-0000-4000-8000-000000000000' }))
+      .toEqual({ outcome: 'INVALID_REQUEST' })
     expect(await raw('lobby.create', { name: '   ' })).toEqual({ outcome: 'INVALID_REQUEST' })
     expect(await raw('lobby.create', { name: 'x'.repeat(51) })).toEqual({ outcome: 'INVALID_REQUEST' })
     expect(await raw('lobby.join', { lobbyId: 'invalid' })).toEqual({ outcome: 'INVALID_REQUEST' })
     const listed = await client.emitWithAck('lobby.list', {})
     if (listed.outcome !== 'LOBBIES_FOUND') throw new Error(listed.outcome)
     expect(listed.lobbies).toEqual([])
-    expect(listed.maps).toEqual(Object.entries(boardMaps).map(([mapName, map]) => ({
-      mapName, name: map.name, icon: map.icon,
-    })))
-    expect(listed.robots).toEqual(robotCatalog)
-    expect(new Set(listed.robots.map((robot) => robot.id)).size).toBe(listed.robots.length)
     expect(createGame).not.toHaveBeenCalled()
-    expect(server.sockets.sockets.get(client.id!)!.rooms).toEqual(new Set([client.id]))
+    expect(sessionRooms(server.sockets.sockets.get(client.id!)!)).toEqual(new Set([client.id]))
   })
   it('creates only a waiting room, accepts duplicate creates/joins, and restricts the owning connection', async () => {
     const owner = await connect('Owner')
     const lobby = await create(owner)
     expect(lobby.name).toMatch(/^Lobby /)
-    expect(lobby.mapName).toBe('test-map')
+    expect(lobby.mapId).toBe(TEST_MAP_ID)
     expect(await create(owner)).toEqual(lobby)
-    expect(server.sockets.sockets.get(owner.id!)!.rooms).toEqual(new Set([owner.id, `lobby:${lobby.lobbyId}`]))
+    expect(sessionRooms(server.sockets.sockets.get(owner.id!)!)).toEqual(new Set([owner.id, `lobby:${lobby.lobbyId}`]))
     expect(await owner.emitWithAck('lobby.join', { lobbyId: lobby.lobbyId })).toEqual({ outcome: 'LOBBY_JOINED', lobby })
     const duplicate = await connect('Owner')
-    expect(await duplicate.emitWithAck('lobby.create', { mapName: 'test-map' })).toEqual({ outcome: 'ALREADY_HAS_MEMBERSHIP' })
+    expect(await duplicate.emitWithAck('lobby.create', { mapId: TEST_MAP_ID })).toEqual({ outcome: 'ALREADY_HAS_MEMBERSHIP' })
     expect(await duplicate.emitWithAck('lobby.join', { lobbyId: lobby.lobbyId })).toEqual({ outcome: 'ALREADY_HAS_MEMBERSHIP' })
     expect(await duplicate.emitWithAck('lobby.start', {})).toEqual({ outcome: 'NOT_A_MEMBER' })
     expect(createGame).not.toHaveBeenCalled()
   })
   it('uses the creator-provided lobby name', async () => {
     const owner = await connect('Owner')
-    const result = await owner.emitWithAck('lobby.create', { mapName: 'empty-map', name: 'Friday Night' })
+    const result = await owner.emitWithAck('lobby.create', { mapId: EMPTY_MAP_ID, name: 'Friday Night' })
     if (result.outcome !== 'LOBBY_JOINED') throw new Error(result.outcome)
     expect(result.lobby.name).toBe('Friday Night')
-    expect(result.lobby.mapName).toBe('empty-map')
-    expect(result.lobby.mapDisplayName).toBe(boardMaps['empty-map'].name)
+    expect(result.lobby.mapId).toBe(EMPTY_MAP_ID)
   })
   it('stores the lobby name trimmed, within the length limit', async () => {
     const owner = await connect('Padder')
-    const result = await owner.emitWithAck('lobby.create', { mapName: 'empty-map', name: `  ${'x'.repeat(50)}  ` })
+    const result = await owner.emitWithAck('lobby.create', { mapId: EMPTY_MAP_ID, name: `  ${'x'.repeat(50)}  ` })
     if (result.outcome !== 'LOBBY_JOINED') throw new Error(result.outcome)
     expect(result.lobby.name).toBe('x'.repeat(50))
   })
@@ -123,7 +115,7 @@ describe('lobby lifecycle over Socket.IO', () => {
 
     const updated = new Promise<LobbyState>((resolve) => {
       const receiveUpdate = ({ lobby: state }: { lobby: LobbyState }) => {
-        if (state.players.some((player) => player.robotSpriteId === 'fork-clamp')) {
+        if (state.players.some((player) => player.robotDesignId === 'tank')) {
           owner.off('lobby.updated', receiveUpdate)
           resolve(state)
         }
@@ -132,11 +124,10 @@ describe('lobby lifecycle over Socket.IO', () => {
     })
     const senderUpdates = vi.fn()
     other.on('lobby.updated', senderUpdates)
-    expect(findRobotDefinition('fork-clamp')).toBeDefined()
-    const result = await other.emitWithAck('lobby.selectRobot', { robotSpriteId: 'fork-clamp' })
+    const result = await other.emitWithAck('lobby.selectRobot', { robotDesignId: 'tank' })
     expect(result).toMatchObject({ outcome: 'ROBOT_SELECTED', lobby: { players: [
-      { userId: lobby.ownerUserId, robotSpriteId: 'tank' },
-      { userId: expect.any(String), robotSpriteId: 'fork-clamp' },
+      { userId: lobby.ownerUserId, robotDesignId: 'fork-clamp' },
+      { userId: expect.any(String), robotDesignId: 'tank' },
     ] } })
     if (result.outcome !== 'ROBOT_SELECTED') throw new Error(result.outcome)
     expect(await updated).toEqual(result.lobby)
@@ -145,24 +136,32 @@ describe('lobby lifecycle over Socket.IO', () => {
     other.off('lobby.updated', senderUpdates)
     expect(await other.emitWithAck('membership.get', {})).toMatchObject({
       outcome: 'IN_LOBBY',
-      lobby: { players: [{ robotSpriteId: 'tank' }, { robotSpriteId: 'fork-clamp' }] },
+      lobby: { players: [{ robotDesignId: 'fork-clamp' }, { robotDesignId: 'tank' }] },
+    })
+
+    const raw = other.emitWithAck.bind(other) as (event: string, payload: unknown) => Promise<unknown>
+    expect(await raw('lobby.selectRobot', { robotDesignId: 'unknown-robot' })).toEqual({ outcome: 'INVALID_REQUEST' })
+    expect(await raw('lobby.selectRobot', { robotDesignId: 'scrapped' })).toEqual({ outcome: 'INVALID_REQUEST' })
+    expect(await raw('lobby.selectRobot', { robotDesignId: 'fork-clamp', extra: true })).toEqual({ outcome: 'INVALID_REQUEST' })
+    expect(await other.emitWithAck('membership.get', {})).toMatchObject({
+      outcome: 'IN_LOBBY',
+      lobby: { players: [{ robotDesignId: 'fork-clamp' }, { robotDesignId: 'tank' }] },
     })
 
     const ownerStarted = started(owner)
     const otherStarted = started(other)
     expect(await owner.emitWithAck('lobby.start', {})).toMatchObject({ outcome: 'STARTED' })
     const [ownerGame, otherGame] = await Promise.all([ownerStarted, otherStarted])
-    expect(ownerGame.state.robots.find(({ robotId }) => robotId === ownerGame.assignment.robotId)?.robotSpriteId).toBe('tank')
-    expect(otherGame.state.robots.find(({ robotId }) => robotId === otherGame.assignment.robotId)?.robotSpriteId).toBe('fork-clamp')
+    expect(ownerGame.state.robots.find(({ robotId }) => robotId === ownerGame.assignment.robotId)?.robotDesignId).toBe('fork-clamp')
+    expect(otherGame.state.robots.find(({ robotId }) => robotId === otherGame.assignment.robotId)?.robotDesignId).toBe('tank')
 
-    const raw = other.emitWithAck.bind(other) as (event: string, payload: unknown) => Promise<unknown>
-    expect(await raw('lobby.selectRobot', { robotSpriteId: 'unknown-robot' })).toEqual({ outcome: 'INVALID_REQUEST' })
+    expect(await raw('lobby.selectRobot', { robotDesignId: 'tank' })).toEqual({ outcome: 'NOT_A_MEMBER' })
   })
   it.each(['leave', 'disconnect'] as const)('updates the roster and owner on %s without notifying other lobbies', async (departure) => {
     const owner = await connect('Owner')
     const lobby = await create(owner)
     const first = lobby.players[0]!
-    expect(first).toEqual({ userId: lobby.ownerUserId, username: 'Owner', robotSpriteId: 'tank', colorHex: expect.any(String), connected: true })
+    expect(first).toEqual({ userId: lobby.ownerUserId, username: 'Owner', robotDesignId: 'fork-clamp', colorHex: expect.any(String), connected: true })
     expect(lobby.players).toHaveLength(lobby.playerCount)
     const outsider = await connect('Outsider')
     await create(outsider)
@@ -176,7 +175,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     const roster = result.lobby
     expect(await joined).toEqual(roster)
     expect(roster.players).toEqual([
-      first, { userId: expect.any(String), username: 'Other', robotSpriteId: 'tank', colorHex: expect.any(String), connected: true },
+      first, { userId: expect.any(String), username: 'Other', robotDesignId: 'fork-clamp', colorHex: expect.any(String), connected: true },
     ])
     expect(roster.playerCount).toBe(2)
     expect(await other.emitWithAck('lobby.join', { lobbyId: lobby.lobbyId })).toEqual(result)
@@ -184,8 +183,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     const listed = await outsider.emitWithAck('lobby.list', {})
     if (listed.outcome !== 'LOBBIES_FOUND') throw new Error(listed.outcome)
     expect(listed.lobbies.find(({ lobbyId }) => lobbyId === lobby.lobbyId)).toEqual({
-      lobbyId: lobby.lobbyId, name: lobby.name, mapName: lobby.mapName,
-      mapDisplayName: boardMaps[lobby.mapName as BoardMapName].name, mapIcon: boardMaps[lobby.mapName as BoardMapName].icon,
+      lobbyId: lobby.lobbyId, name: lobby.name, mapId: lobby.mapId,
       playerCount: 2, maxPlayers: 6,
     })
 
@@ -241,14 +239,14 @@ describe('lobby lifecycle over Socket.IO', () => {
     expect(first.hand).toHaveLength(9)
     expect(second.hand.every((card) => !first.hand.some((own) => own.id === card.id))).toBe(true)
     for (const [client, initialization] of [[owner, first], [other, second]] as const) {
-      expect(server.sockets.sockets.get(client.id!)!.rooms).toEqual(new Set([
+      expect(sessionRooms(server.sockets.sockets.get(client.id!)!)).toEqual(new Set([
         client.id, `game:${initialization.assignment.gameId}:public`,
         `game:${initialization.assignment.gameId}:player:${initialization.assignment.playerId}`,
       ]))
     }
     expect(server.sockets.adapter.rooms.has(`lobby:${lobby.lobbyId}`)).toBe(false)
     expect(await owner.emitWithAck('lobby.list', {})).toMatchObject({
-      outcome: 'LOBBIES_FOUND', lobbies: [], maps: expect.any(Array), robots: expect.any(Array),
+      outcome: 'LOBBIES_FOUND', lobbies: [],
     })
     expect(await owner.emitWithAck('lobby.start', {})).toEqual({ outcome: 'NOT_A_MEMBER' })
     const outsider = await connect('Outsider')
@@ -259,17 +257,43 @@ describe('lobby lifecycle over Socket.IO', () => {
     })).toEqual({ outcome: 'NOT_A_MEMBER' })
     expect(createGame).toHaveBeenCalledTimes(1)
   })
+  it('offers a map added after the service started', async () => {
+    const client = await connect('Latecomer')
+    const added = '3f1d9c54-0f1e-4a5e-9f39-2b4c0d5e6a71'
+    maps.add({
+      id: added, name: 'Added Map', icon: `icon:${added}`, layout: EMPTY_MAP_LAYOUT, retiredAt: null,
+      difficulty: 'Ungraded', gameLength: 'Ungraded',
+    })
+
+    maps.catalog.refresh()
+
+    const created = await client.emitWithAck('lobby.create', { mapId: added })
+    if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
+    expect(created.lobby.mapId).toBe(added)
+  })
+
+  it('refuses to open a lobby on a retired map', async () => {
+    const client = await connect('Latecomer')
+    const retired = '9c2e7b10-5a4d-4e8f-9b61-77c3d2e4f5a8'
+    maps.add({
+      id: retired, name: 'Retired Map', icon: `icon:${retired}`, layout: EMPTY_MAP_LAYOUT,
+      retiredAt: 1_700_000_000_000, difficulty: 'Ungraded', gameLength: 'Ungraded',
+    })
+
+    maps.catalog.refresh()
+
+    expect(await client.emitWithAck('lobby.create', { mapId: retired })).toEqual({ outcome: 'INVALID_REQUEST' })
+  })
+
   it('creates the game on the map selected when its lobby was created', async () => {
     const owner = await connect('Map Owner')
-    const lobby = await create(owner, 'empty-map')
-    expect(lobby.mapName).toBe('empty-map')
-    expect(lobby.mapDisplayName).toBe(boardMaps['empty-map'].name)
-    expect(lobby.mapIcon).toBe(boardMaps['empty-map'].icon)
+    const lobby = await create(owner, EMPTY_MAP_ID)
+    expect(lobby.mapId).toBe(EMPTY_MAP_ID)
 
     const ready = started(owner)
     expect((await owner.emitWithAck('lobby.start', {})).outcome).toBe('STARTED')
     const initialization = await ready
-    expect(createGame).toHaveBeenCalledWith('empty-map', expect.any(String))
+    expect(createGame).toHaveBeenCalledWith(expect.objectContaining({ width: 21, height: 15 }), expect.any(Number))
     expect(initialization.state.board.width).toBe(21)
     expect(initialization.state.board.height).toBe(15)
   })
@@ -311,7 +335,7 @@ describe('lobby lifecycle over Socket.IO', () => {
       })
     })
     expect(await owner.emitWithAck('lobby.list', {})).toMatchObject({
-      outcome: 'LOBBIES_FOUND', lobbies: [], maps: expect.any(Array), robots: expect.any(Array),
+      outcome: 'LOBBIES_FOUND', lobbies: [],
     })
     expect(server.sockets.adapter.rooms.has(`lobby:${lobby.lobbyId}`)).toBe(false)
   })
@@ -326,7 +350,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     owner.on('game.started', events)
     createGame.mockImplementationOnce(() => { throw new Error('Cannot construct game') })
     expect(await owner.emitWithAck('lobby.start', {})).toEqual({ outcome: 'INTERNAL_ERROR' })
-    expect(server.sockets.sockets.get(owner.id!)!.rooms).toEqual(new Set([owner.id, `lobby:${lobby.lobbyId}`]))
+    expect(sessionRooms(server.sockets.sockets.get(owner.id!)!)).toEqual(new Set([owner.id, `lobby:${lobby.lobbyId}`]))
     expect(events).not.toHaveBeenCalled()
     const ready = started(owner)
     expect((await owner.emitWithAck('lobby.start', {})).outcome).toBe('STARTED')
@@ -347,7 +371,7 @@ describe('lobby lifecycle over Socket.IO', () => {
     expect(await owners[0].emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
     await owners[1].emitWithAck('membership.get', {})
     expect(foreignEvents).not.toHaveBeenCalled()
-    expect(server.sockets.sockets.get(owners[0].id!)!.rooms).toEqual(new Set([owners[0].id]))
+    expect(sessionRooms(server.sockets.sockets.get(owners[0].id!)!)).toEqual(new Set([owners[0].id]))
     expect((await create(owners[0])).name).toMatch(/^Lobby /)
   })
   it('discovers a committed start when its notification or acknowledgement was missed', async () => {
@@ -412,19 +436,6 @@ describe('lobby lifecycle over Socket.IO', () => {
       })
     }
   })
-  it('returns an internal error without retaining a failed lobby creation', async () => {
-    const owner = await connect('Owner')
-    const connection = server.sockets.sockets.get(owner.id!)!
-    vi.spyOn(connection, 'join').mockImplementationOnce(() => { throw new Error('Room failure') })
-    expect(await owner.emitWithAck('lobby.create', { mapName: 'test-map' })).toEqual({ outcome: 'INTERNAL_ERROR' })
-    expect(await owner.emitWithAck('membership.get', {})).toEqual({ outcome: 'NO_MEMBERSHIP', user: { userId: 'Owner', username: 'Owner' } })
-    expect(await owner.emitWithAck('lobby.list', {})).toMatchObject({
-      outcome: 'LOBBIES_FOUND', lobbies: [], maps: expect.any(Array), robots: expect.any(Array),
-    })
-    expect(connection.rooms).toEqual(new Set([owner.id]))
-    expect((await create(owner)).playerCount).toBe(1)
-  })
-
   it('keeps a lobby available for retry after game creation fails', async () => {
     const owner = await connect('Owner')
     const lobby = await create(owner)
@@ -445,13 +456,11 @@ describe('lobby lifecycle over Socket.IO', () => {
     await disconnect(owner)
     const returned = await connect('Owner')
     const connection = server.sockets.sockets.get(returned.id!)!
-    const join = connection.join.bind(connection)
-    vi.spyOn(connection, 'join').mockImplementationOnce((rooms) => {
-      void join(Array.isArray(rooms) ? rooms[0] : rooms)
-      throw new Error('Room failure')
+    vi.spyOn(gamePresenter, 'presentInitialization').mockImplementationOnce(() => {
+      throw new Error('Presenter failure')
     })
     expect(await returned.emitWithAck('membership.get', {})).toEqual({ outcome: 'INTERNAL_ERROR' })
-    expect(connection.rooms).toEqual(new Set([returned.id]))
+    expect(sessionRooms(connection)).toEqual(new Set([returned.id]))
     const restored = await returned.emitWithAck('membership.get', {})
     expect(restored).toMatchObject({
       outcome: 'IN_GAME', initialization: { assignment: initialization.assignment, state: { paused: false } },

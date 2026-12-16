@@ -1,8 +1,40 @@
-import type { RobotActionResolved } from '@robo-rally/game-events'
+import type { PublicRegisters, RegistersChanged, RobotActionResolved } from '@robo-rally/game-events'
 import { GAME_ID, ROUND_ACTIONS } from './game-fixture-data.ts'
 import { ADA_ID, ADA_OCCUPANCY, NOOR_ID, REGISTER_ROBOT_IDS, createRegisterState, executionPlayers } from './player-registers-fixtures.ts'
 import { expect, openGame, test } from './game-fixture.ts'
 import { reconnect } from './browserClient.ts'
+
+test('highlights an opponent’s revealed choice before and after reconnect', async ({ page, game }) => {
+  const state = createRegisterState(true)
+  const join = { type: 'joined-state', state, hand: game.initial.cards, programSubmitted: false } as const
+  await game.control(join)
+  await openGame(page)
+  const ada = page.getByRole('group', { name: /^Ada,/ })
+  const register = ada.locator('.other-player__slot').nth(2)
+  const [first, second, , fourth, fifth] = executionPlayers[0].registers
+  const registers: PublicRegisters = [first, second, { status: 'REVEALED', instruction: 'WEASEL_ROUTINE' }, fourth, fifth]
+  // The live server sends the full public view here, despite the occupancy-only event type.
+  await game.control({
+    type: 'registers-changed',
+    payload: { gameId: GAME_ID, playerId: ADA_ID, registers: registers as RegistersChanged['registers'] },
+  })
+  await game.control({
+    type: 'decision-group',
+    group: { id: 'ada-choice', playerId: ADA_ID, decisions: [{
+      id: 'weasel', kind: 'card', registerIndex: 2, instruction: 'WEASEL_ROUTINE', options: ['TURN_RIGHT'],
+    }] },
+  })
+  await expect(register).toBeVisible()
+  await expect(register).toHaveAttribute('data-active', 'true')
+  await expect(register).not.toHaveAttribute('data-played')
+  await expect(ada.locator('.other-player__status')).toHaveText('Waiting')
+
+  const players = state.players.map((player) => player.playerId === ADA_ID ? { ...player, registers } : player)
+  await game.control({ ...join, state: { ...state, decisionPlayerId: ADA_ID, players } })
+  await reconnect(page)
+  await expect(register).toHaveAttribute('data-active', 'true')
+  await expect(page.getByRole('status')).toHaveText('Waiting for Ada to choose')
+})
 
 test('opponents expose only public registers on hover and keyboard focus', async ({ page, game }) => {
   await game.control({ type: 'joined-state', state: createRegisterState(), hand: game.initial.cards, programSubmitted: false })
@@ -12,7 +44,7 @@ test('opponents expose only public registers on hover and keyboard focus', async
   await expect(panel.getByRole('group', { name: /^Noor,/ })).toHaveAccessibleName(/Reconnecting/)
   await expect(page.getByRole('heading', { name: 'Noor has disconnected' })).toBeVisible()
   await game.control({ type: 'connection-changed', payload: { gameId: GAME_ID, playerId: NOOR_ID, connected: true, paused: false } })
-  await expect(page.locator('.disconnect-overlay')).toHaveCount(0)
+  await expect(page.locator('.game-scrim')).toHaveCount(0)
   const ada = panel.getByRole('group', { name: /^Ada,/ })
   const readyPlayer = panel.getByRole('group', { name: /^Mikkel,/ })
   await expect(ada).not.toHaveAttribute('data-registers-locked')
@@ -150,9 +182,11 @@ test('reveals each register during playback and clears the panel when the new ha
   await expect(ada).not.toHaveAccessibleName(/Back Up/)
   await expect(ada.locator('.other-player__slot--current .other-player__slot-label')).toHaveText('Move 2')
   await game.control({ type: 'deal' })
-  await page.clock.runFor(600)
+  await page.clock.runFor(150)
+  await expect(page.locator(`[data-robot-id="${REGISTER_ROBOT_IDS[0]}"]`).first()).toHaveAttribute('data-board-tile', '3,1')
+  await page.clock.runFor(525)
   await expect(ada.locator('.other-player__slot--current .other-player__slot-label')).toHaveText('Back Up')
-  await page.clock.runFor(700)
+  await page.clock.runFor(150)
   await expect(ada.locator('.other-player__slot-label')).toHaveText(['Empty', 'Empty', 'Empty', 'Empty', 'Empty'])
   await expect(ada.locator('.other-player__status')).toHaveText('0/5 programmed')
   await game.control({ type: 'registers-changed', payload: { gameId: GAME_ID, playerId: ADA_ID, registers: ADA_OCCUPANCY } })

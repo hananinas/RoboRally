@@ -1,27 +1,21 @@
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type { CardsDealt, ClientToServerEvents, RobotActionResolved, ServerToClientEvents, SubmitProgram } from '@robo-rally/game-events'
 import { io as connectSocket, type Socket } from 'socket.io-client'
 import { expect, it, vi, type MockInstance } from 'vitest'
-import { createGameSocketServer } from '@/socket/gameServer.ts'
-import * as gameSessionModule from '@/socket/gameSession/GameSession.ts'
-import { createSessionStore } from '@/auth/sessionStore.ts'
+import * as gameSessionModule from '@/application/game/GameSession'
+import { Deck } from '@/domain/game/Deck'
 import { authCookieHeader } from './authTestHelper.ts'
-import { createFakeGameRepository } from './repositoryTestHelper.ts'
+import { startTestSocketServer } from './gameServerTestHelper.ts'
+import { TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 
 it('waits for the roster, broadcasts register-major actions, and deals two private next rounds', async () => {
-  const httpServer = createServer()
-  const sessionStore = createSessionStore({
-    oidcClient: { refreshToken: () => Promise.reject(new Error('not used in this test')) },
-    refreshBufferSeconds: 0,
-  })
+  const fromTemplate = Deck.fromTemplate.bind(Deck)
+  const stationaryDeck = vi.spyOn(Deck, 'fromTemplate')
+    .mockImplementation((cards) => fromTemplate(cards.map(() => 'TURN_LEFT')))
   const contexts: MockInstance<typeof gameSessionModule.GameSession> = vi.spyOn(gameSessionModule, 'GameSession')
-  const server = createGameSocketServer(httpServer, sessionStore, createFakeGameRepository())
+  const { server, sessionStore, url } = await startTestSocketServer()
   const clients: Socket<ServerToClientEvents, ClientToServerEvents>[] = []
   const events: { name: string; payload: unknown }[][] = [[], []]
   try {
-    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve))
-    const url = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}`
     const usernames = ['Bence', 'Dane']
     for (let index = 0; index < 2; index++) {
       const socket: Socket<ServerToClientEvents, ClientToServerEvents> = connectSocket(url, {
@@ -31,7 +25,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
       clients.push(socket)
       // Finalization routing and privacy are covered by the public-register tests.
       // Checkpoint progress is incidental here (random cards can wander onto one).
-      const ignored = ['program.timerChanged', 'program.finalized', 'game.registersChanged', 'player.checkpointProgress']
+      const ignored = ['program.timerChanged', 'program.finalized', 'game.registersChanged', 'player.checkpointProgress', 'game.decisionsChanged', 'cards.damageChanged']
       socket.onAny((name, payload: unknown) => {
         if (!ignored.includes(name)) events[index].push({ name, payload })
       })
@@ -39,7 +33,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
       socket.connect()
       await connected
     }
-    const created = await clients[0].emitWithAck('lobby.create', { mapName: 'test-map' })
+    const created = await clients[0].emitWithAck('lobby.create', { mapId: TEST_MAP_ID })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     await clients[1].emitWithAck('lobby.join', { lobbyId: created.lobby.lobbyId })
     await clients[0].emitWithAck('lobby.start', {})
@@ -47,8 +41,13 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
     const players = game.players
     const robotIds = players.map((player) => player.robot.id)
 
-    for (const socket of clients) {
+    for (const [index, socket] of clients.entries()) {
       await socket.timeout(1000).emitWithAck('membership.get', {})
+      socket.on('game.decisionsChanged', ({ rebootDecision: choice, decisionPlayerId }) => {
+        if (choice && decisionPlayerId === players[index].id) socket.emit(
+          'game.submitDecisions', { groupId: choice.id, answers: [{ decisionId: choice.id, option: choice.orientation }] }, () => {},
+        )
+      })
     }
     events[0] = []
     events[1] = []
@@ -69,10 +68,17 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
       expect(await clients[0].timeout(1000).emitWithAck('program.submit', submissions[0]))
         .toEqual({ outcome: 'ALREADY_SUBMITTED' })
 
-      const nextHands = clients.map((socket) => new Promise<CardsDealt>((resolve) =>
-        socket.once('cards.dealt', resolve)))
+      const upgrades = clients.map((socket) => new Promise<void>((resolve) =>
+        socket.once('upgrade.started', () => resolve())))
       expect(await clients[1].timeout(1000).emitWithAck('program.submit', submissions[1]))
         .toEqual({ outcome: 'ACCEPTED' })
+      await Promise.all(upgrades)
+      expect(game.lastActivePhase).toBe('upgrade')
+      const nextHands = clients.map((socket) => new Promise<CardsDealt>((resolve) =>
+        socket.once('cards.dealt', resolve)))
+      for (const socket of clients) {
+        expect(await socket.timeout(1000).emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+      }
       const hands = await Promise.all(nextHands)
       for (let index = 0; index < clients.length; index++) {
         expect(hands[index]).toMatchObject({ gameId: game.id, playerId: players[index].id })
@@ -81,7 +87,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
           ...Array.from({ length: 5 }, () => [
             'robot.actionResolved', 'robot.actionResolved',
           ]).flat(),
-          'cards.dealt',
+          'upgrade.started', 'upgrade.playerDone', 'upgrade.playerDone', 'cards.dealt',
         ])
         expect(events[index].filter((event) => event.name === 'program.submitted').map((event) => event.payload))
           .toEqual(players.map((player) => ({ gameId: game.id, playerId: player.id })))
@@ -108,6 +114,7 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
       ])
     }
   } finally {
+    stationaryDeck.mockRestore()
     for (const socket of clients) socket.disconnect()
     await new Promise<void>((resolve) => server.close(() => resolve()))
     vi.restoreAllMocks()

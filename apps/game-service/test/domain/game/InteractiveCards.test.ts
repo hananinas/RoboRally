@@ -4,8 +4,8 @@ import { Card } from '@/domain/game/Card'
 import { Deck } from '@/domain/game/Deck'
 import { Direction, type Game } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement } from '../../fixtures.ts'
-import { resolveRobotAction } from '../../activationTestHelper.js'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
+import { playRobotAction, resolveRobotAction } from '../../activationTestHelper.js'
 
 function setup(instructions: Instruction[]) {
   const position = { x: Integer(0), y: Integer(0) }
@@ -15,12 +15,12 @@ function setup(instructions: Instruction[]) {
       new Card(`card-${index}`, instruction),
   )
 
-  const placement = createTestPlacement(position, {
+  const placement = createTestPlayerSnapshot(position, {
     direction: Direction.EAST,
     deck: new Deck(cards),
   })
-  const { player } = placement
-  const game = createTestGame({ board, players: [placement], deck: instructions })
+  const game = createTestGame({ board, players: [placement] })
+  const player = game.players[0]!
 
   game.submitProgram(
     player.id,
@@ -152,7 +152,7 @@ it('prevents execution until an action is selected', () => {
 
   game.prepareNextDecisions()
 
-  expect(() => game.executeNextAction()).toThrow(
+  expect(() => game.executeNextStep()).toThrow(
     'An interactive card requires a choice before execution',
   )
 
@@ -167,14 +167,14 @@ it.each([
 
   const first = game.prepareNextDecisions()!
   answer(game, player.id, first, 'TURN_LEFT')._unsafeUnwrap()
-  expect(game.executeNextAction().action.resolvedInstruction).toBe('TURN_LEFT')
+  expect(playRobotAction(game).action.resolvedInstruction).toBe('TURN_LEFT')
   expect(game.prepareNextDecisions()).toBeNull()
   while (game.hasPendingEnvironment) game.executeNextStep()
 
   const second = game.prepareNextDecisions()!
   expect(second.decisions[0]).toMatchObject({ registerIndex: 1, instruction: routine })
   expect(second.id).not.toBe(first.id)
-  expect(game.registerViewsFor(player)[1]).toEqual({ kind: 'revealed', instruction: repeat })
+  expect(game.registerViewsFor(player.id)[1]).toEqual({ kind: 'revealed', instruction: repeat })
   answer(game, player.id, second, 'TURN_RIGHT')._unsafeUnwrap()
   expect(resolveRobotAction(game).action.resolvedInstruction).toBe('TURN_RIGHT')
 })

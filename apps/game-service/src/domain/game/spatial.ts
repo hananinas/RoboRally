@@ -8,6 +8,10 @@ export function samePosition(a: Position, b: Position): boolean {
   return a.x === b.x && a.y === b.y
 }
 
+export function manhattanDistance(a: Position, b: Position): number {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+}
+
 export enum Direction {
   NORTH = 0,
   WEST = 1,
@@ -24,6 +28,10 @@ const orientations: Record<Direction, Orientation> = {
 
 export function orientationOf(direction: Direction): Orientation {
   return orientations[direction]
+}
+
+export function directionOf(orientation: Orientation): Direction {
+  return Direction[orientation]
 }
 
 export function neighbour(position: Position, direction: Direction): Position {

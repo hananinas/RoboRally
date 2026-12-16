@@ -1,11 +1,10 @@
-import { resolveRobotAction } from '../../activationTestHelper.ts'
+import { playRobotAction, resolveEnvironment, resolveRobotAction, submitRebootFacing } from '../../activationTestHelper.ts'
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card, Direction, EmptyTile, PitTile, type Antenna, type Position, type Tile } from '@/domain/game/index'
-import { PUSH_LIMIT } from '@/domain/game/RobotPlacements'
 import { Deck } from '@/domain/game/Deck'
 import { Integer } from '@/numbers'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf, programLeadingWith } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot, programLeadingWith } from '../../fixtures.ts'
 
 function position(x: number, y = 3): Position {
   return { x: Integer(x), y: Integer(y) }
@@ -23,12 +22,12 @@ function createGame(
 ) {
   const board = createTestBoard(tiles, antenna, reboot)
   const directions = [Direction.EAST, Direction.NORTH, Direction.WEST, Direction.SOUTH]
-  const instructions: Instruction[] = ['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN', 'AGAIN']
+  const instructions: Instruction[] = ['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN', 'REPEAT_ROUTINE']
   const cards = instructions.map((instruction) => new Card(instruction, instruction))
   const placements = starts.map((start, index) =>
-    createTestPlacement(start, { direction: directions[index % directions.length], deck: new Deck(cards) }))
-  const players = placements.map(({ player }) => player)
-  const game = createTestGame({ board, players: placements, deck: instructionsOf(cards) })
+    createTestPlayerSnapshot(start, { direction: directions[index % directions.length], deck: new Deck(cards) }))
+  const game = createTestGame({ board, players: placements })
+  const players = game.players
   return { players, robots: players.map((player) => player.robot), cards, game, reboot }
 }
 
@@ -46,14 +45,10 @@ describe('robot pushing', () => {
       { robotId: robots[1].id, position: reboot, direction: Direction.NORTH },
     ]
     expect(result.pushedRobots).toEqual(expected)
-    expect(game.registerViewsFor(players[0])[0]).toEqual({ kind: 'revealed', instruction: program[0].instruction })
-    expect(game.registerViewsFor(players[1])).toEqual(Array.from({ length: 5 }, () => ({ kind: 'empty' })))
-    game.executeNextAction()
+    expect(game.registerViewsFor(players[0].id)[0]).toEqual({ kind: 'revealed', instruction: program[0].instruction })
+    expect(game.registerViewsFor(players[1].id)).toEqual(Array.from({ length: 5 }, () => ({ kind: 'empty' })))
+    playRobotAction(game)
     expect(result.pushedRobots).toEqual(expected)
-  })
-
-  it('limits a push to a single robot', () => {
-    expect(PUSH_LIMIT).toBe(1)
   })
 
   it.each([
@@ -66,37 +61,36 @@ describe('robot pushing', () => {
     robots[0].turn([Direction.EAST, Direction.NORTH, Direction.WEST, Direction.SOUTH].indexOf(direction))
     const facing = robots.map((robot) => robot.direction)
     const moveProgram = programLeadingWith(cards, 'MOVE_1')
-    const waitProgram = programLeadingWith(cards, 'AGAIN')
+    const waitProgram = programLeadingWith(cards, 'REPEAT_ROUTINE')
     game.submitProgram(players[0].id, moveProgram.map((card) => card.id))._unsafeUnwrap()
     for (const player of players.slice(1)) game.submitProgram(player.id, waitProgram.map((card) => card.id))._unsafeUnwrap()
 
-    // Priority (distance to antenna) can put a waiting robot's no-op AGAIN ahead of robots[0]'s move.
-    let action = game.executeNextAction().action
-    while (action.robotId !== robots[0].id) action = game.executeNextAction().action
+    // Priority (distance to antenna) can put a waiting robot's no-op Repeat Routine ahead of robots[0]'s move.
+    let action = playRobotAction(game).action
+    while (action.robotId !== robots[0].id) action = playRobotAction(game).action
 
     expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual(ends)
     expect(robots.map((robot) => robot.direction)).toEqual(facing)
   })
 
   it.each([
-    { direction: Direction.NORTH, starts: [position(4, 4), position(4, 3), position(4, 2)] },
-    { direction: Direction.EAST, starts: [position(1), position(2), position(3)] },
-    { direction: Direction.SOUTH, starts: [position(4, 2), position(4, 3), position(4, 4)] },
-    { direction: Direction.WEST, starts: [position(5), position(4), position(3)] },
-  ])('blocks the step $direction when another robot is behind the pushed robot', ({ direction, starts }) => {
+    { direction: Direction.NORTH, starts: [position(4, 4), position(4, 3), position(4, 2)], ends: [position(4, 3), position(4, 2), position(4, 1)] },
+    { direction: Direction.EAST, starts: [position(1), position(2), position(3)], ends: [position(2), position(3), position(4)] },
+    { direction: Direction.SOUTH, starts: [position(4, 2), position(4, 3), position(4, 4)], ends: [position(4, 3), position(4, 4), position(4, 5)] },
+    { direction: Direction.WEST, starts: [position(5), position(4), position(3)], ends: [position(4), position(3), position(2)] },
+  ])('pushes a chain $direction and preserves all facing directions', ({ direction, starts, ends }) => {
     const { robots, players, cards, game } = createGame(starts)
     robots[0].turn([Direction.EAST, Direction.NORTH, Direction.WEST, Direction.SOUTH].indexOf(direction))
     const facing = robots.map((robot) => robot.direction)
     const moveProgram = programLeadingWith(cards, 'MOVE_1')
-    const waitProgram = programLeadingWith(cards, 'AGAIN')
+    const waitProgram = programLeadingWith(cards, 'REPEAT_ROUTINE')
     game.submitProgram(players[0].id, moveProgram.map((card) => card.id))._unsafeUnwrap()
     for (const player of players.slice(1)) game.submitProgram(player.id, waitProgram.map((card) => card.id))._unsafeUnwrap()
 
-    let result = game.executeNextAction()
-    while (result.action.robotId !== robots[0].id) result = game.executeNextAction()
+    let result = playRobotAction(game)
+    while (result.action.robotId !== robots[0].id) result = playRobotAction(game)
 
-    expect(result.pushedRobots).toEqual([])
-    expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual(starts)
+    expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual(ends)
     expect(robots.map((robot) => robot.direction)).toEqual(facing)
   })
 
@@ -111,7 +105,7 @@ describe('robot pushing', () => {
       game.submitProgram(players[0].id, moveProgram.map((card) => card.id))._unsafeUnwrap()
       for (const player of players.slice(1)) game.submitProgram(player.id, cards.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
 
-      expect(game.executeNextAction().action.robotId).toBe(robots[0].id)
+      expect(playRobotAction(game).action.robotId).toBe(robots[0].id)
 
       expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual(starts)
     }
@@ -121,12 +115,12 @@ describe('robot pushing', () => {
     const starts = [position(1), position(2)]
     const { robots, players, cards, game } = createGame(starts, grid(), { ...position(3), angle: 0 })
     const moveProgram = programLeadingWith(cards, 'MOVE_1')
-    const waitProgram = programLeadingWith(cards, 'AGAIN')
+    const waitProgram = programLeadingWith(cards, 'REPEAT_ROUTINE')
     game.submitProgram(players[0].id, moveProgram.map((card) => card.id))._unsafeUnwrap()
     for (const player of players.slice(1)) game.submitProgram(player.id, waitProgram.map((card) => card.id))._unsafeUnwrap()
 
-    let action = game.executeNextAction().action
-    while (action.robotId !== robots[0].id) action = game.executeNextAction().action
+    let action = playRobotAction(game).action
+    while (action.robotId !== robots[0].id) action = playRobotAction(game).action
 
     expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual(starts)
   })
@@ -139,23 +133,9 @@ describe('robot pushing', () => {
     game.submitProgram(players[0].id, moveProgram.map((card) => card.id))._unsafeUnwrap()
     for (const player of players.slice(1)) game.submitProgram(player.id, cards.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
 
-    expect(game.executeNextAction().action.robotId).toBe(robots[0].id)
+    expect(playRobotAction(game).action.robotId).toBe(robots[0].id)
 
     expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual([position(3), position(4)])
-  })
-
-  it('keeps successful steps and stops when the pushed robot reaches another robot', () => {
-    const { robots, players, cards, game } = createGame([position(1), position(2), position(4)])
-    const moveProgram = programLeadingWith(cards, 'MOVE_3')
-    game.submitProgram(players[0].id, moveProgram.map((card) => card.id))._unsafeUnwrap()
-    for (const player of players.slice(1)) game.submitProgram(player.id, cards.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
-
-    const result = game.executeNextAction()
-    expect(result.action.robotId).toBe(robots[0].id)
-
-    // Step 1 pushes robots[1] next to robots[2]; step 2 would push two robots, so it is blocked.
-    expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual([position(2), position(3), position(4)])
-    expect(result.pushedRobots).toEqual([{ robotId: robots[1].id, position: position(3), direction: Direction.NORTH }])
   })
 
   it.each([
@@ -195,10 +175,10 @@ describe('robot pushing', () => {
     game.submitProgram(players[0].id, moveProgram.map((card) => card.id))._unsafeUnwrap()
     for (const player of players.slice(1)) game.submitProgram(player.id, cards.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
 
-    expect(game.executeNextAction().action.robotId).toBe(robots[0].id)
+    expect(playRobotAction(game).action.robotId).toBe(robots[0].id)
 
     // Step 1 pushes robots[1] into the hazard; step 2 takes robots[0] in after it.
-    expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual([position(0, 4), reboot])
+    expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual([reboot, position(reboot.x + 1, reboot.y)])
     expect(robots.map((robot) => robot.direction)).toEqual([Direction.EAST, Direction.NORTH])
   })
 
@@ -211,7 +191,7 @@ describe('robot pushing', () => {
     game.submitProgram(players[0].id, moveProgram.map((card) => card.id))._unsafeUnwrap()
     for (const player of players.slice(1)) game.submitProgram(player.id, cards.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
 
-    expect(game.executeNextAction().action.robotId).toBe(robots[0].id)
+    expect(playRobotAction(game).action.robotId).toBe(robots[0].id)
 
     expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual(starts)
   })
@@ -227,15 +207,15 @@ describe('robot pushing', () => {
     expect(resolveRobotAction(game).action.robotId).toBe(robots[0].id)
     expect(game.getRobotPosition(robots[1].id)).toEqual(reboot)
     expect(players[1].registers.slots).toEqual([null, null, null, null, null])
-    expect(game.registerViewsFor(players[1])).toEqual(Array.from({ length: 5 }, () => ({ kind: 'empty' })))
+    expect(game.registerViewsFor(players[1].id)).toEqual(Array.from({ length: 5 }, () => ({ kind: 'empty' })))
 
     const remaining = Array.from({ length: 4 }, () => resolveRobotAction(game))
     expect(remaining.map(({ registerIndex, action }) => [registerIndex, action.robotId])).toEqual(
       [1, 2, 3, 4].map((registerIndex) => [registerIndex, robots[0].id]),
     )
     expect(remaining.map(({ roundConcluded }) => roundConcluded)).toEqual([false, false, false, true])
-    expect(game.lastActivePhase).toBe('programming')
-    expect(() => game.executeNextAction()).toThrow()
+    expect(game.lastActivePhase).toBe('upgrade')
+    expect(() => game.executeNextStep()).toThrow()
   })
 
   it('can push a robot again immediately after it has rebooted', () => {
@@ -249,33 +229,40 @@ describe('robot pushing', () => {
       new Card('filler-a', 'TURN_RIGHT'),
       new Card('filler-b', 'U_TURN'),
     ]
-    const moverPlacement = createTestPlacement(position(1), { direction: Direction.EAST, deck: new Deck(moverDeck) })
-    const mover = moverPlacement.player
+    const moverPlacement = createTestPlayerSnapshot(position(1), { direction: Direction.EAST, deck: new Deck(moverDeck) })
     const bystanderDeck = [
-      new Card('wait-a', 'AGAIN'),
-      new Card('wait-b', 'AGAIN'),
-      new Card('wait-c', 'AGAIN'),
+      new Card('wait-a', 'REPEAT_ROUTINE'),
+      new Card('wait-b', 'REPEAT_ROUTINE'),
+      new Card('wait-c', 'REPEAT_ROUTINE'),
       new Card('filler-c', 'TURN_RIGHT'),
       new Card('filler-d', 'U_TURN'),
     ]
-    const bystanderPlacement = createTestPlacement(position(2), { direction: Direction.NORTH, deck: new Deck(bystanderDeck) })
-    const bystander = bystanderPlacement.player
+    const bystanderPlacement = createTestPlayerSnapshot(position(2), { direction: Direction.NORTH, deck: new Deck(bystanderDeck) })
     const game = createTestGame({ board, players: [moverPlacement, bystanderPlacement] })
+    const mover = game.players[0]!
+    const bystander = game.players[1]!
     game.submitProgram(mover.id, moverDeck.map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(bystander.id, bystanderDeck.map((card) => card.id))._unsafeUnwrap()
 
-    expect(resolveRobotAction(game).reboots).toEqual([
-      { robotId: bystander.robot.id, fellAt: position(3), landedAt: position(2, 2) },
+    expect(game.executeNextStep().type).toBe('reboot')
+    expect(game.pendingDecisions?.playerId).toBe(bystander.id)
+    submitRebootFacing(game, bystander.id, 'WEST')._unsafeUnwrap()
+    expect(playRobotAction(game).reboots).toEqual([
+      { robotId: bystander.robot.id, fellAt: position(3), landedAt: position(2, 2), direction: Direction.WEST },
     ])
+    resolveEnvironment(game)
     expect(game.getRobotPosition(mover.robot.id)).toEqual(position(2))
     expect(game.getRobotPosition(bystander.robot.id)).toEqual(position(2, 2))
 
     expect(resolveRobotAction(game).action).toMatchObject({ robotId: mover.robot.id, card: moverDeck[1] })
-    expect(resolveRobotAction(game).action).toMatchObject({ robotId: mover.robot.id, card: moverDeck[2] })
+    expect(resolveRobotAction(game)).toMatchObject({
+      action: { robotId: mover.robot.id, card: moverDeck[2] },
+      pushedRobots: [{ robotId: bystander.robot.id, position: position(2, 1), direction: Direction.WEST }],
+    })
 
     expect(game.getRobotPosition(mover.robot.id)).toEqual(position(2, 2))
     expect(game.getRobotPosition(bystander.robot.id)).toEqual(position(2, 1))
-    expect(bystander.robot.direction).toBe(Direction.NORTH)
+    expect(bystander.robot.direction).toBe(Direction.WEST)
     expect(resolveRobotAction(game).action.robotId).toBe(mover.robot.id)
     expect(resolveRobotAction(game).roundConcluded).toBe(true)
   })

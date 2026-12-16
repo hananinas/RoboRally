@@ -1,9 +1,9 @@
-import { resolveEnvironment, resolveRobotAction } from '../../activationTestHelper.js'
+import { completeUpgrade, resolveEnvironment, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
-import { Card, Deck, Direction, EmptyTile, Player, Robot } from '@/domain/game/index.ts'
-import type { Antenna, Position } from '@/domain/game/index.ts'
+import { Card, Deck, Direction, EmptyTile } from '@/domain/game/index'
+import type { Antenna, Position } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
+import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
 const emptyViews = Array.from({ length: 5 }, () => ({ kind: 'empty' }))
 
@@ -14,10 +14,9 @@ function createMultiplayerGame(
   deck: readonly Card[] = Array.from({ length: 6 }, (_, index) => new Card(`left-${index}`, 'TURN_LEFT')),
 ) {
   const placements = positions.map((position) =>
-    createTestPlacement(position, { direction: Direction.EAST, deck: new Deck(deck) }))
-  const players = placements.map(({ player }) => player)
-  const game = createTestGame({ board, players: placements, deck: instructionsOf(deck) })
-  return { board, players, deck, game }
+    createTestPlayerSnapshot(position, { direction: Direction.EAST, deck: new Deck(deck) }))
+  const game = createTestGame({ board, players: placements })
+  return { board, players: game.players, deck, game }
 }
 
 describe('Game fixed-roster programming', () => {
@@ -53,47 +52,20 @@ describe('Game fixed-roster programming', () => {
 
   it('copies the fixed roster and keeps an empty roster idle', () => {
     const { board, players, deck, game } = createMultiplayerGame([{ x: Integer(4), y: Integer(5) }])
-    const player = players[0]
-    players.length = 0
+    const player = players[0]!
+    expect(game.players).not.toBe(game.players)
     expect(game.players).toEqual([player])
     expect(() => Object.assign(game.players, { 1: player })).toThrow()
     game.submitProgram(player.id, deck.slice(0, 5).map((card) => card.id))
     expect(game.lastActivePhase).toBe('activation')
 
-    const empty = createTestGame({ board, players: [], deck: instructionsOf(deck) })
+    const empty = createTestGame({ board, players: [] })
     expect(empty.lastActivePhase).toBe('programming')
     expect(empty.currentRegister).toBe(0)
-    expect(() => empty.executeNextAction()).toThrow()
+    expect(() => empty.executeNextStep()).toThrow()
     expect(empty.submitProgram(player.id, deck.slice(0, 5).map((card) => card.id))._unsafeUnwrapErr()).toBe('PLAYER_NOT_IN_GAME')
   })
 
-  it('rejects duplicate player IDs and duplicate robot IDs', () => {
-    const first = { x: Integer(4), y: Integer(5) }
-    const second = { x: Integer(5), y: Integer(4) }
-    const { players, deck } = createMultiplayerGame([first, second])
-    const emptyDeck = new Deck([])
-    const freshBoard = () => createTestBoard(
-      createEmptyTileGrid(9, 9), { x: Integer(4), y: Integer(4), angle: Math.PI / 2 }, { x: Integer(0), y: Integer(0) },
-    )
-
-    expect(() => createTestGame({
-      board: freshBoard(),
-      players: [
-        { player: players[0], position: first },
-        { player: new Player(players[0].id, players[1].robot, emptyDeck), position: second },
-      ],
-      deck: instructionsOf(deck),
-    })).toThrow(RangeError)
-
-    expect(() => createTestGame({
-      board: freshBoard(),
-      players: [
-        { player: players[0], position: first },
-        { player: new Player('other', new Robot(players[0].robot.id, Direction.NORTH, 'red', 'tank'), emptyDeck), position: second },
-      ],
-      deck: instructionsOf(deck),
-    })).toThrow(RangeError)
-  })
 
   it('exposes the antenna of its board', () => {
     const antenna = { x: Integer(4), y: Integer(4), angle: Math.PI / 2 }
@@ -119,22 +91,22 @@ describe('Game multiplayer activation', () => {
     expect(game.currentRegister).toBe(2)
   })
 
-  it('returns to programming when the last member leaves during activation', () => {
+  it('abandons the game when the last member leaves during activation', () => {
     const { players, deck, game } = createMultiplayerGame([{ x: Integer(4), y: Integer(5) }])
     game.submitProgram(players[0].id, deck.slice(0, 5).map((card) => card.id))
 
     const { roundConcluded } = game.removePlayer(players[0].id)
 
-    expect(roundConcluded).toBe(true)
-    expect(game.lastActivePhase).toBe('programming')
-    expect(game.currentRegister).toBe(0)
+    expect(roundConcluded).toBe(false)
+    expect(game.abandoned).toBe(true)
+    expect(game.lastActivePhase).toBe('activation')
     expect(game.players).toEqual([])
   })
 
   it('executes every robot in register-major order and resets every hand and barrier for two rounds', () => {
     const { players, deck, game } = createMultiplayerGame([
       { x: Integer(5), y: Integer(4) },
-      { x: Integer(4), y: Integer(5) },
+      { x: Integer(3), y: Integer(4) },
       { x: Integer(4), y: Integer(6) },
     ])
     const expectedOrder = [players[1], players[0], players[2]]
@@ -145,7 +117,7 @@ describe('Game multiplayer activation', () => {
       players.forEach((player, index) => {
         expect(player.hand).toHaveLength(deck.length)
         expect(player.hand).toEqual(expect.arrayContaining([...deck]))
-        expect(game.registerViewsFor(player)).toEqual(emptyViews)
+        expect(game.registerViewsFor(player.id)).toEqual(emptyViews)
         expect(game.updateRegisters(player.id, programs[index].map((card) => card.id))._unsafeUnwrap()).toBeUndefined()
         game.submitProgram(player.id, programs[index].map((card) => card.id))
         expect(game.lastActivePhase).toBe(index === players.length - 1 ? 'activation' : 'programming')
@@ -159,22 +131,24 @@ describe('Game multiplayer activation', () => {
           const roundFinished = registerFinished && registerIndex === 4
           expect(result.registerIndex).toBe(registerIndex)
           expect(result.action.robotId).toBe(player.robot.id)
-          expect(result.action.card).toBe(programs[players.indexOf(player)][registerIndex])
-          expect(game.registerViewsFor(player)).toEqual(roundFinished
+          expect(result.action.card.id).toBe(programs[players.indexOf(player)][registerIndex].id)
+          expect(game.registerViewsFor(player.id)).toEqual(roundFinished
             ? emptyViews
             : Array.from({ length: 5 }, (_, index) => index <= registerIndex
               ? { kind: 'revealed', instruction: programs[players.indexOf(player)][index].instruction }
               : { kind: 'hidden' }))
           expect(game.currentRegister).toBe(registerFinished ? (registerIndex + 1) % 5 : registerIndex)
-          expect(game.lastActivePhase).toBe(roundFinished ? 'programming' : 'activation')
+          expect(game.lastActivePhase).toBe(roundFinished ? 'upgrade' : 'activation')
         }
       }
 
+      expect(game.lastActivePhase).toBe('upgrade')
+      completeUpgrade(game)
       for (const player of players) {
         expect(player.registers.slots).toEqual([null, null, null, null, null])
         expect(player.hand).toHaveLength(deck.length)
         expect(player.hand).toEqual(expect.arrayContaining([...deck]))
-        expect(game.registerViewsFor(player)).toEqual(emptyViews)
+        expect(game.registerViewsFor(player.id)).toEqual(emptyViews)
         expect(game.hasSubmittedProgram(player.id)).toBe(false)
       }
       expect(game.lastActivePhase).toBe('programming')

@@ -27,6 +27,7 @@ Will update with a more conceptual domain diagram which will be used for present
         -robotPositions: Map
         +startTiles: Position[] readonly
         +rebootTiles: Position[] readonly
+        +energyTiles: Position[] readonly
         +positionOf(RobotId robotId) Position
         +occupantAt(Position position) RobotId?
         +allowsPlacement(Position position) bool
@@ -46,12 +47,14 @@ Will update with a more conceptual domain diagram which will be used for present
         class EmptyTile
         class PitTile
         class RebootTile
+        class EnergyTile
 
         class TileKind {
             <<enumeration>>
             EMPTY
             PIT
             REBOOT
+            ENERGY
         }
 
         class Player {
@@ -59,6 +62,8 @@ Will update with a more conceptual domain diagram which will be used for present
         -hand: Card[] unordered
         -registers: Card?[5] ordered
         +lastCheckpoint: int
+        +energy: int
+        +gainEnergy()
         +updateRegisters(Card?[5] registers)
         +cardInRegister(int index) Card
         +completeCheckpoint(int number) bool
@@ -91,6 +96,7 @@ Will update with a more conceptual domain diagram which will be used for present
         Tile <|-- EmptyTile
         Tile <|-- PitTile
         Tile <|-- RebootTile
+        Tile <|-- EnergyTile
         Tile --> TileKind
 
         Player "1" --> "1" Robot
@@ -105,29 +111,33 @@ Will update with a more conceptual domain diagram which will be used for present
 
 Game deals cards, accepts programs, and executes five registers. `submitProgram()` validates five distinct card IDs against the player's hand. Each action selects a pending robot using current Board positions and antenna priority. Movement uses `Game.moveRobot()`; turns change Robot's direction.
 
-`Game.moveRobot(robot, direction, steps)` calls `RobotPlacements.push()` one step at a time. After each successful step, it resolves entry effects for every displaced robot, farthest first. Blocked steps, including a step that would push more than one robot, stop movement without an effect and preserve earlier successful steps. Entering a pit or leaving the board immediately reboots that robot through the same resolver. A pushed robot rebooting does not stop the initiating robot's remaining movement; the initiating robot rebooting does. Facing and programmed registers are preserved. Pushing does not mark the displaced robot as activated. Each programmed action reports the acting robot's final position and orientation before pending priority is recalculated.
+`Game.moveRobot(robot, direction, steps)` calls `RobotPlacements.push()` one step at a time. After each successful step, it resolves entry effects for every displaced robot, farthest first. Blocked steps stop movement without an effect and preserve earlier successful steps. Entering a pit or leaving the board immediately reboots that robot through the same resolver. A pushed robot rebooting does not stop the initiating robot's remaining movement; the initiating robot rebooting does. Facing and programmed registers are preserved. Pushing does not mark the displaced robot as activated. Each programmed action reports the acting robot's final position and orientation before pending priority is recalculated.
 
-After all remaining robots act, Game resolves gears together and checks each
-robot's final tile for its next checkpoint. The final checkpoint ends the game.
+After all remaining robots act, Game resolves gears together, hands out energy and checks each
+robot's final tile for its next checkpoint. A robot that ends a register on an energy tile
+takes its cube if it is still there; the tile stays empty for the rest of the game. In the
+fifth register a robot on an empty energy tile takes a cube from the bank instead. Game keeps
+which tiles still hold a cube, since Board and its tiles are shared by every game on a map. The final checkpoint ends the game.
 Otherwise, register five ends the round and Game deals new hands.
 
 # Board
 
 Board owns the tile grid, antenna, and RobotId-to-Position map. It resolves one spatial movement step at a time without executing tile effects. The antenna square is impassable. Entering a pit or leaving the board records the robot's new position; Game resolves the reboot before another gameplay step or action.
 
-`RobotPlacements.push()` validates the complete step before changing any positions. A moving robot can push at most `PUSH_LIMIT = 1` robot (issue #273): if another robot is directly behind the pushed robot, the whole step is blocked and nobody moves. A wall on either side of any crossed boundary or the priority antenna also blocks the whole step. Otherwise it moves the pushed robot first, then the moving robot, and returns the displaced robot IDs in that order (farthest first). Board only changes positions; Game handles entry effects after the complete step. Gameplay displacement goes through Game's movement operation.
+`RobotPlacements.push()` validates the complete step before changing any positions. A moving robot pushes every robot lined up in front of it. A wall on either side of any crossed boundary or the priority antenna blocks the whole step, and nobody moves. Otherwise it moves the chain farthest first, then the moving robot, and returns the displaced robot IDs in that order. Board only changes positions; Game handles entry effects after the complete step. Gameplay displacement goes through Game's movement operation.
 
 Placement, relocation, spawning, reboot configuration, and safe-destination search use `Board.allowsPlacement()` to check bounds, tile suitability, and exclusion of the antenna. Robot occupancy is checked separately. Pits remain enterable during movement. Relocation does not trigger entry effects. Reboot tiles are RebootTile instances in the grid; Board lists their positions as `rebootTiles`, top-to-bottom and left-to-right, and requires at least one, including on maps without pits. Each map defines four. A rebooting robot goes to the free reboot tile with the smallest Manhattan distance from where it fell, with ties kept in that order. If every reboot tile is occupied, the search falls back to the nearest free tile to the closest reboot tile, using Manhattan distance, then top-to-bottom and left-to-right tie-breaking; enclosing walls do not exclude a destination.
 
 # Tile
 
-Tile is descriptive data with a readonly `TileKind`: EmptyTile uses `EMPTY`, PitTile uses `PIT`, and RebootTile uses `REBOOT`. Tile subclasses declare placement suitability and entry effects.
+Tile is descriptive data with a readonly `TileKind`: EmptyTile uses `EMPTY`, PitTile uses `PIT`, RebootTile uses `REBOOT`, and EnergyTile uses `ENERGY`. Tile subclasses declare placement suitability and entry effects.
 
 | Kind | `canOccupy` for placement/reboot | `entryEffect` |
 | --- | --- | --- |
 | `EMPTY` | true | absent |
 | `PIT` | false | `reboot` |
 | `REBOOT` | true | absent |
+| `ENERGY` | true | absent |
 
 Walls, optional checkpoint numbers, and future settings such as conveyor direction belong to instances. Board validates unique checkpoint numbers consecutive from 1 and derives their count. Checkpoints can coexist with walls without a separate subclass. Tiles hold neither robots nor activation logic.
 
@@ -162,7 +172,7 @@ Has an ID and its direction. Robot does not know its position or which Tile it o
 
 # Player
 
-Has an assigned Robot, an unordered hand of cards, and five ordered register slots. A five-card program is submitted through Game, which writes it to the registers.
+Has an assigned Robot, an unordered hand of cards, five ordered register slots, and an energy reserve that starts at the rulebook's 5. A five-card program is submitted through Game, which writes it to the registers.
 
 # Cards
 
@@ -175,7 +185,9 @@ A Player's hand and Game's deck are unordered Card collections. A Player's regis
 ## Special programming cards
 
 Sandbox Routine, Weasel Routine, Speed Routine and Repeat Routine are supported.
-Energy Routine and SPAM Folder remain deferred until energy and damage support is available.
+The Power Up programming card (one per deck) gives the acting player one energy; Again after
+Power Up gives one more. Energy Routine and SPAM Folder remain deferred until upgrades and
+damage support are available.
 
 | Card | Resolution |
 | --- | --- |
@@ -216,28 +228,17 @@ Later, directional board elements such as lasers or conveyor belts can use Direc
 ```
 # submitProgram enters activation once all players have submitted.
 while game is actively executing:
-    publish(game.executeNextStep())  # Robot actions, gears, then checkpoints.
+    publish(game.executeNextStep())  # Robot actions, gears, lasers, then checkpoints.
 ```
 
 ## Laser obstacle:
 
-```
-calculateLasers(stepStart):                       # Illustrative future step before checkpoints
-    calculate every laser hit against stepStart
-    return the resulting damage batch
+A laser tile has an orientation and a strength of one to three beams.
+`calculateLasers` traces each board laser after gears and before energy collection.
+A beam stops at the first robot, the priority antenna or a wall. A robot hit
+awards one SPAM card per strength point to its player's discard pile. The client
+draws the beam from the server's reported trace.
 
-board.firstRobotHit(position, direction):
-    while board.isInBounds(position):
-        if robotId = board.occupantAt(position):
-            return robotId
-        next = board.getNeighbour(position, direction)
-        if not board.isInBounds(next):
-            return none
-        if board.hasWallBetween(position, direction):  # Wall on either side blocks the laser
-            return none
-        position = next
-    return none
-```
 
 ## Robot priority (TypeScript reference implementation):
 

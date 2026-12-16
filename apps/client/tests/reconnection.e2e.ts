@@ -1,12 +1,6 @@
 import { expect, test } from './real-game-fixture.ts'
 import { browse, createLobby, gameStatus, login, robotIds, startTogether } from './browserClient.ts'
 
-declare global {
-  interface Window {
-    setReactRenderingPaused: (paused: boolean) => void
-  }
-}
-
 test('recovers the existing game after a temporary disconnect', async ({ browser, page, baseURL }) => {
   const contextB = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
   const pageB = await contextB.newPage()
@@ -23,7 +17,7 @@ test('recovers the existing game after a temporary disconnect', async ({ browser
     await page.context().setOffline(true)
     await expect(gameStatus(page)).toHaveText('Not connected')
     await expect(gameStatus(pageB)).toHaveText('Game paused · Waiting for bence')
-    const overlay = pageB.locator('.disconnect-overlay')
+    const overlay = pageB.locator('.game-scrim')
     await expect(overlay).toBeVisible()
     await expect(overlay.getByRole('heading')).toHaveText('bence has disconnected')
     await expect(overlay.getByRole('status')).toBeVisible()
@@ -40,7 +34,7 @@ test('recovers the existing game after a temporary disconnect', async ({ browser
     await expect(gameStatus(page)).toHaveText('Programming', { timeout: 10000 })
     await expect(gameStatus(pageB)).toHaveText('Programming')
     await expect(overlay).toHaveCount(0)
-    await expect(page.locator('.disconnect-overlay')).toHaveCount(0)
+    await expect(page.locator('.game-scrim')).toHaveCount(0)
     await expect(selected).toBeEnabled()
     await expect(hand.and(pageB.locator(':enabled')).first()).toBeEnabled()
 
@@ -50,34 +44,13 @@ test('recovers the existing game after a temporary disconnect', async ({ browser
   }
 })
 
-test('lets a voter vote again when disconnect and reconnect render together', async ({ browser, page: voter, baseURL }) => {
+test('lets a voter vote again after disconnecting and reconnecting', async ({ browser, page: voter, baseURL }) => {
   const [targetContext, witnessContext] = await Promise.all(
     [0, 1].map(() => browser.newContext({ baseURL, ignoreHTTPSErrors: true })),
   )
   try {
     const target = await targetContext.newPage()
     const witness = await witnessContext.newPage()
-    await voter.addInitScript(() => {
-      // Hold React's scheduled work while network events continue to reach the client.
-      const NativeMessageChannel = window.MessageChannel
-      const deferred: (() => void)[] = []
-      let paused = false
-      window.MessageChannel = class extends NativeMessageChannel {
-        constructor() {
-          super()
-          const postMessage = this.port2.postMessage.bind(this.port2)
-          this.port2.postMessage = (message: unknown) => {
-            if (paused) deferred.push(() => postMessage(message))
-            else postMessage(message)
-          }
-        }
-      }
-      window.setReactRenderingPaused = (value) => {
-        paused = value
-        if (!paused) for (const post of deferred.splice(0)) post()
-      }
-    })
-
     await browse(target, 'bence')
     await createLobby(target)
     for (const [client, name] of [[voter, 'dane'], [witness, 'abid']] as const) {
@@ -91,18 +64,15 @@ test('lets a voter vote again when disconnect and reconnect render together', as
 
     await targetContext.setOffline(true)
     const vote = voter.getByRole('button', { name: 'Vote to kick bence', exact: true })
-    const voted = voter.getByRole('button', { name: 'Voted', exact: true })
+    const withdraw = voter.getByRole('button', { name: 'Withdraw vote', exact: true })
     await vote.click()
-    await expect(voted).toBeDisabled()
+    await expect(withdraw).toBeEnabled()
     await expect(witness.getByText('bence · 1 of 2 votes needed')).toBeVisible()
 
-    await voter.evaluate(() => window.setReactRenderingPaused(true))
     await voter.context().setOffline(true)
     await expect(witness.getByText('bence · 0 of 1 vote needed')).toBeVisible()
     await voter.context().setOffline(false)
     await expect(witness.getByText('bence · 0 of 2 votes needed')).toBeVisible()
-    await expect(voted).toBeDisabled()
-    await voter.evaluate(() => window.setReactRenderingPaused(false))
 
     await expect(voter.getByText('bence · 0 of 2 votes needed')).toBeVisible()
     await expect(vote).toBeEnabled()
@@ -147,7 +117,7 @@ test('leaves a paused game through the disconnect overlay and returns to lobby s
 
     await otherContext.setOffline(true)
     await expect(gameStatus(page)).toHaveText('Game paused · Waiting for dane')
-    const overlay = page.locator('.disconnect-overlay')
+    const overlay = page.locator('.game-scrim')
     await expect(overlay).toBeVisible()
     await expect(overlay.getByRole('heading')).toHaveText('dane has disconnected',)
     await overlay.getByRole('button', { name: 'Leave game', exact: true }).click()

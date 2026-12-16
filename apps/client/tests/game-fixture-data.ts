@@ -1,8 +1,10 @@
 import type {
   Card,
-  BoardMapName,
   DecisionGroup,
+  DecisionsChanged,
+  MapId,
   CardsDealt,
+  DamageCountsChanged,
   SubmitDecisions,
   EnvironmentStepResolved,
   PlayerLeft,
@@ -14,6 +16,7 @@ import type {
   PublicGameState,
   RegistersChanged,
   RobotActionResolved,
+  RebootEffect,
   SubmitProgram,
   UpdateRegisters,
 } from '@robo-rally/game-events'
@@ -33,11 +36,12 @@ export function createPublicState(): PublicGameState {
     gameId: GAME_ID,
     serverTime: 0,
     programmingTimer: { status: 'IDLE' },
-    players: [{ playerId: PLAYER_ID, lastCheckpoint: 0, username: 'Player 1', programSubmitted: false, connected: true, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] }],
+    players: [{ playerId: PLAYER_ID, lastCheckpoint: 0, energy: 0, username: 'Player 1', programSubmitted: false, upgradeDone: false, connected: true, registers: [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] }],
     phase: 'PROGRAMMING',
     paused: false,
     aborted: false,
     checkpointCount: 0,
+    currentRound: 1,
     winner: null,
     antenna: { x: 5, y: 0, angle: Math.PI / 2 },
     board: {
@@ -50,13 +54,13 @@ export function createPublicState(): PublicGameState {
     },
     robots: [{
       robotId: ROBOT_ID,
-      robotSpriteId: 'tank',
+      robotDesignId: 'tank',
       colour: '#c74f4f',
       playerId: PLAYER_ID,
       position: { coordinate: { x: 5, y: 5 }, orientation: 'NORTH' },
     }, {
       robotId: OTHER_ROBOT_ID,
-      robotSpriteId: 'tank',
+      robotDesignId: 'tank',
       colour: '#4D8DEB',
       playerId: OTHER_PLAYER_ID,
       position: { coordinate: { x: 7, y: 5 }, orientation: 'NORTH' },
@@ -80,7 +84,9 @@ export const ROUND_ACTIONS: readonly RobotActionResolved[] = [
 export type FixtureControl =
   | { type: 'inject-environment'; result: EnvironmentStepResolved }
   | { type: 'player-left'; player: PlayerLeft }
-  | { type: 'decision-group'; group: DecisionGroup; rejectFirstReply?: boolean; dropReply?: boolean }
+  | { type: 'decision-group'; group?: DecisionGroup; completedReboot?: RebootEffect; startedAction?: DecisionsChanged['startedAction']; rejectFirstReply?: boolean; dropReply?: boolean }
+  | { type: 'assembly-closed' }
+  | { type: 'votes'; proposals: NonNullable<PublicGameState['proposals']> }
   | { type: 'connection-changed'; payload: PlayerConnectionChanged }
   | { type: 'registers-changed'; payload: RegistersChanged }
   | { type: 'submission'; outcome: ProgramResultOutcome; deferred: boolean }
@@ -90,6 +96,7 @@ export type FixtureControl =
   | { type: 'round'; actions: readonly (RobotActionResolved | EnvironmentStepResolved)[]; deferHand?: boolean }
   | { type: 'deal' }
   | { type: 'hand'; hand: CardsDealt }
+  | { type: 'damage-counts'; payload: DamageCountsChanged }
   | { type: 'submitted'; submission: ProgramSubmitted }
   | { type: 'finalized'; program: ProgramFinalized }
   | { type: 'timer'; timer: ProgrammingTimer; serverTime?: number }
@@ -110,7 +117,7 @@ export type FixtureSnapshot = {
   registerUpdates: readonly UpdateRegisters[]
   entryRequests: readonly (
     | { event: 'membership.get' | 'lobby.start'; socketId: string; payload: Record<string, never> }
-    | { event: 'lobby.create'; socketId: string; payload: { mapName?: BoardMapName } }
+    | { event: 'lobby.create'; socketId: string; payload: { mapId?: MapId } }
     | { event: 'lobby.join'; socketId: string; payload: { lobbyId: string } }
   )[]
   pendingStarts: number

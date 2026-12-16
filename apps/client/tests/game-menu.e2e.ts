@@ -111,6 +111,7 @@ test('includes the leave action without trapping keyboard focus', async ({ page 
   const settings = options.getByRole('button', { name: 'Account settings' })
   const logout = options.getByRole('button', { name: 'Log out' })
   const leave = options.getByRole('button', { name: 'Leave game' })
+  const adjourn = options.getByRole('button', { name: 'Adjourn game' })
   const keybindings = options.locator('summary')
 
   await page.keyboard.press('Tab')
@@ -122,12 +123,12 @@ test('includes the leave action without trapping keyboard focus', async ({ page 
   await page.getByRole('region', { name: 'Programming hand' }).getByRole('button').nth(2).hover()
   await expect(trigger).toBeFocused()
 
-  for (const control of [settings, keybindings, leave, logout]) {
+  for (const control of [settings, keybindings, leave, adjourn, logout]) {
     await page.keyboard.press('Tab')
     await expect(control).toBeFocused()
   }
 
-  for (const control of [leave, keybindings, settings, trigger]) {
+  for (const control of [adjourn, leave, keybindings, settings, trigger]) {
     await page.keyboard.press('Shift+Tab')
     await expect(control).toBeFocused()
   }

@@ -136,7 +136,7 @@ These stories were moved to V3, including the remaining work on partially implem
 
 As a player, I want conveyor belts and robot pushing to affect robot positions consistently, so that I can predict how my robot interacts with the board and other players.
 
-A robot can push one robot at a time. A step is blocked when another robot occupies the square behind the pushed robot. Blue belts move robots up to two squares, then green belts move robots up to one square.
+A robot pushes every robot lined up in front of it; a wall or the priority antenna blocks the whole step. Blue belts move robots up to two squares, then green belts move robots up to one square.
 
 #### V2-03 - Interactive commands
 
@@ -164,72 +164,51 @@ Robot movement, turns, pushing, conveyor passes, and reboots are animated. Push-
 
 ### V3-01 - Rotate on gears
 
-As a player, I want gears to rotate my robot at the appropriate point during activation, so that I can account for board-driven changes in direction when programming my robot.
+As a player, I want gears to rotate my robot at the appropriate point during activation
 
-### V3-02 - Choose the number of players
+### V3-02 - Add a board from a definition
 
-As a player, I want to set the minimum and maximum number of players when creating a game, so that I can control the size of the game and when it is ready to start.
+As a game maintainer, I want to add a playable map without having to make code changes or restart the server
 
-### V3-03 - See game statuses
-
-As a user, I want to see whether each available game is open, started, or finished, so that I can understand its status before deciding which game to join or view.
-
-### V3-04 - Add boards without programming
-
-As a game maintainer, I want to add new boards through board definitions without changing application code, so that I can expand the available courses without programming each board.
-
-### V3-05 - Resolve SPAM damage
-
-As a player, I want damage to add SPAM cards to my discard pile and programmed SPAM cards to be replaced by commands drawn from my programming deck, so that damage affects the predictability of my robot's actions.
-
-### V3-06 - Resolve additional damage types
-
-As a player, I want WORM, TROJAN HORSE, and VIRUS cards to apply their distinct damage effects, so that different hazards create different consequences for my robot and nearby robots.
-
-### V3-07 - Resolve laser fire
-
-As a player, I want board lasers and robot lasers to deal damage while respecting walls and intervening robots, so that I can plan around firing lines during activation.
-
-### V3-08 - Collect and track energy
-
-As a player, I want to collect energy cubes from energy fields and see my current energy, so that I can plan how to gather resources for upgrades.
-
-### V3-09 - Activate fields on specific registers
-
-As a player, I want board elements marked for specific registers to activate only on those registers, so that I can time my robot's movements around their effects.
-
-### V3-10 - Draw cards when programming times out
-
-As a player, I want empty registers to be filled from my own programming deck when the programming timer expires, so that an unfinished program follows the same deck rules as the rest of the game.
-
-### V3-11 - Choose my robot and colour
+### V3-03 - Choose my robot and colour
 
 As a player, I want to choose an available robot figure and colour before the game starts, so that I can personalise my robot and recognise it on the board.
 
-### V3-12 - Limit game visibility
+### V3-04 - Ride working conveyors
 
-As a player, I want to restrict who can discover and join a game I create, so that I can organise a game with my intended participants.
+As a player, I want conveyor belts to move my robot predictably so that I can plan a route that uses them.
 
-### V3-13 - Watch a game
 
-As a user, I want to view the public state of a game I am allowed to watch, so that I can follow the race without accessing players' private hands or unrevealed commands.
+## V4
 
-### V3-14 - Delete my account
+### V4-01 - Find and resume a saved race
 
-As a user, I want to delete my account, so that I can stop participating and remove my registered identity from the service.
+As a player, I want to find my non active and unfinished games so I can resume them at a later point
 
-### V3-15 - Choose how activation is shown
+### V4-02 - Game History
 
-As a player, I want to choose between following individual command and field-action steps or advancing automatically until a decision is needed, so that I can follow the game at a comfortable pace.
+As a player, I want to see my past games and see some basic information such as who won and who participated
 
-### V3-16 - Buy and use upgrades
+### V4-03 - Choose the lobby size
 
-As a player, I want to spend collected energy on supported permanent and temporary upgrades, so that I can change my robot's abilities and develop a strategy beyond movement alone.
+As a lobby owner, I want to set one target player count within the board's capacity.
 
-### V3-17 - Create custom boards
+### V4-04 - Fill timed-out registers from the draw pile
 
-As a player, I want to create and save boards in a visual editor, so that I can design my own courses and use them in games.
+As a player, I want the timer to fill my empty registers with cards from my own draw pile so that the cards I already placed stay in order and the race continues.
 
-### V3-18 - Review finished games
+### V4-05 Energy Cubes
 
-As a user, I want to view the final state and replay the actions of a finished game I am allowed to access, so that I can revisit the race and learn from previous decisions.
+As a player I want to be able to collect energy cubes from the board.
+
+### V4-06 - Simplified Upgrade Phase
+
+As a player I want to be able to use energy I collected to purchase upgrade cards during the upgrade phase. The set of available cards will be limited to a subset of the rulebooks cards.
+
+### v4-07 - Consistent and polished UI/UX
+
+As a player, I want my interactions with the client to be intuitive. 
+
+### v4-08 - Lobby Readiness
+
+As a player, I want to be able to decide when I am ready for the game to start. I don't want the owner to be able to decide when a game starts while I am getting ready

@@ -1,12 +1,13 @@
-import { resolveRobotAction } from '../../activationTestHelper.js'
+import { completeUpgrade, playRobotAction, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
 import type { Game, UpdateRegistersError } from '@/domain/game/Game'
 import type { Player } from '@/domain/game/Player'
 import { Card, EmptyTile } from '@/domain/game/index'
 import { Deck } from '@/domain/game/Deck'
 import { Integer } from '@/numbers'
-import { createGame } from '@/domain/game/GameFactory'
-import { addTestPlayer, createTestBoard, createTestGame, createTestPlacement, instructionsOf } from '../../fixtures.ts'
+import { createBoard } from '@/domain/game/index'
+import { createStandardTestGame, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
+import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 
 const selection = (player: Player) => [player.hand[0].id, null, player.hand[2].id, null, player.hand[4].id] as const
 const empty = Array.from({ length: 5 }, () => ({ kind: 'empty' }))
@@ -21,7 +22,7 @@ function expectRejectedWithoutMutation(game: Game, playerId: string, error: Upda
     winner: game.winner,
     players: game.players.map((player) => ({
       id: player.id,
-      views: game.registerViewsFor(player),
+      views: game.registerViewsFor(player.id),
       registers: player.registers.slots,
       hand: player.hand,
       submitted: game.hasSubmittedProgram(player.id),
@@ -41,31 +42,31 @@ function expectRejectedWithoutMutation(game: Game, playerId: string, error: Upda
 describe('public register lifecycle', () => {
 
   it('stores private selections without submitting them', () => {
-    const game = createGame('empty-map', 'Test game')
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, 'blue')
+    const game = createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2)
+    const first = game.players[0]!
+    const second = game.players[1]!
     const hand = first.hand
-    expect(game.registerViewsFor(first)).toEqual(empty)
+    expect(game.registerViewsFor(first.id)).toEqual(empty)
     expect(game.updateRegisters(first.id, selection(first))._unsafeUnwrap()).toBeUndefined()
-    expect(game.registerViewsFor(first)).toEqual([
+    expect(game.registerViewsFor(first.id)).toEqual([
       { kind: 'hidden' }, { kind: 'empty' }, { kind: 'hidden' },
       { kind: 'empty' }, { kind: 'hidden' },
     ])
-    expect(game.registerViewsFor(second)).toEqual(empty)
+    expect(game.registerViewsFor(second.id)).toEqual(empty)
     expect(first.registers.slots).toEqual([hand[0], null, hand[2], null, hand[4]])
     expect(first.hand).toEqual(hand)
     expect(game.lastActivePhase).toBe('programming')
     expect(game.currentRegister).toBe(0)
     expect(game.hasSubmittedProgram(first.id)).toBe(false)
     expect(game.updateRegisters(first.id, [null, null, null, null, null])._unsafeUnwrap()).toBeUndefined()
-    expect(game.registerViewsFor(first)).toEqual(empty)
+    expect(game.registerViewsFor(first.id)).toEqual(empty)
     expect(first.registers.slots).toEqual([null, null, null, null, null])
   })
 
   it('rejects unavailable writes without changing slots or stored programs', () => {
-    const game = createGame('empty-map', 'Test game')
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, 'blue')
+    const game = createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2)
+    const first = game.players[0]!
+    const second = game.players[1]!
     game.updateRegisters(first.id, selection(first))._unsafeUnwrap()
     expectRejectedWithoutMutation(game, 'removed-player', 'PLAYER_NOT_IN_GAME')
     game.pause()
@@ -73,7 +74,7 @@ describe('public register lifecycle', () => {
     game.resume()
     game.submitProgram(first.id, first.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     const program = first.registers.slots
-    expect(game.registerViewsFor(first)).toEqual(Array.from({ length: 5 }, () => ({ kind: 'hidden' })))
+    expect(game.registerViewsFor(first.id)).toEqual(Array.from({ length: 5 }, () => ({ kind: 'hidden' })))
     expectRejectedWithoutMutation(game, first.id, 'ALREADY_SUBMITTED')
     game.submitProgram(second.id, second.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     expectRejectedWithoutMutation(game, first.id, 'WRONG_PHASE')
@@ -81,8 +82,8 @@ describe('public register lifecycle', () => {
   })
 
   it('rejects register updates after aborting', () => {
-    const game = createGame('empty-map', 'Test game')
-    const player = addTestPlayer(game, 'red')
+    const game = createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 1)
+    const player = game.players[0]!
     game.updateRegisters(player.id, selection(player))._unsafeUnwrap()
     game.abort()
 
@@ -91,9 +92,9 @@ describe('public register lifecycle', () => {
   })
 
   it('checks lifecycle restrictions before membership and submission without mutating state', () => {
-    const game = createGame('empty-map', 'Test game')
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, 'blue')
+    const game = createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2)
+    const first = game.players[0]!
+    const second = game.players[1]!
     for (const player of [first, second]) game.updateRegisters(player.id, selection(player))._unsafeUnwrap()
     game.submitProgram(first.id, first.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
 
@@ -119,23 +120,25 @@ describe('public register lifecycle', () => {
   })
 
   it('reveals only the executed instruction and clears slots when the next hand is dealt', () => {
-    const game = createGame('empty-map', 'Test game')
-    const player = addTestPlayer(game, 'red')
+    const game = createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 1)
+    const player = game.players[0]!
     const hand = player.hand
     game.updateRegisters(player.id, hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(player.id, hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     for (let index = 0; index < 5; index++) {
       const result = resolveRobotAction(game)
-      const views = game.registerViewsFor(player)
+      const views = game.registerViewsFor(player.id)
       expect(result.action.robotId).toBe(player.robot.id)
       expect(views).toEqual(index === 4 ? empty : Array.from({ length: 5 }, (_, slot) => slot <= index
         ? { kind: 'revealed', instruction: hand[slot].instruction }
         : { kind: 'hidden' }))
       expect(views[index]).not.toHaveProperty('id')
-      expect(game.lastActivePhase).toBe(index === 4 ? 'programming' : 'activation')
+      expect(game.lastActivePhase).toBe(index === 4 ? 'upgrade' : 'activation')
     }
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(game.lastActivePhase).toBe('programming')
-    expect(game.registerViewsFor(player)).toEqual(empty)
+    expect(game.registerViewsFor(player.id)).toEqual(empty)
     expect(game.hasSubmittedProgram(player.id)).toBe(false)
     expect(player.registers.slots).toEqual([null, null, null, null, null])
     expect(game.updateRegisters(player.id, selection(player))._unsafeUnwrap()).toBeUndefined()
@@ -148,9 +151,9 @@ describe('public register lifecycle', () => {
       { x: Integer(0), y: Integer(0), angle: 0 },
       { x: Integer(0), y: Integer(2) },
     )
-    const placement = createTestPlacement({ x: Integer(2), y: Integer(1) }, { deck: new Deck(cards) })
-    const player = placement.player
-    const game = createTestGame({ board, players: [placement], deck: instructionsOf(cards) })
+    const placement = createTestPlayerSnapshot({ x: Integer(2), y: Integer(1) }, { deck: new Deck(cards) })
+    const game = createTestGame({ board, players: [placement] })
+    const player = game.players[0]!
     const hand = player.hand
     game.updateRegisters(player.id, hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(player.id, hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
@@ -158,39 +161,39 @@ describe('public register lifecycle', () => {
     const first = resolveRobotAction(game)
     expect(first.action.robotId).toBe(player.robot.id)
     expect(first.roundConcluded).toBe(false)
-    expect(game.registerViewsFor(player)).toEqual([
+    expect(game.registerViewsFor(player.id)).toEqual([
       { kind: 'revealed', instruction: hand[0].instruction },
       { kind: 'hidden' }, { kind: 'hidden' }, { kind: 'hidden' }, { kind: 'hidden' },
     ])
     expect(game.lastActivePhase).toBe('activation')
 
-    const second = game.executeNextAction()
+    const second = playRobotAction(game)
     expect(second.reboots).toEqual([{
       robotId: player.robot.id,
       fellAt: { x: 2, y: -1 },
       landedAt: { x: 0, y: 2 },
+      direction: player.robot.direction,
     }])
-    expect(game.registerViewsFor(player)).toEqual(empty)
+    expect(game.registerViewsFor(player.id)).toEqual(empty)
     while (game.hasPendingEnvironment) game.executeNextStep()
 
     // The reboot cancels the only robot, so the new hand clears every slot.
+    expect(game.lastActivePhase).toBe('upgrade')
+    completeUpgrade(game)
     expect(game.lastActivePhase).toBe('programming')
-    expect(game.registerViewsFor(player)).toEqual(empty)
+    expect(game.registerViewsFor(player.id)).toEqual(empty)
     expect(player.hand).toHaveLength(9)
     expect(game.hasSubmittedProgram(player.id)).toBe(false)
     expect(player.registers.slots).toEqual([null, null, null, null, null])
   })
 
-  it('preserves colours across departure', () => {
-    const game = createGame('empty-map', 'Test game')
-    const first = addTestPlayer(game, 'red')
-    const second = addTestPlayer(game, '#4d8deb')
-    expect(first.robot.colour).not.toBe(second.robot.colour)
-    const colour = second.robot.colour
+  it('rejects a departed player without disturbing the rest', () => {
+    const game = createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2)
+    const first = game.players[0]!
+    const second = game.players[1]!
     game.submitProgram(first.id, first.hand.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
     game.removePlayer(first.id)
     expect(game.players).toEqual([second])
-    expect(second.robot.colour).toBe(colour)
     expectRejectedWithoutMutation(game, first.id, 'PLAYER_NOT_IN_GAME')
   })
 })

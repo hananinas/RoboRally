@@ -1,18 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type {
   CardsDealt, ClientToServerEvents, GameInitialization, RegistersChanged,
   RobotActionResolved, ServerToClientEvents,
 } from '@robo-rally/game-events'
 import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import * as actionScheduler from '@/socket/gameSession/actionScheduler'
+import * as actionScheduler from '@/application/game/actionScheduler'
 import type { Game } from '@/domain/game/Game'
-import { createGameSocketServer, type GameSocketServer } from '@/socket/gameServer'
-import { createFakeGameRepository } from './repositoryTestHelper.ts'
-import * as gameSessionModule from '@/socket/gameSession/GameSession'
-import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
+import type { SocketGateway } from '@/transport/socketio/socketGateway'
+import { startTestSocketServer } from './gameServerTestHelper.ts'
+import { EMPTY_MAP_ID, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
+import * as gameSessionModule from '@/application/game/GameSession'
+import type { SessionStore } from '@/application/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -23,7 +22,7 @@ const partial = [0, null, 2, null, null] as const
 
 // Real Socket.IO connections exercise room routing, serialization and acknowledgement ordering.
 describe('public registers over Socket.IO', () => {
-  let server: GameSocketServer
+  let server: SocketGateway
   let url: string
   let clients: Client[]
   let contexts: MockInstance<typeof gameSessionModule.GameSession>
@@ -32,11 +31,7 @@ describe('public registers over Socket.IO', () => {
   beforeEach(async () => {
     clients = []
     contexts = vi.spyOn(gameSessionModule, 'GameSession')
-    const http = createServer()
-    sessionStore = createSessionStore({ oidcClient: { refreshToken: vi.fn() }, refreshBufferSeconds: 0 })
-    server = createGameSocketServer(http, sessionStore, createFakeGameRepository())
-    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
-    url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
+    ;({ server, sessionStore, url } = await startTestSocketServer())
   })
 
   afterEach(async () => {
@@ -65,8 +60,8 @@ describe('public registers over Socket.IO', () => {
     return client
   }
 
-  async function start(members: Client[]): Promise<GameInitialization[]> {
-    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapName: 'test-map' })
+  async function start(members: Client[], mapId: string = TEST_MAP_ID): Promise<GameInitialization[]> {
+    const created = await members[0].timeout(1000).emitWithAck('lobby.create', { mapId })
     if (created.outcome !== 'LOBBY_JOINED') throw new Error(created.outcome)
     const { lobbyId } = created.lobby
     for (const member of members.slice(1)) {
@@ -105,37 +100,27 @@ describe('public registers over Socket.IO', () => {
     await closed
   }
 
-  it('finalizes saved selections at the deadline while paused and restores them on reconnect', async () => {
+  it('pauses on a disconnect and restores the saved selections when that player returns', async () => {
     const first = await connect('First')
     const second = await connect('Second')
     const [a, b] = await start([first, second])
-    const ctx = contexts.mock.results[0].value as gameSessionModule.GameSession
-    vi.spyOn(ctx.actionScheduler, 'scheduleNextAction').mockImplementation(() => {})
-    let now = Date.now()
-    vi.spyOn(Date, 'now').mockImplementation(() => now)
     await raw(second, update(b, [null, 8, null, 0, null]))
     expect(await first.emitWithAck('program.submit', program(a))).toEqual({ outcome: 'ACCEPTED' })
-    expect(ctx.programmingTimer.state()).toEqual({ status: 'RUNNING', deadline: now + 30_000 })
-    await disconnect(second)
-    await snapshot(first)
-    const events: string[] = []
-    first.onAny((name) => events.push(name))
 
-    now += 30_000
-    expect(ctx.programmingTimer.expireIfDue()).toBe(true)
-    now -= 30_000
-    const closed = await snapshot(first)
-    expect(closed.state).toMatchObject({ paused: true, phase: 'PROGRAMMING', programmingTimer: { status: 'CLOSED' } })
-    expect(events).toEqual(['game.registersChanged', 'program.submitted', 'program.timerChanged'])
+    await disconnect(second)
+
+    const paused = await snapshot(first)
+    expect(paused.state).toMatchObject({ paused: true, phase: 'PROGRAMMING' })
+    expect(paused.state.players.find(({ username }) => username === 'Second')).toMatchObject({
+      connected: false, programSubmitted: false,
+    })
 
     const restored = await snapshot(await connect('Second'))
-    expect(restored.program).toEqual([b.hand[1], b.hand[8], b.hand[2], b.hand[0], b.hand[3]])
-    expect(restored.programSubmitted).toBe(true)
+    expect(restored.program).toEqual([null, b.hand[8], null, b.hand[0], null])
+    expect(restored.programSubmitted).toBe(false)
     expect(restored.state.paused).toBe(false)
-    expect(restored.state.phase).toBe('EXECUTING')
-    expect(restored.state.serverTime).toBe(now)
-    expect(ctx.game.players.every((player) => player.hand.length === 0)).toBe(true)
-    expect(await first.emitWithAck('program.submit', program(a))).toEqual({ outcome: 'WRONG_PHASE' })
+    expect(restored.state.phase).toBe('PROGRAMMING')
+    expect(await first.emitWithAck('program.submit', program(a))).toEqual({ outcome: 'ALREADY_SUBMITTED' })
   })
 
   it('initializes empty slots, broadcasts status-only occupancy to every member, and isolates another lobby', async () => {
@@ -222,7 +207,8 @@ describe('public registers over Socket.IO', () => {
     events.length = 0
     // Session routing selects the caller's own game; the per-session membership guard rejects a foreign socket directly.
     const foreignGame = contexts.mock.results[0].value as gameSessionModule.GameSession
-    expect(foreignGame.isMember(server.sockets.sockets.get(outsider.id!)!).isErr()).toBe(true)
+    const outsiderSocket = server.sockets.sockets.get(outsider.id!)!
+    expect(foreignGame.requireActiveSeat(outsiderSocket.data.user.userId, outsiderSocket.id).isErr()).toBe(true)
     expect(await raw(outsider, update(other))).toEqual({ outcome: 'ACCEPTED' })
     expect((await snapshot(outsider)).state.players[0].registers).toEqual([
       { status: 'HIDDEN' }, { status: 'EMPTY' }, { status: 'HIDDEN' },
@@ -291,17 +277,17 @@ describe('public registers over Socket.IO', () => {
       scheduler = createScheduler(deps)
       return scheduler
     })
-    const [a, b] = await start([first, second])
+    const [a, b] = await start([first, second], EMPTY_MAP_ID)
     for (const [index, client] of [first, second].entries()) {
       expect(await raw(client, update([a, b][index], full))).toEqual({ outcome: 'ACCEPTED' })
     }
     await snapshot(first)
     await snapshot(second)
     const game = currentGame()
-    const execute = game.executeNextAction.bind(game)
-    vi.spyOn(game, 'executeNextAction').mockImplementation(() => {
+    const execute = game.executeNextStep.bind(game)
+    vi.spyOn(game, 'executeNextStep').mockImplementation(() => {
       const result = execute()
-      if (game.lastActivePhase === 'activation') game.pause()
+      if (result.type === 'robot' && game.lastActivePhase === 'activation') game.pause()
       return result
     })
     const submit = game.submitProgram.bind(game)
@@ -362,9 +348,20 @@ describe('public registers over Socket.IO', () => {
           ? { status: 'REVEALED', instruction: joined.hand[slot].instruction }
           : { status: 'HIDDEN' }))
       if (index === 9) {
-        const nextHand = new Promise<void>((resolve) => first.once('cards.dealt', () => resolve()))
+        const upgrade = Promise.all([first, second].map((client) =>
+          new Promise<void>((resolve) => client.once('upgrade.started', () => resolve()))))
         game.resume()
         scheduler!.scheduleNextAction()
+        await upgrade
+        expect(game.lastActivePhase).toBe('upgrade')
+        expect(privateHands).toEqual([[], []])
+        const upgrading = await snapshot(first)
+        expect(upgrading.state.players.map((player) => player.registers)).toEqual([empty, empty])
+        expect(upgrading.hand).toEqual([])
+        const nextHand = new Promise<void>((resolve) => first.once('cards.dealt', () => resolve()))
+        for (const client of [first, second]) {
+          expect(await client.timeout(1000).emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
+        }
         await nextHand
       }
       const current = await snapshot(first)
@@ -404,7 +401,7 @@ describe('public registers over Socket.IO', () => {
       expect(events.filter((event) => event.name !== 'environment.stepResolved').map((event) => event.name)).toEqual([
         ...finalizationEvents[index],
         ...Array.from({ length: 10 }, () => 'robot.actionResolved'),
-        'cards.dealt',
+        'upgrade.started', 'upgrade.playerDone', 'upgrade.playerDone', 'cards.dealt',
       ])
     }
     const publicPayloads = JSON.stringify([activation.state, actions, executionStates, next.state, otherNext.state])
@@ -423,7 +420,7 @@ describe('public registers over Socket.IO', () => {
     await snapshot(first)
     await snapshot(second)
     const game = currentGame()
-    const before = game.players.map((player) => game.registerViewsFor(player))
+    const before = game.players.map((player) => game.registerViewsFor(player.id))
     const events: RegistersChanged[] = []
     for (const client of [first, second]) client.on('game.registersChanged', (event) => events.push(event))
     const acknowledgementIds: (number | undefined)[] = []
@@ -439,7 +436,7 @@ describe('public registers over Socket.IO', () => {
     expect(acknowledgementIds).toHaveLength(2) // Command ACK, then the membership.get barrier ACK.
     expect(new Set(acknowledgementIds).size).toBe(2)
     expect(events).toEqual([])
-    expect(game.players.map((player) => game.registerViewsFor(player))).toEqual(before)
+    expect(game.players.map((player) => game.registerViewsFor(player.id))).toEqual(before)
   })
 
   it('rejects occupancy during disconnected programming and execution', async () => {
@@ -453,8 +450,8 @@ describe('public registers over Socket.IO', () => {
     const returning = await connect('B')
     await snapshot(returning)
     const game = currentGame()
-    const execute = game.executeNextAction.bind(game)
-    vi.spyOn(game, 'executeNextAction').mockImplementation(() => {
+    const execute = game.executeNextStep.bind(game)
+    vi.spyOn(game, 'executeNextStep').mockImplementation(() => {
       const result = execute()
       game.pause()
       return result
@@ -499,14 +496,16 @@ describe('public registers over Socket.IO', () => {
     await raw(first, update(joined[0], full))
     await raw(second, update(joined[1], full))
     const game = currentGame()
-    const execute = game.executeNextAction.bind(game)
+    const execute = game.executeNextStep.bind(game)
     let count = 0
     let lastActor = ''
-    vi.spyOn(game, 'executeNextAction').mockImplementation(() => {
+    vi.spyOn(game, 'executeNextStep').mockImplementation(() => {
       const result = execute()
-      count++
-      lastActor = game.players.find((player) => player.robot.id === result.action.robotId)!.id
-      if (count === 9) game.pause()
+      if (result.type === 'robot') {
+        count++
+        lastActor = result.result.playerId
+        if (count === 9) game.pause()
+      }
       return result
     })
     const ninth = new Promise<void>((resolve) => first.on('robot.actionResolved', () => {
@@ -519,9 +518,12 @@ describe('public registers over Socket.IO', () => {
     const remaining = [first, second][remainingIndex]
     const departing = [first, second][1 - remainingIndex]
     expect(await departing.timeout(1000).emitWithAck('game.leave', {})).toEqual({ outcome: 'LEFT' })
-    const nextHand = new Promise<void>((resolve) => remaining.once('cards.dealt', () => resolve()))
+    const upgrade = new Promise<void>((resolve) => remaining.once('upgrade.started', () => resolve()))
     game.resume()
     scheduler!.scheduleNextAction()
+    await upgrade
+    const nextHand = new Promise<void>((resolve) => remaining.once('cards.dealt', () => resolve()))
+    expect(await remaining.timeout(1000).emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
     await nextHand
     const restored = await snapshot(remaining)
     expect(restored.state.players.map((player) => player.registers)).toEqual([empty])

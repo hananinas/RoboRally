@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <!-- East-facing. The board supplies the wall and upright register labels. -->
+  <rect id="pushPanelBody" class="panel-plate" x="10" y="3" width="14" height="66" rx="3" fill="#1c2124"/>
+  <symbol id="pushPanelCap" viewBox="0 0 72 72" overflow="visible">
+    <rect x="0" y="15" style="width:calc(11px + var(--panel-travel, 0px))" height="12" rx="4" fill="#B2BECB"/>
+    <rect x="0" y="45" style="width:calc(11px + var(--panel-travel, 0px))" height="12" rx="4" fill="#B2BECB"/>
+    <use href="#pushPanelBody" />
+  </symbol>
+  <symbol id="pushPanelShoulder" viewBox="0 0 72 72" overflow="visible">
+    <rect x="0" y="11" style="width:calc(11px + var(--panel-travel, 0px))" height="20" rx="4" fill="#B2BECB"/>
+    <rect x="0" y="41" style="width:calc(11px + var(--panel-travel, 0px))" height="20" rx="4" fill="#B2BECB"/>
+    <use href="#pushPanelBody" />
+  </symbol>
+  <symbol id="pushPanelCentre" viewBox="0 0 72 72" overflow="visible">
+    <rect x="0" y="10" style="width:calc(11px + var(--panel-travel, 0px))" height="22" rx="4" fill="#B2BECB"/>
+    <rect x="0" y="40" style="width:calc(11px + var(--panel-travel, 0px))" height="22" rx="4" fill="#B2BECB"/>
+    <use href="#pushPanelBody" />
+  </symbol>
+  <symbol id="pushPanel" viewBox="0 0 72 72" overflow="visible">
+    <use href="#pushPanelCap" />
+    <path class="panel-plate" fill="#e2cc04" d="M12 5h10v2l-10 6zm0 16 10-6v8l-10 6zm0 16 10-6v8l-10 6zm0 16 10-6v8l-10 6zm10 10v4h-7z"/>
+  </symbol>
+</svg>

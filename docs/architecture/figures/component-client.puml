@@ -2,23 +2,37 @@
 !include C4_Component.puml
 
 LAYOUT_WITH_LEGEND()
+skinparam linetype ortho
+skinparam nodesep 220
+skinparam ranksep 170
 
 Container_Ext(gameService, "game-service", "Node.js, Express", "Handles game sessions and game logic; acts as BFF")
+System_Ext(authUi, "kratos-hydra-ui", "Login and registration screens")
 
 Container_Boundary(client, "client (React, TypeScript)") {
-    Component(ui, "User Interface", "React", "Renders screens and forwards player input")
-    Component(sessionController, "Session Controller", "TypeScript", "Manages lobby and session state; initializes a game on start")
-    Component(gameController, "Game Controller", "TypeScript", "Manages programming actions and live game state")
-    Component(boardPresentation, "Board Presentation", "React", "Renders the board from resolved game state")
+    Component(transport, "transport/", "Socket.IO, fetch", "Implements the Commands and Api interfaces; turns server events into ServerEvent values")
+    Component(application, "application/", "TypeScript", "Session store, commands with their timeout policies, and the actions for lobby, assembly and game")
+    Component(wiring, "wiring/", "React hooks", "Composition root: builds the store, commands, actions and starts the connection")
+    Component(ui, "ui/", "React", "Renders the screens and handles user input")
+    Component(domain, "domain/", "TypeScript", "Pure state for membershipState and gameState, their reducers, playback steps and the board model")
 }
 
-Rel(ui, sessionController, "Lobby actions and session state")
-Rel(ui, gameController, "Programming actions and game state")
-Rel(sessionController, gameController, "Initializes game state")
-Rel(gameController, boardPresentation, "Board state and resolved actions")
+Rel_D(gameService, transport, "Acknowledgements\nand server events", "Socket.IO, HTTPS")
+Rel_U(transport, gameService, "Requests and reads", "Socket.IO, HTTPS")
 
-Rel(sessionController, gameService, "Lobby and session messages", "Socket.IO")
-Rel(gameController, gameService, "Gameplay messages", "Socket.IO")
+Rel_D(transport, application, "Delivers\nacknowledgements\nand server events")
+Rel_U(application, transport, "Sends commands")
+
+Rel_D(application, ui, "Notifies of each\nsession change")
+Rel_U(ui, application, "Calls actions\non user input")
+
+Rel_L(domain, application, "Defines their state,\nevents and reducers")
+
+Rel_U(wiring, authUi, "Redirects the browser\nto log in", "HTTPS")
+Lay_R(gameService, authUi)
+Rel_D(wiring, application, "Creates store\nand actions")
+Rel_L(wiring, transport, "Opens the socket;\nsubscribes to events")
+
 
 SHOW_LEGEND()
 @enduml

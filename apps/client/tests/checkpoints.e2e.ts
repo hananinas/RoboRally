@@ -1,19 +1,24 @@
-import { expect, openGame, test } from './game-fixture.ts'
+import { GAME_ID, ROBOT_ID } from './game-fixture-data.ts'
+import { expect, openGame, pauseClock, test } from './game-fixture.ts'
 
-test('stacks eleven Pushcap slices beside walls and a robot, with shared hover lift', async ({ page, game }) => {
+test('lifts all eleven checkpoint slices together on a non-rectangular board', async ({ page, game }) => {
+  await page.clock.install()
   const state = {
     ...game.initial.state,
     checkpointCount: 1,
     board: {
       ...game.initial.state.board,
-      tiles: game.initial.state.board.tiles.map((tile) =>
-        tile.position.x === 5 && tile.position.y === 5
-          ? { ...tile, checkpointNumber: 1, walls: ['NORTH', 'WEST'] as const }
-          : tile),
+      tiles: game.initial.state.board.tiles
+        .filter(({ position }) => position.x >= 3 || position.y >= 3)
+        .map((tile) =>
+          tile.position.x === 5 && tile.position.y === 5
+            ? { ...tile, checkpointNumber: 1, walls: ['NORTH', 'WEST'] as const }
+            : tile),
     },
   }
   await game.control({ type: 'joined-state', state, hand: game.initial.cards, programSubmitted: false })
   await openGame(page)
+  await pauseClock(page)
 
   const slices = page.locator('[data-board-checkpoint-slice="1"]')
   const foot = slices.first()
@@ -35,6 +40,7 @@ test('stacks eleven Pushcap slices beside walls and a robot, with shared hover l
   await page.mouse.down()
   await page.mouse.move(1000, 230, { steps: 6 })
   await page.mouse.up()
+  await page.clock.runFor(16)
   const displacement = () => slices.evaluateAll((elements) => {
     const x = (element: Element) => Number.parseFloat(getComputedStyle(element).getPropertyValue('--board-piece-x'))
     return x(elements[elements.length - 1]) - x(elements[0])
@@ -43,13 +49,16 @@ test('stacks eleven Pushcap slices beside walls and a robot, with shared hover l
   const separation = await displacement()
   const footOffset = () => foot.evaluate((element) =>
     Number.parseFloat(getComputedStyle(element).getPropertyValue('--board-piece-x')))
-  const beforeHover = await footOffset()
+  const beforeHit = await footOffset()
 
-  const surface = page.locator('[data-board-component="surface"][data-board-tile="5,5"]')
-  const bounds = await surface.boundingBox()
-  if (!bounds) throw new Error('Checkpoint tile is missing')
-  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
-  await expect.poll(footOffset).toBeGreaterThan(beforeHover + 0.1)
+  await game.control({ type: 'inject-environment', result: {
+    gameId: GAME_ID, kind: 'LASERS', beams: [
+      { origin: { x: 8, y: 5 }, orientation: 'WEST', strength: 1, cells: 3, end: 'ROBOT', robotId: ROBOT_ID },
+    ],
+  } })
+  await expect(page.locator('[data-board-laser-beam="ROBOT"]')).toBeVisible()
+  await page.clock.runFor(16)
+  expect(await footOffset()).toBeGreaterThan(beforeHit + 0.1)
   // The tile lifts the foot and cap equally, keeping the assembled shape intact.
   await expect.poll(displacement).toBeCloseTo(separation, 2)
 })

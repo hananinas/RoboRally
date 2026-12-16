@@ -3,6 +3,8 @@ import { createServer } from 'node:http'
 import type {
   Card,
   DecisionGroup,
+  DecisionsChanged,
+  RebootEffect,
   SubmitDecisions,
   ClientToServerEvents,
   LobbyState,
@@ -17,7 +19,6 @@ import type {
   UpdateRegisters,
   User,
 } from '@robo-rally/game-events'
-import { COLOR_PALETTE } from '@robo-rally/game-events'
 import { Server, type Socket } from 'socket.io'
 import {
   createPublicState,
@@ -106,12 +107,16 @@ function snapshot(fixture: Fixture): FixtureSnapshot {
   }
 }
 
-function setDecisionGroup(fixture: Fixture, group?: DecisionGroup) {
+function setDecisionGroup(
+  fixture: Fixture, group?: DecisionGroup, completedReboot?: RebootEffect, startedAction?: DecisionsChanged['startedAction'],
+) {
   fixture.decisionGroup = group
   const decisionPlayerId = group?.playerId ?? null
-  fixture.state = { ...fixture.state, decisionPlayerId, phase: 'EXECUTING' }
+  const decision = group?.decisions[0]
+  const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
+  fixture.state = { ...fixture.state, decisionPlayerId, rebootDecision, phase: 'EXECUTING' }
   const decisionGroup = group?.playerId === PLAYER_ID ? group : undefined
-  for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup })
+  for (const socket of fixture.sockets) socket.emit('game.decisionsChanged', { gameId: GAME_ID, decisionPlayerId, decisionGroup, rebootDecision, completedReboot, startedAction })
 }
 
 function timerChanged(fixture: Fixture, timer: ProgrammingTimer, serverTime = Date.now()) {
@@ -160,13 +165,22 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
     case 'decision-group':
       fixture.rejectDecisionReply = control.rejectFirstReply
       fixture.dropDecisionReply = control.dropReply
-      setDecisionGroup(fixture, control.group)
+      setDecisionGroup(fixture, control.group, control.completedReboot, control.startedAction)
+      break
+    case 'assembly-closed':
+      for (const socket of fixture.sockets) socket.emit('game.assemblyClosed', { gameId: GAME_ID })
+      break
+    case 'votes':
+      for (const socket of fixture.sockets) socket.emit('game.votesChanged', { gameId: GAME_ID, proposals: control.proposals })
       break
     case 'connection-changed':
       for (const socket of fixture.sockets) socket.emit('game.playerConnectionChanged', control.payload)
       break
     case 'registers-changed':
       for (const socket of fixture.sockets) socket.emit('game.registersChanged', control.payload)
+      break
+    case 'damage-counts':
+      for (const socket of fixture.sockets) socket.emit('cards.damageChanged', control.payload)
       break
     case 'hand':
       for (const socket of fixture.sockets) socket.emit('cards.dealt', control.hand)
@@ -278,6 +292,20 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
   }
 }
 
+// The ids the game-service seeds, so what the client sends back is something the
+// real server's lobby.create schema would accept.
+const EMPTY_MAP_ID = 'b5d60245-1b28-4970-ab36-4ed34ea6f621'
+const TEST_MAP_ID = 'd04a8035-abc8-4a5e-bffb-18f968043095'
+
+const mapSvg: Record<string, string> = {
+  [EMPTY_MAP_ID]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 3"><rect width="3" height="3" fill="#6b7280"/><path d="M1 0V3M2 0V3M0 1H3M0 2H3" stroke="#d1d5db" stroke-width="0.05"/></svg>',
+  [TEST_MAP_ID]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="#6b7280"/><path d="M1 0V3M2 0V3M3 0V3M0 1H4M0 2H4" stroke="#d1d5db" stroke-width="0.05"/></svg>',
+}
+
+const robotSheet = (viewBox: string, shape: string) => `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">${
+  Array.from({ length: 8 }, (_, index) => `<symbol id="r${index}" viewBox="${viewBox}">${shape}</symbol>`).join('')
+}</svg>`
+
 const httpServer = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1:4174')
   const send = (status: number, body: unknown) => {
@@ -287,6 +315,48 @@ const httpServer = createServer(async (request, response) => {
 
   if (url.pathname === '/health') {
     send(200, { ready: true })
+    return
+  }
+  if (url.pathname === '/api/robot-designs') {
+    send(200, [
+      { id: 'fork-clamp', name: 'Fork Clamp', sprite: robotSheet('0 0 84 84', '<rect x="22" y="28" width="40" height="38" rx="4" fill="var(--robot-colour)" />'), previewSize: 150, retired: false },
+      { id: 'tank', name: 'Tank', sprite: robotSheet('0 0 57 87', '<rect x="16" y="35" width="26" height="41" rx="3" fill="var(--robot-colour)" />'), previewSize: 175, retired: false },
+    ])
+    return
+  }
+  if (url.pathname === '/api/colors') {
+    send(200, [
+      { hex: '#4d8deb', name: 'Blue' },
+      { hex: '#4caf70', name: 'Green' },
+      { hex: '#db79a8', name: 'Pink' },
+      { hex: '#a67de0', name: 'Purple' },
+      { hex: '#e55f5f', name: 'Red' },
+      { hex: '#ffc107', name: 'Yellow' },
+    ])
+    return
+  }
+  if (url.pathname === '/api/maps') {
+    send(200, [
+      {
+        id: EMPTY_MAP_ID, name: 'Empty Map', difficulty: 'Beginner', gameLength: 'Short',
+        width: 21, height: 15, checkpointCount: 2, retired: false,
+      },
+      {
+        id: TEST_MAP_ID, name: 'Test Map', difficulty: 'Beginner', gameLength: 'Medium',
+        width: 16, height: 15, checkpointCount: 2, retired: false,
+      },
+    ])
+    return
+  }
+  const icon = /^\/api\/maps\/([^/]+)\/icon$/.exec(url.pathname)
+  if (icon) {
+    const svg = mapSvg[icon[1]]
+    if (!svg) {
+      send(404, { error: 'Map not found' })
+      return
+    }
+    response.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=3600' })
+    response.end(svg)
     return
   }
   if (url.pathname === '/fixtures' && request.method === 'POST') {
@@ -347,58 +417,14 @@ io.on('connection', (socket) => {
     ...(fixture.decisionGroup?.playerId === PLAYER_ID && { decisionGroup: fixture.decisionGroup }),
     state: { ...fixture.state, serverTime: Date.now() }, hand: fixture.cards, program: fixture.program, programSubmitted: fixture.programSubmitted,
   })
-  const mapIcons: Record<string, string> = {
-    'empty-map': `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 3"><rect width="3" height="3" fill="#6b7280"/><path d="M1 0V3M2 0V3M0 1H3M0 2H3" stroke="#d1d5db" stroke-width="0.05"/></svg>').toString('base64')}`,
-    'test-map': `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="#6b7280"/><path d="M1 0V3M2 0V3M3 0V3M0 1H4M0 2H4" stroke="#d1d5db" stroke-width="0.05"/></svg>').toString('base64')}`,
-  } as const
   const maps = [
-    { mapName: 'empty-map', name: 'Empty Map', icon: mapIcons['empty-map'] },
-    { mapName: 'test-map', name: 'Test Map', icon: mapIcons['test-map'] },
+    { id: EMPTY_MAP_ID, name: 'Empty Map' },
+    { id: TEST_MAP_ID, name: 'Test Map' },
   ]
-  const robots = [
-    {
-      id: 'tank',
-      name: 'Tank',
-      icon: mapIcons['empty-map'],
-      defaultForLobbyCreation: true,
-    },
-    {
-      id: 'scout',
-      name: 'Scout',
-      icon: mapIcons['empty-map'],
-      defaultForLobbyCreation: false,
-    },
-    {
-      id: 'rover',
-      name: 'Rover',
-      icon: mapIcons['test-map'],
-      defaultForLobbyCreation: false,
-    },
-    {
-      id: 'fork-clamp',
-      name: 'Fork Clamp',
-      icon: mapIcons['test-map'],
-      defaultForLobbyCreation: false,
-    },
-    {
-      id: 'hammer',
-      name: 'Hammer',
-      icon: mapIcons['empty-map'],
-      defaultForLobbyCreation: false,
-    },
-    {
-      id: 'whirlwind',
-      name: 'Whirlwind',
-      icon: mapIcons['test-map'],
-      defaultForLobbyCreation: false,
-    },
-  ]
-  const lobbyState = (mapName = 'test-map', lobbyName = 'Lobby 1'): LobbyState => {
-    const map = maps.find((candidate) => candidate.mapName === mapName) ?? maps[1]!
+  const lobbyState = (mapId = maps[1]!.id, lobbyName = 'Lobby 1'): LobbyState => {
     return {
-      lobbyId: GAME_ID, name: lobbyName, mapName: map.mapName, mapDisplayName: map.name, mapIcon: map.icon, ownerUserId: user.userId,
-      playerCount: 1, maxPlayers: 6, players: [{ ...user, robotSpriteId: 'tank', connected: true }], robots,
-      colorPalette: [...COLOR_PALETTE],
+      lobbyId: GAME_ID, name: lobbyName, mapId, ownerUserId: user.userId,
+      playerCount: 1, maxPlayers: 6, players: [{ ...user, robotDesignId: 'fork-clamp', colorHex: '#4d8deb', connected: true }],
     }
   }
   socket.on('clock.get', (_, acknowledge) => {
@@ -413,10 +439,10 @@ io.on('connection', (socket) => {
     acknowledge(fixture.started ? { outcome: 'IN_GAME', initialization: initialization(), user }
       : lobby ? { outcome: 'IN_LOBBY', lobby, user } : { outcome: 'NO_MEMBERSHIP', user })
   })
-  socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()], maps, robots, colorPalette: [...COLOR_PALETTE] }))
+  socket.on('lobby.list', (_, acknowledge) => acknowledge({ outcome: 'LOBBIES_FOUND', lobbies: [lobbyState()] }))
   socket.on('lobby.create', (payload, acknowledge) => {
     fixture.entryRequests.push({ event: 'lobby.create', socketId: socket.id, payload })
-    lobby = lobbyState(payload.mapName, payload.name)
+    lobby = lobbyState(payload.mapId, payload.name)
     acknowledge({ outcome: 'LOBBY_JOINED', lobby })
   })
   socket.on('lobby.join', (payload, acknowledge) => {
@@ -429,7 +455,7 @@ io.on('connection', (socket) => {
     lobby = {
       ...lobby,
       players: lobby.players.map((player) => player.userId === user.userId
-        ? { ...player, robotSpriteId: payload.robotSpriteId } : player),
+        ? { ...player, robotDesignId: payload.robotDesignId } : player),
     }
     acknowledge({ outcome: 'ROBOT_SELECTED', lobby })
   })
@@ -442,7 +468,7 @@ io.on('connection', (socket) => {
     if (fixture.startOutcome !== 'STARTED') return acknowledge({ outcome: fixture.startOutcome })
     fixture.started = true
     const respond = () => {
-      socket.emit('game.started', { lobbyId: GAME_ID, initialization: initialization() })
+      socket.emit('game.started', { initialization: initialization() })
       acknowledge({ outcome: 'STARTED', gameId: GAME_ID })
     }
     if (fixture.deferStart) fixture.pendingStarts.push({ socket, respond })
@@ -496,7 +522,7 @@ io.on('connection', (socket) => {
     }
     fixture.choices.push(payload)
     acknowledge({ outcome: 'ACCEPTED' })
-    setDecisionGroup(fixture)
+    if (group.decisions[0].kind !== 'reboot') setDecisionGroup(fixture)
   })
 
   socket.on('disconnect', () => {
