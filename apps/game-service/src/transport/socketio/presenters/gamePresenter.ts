@@ -73,7 +73,7 @@ function presentRegister(view: RegisterView): PublicRegisterSlot {
 }
 
 function presentRegisters(game: Game, player: Player): PublicRegisters {
-  const registers: readonly PublicRegisterSlot[] = game.registerViewsFor(player).map(presentRegister)
+  const registers: readonly PublicRegisterSlot[] = game.registerViewsFor(player.id).map(presentRegister)
   return registers as PublicRegisters
 }
 
@@ -203,9 +203,10 @@ export function presentProgrammingTimer(gameId: GameId, timer: ProgrammingTimer)
 
 export function presentCardsDealt(
   gameId: GameId,
-  player: Player,
+  playerId: PlayerId,
+  hand: readonly Card[],
 ): CardsDealt {
-  return { gameId, playerId: player.id, cards: player.hand.map(presentCard) }
+  return { gameId, playerId, cards: hand.map(presentCard) }
 }
 
 export function presentInitialization(game: Game, player: Player, state: PublicGameState): GameInitialization {
@@ -215,15 +216,19 @@ export function presentInitialization(game: Game, player: Player, state: PublicG
     outcome: 'JOINED',
     assignment: { gameId: game.id, playerId: player.id, robotId: player.robot.id },
     state,
-    hand: presentCardsDealt(game.id, player).cards,
+    hand: presentCardsDealt(game.id, player.id, player.hand).cards,
     program: presentProgram(player.registers),
     programSubmitted: game.hasSubmittedProgram(player.id),
   }
 }
 
-export function presentRegistersChanged(game: Game, player: Player): RegistersChanged {
-  const registers = presentRegisters(game, player) as RegistersChanged['registers']
-  return { gameId: game.id, playerId: player.id, registers }
+export function presentRegistersChanged(
+  gameId: GameId,
+  playerId: PlayerId,
+  views: readonly RegisterView[],
+): RegistersChanged {
+  const registers: readonly PublicRegisterSlot[] = views.map(presentRegister)
+  return { gameId, playerId, registers: registers as RegistersChanged['registers'] }
 }
 
 export function presentProgramFinalized(

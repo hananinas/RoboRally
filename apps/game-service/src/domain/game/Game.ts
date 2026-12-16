@@ -273,7 +273,8 @@ export class Game {
     return pending?.before.get(robot.id) ?? { position: this.getRobotPosition(robot.id), direction: robot.direction }
   }
 
-  registerViewsFor(player: Player): readonly RegisterView[] {
+  registerViewsFor(playerId: PlayerId): readonly RegisterView[] {
+    const player = this.roster.requirePlayer(playerId)
     return player.registers.publicView(
       this.registerIndex,
       this.activatedRobotIds.has(player.robot.id) || this.decisionState?.group.playerId === player.id,

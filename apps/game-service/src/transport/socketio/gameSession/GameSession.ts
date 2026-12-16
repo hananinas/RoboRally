@@ -1,23 +1,22 @@
 import type {
-  GameInitialization, PublicGameState, RobotDesignId, SubmitDecisions, User, VoteAction, Winner,
+  GameInitialization, ProgramFinalized, PublicGameState, RobotDesignId, SubmitDecisions, User, VoteAction, Winner,
 } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import type { Publish } from '@/transport/socketio/events'
 import {
   GAME_PHASES, mergeProgress, NO_PROGRESS,
-  type CardId, type Game, type GameId, type GameProgress, type PhaseError, type Player, type PlayerId,
+  type CardId, type CompletedProgram, type Game, type GameId, type GameProgress, type PhaseError, type Player, type PlayerId,
   type SubmitProgramError, type UpdateRegistersError, type UpgradeDoneError,
 } from '@/domain/game/index'
 import type { GameRepository } from '@/infra/GameRepository'
 import {
   presentInitialization, presentProgrammingTimer, presentPublicGameState,
-  presentRegistersChanged, presentWinner,
+  presentWinner,
 } from '@/transport/socketio/presenters/gamePresenter'
 import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
 import { createGameRecorder, type GameRecorder } from '@/transport/socketio/gameSession/gameRecorder'
 import { createProgrammingTimer, type ProgrammingTimer, type ProgrammingTimerState } from '@/programmingTimer'
-import { publishProgramFinalized } from '@/transport/socketio/gameSession/programFinalization'
 import { castVote, reconcileProposals, voteSummaries, type Voting, type VoteUpdate } from '@/transport/socketio/gameSession/voting'
 import { logError } from '@/logger'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
@@ -66,7 +65,7 @@ export class GameSession {
       gameRepository, game, mapId, seats: () => this.seats.values(),
     })
     this.actionScheduler = createActionScheduler({
-      io, game,
+      publish, game,
       onWinnerDeclared: (playerId) => this.announceWinner(playerId),
       onRoundConcluded: () => this.recorder.saveState(),
       onAborted: () => this.recorder.saveAborted(),
@@ -88,7 +87,7 @@ export class GameSession {
       const completed = this.game.completePrograms()
       if (completed.isErr()) throw new Error(`Cannot complete programs: ${completed.error}`)
       for (const program of completed.value) {
-        publishProgramFinalized(this, program, 'TIMEOUT')
+        this.announceProgramFinalized(program, 'TIMEOUT')
       }
     } catch (error) {
       logError('Failed to complete programs at the deadline', error, { gameId: this.game.id, source: 'programmingTimer' })
@@ -159,6 +158,13 @@ export class GameSession {
 
   publicState(): PublicGameState {
     return presentPublicGameState(this.game, this.programmingTimer.state(), this.seats.values(), this.declaredWinner, voteSummaries(this.ballots))
+  }
+
+  private announceProgramFinalized(program: CompletedProgram, reason: ProgramFinalized['reason']): void {
+    this.publish({
+      kind: 'programFinalized',
+      gameId: this.gameId, program, reason, registers: this.game.registerViewsFor(program.playerId),
+    })
   }
 
   private publishVotes(): void {
@@ -271,7 +277,7 @@ export class GameSession {
     return this.expireProgrammingIfDue()
       .andThen(() => this.game.submitProgram(player.id, cardIds))
       .map((program) => () => {
-        publishProgramFinalized(this, program, 'SUBMITTED')
+        this.announceProgramFinalized(program, 'SUBMITTED')
         this.noteProgramSubmitted()
       })
   }
@@ -292,7 +298,10 @@ export class GameSession {
     return this.expireProgrammingIfDue()
       .andThen(() => this.game.updateRegisters(player.id, cardIds))
       .map(() => () => {
-        this.io.to(this.publicRoom).emit('game.registersChanged', presentRegistersChanged(this.game, player))
+        this.publish({
+          kind: 'registersChanged',
+          gameId: this.gameId, playerId: player.id, registers: this.game.registerViewsFor(player.id),
+        })
       })
   }
 

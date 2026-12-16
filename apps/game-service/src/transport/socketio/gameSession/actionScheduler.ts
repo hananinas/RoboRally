@@ -1,13 +1,11 @@
 import type { DecisionGroup } from '@robo-rally/game-events'
 import { GAME_PHASES, type Game, type GameProgress, type PlayerId } from '@/domain/game/index'
 import { isObservable, type RebootResult, type StartedAction } from '@/domain/game/activation'
-import { presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentRegistersChanged, presentRebootEffect, presentRobotActionResolved } from '@/transport/socketio/presenters/gamePresenter'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
-import * as rooms from '@/transport/socketio/rooms'
+import type { Publish } from '@/transport/socketio/events'
 import { logError } from '@/logger'
 
 export type ActionSchedulerDeps = {
-  io: GameSocketServer
+  publish: Publish
   game: Game
   onWinnerDeclared: (playerId: PlayerId) => void
   onRoundConcluded: () => void
@@ -24,20 +22,20 @@ export type ActionScheduler = {
 
 export function createActionScheduler(
   {
-    io, game, onWinnerDeclared, onRoundConcluded, onAborted,
+    publish, game, onWinnerDeclared, onRoundConcluded, onAborted,
     onProgrammingStarted, onStop,
   }: ActionSchedulerDeps,
 ): ActionScheduler {
   let announcedGroupId: string | null = null
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
-  const publicRoom = rooms.publicRoom(game.id)
-  const playerRoom = (playerId: string) => rooms.playerRoom(game.id, playerId)
 
   function announceHands(): void {
-    for (const player of game.players) {
-      io.to(playerRoom(player.id)).emit('cards.dealt', presentCardsDealt(game.id, player))
-    }
+    publish({
+      kind: 'handsDealt',
+      gameId: game.id,
+      hands: game.players.map((player) => ({ playerId: player.id, cards: player.hand })),
+    })
     onProgrammingStarted()
   }
 
@@ -48,35 +46,25 @@ export function createActionScheduler(
     if (groupId === announcedGroupId) return
     announcedGroupId = groupId
 
-    const decision = decisionGroup?.decisions[0]
-    const rebootDecision = decision?.kind === 'reboot' ? decision : undefined
-    const update = {
-      gameId: game.id, decisionPlayerId: decisionGroup?.playerId ?? null, rebootDecision,
-      ...(startedAction ? { startedAction: 'kind' in startedAction
-        ? presentConveyorStep(game.id, startedAction)
-        : presentRobotActionResolved(game.id, startedAction) } : {}),
-      ...(completed ? { completedReboot: presentRebootEffect(completed) } : {}),
+    const chooser = decisionGroup && game.players.find(({ id }) => id === decisionGroup.playerId)!
+    if (chooser && decisionGroup.decisions[0]?.kind !== 'reboot') {
+      publish({
+        kind: 'registersChanged',
+        gameId: game.id, playerId: chooser.id, registers: game.registerViewsFor(chooser.id),
+      })
     }
-    if (!decisionGroup) {
-      io.to(publicRoom).emit('game.decisionsChanged', update)
-      return
-    }
-    const chooser = game.players.find(({ id }) => id === decisionGroup.playerId)!
-    const room = playerRoom(chooser.id)
-    if (!rebootDecision) io.to(publicRoom).emit('game.registersChanged', presentRegistersChanged(game, chooser))
-    // A broadcast can disconnect an expired session and trigger a vote that removes the chooser.
-    if (game.pendingDecisions !== decisionGroup) return
-    io.to(publicRoom).except(room).emit('game.decisionsChanged', update)
-    if (game.pendingDecisions === decisionGroup) {
-      io.to(room).emit('game.decisionsChanged', { ...update, decisionGroup })
-    }
+    publish({
+      kind: 'decisionsChanged',
+      gameId: game.id, group: decisionGroup, chooserId: chooser ? chooser.id : null,
+      startedAction, completedReboot: completed,
+    })
   }
 
   function announceProgress(progress: GameProgress, startedAction?: StartedAction): void {
     announceDecisions(game.pendingDecisions, undefined, startedAction)
     if (progress.declaredWinner !== null) onWinnerDeclared(progress.declaredWinner)
     if (progress.roundConcluded && game.lastActivePhase === GAME_PHASES.UPGRADE) {
-      io.to(publicRoom).emit('upgrade.started', { gameId: game.id })
+      publish({ kind: 'upgradeStarted', gameId: game.id })
     }
     // New hands are dealt once every player has finished the upgrade phase.
     if (progress.programmingStarted) {
@@ -101,9 +89,9 @@ export function createActionScheduler(
 
         const step = game.executeNextStep()
         if (step.type === 'robot') {
-          io.to(publicRoom).emit('robot.actionResolved', presentRobotActionResolved(game.id, step.result))
+          publish({ kind: 'robotActed', gameId: game.id, result: step.result })
         } else if (step.type === 'environment' && isObservable(step.result)) {
-          io.to(publicRoom).emit('environment.stepResolved', presentEnvironmentStepResolved(game.id, step.result))
+          publish({ kind: 'environmentResolved', gameId: game.id, changes: step.result })
         }
         announceProgress(step.result, step.type === 'reboot' ? step.startedAction : undefined)
         scheduleNextAction()
@@ -116,7 +104,7 @@ export function createActionScheduler(
         })
         stop()
         game.abort()
-        io.to(publicRoom).emit('game.aborted', { gameId: game.id })
+        publish({ kind: 'gameAborted', gameId: game.id })
         onAborted()
       }
     })

@@ -1,5 +1,8 @@
-import type { VotesChanged } from '@robo-rally/game-events'
-import type { GameId, PlayerId, RobotId } from '@/domain/game/index'
+import type { DecisionGroup, ProgramFinalized, VotesChanged } from '@robo-rally/game-events'
+import type {
+  Card, CompletedProgram, GameId, NextActionResult, PlayerId, RegisterView, RobotId,
+} from '@/domain/game/index'
+import type { EnvironmentStepResult, RebootResult, StartedAction } from '@/domain/game/activation'
 import type { AssemblySession } from '@/transport/socketio/AssemblySession'
 import type { LobbySession } from '@/transport/socketio/LobbySession'
 
@@ -14,5 +17,13 @@ export type SessionEvent =
   | Readonly<{ kind: 'playerConnectionChanged'; gameId: GameId; playerId: PlayerId; connected: boolean; paused: boolean }>
   | Readonly<{ kind: 'playerLeft'; gameId: GameId; playerId: PlayerId; robotId: RobotId; paused?: boolean }>
   | Readonly<{ kind: 'votesChanged'; gameId: GameId; proposals: VotesChanged['proposals'] }>
+  | Readonly<{ kind: 'handsDealt'; gameId: GameId; hands: readonly Readonly<{ playerId: PlayerId; cards: readonly Card[] }>[] }>
+  | Readonly<{ kind: 'registersChanged'; gameId: GameId; playerId: PlayerId; registers: readonly RegisterView[] }>
+  | Readonly<{ kind: 'decisionsChanged'; gameId: GameId; group: DecisionGroup | null; chooserId: PlayerId | null; startedAction?: StartedAction; completedReboot?: RebootResult }>
+  | Readonly<{ kind: 'upgradeStarted'; gameId: GameId }>
+  | Readonly<{ kind: 'robotActed'; gameId: GameId; result: NextActionResult }>
+  | Readonly<{ kind: 'environmentResolved'; gameId: GameId; changes: EnvironmentStepResult }>
+  | Readonly<{ kind: 'gameAborted'; gameId: GameId }>
+  | Readonly<{ kind: 'programFinalized'; gameId: GameId; program: CompletedProgram; reason: ProgramFinalized['reason']; registers: readonly RegisterView[] }>
 
 export type Publish = (event: SessionEvent) => void

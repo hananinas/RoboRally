@@ -2,7 +2,11 @@ import type { Publish } from '@/transport/socketio/events'
 import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
-import { assemblyRoom, lobbyRoom, publicRoom, userRoom } from '@/transport/socketio/rooms'
+import {
+  presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentProgramFinalized,
+  presentRebootEffect, presentRegistersChanged, presentRobotActionResolved,
+} from '@/transport/socketio/presenters/gamePresenter'
+import { assemblyRoom, lobbyRoom, playerRoom, publicRoom, userRoom } from '@/transport/socketio/rooms'
 
 export function createSessionBridge(io: GameSocketServer): Publish {
   return (event) => {
@@ -42,6 +46,65 @@ export function createSessionBridge(io: GameSocketServer): Publish {
         io.to(publicRoom(event.gameId)).emit('game.votesChanged', {
           gameId: event.gameId, proposals: event.proposals,
         })
+        return
+      }
+      case 'handsDealt': {
+        for (const { playerId, cards } of event.hands) {
+          io.to(playerRoom(event.gameId, playerId)).emit('cards.dealt', presentCardsDealt(event.gameId, playerId, cards))
+        }
+        return
+      }
+      case 'registersChanged': {
+        io.to(publicRoom(event.gameId))
+          .emit('game.registersChanged', presentRegistersChanged(event.gameId, event.playerId, event.registers))
+        return
+      }
+      case 'decisionsChanged': {
+        const { gameId, group, chooserId, startedAction, completedReboot } = event
+        const decision = group?.decisions[0]
+        const update = {
+          gameId,
+          decisionPlayerId: group?.playerId ?? null,
+          rebootDecision: decision?.kind === 'reboot' ? decision : undefined,
+          ...(startedAction ? { startedAction: 'kind' in startedAction
+            ? presentConveyorStep(gameId, startedAction)
+            : presentRobotActionResolved(gameId, startedAction) } : {}),
+          ...(completedReboot ? { completedReboot: presentRebootEffect(completedReboot) } : {}),
+        }
+        if (chooserId === null) {
+          io.to(publicRoom(gameId)).emit('game.decisionsChanged', update)
+          return
+        }
+        const chooserRoom = playerRoom(gameId, chooserId)
+        io.to(publicRoom(gameId)).except(chooserRoom).emit('game.decisionsChanged', update)
+        io.to(chooserRoom).emit('game.decisionsChanged', { ...update, decisionGroup: group ?? undefined })
+        return
+      }
+      case 'upgradeStarted': {
+        io.to(publicRoom(event.gameId)).emit('upgrade.started', { gameId: event.gameId })
+        return
+      }
+      case 'robotActed': {
+        io.to(publicRoom(event.gameId))
+          .emit('robot.actionResolved', presentRobotActionResolved(event.gameId, event.result))
+        return
+      }
+      case 'environmentResolved': {
+        io.to(publicRoom(event.gameId))
+          .emit('environment.stepResolved', presentEnvironmentStepResolved(event.gameId, event.changes))
+        return
+      }
+      case 'gameAborted': {
+        io.to(publicRoom(event.gameId)).emit('game.aborted', { gameId: event.gameId })
+        return
+      }
+      case 'programFinalized': {
+        const { gameId, program, reason, registers } = event
+        io.to(playerRoom(gameId, program.playerId))
+          .emit('program.finalized', presentProgramFinalized(gameId, program, reason))
+        io.to(publicRoom(gameId))
+          .emit('game.registersChanged', presentRegistersChanged(gameId, program.playerId, registers))
+        io.to(publicRoom(gameId)).emit('program.submitted', { gameId, playerId: program.playerId })
         return
       }
       default:

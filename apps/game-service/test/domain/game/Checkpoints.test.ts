@@ -103,7 +103,7 @@ describe('checkpoint activation', () => {
     expect(game.currentRegister).toBe(4)
     expect(game.hasSubmittedProgram(player.id)).toBe(false)
     expect(player.registers.slots).toEqual(program)
-    expect(game.registerViewsFor(player)).toEqual([
+    expect(game.registerViewsFor(player.id)).toEqual([
       ...program.slice(0, 4).map((card) => ({ kind: 'revealed', instruction: card.instruction })),
       { kind: 'hidden' },
     ])
@@ -115,7 +115,7 @@ describe('checkpoint activation', () => {
       aborted: game.aborted,
       winner: game.winner,
       players: game.players,
-      views: game.registerViewsFor(player),
+      views: game.registerViewsFor(player.id),
       registers: player.registers.slots,
       hand: player.hand,
       submitted: game.hasSubmittedProgram(player.id),

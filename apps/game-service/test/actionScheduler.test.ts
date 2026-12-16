@@ -1,22 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { Card, ConveyorTile, Deck, Direction, EmptyTile, EnergyTile, GearTile, NO_PROGRESS } from '@/domain/game/index'
 import { createActionScheduler, type ActionScheduler } from '@/transport/socketio/gameSession/actionScheduler'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
-import { playerRoom, publicRoom } from '@/transport/socketio/rooms'
+import type { SessionEvent } from '@/transport/socketio/events'
 import { Integer } from '@/numbers'
 import { createTestBoard, createTestGame, createTestPlayerSnapshot } from './fixtures.ts'
 import { completeUpgrade } from './activationTestHelper.ts'
-import { createTestSocketServer } from './gameServerTestHelper.ts'
 
 describe('activation scheduler', () => {
-  let io: GameSocketServer
   let scheduler: ActionScheduler
   let onRoundConcluded: Mock<() => void>
 
   beforeEach(() => vi.useFakeTimers({ toFake: ['setImmediate', 'clearImmediate'] }))
   afterEach(() => {
     scheduler.stop()
-    void io.close()
     vi.restoreAllMocks()
     vi.useRealTimers()
   })
@@ -40,19 +36,17 @@ describe('activation scheduler', () => {
     })
     const player = game.players[0]!
     game.submitProgram(player.id, cards.map((card) => card.id))._unsafeUnwrap()
-    io = createTestSocketServer()
-    const broadcast = vi.spyOn(io.of('/').adapter, 'broadcast')
+    const published: SessionEvent[] = []
     onRoundConcluded = vi.fn()
-    scheduler = createActionScheduler({ io, game, onWinnerDeclared: vi.fn(),
+    scheduler = createActionScheduler({ publish: (event) => published.push(event), game, onWinnerDeclared: vi.fn(),
       onRoundConcluded, onAborted: vi.fn(), onProgrammingStarted: vi.fn(), onStop: vi.fn() })
-    const events = () => broadcast.mock.calls.map(([packet, options]) => ({
-      name: packet.data[0], payload: packet.data[1], rooms: [...options.rooms],
-    }))
-    return { game, board, player, events }
+    const events = () => published
+    const environmentChanges = () => published.flatMap((event) => event.kind === 'environmentResolved' ? [event.changes] : [])
+    return { game, board, player, events, environmentChanges }
   }
 
   it('rechecks pause inside queued callbacks and resumes without duplicate steps or hands', () => {
-    const { game, player, events } = createGame()
+    const { game, player, events, environmentChanges } = createGame()
     scheduler.scheduleNextAction()
     scheduler.scheduleNextAction()
     game.pause()
@@ -64,7 +58,7 @@ describe('activation scheduler', () => {
     scheduler.scheduleNextAction()
     scheduler.scheduleNextAction()
     vi.advanceTimersToNextTimer()
-    expect(events().map((event) => event.name)).toEqual(['robot.actionResolved'])
+    expect(events().map((event) => event.kind)).toEqual(['robotActed'])
     expect(game.hasPendingEnvironment).toBe(true)
     game.pause()
     vi.runAllTimers()
@@ -75,17 +69,14 @@ describe('activation scheduler', () => {
     scheduler.scheduleNextAction()
     scheduler.scheduleNextAction()
     vi.runAllTimers()
-    expect(events().map((event) => event.name)).toEqual([
-      'robot.actionResolved', 'environment.stepResolved',
-      ...Array.from({ length: 4 }, () => 'robot.actionResolved'), 'upgrade.started',
+    expect(events().map((event) => event.kind)).toEqual([
+      'robotActed', 'environmentResolved',
+      ...Array.from({ length: 4 }, () => 'robotActed'), 'upgradeStarted',
     ])
-    expect(events().filter((event) => event.name === 'environment.stepResolved').map((event) => event.payload.kind))
-      .toEqual(['CHECKPOINTS'])
-    expect(events().at(-1)?.rooms).toEqual([publicRoom(game.id)])
+    expect(environmentChanges().map(({ kind }) => kind)).toEqual(['CHECKPOINTS'])
     expect(game.lastActivePhase).toBe('upgrade')
     scheduler.announceProgress(completeUpgrade(game))
-    expect(events().at(-1)?.name).toBe('cards.dealt')
-    expect(events().at(-1)?.rooms).toEqual([playerRoom(game.id, player.id)])
+    expect(events().at(-1)?.kind).toBe('handsDealt')
     scheduler.scheduleNextAction()
     scheduler.announceProgress(NO_PROGRESS)
     vi.runAllTimers()
@@ -93,20 +84,19 @@ describe('activation scheduler', () => {
   })
 
   it('broadcasts gear changes before the next action and deals after the last register', () => {
-    const { game, player, events } = createGame('gear')
+    const { game, player, events, environmentChanges } = createGame('gear')
     scheduler.scheduleNextAction()
     vi.runAllTimers()
-    expect(events().map(({ name }) => name)).toEqual([
-      ...Array.from({ length: 5 }, () => ['robot.actionResolved', 'environment.stepResolved']).flat(),
-      'upgrade.started',
+    expect(events().map(({ kind }) => kind)).toEqual([
+      ...Array.from({ length: 5 }, () => ['robotActed', 'environmentResolved']).flat(),
+      'upgradeStarted',
     ])
-    expect(events().filter(({ name }) => name === 'environment.stepResolved').map(({ payload }) => payload.kind))
-      .toEqual(Array.from({ length: 5 }, () => 'GEARS'))
+    expect(environmentChanges().map(({ kind }) => kind)).toEqual(Array.from({ length: 5 }, () => 'GEARS'))
     expect(player.robot.direction).toBe(Direction.NORTH)
     expect(game.lastActivePhase).toBe('upgrade')
     expect(onRoundConcluded).not.toHaveBeenCalled()
     scheduler.announceProgress(completeUpgrade(game))
-    expect(events().at(-1)?.name).toBe('cards.dealt')
+    expect(events().at(-1)?.kind).toBe('handsDealt')
     expect(game.lastActivePhase).toBe('programming')
     expect(onRoundConcluded).toHaveBeenCalledTimes(1)
   })
@@ -117,7 +107,7 @@ describe('activation scheduler', () => {
     onRoundConcluded.mockImplementation(() => recordedHands.push(game.snapshot.players[0]!.hand.length))
     scheduler.scheduleNextAction()
     vi.runAllTimers()
-    expect(events().at(-1)?.name).toBe('upgrade.started')
+    expect(events().at(-1)?.kind).toBe('upgradeStarted')
     expect(recordedHands).toEqual([])
 
     scheduler.announceProgress(completeUpgrade(game))
@@ -130,36 +120,34 @@ describe('activation scheduler', () => {
     const progress = game.removePlayer(player.id)
     expect(progress.roundConcluded).toBe(false)
     scheduler.announceProgress(progress)
-    expect(events().map(({ name }) => name)).not.toContain('upgrade.started')
+    expect(events().map(({ kind }) => kind)).not.toContain('upgradeStarted')
     expect(game.abandoned).toBe(true)
   })
 
   it('broadcasts energy only in the registers where a robot takes a cube', () => {
-    const { game, player, events } = createGame('energy')
+    const { player, environmentChanges } = createGame('energy')
     scheduler.scheduleNextAction()
     vi.runAllTimers()
 
     // The tile's cube in register 1, a bank cube in register 5, nothing in between.
-    expect(events().filter(({ name }) => name === 'environment.stepResolved').map(({ payload }) => payload))
-      .toEqual([['TILE', 6], ['BANK', 7]].map(([source, energy]) => ({
-        gameId: game.id, kind: 'ENERGY',
-        energyCollected: [{ playerId: player.id, position: { x: 0, y: 1 }, source, energy }],
-      })))
+    expect(environmentChanges()).toMatchObject([['TILE', 6], ['BANK', 7]].map(([source, energy]) => ({
+      kind: 'ENERGY',
+      energyCollected: [{ playerId: player.id, position: { x: 0, y: 1 }, source, energy }],
+    })))
     expect(player.energy).toBe(7)
   })
 
   it('broadcasts each blue move before the next action and omits empty conveyor passes', () => {
-    const { game, player, events } = createGame('conveyor')
+    const { player, events, environmentChanges } = createGame('conveyor')
     scheduler.scheduleNextAction()
     vi.runAllTimers()
-    expect(events().slice(0, 4).map(({ name }) => name)).toEqual([
-      'robot.actionResolved', 'environment.stepResolved', 'environment.stepResolved', 'robot.actionResolved',
+    expect(events().slice(0, 4).map(({ kind }) => kind)).toEqual([
+      'robotActed', 'environmentResolved', 'environmentResolved', 'robotActed',
     ])
-    expect(events().filter(({ name }) => name === 'environment.stepResolved').map(({ payload }) => payload))
-      .toEqual([1, 2].map((x) => ({
-        gameId: game.id, kind: 'CONVEYORS', reboots: [],
-        robots: [{ robotId: player.robot.id, position: { coordinate: { x, y: 1 }, orientation: 'WEST' } }],
-      })))
+    expect(environmentChanges()).toMatchObject([1, 2].map((x) => ({
+      kind: 'CONVEYORS', reboots: [],
+      robots: [{ robotId: player.robot.id, position: { x, y: 1 }, direction: Direction.WEST }],
+    })))
   })
 
   it.each(['abort', 'stop'] as const)('does not execute an already queued callback after %s', (action) => {
@@ -180,7 +168,7 @@ describe('activation scheduler', () => {
     vi.runAllTimers()
     expect(game.aborted).toBe(true)
     expect(game.hasPendingEnvironment).toBe(before)
-    expect(events().map((event) => event.name)).toEqual(['robot.actionResolved', 'game.aborted'])
+    expect(events().map((event) => event.kind)).toEqual(['robotActed', 'gameAborted'])
     game.resume()
     scheduler.scheduleNextAction()
     vi.runAllTimers()
@@ -194,7 +182,7 @@ describe('activation scheduler', () => {
     expect(game.hasPendingEnvironment).toBe(true)
     game.removePlayer(player.id)
     vi.runAllTimers()
-    expect(events().map((event) => event.name)).toEqual(['robot.actionResolved'])
+    expect(events().map((event) => event.kind)).toEqual(['robotActed'])
     expect(player.lastCheckpoint).toBe(0)
   })
 })

@@ -174,7 +174,7 @@ it.each([
   const second = game.prepareNextDecisions()!
   expect(second.decisions[0]).toMatchObject({ registerIndex: 1, instruction: routine })
   expect(second.id).not.toBe(first.id)
-  expect(game.registerViewsFor(player)[1]).toEqual({ kind: 'revealed', instruction: repeat })
+  expect(game.registerViewsFor(player.id)[1]).toEqual({ kind: 'revealed', instruction: repeat })
   answer(game, player.id, second, 'TURN_RIGHT')._unsafeUnwrap()
   expect(resolveRobotAction(game).action.resolvedInstruction).toBe('TURN_RIGHT')
 })

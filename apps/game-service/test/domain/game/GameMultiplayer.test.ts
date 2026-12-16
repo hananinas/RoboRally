@@ -117,7 +117,7 @@ describe('Game multiplayer activation', () => {
       players.forEach((player, index) => {
         expect(player.hand).toHaveLength(deck.length)
         expect(player.hand).toEqual(expect.arrayContaining([...deck]))
-        expect(game.registerViewsFor(player)).toEqual(emptyViews)
+        expect(game.registerViewsFor(player.id)).toEqual(emptyViews)
         expect(game.updateRegisters(player.id, programs[index].map((card) => card.id))._unsafeUnwrap()).toBeUndefined()
         game.submitProgram(player.id, programs[index].map((card) => card.id))
         expect(game.lastActivePhase).toBe(index === players.length - 1 ? 'activation' : 'programming')
@@ -132,7 +132,7 @@ describe('Game multiplayer activation', () => {
           expect(result.registerIndex).toBe(registerIndex)
           expect(result.action.robotId).toBe(player.robot.id)
           expect(result.action.card.id).toBe(programs[players.indexOf(player)][registerIndex].id)
-          expect(game.registerViewsFor(player)).toEqual(roundFinished
+          expect(game.registerViewsFor(player.id)).toEqual(roundFinished
             ? emptyViews
             : Array.from({ length: 5 }, (_, index) => index <= registerIndex
               ? { kind: 'revealed', instruction: programs[players.indexOf(player)][index].instruction }
@@ -148,7 +148,7 @@ describe('Game multiplayer activation', () => {
         expect(player.registers.slots).toEqual([null, null, null, null, null])
         expect(player.hand).toHaveLength(deck.length)
         expect(player.hand).toEqual(expect.arrayContaining([...deck]))
-        expect(game.registerViewsFor(player)).toEqual(emptyViews)
+        expect(game.registerViewsFor(player.id)).toEqual(emptyViews)
         expect(game.hasSubmittedProgram(player.id)).toBe(false)
       }
       expect(game.lastActivePhase).toBe('programming')
