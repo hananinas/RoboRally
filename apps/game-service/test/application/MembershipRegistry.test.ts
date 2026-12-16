@@ -1,12 +1,12 @@
 import { describe, expect, it, vi, type Mock } from 'vitest'
 import type { User } from '@robo-rally/game-events'
-import type { AssemblySession } from '@/application/assembly/AssemblySession'
 import type { GameSession } from '@/application/game/GameSession'
 import { Lobby, type Designs, type Palette } from '@/application/lobby/Lobby'
 import { MembershipRegistry } from '@/application/MembershipRegistry'
 import type { CatalogMap } from '@/maps/MapCatalog'
 import { LobbySession } from '@/application/lobby/LobbySession'
 import { TEST_MAP_ID } from '../fixtures/boardLayouts.ts'
+import { fakeAssemblySession } from '../assemblySessionTestHelper.ts'
 
 const DESIGNS: Designs = ['tank']
 const PALETTE: Palette = ['#000001', '#000002']
@@ -38,10 +38,6 @@ function fakeGameSession(gameId: string, memberUserIds: readonly string[] = []):
     },
   }
   return fake as unknown as FakeGameSession
-}
-
-function fakeAssemblySession(gameId: string): AssemblySession {
-  return { gameId, setHandlers: () => {}, announceClosed: () => {} } as unknown as AssemblySession
 }
 
 // The registry only stores sessions, so nothing it does reaches their publish channel.
