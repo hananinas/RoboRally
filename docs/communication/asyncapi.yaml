@@ -597,9 +597,9 @@ components:
       name: game.start
       description: >-
         Continues an assembled game. Only its owner may send it. Every seat-holder not connected at
-        that moment is removed from the game.
+        that moment must be confirmed for permanent removal.
       payload:
-        $ref: '#/components/schemas/EmptyRequest'
+        $ref: '#/components/schemas/StartRequest'
     GameStartReply:
       name: game.startResult
       description: Delivered only through the request acknowledgement.
@@ -1901,6 +1901,16 @@ components:
         INVALID_REQUEST: the request did not match the expected shape.
         INTERNAL_ERROR: unexpected service failure; do not expose internals.
 
+    StartRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        absentUserIds:
+          type: array
+          description: Exact set of absent users confirmed by the host. Defaults to empty.
+          items:
+            type: string
+
     StartResult:
       type: object
       additionalProperties: false
@@ -1908,9 +1918,10 @@ components:
       properties:
         outcome:
           type: string
-          enum: [ STARTED, MEMBER_RECONNECTING, NOT_OWNER, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
+          enum: [ STARTED, ROSTER_CHANGED, MEMBER_RECONNECTING, NOT_OWNER, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
       description: |
         STARTED: the game is active again.
+        ROSTER_CHANGED: review current attendance and confirm again. No seats were removed.
         MEMBER_RECONNECTING: a seat is being kept while its member comes back, so starting would
         remove someone who is on their way. Wait for their presence to settle.
         NOT_OWNER: only the assembly's owner may start it.

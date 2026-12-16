@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { API_ROOT, REFERENCE_UNAVAILABLE } from './api.ts'
 import ActiveGame from './scenes/active-game/ActiveGame.tsx'
 import AssemblyScreen from './scenes/entry/AssemblyScreen.tsx'
@@ -28,6 +28,7 @@ function errorMessage(code: string): string {
     case 'GAME_ENDED': return 'That game is over. You can find it under Past games.'
     case 'BOARD_UNAVAILABLE': return 'That game\'s map is no longer available, so it cannot be continued.'
     case 'GAME_NOT_FOUND': return 'That game is no longer available. Refresh and try again.'
+    case 'ROSTER_CHANGED': return 'Attendance changed. Review the players before resuming.'
     case 'MEMBER_RECONNECTING': return 'A player is reconnecting. Wait for them before continuing.'
     case 'NOT_OWNER': return 'Only the player who reopened the game can continue it.'
     case REFERENCE_UNAVAILABLE: return 'Some game data could not be loaded. Refresh and try again.'
@@ -36,13 +37,14 @@ function errorMessage(code: string): string {
 }
 
 function App() {
+  const [tab, setTab] = useState<EntryTab>('lobbies')
+  const showSavedGames = useCallback(() => setTab('resumable'), [])
   const {
     connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError, referenceError,
     savedGamesRevision,
     createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, refreshResumableGames, retrySync, selectRobot,
     reopenGame, startAssembly,
-  } = useMembershipConnection()
-  const [tab, setTab] = useState<EntryTab>('lobbies')
+  } = useMembershipConnection(showSavedGames)
 
   const selectTab = (next: EntryTab) => {
     setTab(next)
@@ -133,7 +135,7 @@ function App() {
         </>
       ) : undefined}
     >
-      {error && (membership.status === 'waiting' || membership.status === 'resyncing' || membership.status === 'sync-failed') &&
+      {error && (membership.status === 'assembling' || membership.status === 'waiting' || membership.status === 'resyncing' || membership.status === 'sync-failed') &&
         <p role="alert" className="entry-validation entry-validation--error">{error}</p>}
       {content}
     </EntryScreen>
