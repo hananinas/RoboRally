@@ -102,7 +102,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const adjournProposal = state.proposals.find(({ action }) => action.kind === 'ADJOURN_GAME')
   const adjournPanel = !gameOver && state.connected && (adjourning || adjournProposal?.voters.length) ? (
     <Panel className="adjourn-vote" label="Adjourn game">
-      If all connected players agree, progress this round is lost. Restart round {state.currentRound} from Saved games.
+      If all connected players agree, progress this round is lost. Resume from the last saved round.
       {adjournProposal ? (
         <VoteControl key={adjournProposal.proposalId} proposal={adjournProposal} label="Adjourn game"
           buttonLabel={adjournProposal.voters.length + 1 === adjournProposal.votesRequired ? 'Adjourn now' : 'Vote to adjourn'}
