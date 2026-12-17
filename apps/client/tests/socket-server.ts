@@ -167,6 +167,9 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
       fixture.dropDecisionReply = control.dropReply
       setDecisionGroup(fixture, control.group, control.completedReboot, control.startedAction)
       break
+    case 'assembly-closed':
+      for (const socket of fixture.sockets) socket.emit('game.assemblyClosed', { gameId: GAME_ID })
+      break
     case 'connection-changed':
       for (const socket of fixture.sockets) socket.emit('game.playerConnectionChanged', control.payload)
       break

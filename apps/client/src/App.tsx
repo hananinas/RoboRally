@@ -38,7 +38,7 @@ function errorMessage(code: string): string {
 function App() {
   const {
     connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError, referenceError,
-    assembledByGameId, resumableGames, resumableFailed,
+    savedGamesRevision,
     createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, refreshResumableGames, retrySync, selectRobot,
     reopenGame, startAssembly,
   } = useMembershipConnection()
@@ -72,7 +72,7 @@ function App() {
 
   const offeredRobots = robots.filter((robot) => !robot.retired)
   const browsing = membership.status === 'browsing' || membership.status === 'joining'
-  const errorCode = ('error' in membership && membership.error) || referenceError || (browsing && listError)
+  const errorCode = ('error' in membership && membership.error) || referenceError || (browsing && tab === 'lobbies' && listError)
   const error = errorCode ? errorMessage(errorCode) : connection.error
   let content: ReactNode
   if (membership.status === 'browsing' || membership.status === 'joining') {
@@ -84,11 +84,10 @@ function App() {
         onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies}
       />}
       {tab === 'resumable' && <ResumableGamesScreen
-        games={resumableGames} failed={resumableFailed}
-        maps={maps} assembledByGameId={assembledByGameId} error={error}
+        revision={savedGamesRevision} maps={maps} error={error}
         disabled={busy || connection.status !== 'connected'} onReopen={reopenGame}
       />}
-      {tab === 'past' && <PastGamesScreen maps={maps} />}
+      {tab === 'past' && <PastGamesScreen maps={maps} robots={robots} />}
     </>
   } else if (membership.status === 'assembling') {
     content = <AssemblyScreen

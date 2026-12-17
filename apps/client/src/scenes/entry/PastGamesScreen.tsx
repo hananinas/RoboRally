@@ -1,73 +1,65 @@
-import type { MapSummary, PastGame, PastGameDetail } from '@robo-rally/game-events'
-import { useEffect, useState } from 'react'
-import { fetchJson } from '../../api.ts'
+import type { MapSummary, PastGame, PastGameDetail, RobotDesign } from '@robo-rally/game-events'
+import { useEffect, useRef, useState } from 'react'
+import useGameResource from './useGameResource.ts'
+import GameRow, { gameDate, outcome } from './GameRow.tsx'
+import GameSeat from './GameSeat.tsx'
 
-function outcome(game: PastGame): string {
-  switch (game.ending) {
-    case 'FINISHED':
-      return game.won ? 'you won' : `${game.winnerUsername ?? 'nobody'} won`
-    case 'ABANDONED':
-      return 'abandoned'
-    case 'ABORTED':
-      return 'stopped by a server error'
-  }
+function Summary({ game, map, robots, back }: {
+  game: PastGame
+  map: MapSummary | undefined
+  robots: readonly RobotDesign[]
+  back: () => void
+}) {
+  const detail = useGameResource<PastGameDetail>(`/games/past/${game.gameId}`)
+
+  return (
+    <section className="game-summary" aria-label="Game summary">
+      <button type="button" className="game-back" autoFocus onClick={back}>← Past games</button>
+      <h2 className="waiting-lobby__title">{game.name}</h2>
+      <p className="waiting-lobby__status">
+        {outcome(game)} · {map?.name ?? 'Unknown map'} · {game.roundCount} {game.roundCount === 1 ? 'round' : 'rounds'} · {gameDate(game.endedAt)}
+      </p>
+      {detail === 'failed' ? <p role="alert">Couldn’t load the players. Go back and try again.</p>
+        : !detail ? <p role="status">Loading players…</p> : (
+          <>
+            <p className="waiting-lobby__heading"><span>Players</span><span>Checkpoints</span></p>
+            <ul className="waiting-lobby__players">
+              {detail.players.map((player, index) => (
+                <GameSeat key={index} player={player} robots={robots} total={map?.checkpointCount} />
+              ))}
+            </ul>
+          </>
+        )}
+    </section>
+  )
 }
 
-export default function PastGamesScreen({ maps }: { maps: readonly MapSummary[] }) {
-  const [games, setGames] = useState<readonly PastGame[] | null>(null)
-  const [detail, setDetail] = useState<PastGameDetail | null>(null)
-  const [failed, setFailed] = useState(false)
+export default function PastGamesScreen({ maps, robots }: { maps: readonly MapSummary[]; robots: readonly RobotDesign[] }) {
+  const games = useGameResource<readonly PastGame[]>('/games/past')
+  const previous = useRef<HTMLButtonElement | null>(null)
+  const [selected, setSelected] = useState<PastGame | null>(null)
 
   useEffect(() => {
-    void fetchJson<readonly PastGame[]>('/games/past')
-      .then(setGames)
-      .catch((error: unknown) => {
-        console.error(error)
-        setFailed(true)
-      })
-  }, [])
+    if (!selected) previous.current?.focus()
+  }, [selected])
 
-  function open(gameId: string) {
-    void fetchJson<PastGameDetail>(`/games/past/${gameId}`)
-      .then(setDetail)
-      .catch((error: unknown) => {
-        console.error(error)
-        setFailed(true)
-      })
-  }
-
-  if (failed) return <p role="alert">Your games could not be loaded. Refresh and try again.</p>
+  if (games === 'failed') return <p role="alert">Couldn’t load past games. Refresh and try again.</p>
   if (games === null) return <p role="status">Loading your games…</p>
 
   return (
     <>
-      <ul aria-label="Past games">
-        {games.length === 0 && <li role="status">You have not finished a game yet.</li>}
+      {selected && <Summary game={selected} map={maps.find((map) => map.id === selected.mapId)}
+        robots={robots} back={() => setSelected(null)} />}
+      <ul className="lobby-list game-list" hidden={!!selected} aria-label="Past games">
+        {games.length === 0 && <li role="status">No past games yet.</li>}
         {games.map((game) => (
-          <li key={game.gameId}>
-            <button className="entry-secondary-button" type="button" onClick={() => open(game.gameId)}>
-              {game.name} · {maps.find((map) => map.id === game.mapId)?.name} · {game.roundCount} rounds · {outcome(game)}
-              · {new Date(game.endedAt).toLocaleString()}
-            </button>
-          </li>
+          <GameRow key={game.gameId} game={game} map={maps.find((map) => map.id === game.mapId)}
+            onClick={(event) => {
+              previous.current = event.currentTarget
+              setSelected(game)
+            }} />
         ))}
       </ul>
-      {detail && (
-        <section aria-label={`${detail.game.name} roster`}>
-          <h2>{detail.game.name}</h2>
-          <ul>
-            {detail.players.map((player, index) => (
-              <li key={index}>
-                {player.username} · {player.robotDesignId}
-                · {player.lastCheckpoint}/{maps.find((map) => map.id === detail.game.mapId)?.checkpointCount} checkpoints
-                {player.winner && ' · winner'}
-                {player.left && ' · left early'}
-              </li>
-            ))}
-          </ul>
-          <button className="entry-secondary-button" type="button" onClick={() => setDetail(null)}>Close</button>
-        </section>
-      )}
     </>
   )
 }
