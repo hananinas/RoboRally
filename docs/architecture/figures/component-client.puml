@@ -7,6 +7,7 @@ skinparam nodesep 220
 skinparam ranksep 170
 
 Container_Ext(gameService, "game-service", "Node.js, Express", "Handles game sessions and game logic; acts as BFF")
+System_Ext(authUi, "kratos-hydra-ui", "Login and registration screens")
 
 Container_Boundary(client, "client (React, TypeScript)") {
     Component(transport, "transport/", "Socket.IO, fetch", "Implements the Commands and Api interfaces; turns server events into ServerEvent values")
@@ -27,6 +28,8 @@ Rel_U(ui, application, "Calls actions\non user input")
 
 Rel_L(domain, application, "Defines their state,\nevents and reducers")
 
+Rel_U(wiring, authUi, "Redirects the browser\nto log in", "HTTPS")
+Lay_R(gameService, authUi)
 Rel_D(wiring, application, "Creates store\nand actions")
 Rel_L(wiring, transport, "Opens the socket;\nsubscribes to events")
 

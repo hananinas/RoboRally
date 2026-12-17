@@ -80,7 +80,7 @@ Source: [component-client.puml](figures/component-client.puml)
 
 - **`transport/`** speaks to `game-service`. It carries commands over Socket.IO, reads reference data and saved games over HTTP, and wraps each incoming message as a `ServerEvent`.
 
-- **`wiring/`** is the composition root (together with `App.tsx` in the root folder). It creates the socket, store, commands and actions, hands the store and actions to the screens, and forwards server events and connection changes into the store. Once everything is set up, the other areas talk to each other directly.
+- **`wiring/`** is the composition root (together with `App.tsx` in the root folder). It creates the socket, store, commands and actions, hands the store and actions to the screens, and forwards server events and connection changes into the store. Once everything is set up, the other areas talk to each other directly. When the service rejects the socket as unauthenticated, it sends the browser to log in at `game-service`, which hands over to `kratos-hydra-ui`.
 
 - **`application/`** is the session. It holds one immutable `Session` (membership state, game state, connection status, command in flight) in a store. Every change is an event, which `sessionReducer` passes to the reducers from `domain/` before the store notifies its subscribers. It also holds the actions a player can take: each sends one command at a time, turns the acknowledgement into events, and falls back on a timeout policy when none arrives.
 
