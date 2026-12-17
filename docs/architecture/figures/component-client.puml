@@ -2,24 +2,34 @@
 !include C4_Component.puml
 
 LAYOUT_WITH_LEGEND()
+skinparam linetype ortho
+skinparam nodesep 220
+skinparam ranksep 170
 
 Container_Ext(gameService, "game-service", "Node.js, Express", "Handles game sessions and game logic; acts as BFF")
 
 Container_Boundary(client, "client (React, TypeScript)") {
-    Component(ui, "ui/", "React", "Screens, board and HUD; reads the session and calls actions")
-    Component(wiring, "wiring/", "React hooks", "Composition root: builds the store, commands and actions and starts the connection")
-    Component(application, "application/", "TypeScript", "Session store, commands with their timeout policies, and the use cases for lobby, assembly and game")
-    Component(domain, "domain/", "TypeScript", "Pure state, reducers, playback steps and the board model")
     Component(transport, "transport/", "Socket.IO, fetch", "Implements the Commands and Api interfaces; turns server events into ServerEvent values")
+    Component(application, "application/", "TypeScript", "Session store, commands with their timeout policies, and the use cases for lobby, assembly and game")
+    Component(wiring, "wiring/", "React hooks", "Composition root: builds the store, commands, actions and starts the connection")
+    Component(ui, "ui/", "React", "Renders the screens and handles user input")
+    Component(domain, "domain/", "TypeScript", "Pure state for membershipState and gameState, their reducers, playback steps and the board model")
 }
 
-Rel(ui, application, "Reads the session; calls actions")
-Rel(application, domain, "Applies each event with the reducers")
-Rel(transport, application, "Delivers server events; implements Commands and Api")
-Rel(wiring, application, "Creates the store and actions")
-Rel(wiring, transport, "Opens the socket; subscribes to events")
+Rel_D(gameService, transport, "Acknowledgements\nand server events", "Socket.IO, HTTPS")
+Rel_U(transport, gameService, "Requests and reads", "Socket.IO, HTTPS")
 
-Rel(transport, gameService, "Requests and events", "Socket.IO, HTTPS")
+Rel_D(transport, application, "Delivers\nacknowledgements\nand server events")
+Rel_U(application, transport, "Sends commands,\nreads data")
+
+Rel_D(application, ui, "Notifies of each\nsession change")
+Rel_U(ui, application, "Calls actions\non user input")
+
+Rel_L(domain, application, "Defines their state,\nevents and reducers")
+
+Rel_D(wiring, application, "Creates store\nand actions")
+Rel_L(wiring, transport, "Opens the socket;\nsubscribes to events")
+
 
 SHOW_LEGEND()
 @enduml
