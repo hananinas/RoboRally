@@ -5,20 +5,18 @@ import { expect, openGame, test } from './game-fixture.ts'
 import { reconnect } from './browserClient.ts'
 
 test('highlights an opponent’s revealed choice before and after reconnect', async ({ page, game }) => {
-  const { cards } = game.initial
   const state = createRegisterState(true)
-  await game.control({ type: 'joined-state', state, hand: cards, programSubmitted: false })
+  const join = { type: 'joined-state', state, hand: game.initial.cards, programSubmitted: false } as const
+  await game.control(join)
   await openGame(page)
   const ada = page.getByRole('group', { name: /^Ada,/ })
   const register = ada.locator('.other-player__slot').nth(2)
-  const registers = [
-    { status: 'REVEALED', instruction: 'MOVE_1' }, { status: 'REVEALED', instruction: 'TURN_RIGHT' },
-    { status: 'REVEALED', instruction: 'WEASEL_ROUTINE' }, { status: 'HIDDEN' }, { status: 'HIDDEN' },
-  ] satisfies PublicRegisters
+  const [first, second, , fourth, fifth] = executionPlayers[0].registers
+  const registers: PublicRegisters = [first, second, { status: 'REVEALED', instruction: 'WEASEL_ROUTINE' }, fourth, fifth]
   // The live server sends the full public view here, despite the occupancy-only event type.
   await game.control({
     type: 'registers-changed',
-    payload: { gameId: GAME_ID, playerId: ADA_ID, registers: registers as unknown as RegistersChanged['registers'] },
+    payload: { gameId: GAME_ID, playerId: ADA_ID, registers: registers as RegistersChanged['registers'] },
   })
   await game.control({
     type: 'decision-group',
@@ -31,11 +29,8 @@ test('highlights an opponent’s revealed choice before and after reconnect', as
   await expect(register).not.toHaveAttribute('data-played')
   await expect(ada.locator('.other-player__status')).toHaveText('Waiting')
 
-  await game.control({
-    type: 'joined-state', hand: cards, programSubmitted: false,
-    state: { ...state, decisionPlayerId: ADA_ID, players: state.players.map((player) =>
-      player.playerId === ADA_ID ? { ...player, registers } : player) },
-  })
+  const players = state.players.map((player) => player.playerId === ADA_ID ? { ...player, registers } : player)
+  await game.control({ ...join, state: { ...state, decisionPlayerId: ADA_ID, players } })
   await reconnect(page)
   await expect(register).toHaveAttribute('data-active', 'true')
   await expect(page.getByRole('status')).toHaveText('Waiting for Ada to choose')

@@ -1000,9 +1000,9 @@ const sandbox = {
 } satisfies CardDecision
 
 test('highlights the local register during a card choice without showing a playback counter', async ({ page, game }) => {
-  const { state, cards } = game.initial
-  const hand = cards.map((card, index) => index === 0 ? { ...card, instruction: sandbox.instruction } : card)
-  await game.control({ type: 'joined-state', state, hand, programSubmitted: false })
+  const [firstCard, ...otherCards] = game.initial.cards
+  const hand = [{ ...firstCard, instruction: sandbox.instruction }, ...otherCards]
+  await game.control({ type: 'joined-state', state: game.initial.state, hand, programSubmitted: false })
   await openGame(page)
   await dealtCards(page).first().click()
   await pauseClock(page)
@@ -1019,8 +1019,7 @@ test('highlights the local register during a card choice without showing a playb
   await game.control({ type: 'decision-group' })
   await expect(register).toHaveAttribute('aria-current', 'step')
   await expect(page.locator('.register-panel__step')).toHaveText('1 / 5')
-  await page.clock.runFor(150)
-  // Let React start the movement and schedule its timer before advancing again.
+  await playRegisterPreview(page, sandbox.registerIndex)
   await expect(page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()).toHaveAttribute('data-board-tile', '5,4')
   await page.clock.runFor(350)
   await expect(register).not.toHaveAttribute('aria-current', 'step')
