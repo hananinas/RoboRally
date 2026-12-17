@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import * as client from 'openid-client'
 import type { OidcConfig } from '@/config'
 

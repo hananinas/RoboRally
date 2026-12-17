@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { LobbyState, LobbySummary } from '@robo-rally/game-events'
 import { Lobby } from '@/application/lobby/Lobby'
 import type { CatalogMap } from '@/infra/MapCatalog'

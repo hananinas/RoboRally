@@ -1,3 +1,9 @@
+/*
+ * Authors: 
+ * Nathan Dane - s244832
+ * Malte Janssen - s254294
+ */
+
 import type { RobotId } from '@/domain/game/ids'
 import { Direction, rotateDirection } from '@/domain/game/spatial'
 

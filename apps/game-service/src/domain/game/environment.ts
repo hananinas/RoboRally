@@ -1,3 +1,12 @@
+/*
+ * Authors:
+ * Eirik Sigurstein - s242338
+ * Nathan Dane - s244832
+ * 
+ * Lasers: Bence Gattyan - s204773
+ * Energy: Abid - s252729 
+*/
+
 import type { GearRotation, LaserBeam } from '@robo-rally/game-events'
 import type { Board } from '@/domain/game/board/Board'
 import type { PlayerId, RobotId } from '@/domain/game/ids'

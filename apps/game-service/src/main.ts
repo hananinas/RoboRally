@@ -1,3 +1,9 @@
+/*
+ * Authors: 
+ * Nathan Dane - s244832
+ * Malte Janssen - s254294
+ */
+
 import { createServer } from 'node:http'
 import express from 'express'
 import { API_ROOT, parseAppConfig } from '@/config'

@@ -1,3 +1,7 @@
+/*
+ * Author: Hanan Choudhary Hadayat- s253866
+ */
+
 import { randomUUID } from 'node:crypto'
 import type {
   CardsDealt, ClientToServerEvents, GameInitialization, RegistersChanged,

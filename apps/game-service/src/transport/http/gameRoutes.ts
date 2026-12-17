@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import express, { type Router } from 'express'
 import type { SessionStore } from '@/application/auth/sessionStore'
 import type { GameLibrary } from '@/infra/GameRepository'

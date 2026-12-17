@@ -1,3 +1,8 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
+
 import { randomUUID } from 'node:crypto'
 import type { Board } from '@/domain/game/board/Board'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'

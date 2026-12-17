@@ -1,3 +1,10 @@
+/*
+ * Authors: 
+ * Malte Janssen - s254294
+ * Nathan Dane - s244832
+ */
+
+
 import { err, ok, type Result } from 'neverthrow'
 import type { PlayerId, RobotId } from '@/domain/game/ids'
 import type { Player } from '@/domain/game/Player'

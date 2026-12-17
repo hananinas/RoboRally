@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import { err, ok } from 'neverthrow'
 import {
   emptyRequestSchema, gameRequestSchema, startRequestSchema,

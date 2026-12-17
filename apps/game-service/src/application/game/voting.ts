@@ -1,3 +1,9 @@
+/*
+ * Author: Eirik Sigurstein - s242338 
+ * Refactor: Malte Janssen - s254294
+ */
+
+
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 

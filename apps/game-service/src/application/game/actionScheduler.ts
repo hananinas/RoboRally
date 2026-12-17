@@ -1,3 +1,15 @@
+/*
+ * Main Authors:
+ * Malte Janssen - s254294
+ * Nathan Dane - s244832
+ *
+ * Additional Contributions:
+ * Charlie Goddard - s245415
+ * Eirik Sigurstein - s242338
+ * Abid - s252729
+ */
+
+
 import type { DamageCounts, DecisionGroup } from '@robo-rally/game-events'
 import {
   GAME_PHASES, isObservable,

@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { AssemblySession } from '@/application/assembly/AssemblySession'
 import type { GameSession } from '@/application/game/GameSession'
 import type { LobbySession } from '@/application/lobby/LobbySession'

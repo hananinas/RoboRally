@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import { SessionAwareAdapter, type BroadcastOptions } from 'socket.io-adapter'
 import type { SessionStore } from '@/application/auth/sessionStore'
 import type { GameSocket, GameSocketData } from '@/transport/socketio/gameServer'

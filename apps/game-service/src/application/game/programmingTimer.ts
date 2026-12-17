@@ -1,3 +1,7 @@
+/*
+ * Author: Eirik Sigurstein - s242338
+ */
+
 import { PROGRAMMING_DURATION_MS, type ProgrammingTimer as ProgrammingTimerState } from '@robo-rally/game-events'
 
 export type { ProgrammingTimerState }

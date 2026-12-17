@@ -1,3 +1,7 @@
+/*
+ * Author: Nathan Dane - s244832
+ */
+
 import { randomUUID } from 'node:crypto'
 import { damageInstructions, type DamageInstruction } from '@robo-rally/game-events'
 import { Card } from '@/domain/game/Card'

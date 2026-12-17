@@ -1,3 +1,10 @@
+/*
+ * Authors:
+ * Malte Janssen - s254294
+ * Nathan Dane - s244832
+ * Pratha - s261483
+ */
+
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { RobotDesignId, User } from '@robo-rally/game-events'

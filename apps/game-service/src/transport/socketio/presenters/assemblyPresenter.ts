@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { AssemblyView } from '@robo-rally/game-events'
 import type { AssemblySession } from '@/application/assembly/AssemblySession'
 

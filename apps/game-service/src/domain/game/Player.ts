@@ -1,3 +1,14 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Abid - s252729
+ * Nathan Dane - s244832
+ * Malte Janssen - s254294
+ * Hanan Choudhary Hadayat- s253866
+ * Eirik Sigurstein - s242338
+ * Charlie Goddard - s245415
+ */
+
 import { randomUUID } from 'node:crypto'
 import { Card } from '@/domain/game/Card'
 import { isDamageInstruction, type DamageInstruction, type Instruction } from '@robo-rally/game-events'

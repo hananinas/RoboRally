@@ -1,3 +1,10 @@
+/*
+ * Authors:
+ * Malte Janssen - s254294
+ * Nathan Dane - s244832
+ * Pratha - s261483
+ */
+
 import type { User } from '@robo-rally/game-events'
 import { Lobby, type Designs, type Palette } from '@/application/lobby/Lobby'
 import { LobbySession } from '@/application/lobby/LobbySession'

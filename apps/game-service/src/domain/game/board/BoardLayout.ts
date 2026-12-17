@@ -1,3 +1,8 @@
+
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import { GEAR_ROTATIONS, ORIENTATIONS } from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
 import { z } from 'zod'

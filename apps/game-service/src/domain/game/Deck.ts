@@ -1,3 +1,13 @@
+/*
+ * Main Author:
+ * Bence Gattyan - s204773
+ * 
+ * Other Contributors:
+ * Nathan Dane - s244832
+ * Malte Janssen - s254294
+ */
+
+
 import { randomUUID } from 'node:crypto'
 import { isDamageInstruction, type DamageCounts, type Instruction } from '@robo-rally/game-events'
 import { Card } from '@/domain/game/Card'

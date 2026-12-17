@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { DamageCounts, DecisionGroup, ProgramFinalized, VotesChanged, Winner } from '@robo-rally/game-events'
 import type { ProgrammingTimerState } from '@/application/game/programmingTimer'
 import type {
