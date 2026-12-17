@@ -1,6 +1,6 @@
 import DraggedCard from './program/DraggedCard.tsx'
 import useCardDrag from './program/useCardDrag.ts'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import './ActiveGame.css'
 import BoardViewport from './board/BoardViewport.tsx'
 import PlayerPanel from './players/PlayerPanel.tsx'
@@ -75,7 +75,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
     dispatch({ type: 'move', fromIndex, toIndex })
   const handlePlaceCard = (card: ProgramCard, registerIndex: number) =>
     dispatch({ type: 'place', cardId: card.id, registerIndex })
-  const handleClearRegisters = () => dispatch({ type: 'clear' })
+  const clearRegisters = useRef<(() => void) | null>(null)
   const handleUndo = () => dispatch({ type: 'undo' })
   const handleRedo = () => dispatch({ type: 'redo' })
   const hasHand = state.handVersion > 0
@@ -133,7 +133,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   )
   const [highlightedIndex, highlightCard, pendingDelete, awaitingSubmitConfirm] = useGameKeybinds(
     hand, registeredCardIds, disabled, handlePlaceCard, handleRemove,
-    handleClearRegisters, handleUndo, handleRedo, submit, isSubmittableProgram(state.registers),
+    () => clearRegisters.current?.(), handleUndo, handleRedo, submit, isSubmittableProgram(state.registers),
   )
   const cardDrag = useCardDrag({
     cards: hand,
@@ -147,6 +147,14 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
       if (highlightedIndex !== null) highlightCard(cards.indexOf(hand[highlightedIndex]))
     },
   })
+  const { resetDrag } = cardDrag
+  useLayoutEffect(() => {
+    clearRegisters.current = () => {
+      if (state.registers.every((card) => card === null)) return
+      resetDrag()
+      dispatch({ type: 'clear' })
+    }
+  }, [resetDrag, dispatch, state.registers])
   return (
     <div className="game">
       {state.board && (
