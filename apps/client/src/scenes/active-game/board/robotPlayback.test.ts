@@ -283,6 +283,18 @@ describe('reboot playback', () => {
     ])
   })
 
+  it('keeps the panel step active while the plate returns after a one-tile push', () => {
+    const action: EnvironmentStepResolved = {
+      kind: 'PUSH_PANELS', gameId: 'demo', registerIndex: 1, panels: [start.coordinate],
+      robots: [{ robotId: 'red', position: { ...start, coordinate: { ...start.coordinate, x: start.coordinate.x + 1 } } }],
+      reboots: [],
+    }
+    const state = robotPlaybackReducer(createRobotPlaybackState([{ ...DEMO_ROBOTS[0], robotId: 'red', position: start }]),
+      { type: 'enqueue', board, action })
+    expect(state.robots[0].motion?.durationMs).toBe(350)
+    expect(state.durationMs).toBe(525)
+  })
+
   it('vacates both origins before showing simultaneous conveyor falls', () => {
     const pose = (x: number, y: number) => ({ ...start, coordinate: { x, y } })
     const robots = DEMO_ROBOTS.map((robot, index) => ({ ...robot, position: pose(index + 1, 2) }))

@@ -4,6 +4,7 @@ import {
   BOARD_CONFIG,
   BOARD_RECIPES,
 } from './boardConfig.ts'
+import { createBoardFromSnapshot } from './boardFromSnapshot.ts'
 import { createBoardScene } from './boardScene.ts'
 import { rectangularBoard } from './testBoards.ts'
 import { DEMO_BOARD } from './demoBoard.ts'
@@ -112,6 +113,20 @@ describe('createBoardScene', () => {
     expect(pieces.every((piece) => piece.slice.wall === undefined)).toBe(true)
     expect(pieces.some((piece) => piece.componentName === 'ground')).toBe(false)
     expect(pieces.some((piece) => piece.componentName === 'surface')).toBe(false)
+  })
+
+  it('preserves panel registers and turns all five piston layers with the plate', () => {
+    const board = createBoardFromSnapshot({
+      width: 2, height: 1, tiles: [
+        { position: { x: 0, y: 0 }, type: 'EMPTY' },
+        { position: { x: 1, y: 0 }, type: 'PUSH_PANEL', direction: 'NORTH', activeRegisters: [2, 4], walls: ['SOUTH'] },
+      ],
+    }, { x: 0, y: 0, angle: 0 })
+    const pieces = createBoardScene(board, BOARD_CONFIG, BOARD_COMPONENTS, BOARD_RECIPES).planes.flat()
+    const panel = pieces.filter((piece) => piece.componentName.startsWith('pushPanel'))
+    expect(panel.map((piece) => piece.slice.layer)).toEqual([3, 4, 5, 6, 7])
+    expect(panel.every((piece) => piece.angle === -90)).toBe(true)
+    expect(panel.at(-1)?.cell).toMatchObject({ activeRegisters: [2, 4], walls: { south: true } })
   })
 
   it('uses the laser surface as its common lift height', () => {

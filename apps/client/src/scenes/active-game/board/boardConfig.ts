@@ -104,6 +104,10 @@ export const BOARD_COMPONENTS: Readonly<
     className: 'board-piece--wall-edge board-piece--wall-edge-yellow',
     width: 1,
   },
+  pushPanelCap: sprite('pushPanelCap', '0 0 72 72', 1),
+  pushPanelShoulder: sprite('pushPanelShoulder', '0 0 72 72', 1),
+  pushPanelCentre: sprite('pushPanelCentre', '0 0 72 72', 1),
+  pushPanel: sprite('pushPanel', '0 0 72 72', 1),
   laser1: sprite('laser1', '0 0 72 72', 0.82),
   laser3: sprite('laser3', '0 0 72 72', 0.82),
   testTank1: sprite('testTank1', '0 0 57 87', 0.65),
@@ -217,6 +221,17 @@ export const BOARD_RECIPES: Readonly<
       { layer: 11, component: 'wallYellow' },
       { layer: 12, component: 'wallYellow' },
       { layer: 13, component: 'wallYellow' },
+    ],
+  },
+  pushPanel: {
+    stackBaseLayer: 3,
+    slices: [
+      ...EMPTY_SLICES,
+      { layer: 3, component: 'pushPanelCap' },
+      { layer: 4, component: 'pushPanelShoulder' },
+      { layer: 5, component: 'pushPanelCentre' },
+      { layer: 6, component: 'pushPanelShoulder' },
+      { layer: 7, component: 'pushPanel' },
     ],
   },
   laser: {

@@ -1,6 +1,6 @@
 import type { Instruction } from '@robo-rally/game-events'
 import { describe, expect, it } from 'vitest'
-import { Card, ConveyorTile, Deck, Direction, EmptyTile, GearTile, PitTile, type Game, type Tile } from '@/domain/game/index'
+import { Card, ConveyorTile, Deck, Direction, EmptyTile, GearTile, PitTile, PushPanelTile, type Game, type Tile } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { playRobotAction, resolveEnvironment, submitRebootFacing } from '../../activationTestHelper.ts'
 import { createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
@@ -229,5 +229,71 @@ describe('conveyor activation', () => {
       { position: at(0, 2), direction: SOUTH },
       { position: at(0, 1), direction: SOUTH },
     ])
+  })
+})
+
+describe('push panels', () => {
+  function runToPanels(row: Tile[], ...starts: number[]) {
+    const floor = () => row.map(() => new EmptyTile())
+    const { game, robots } = startRegister([floor(), row, floor()], starts.map((x) => ({ x, direction: NORTH })))
+    for (const _robot of robots) playRobotAction(game)
+    for (let i = 0; i < 3; i++) pass(game)
+    return game
+  }
+
+  it('uses the printed register numbers without cascading to another panel', () => {
+    const row = Array.from({ length: 3 }, () => new PushPanelTile(EAST, [2, 4]))
+    const game = runToPanels(row, 0)
+    const robot = game.players[0].robot
+    for (const [index, x] of [0, 1, 1, 2, 2].entries()) {
+      if (index > 0) playRobotAction(game)
+      resolveEnvironment(game)
+      expect(game.robotSnapshot(robot)).toMatchObject({ position: at(x, 1), direction: NORTH })
+    }
+  })
+
+  it('pushes a conveyor arrival onto a gear before the gear turns', () => {
+    const game = runToPanels([
+      new ConveyorTile(1, 'straight', EAST), new PushPanelTile(EAST, [1]), new GearTile('CLOCKWISE'),
+    ], 0)
+    expect(game.executeNextStep().result).toMatchObject({
+      kind: 'PUSH_PANELS', panels: [at(1, 1)], robots: [{ position: at(2, 1), direction: NORTH }],
+    })
+    expect(game.executeNextStep().result).toMatchObject({ kind: 'GEARS', robots: [{ direction: EAST }] })
+  })
+
+  it.each([
+    { walls: [], expected: [1, 2] },
+    { walls: [EAST], expected: [0, 1] },
+  ])('moves the entire chain or none of it with walls $walls', ({ walls, expected }) => {
+    const game = runToPanels([new PushPanelTile(EAST, [1]), new EmptyTile(walls), new EmptyTile()], 0, 1)
+    game.executeNextStep()
+    expect(game.players.map(({ robot }) => game.getRobotPosition(robot.id).x)).toEqual(expected)
+  })
+
+  it('cancels competing pushes into the same space', () => {
+    const game = runToPanels([new PushPanelTile(EAST, [1]), new EmptyTile(), new PushPanelTile(WEST, [1])], 0, 2)
+    expect(game.executeNextStep().result).toMatchObject({ kind: 'PUSH_PANELS', panels: [], robots: [] })
+  })
+
+  it('cancels pushes sharing a robot but still moves an independent chain', () => {
+    const game = runToPanels([
+      new PushPanelTile(EAST, [1]), new PushPanelTile(NORTH, [1]),
+      new EmptyTile(), new EmptyTile(), new PushPanelTile(WEST, [1]),
+    ], 0, 1, 4)
+    expect(game.executeNextStep().result).toMatchObject({
+      kind: 'PUSH_PANELS', panels: [at(4, 1)], robots: [{ position: at(3, 1) }],
+    })
+  })
+
+  it('stages the push before a reboot decision and keeps the chosen facing', () => {
+    const game = runToPanels([new PushPanelTile(EAST, [1]), new PitTile()], 0)
+    expect(game.executeNextStep()).toMatchObject({
+      type: 'reboot', startedAction: { kind: 'PUSH_PANELS', panels: [at(0, 1)], robots: [{ position: at(1, 1) }] },
+    })
+    submitRebootFacing(game, undefined, 'WEST')._unsafeUnwrap()
+    expect(game.executeNextStep().result).toMatchObject({
+      kind: 'PUSH_PANELS', reboots: [{ fellAt: at(1, 1), landedAt: at(0, 2), direction: WEST }],
+    })
   })
 })

@@ -153,6 +153,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
         <BoardViewport
           board={state.board}
           robots={state.playback.robots}
+          panelStep={active && 'panels' in active && !active.rebootsStaged ? active : undefined}
           laserStep={active && 'beams' in active ? active : undefined}
           focus={winnerFocus}
           celebration={celebration}

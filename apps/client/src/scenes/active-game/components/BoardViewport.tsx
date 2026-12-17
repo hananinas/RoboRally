@@ -1,6 +1,7 @@
 import { useMemo, useRef, type CSSProperties } from 'react'
 import type { EnvironmentStepResolved } from '@robo-rally/game-events'
 import antennaSprites from '../board/assets/antenna.hbls?raw'
+import panelSprites from '../board/assets/pushPanel.hbls?raw'
 import laserSprites from '../board/assets/lasers.hbls?raw'
 import { useRobotSprite } from '../../../robotSprites.tsx'
 import gearSprites from '../board/assets/gears.hbls?raw'
@@ -15,6 +16,7 @@ import {
 } from '../board/boardConfig.ts'
 import { tileCentre } from '../board/boardMath.ts'
 import {
+  PANEL_DURATION_MS,
   PIT_FALL_DURATION_MS,
   PIT_RESPAWN_DURATION_MS,
   orientationAngle,
@@ -42,6 +44,7 @@ export type BoardCelebration = Readonly<{
 type BoardViewportProps = Readonly<{
   board: BoardRenderModel
   robots: readonly DisplayRobot[]
+  panelStep?: Extract<EnvironmentStepResolved, { kind: 'PUSH_PANELS' }>
   laserStep?: Extract<EnvironmentStepResolved, { beams: unknown }>
   focus?: BoardFocus | null
   celebration?: BoardCelebration | null
@@ -125,7 +128,32 @@ function pieceStyle(piece: BoardScenePiece): PieceStyle {
   return style
 }
 
-function BoardPiece({ piece, rebooting, taken }: Readonly<{ piece: BoardScenePiece; rebooting?: boolean; taken?: boolean }>) {
+function PanelRegisters({ registers, angle, active }: Readonly<{
+  registers: readonly number[]
+  angle: number
+  active?: number
+}>) {
+  // Undo the plate rotation so the numbers always read left to right or top to bottom.
+  const spacing = Math.min(18, 48 / registers.length) * (angle > 0 ? -1 : 1)
+  return (
+    <g className="panel-plate">
+      {registers.map((n, i) => (
+        <g key={n} transform={`translate(17 ${36 + (i - (registers.length - 1) / 2) * spacing}) rotate(${-angle})`}>
+          <rect x="-7" y="-7" width="14" height="14" rx="2" fill="#1c2124" />
+          {active === n && <rect x="-6" y="-6" width="12" height="12" rx="2" fill="#e2cc04" />}
+          <text textAnchor="middle" y=".35em" fontSize="12" fontWeight="bold" fill={active === n ? '#1c2124' : 'white'}>{n}</text>
+        </g>
+      ))}
+    </g>
+  )
+}
+
+function BoardPiece({ piece, rebooting, taken, pushingRegister }: Readonly<{
+  piece: BoardScenePiece
+  pushingRegister?: number
+  rebooting?: boolean
+  taken?: boolean
+}>) {
   const className = [
     'board-piece',
     piece.component.className,
@@ -148,12 +176,15 @@ function BoardPiece({ piece, rebooting, taken }: Readonly<{ piece: BoardScenePie
 
   if (piece.component.asset) {
     const { symbol, viewBox } = piece.component.asset
-    const label = taken ? undefined : piece.componentName === 'rebootClearance'
+    const face = symbol === 'pushPanel' && piece.cell.tile === 'pushPanel' ? piece.cell : undefined
+    const label = face ? `Push ${face.direction.toLowerCase()} on registers ${face.activeRegisters.join(', ')}`
+      : taken ? undefined : piece.componentName === 'rebootClearance'
       ? `Reboot clearance: ${piece.cell.clearanceDirection?.toLowerCase()}`
       : piece.component.label
     return (
       <svg
         {...sharedProps}
+        data-panel-pushing={pushingRegister}
         aria-hidden={label ? undefined : true}
         role={label ? 'img' : undefined}
         aria-label={label}
@@ -161,6 +192,9 @@ function BoardPiece({ piece, rebooting, taken }: Readonly<{ piece: BoardScenePie
         viewBox={viewBox}
       >
         <use href={`#${symbol}`} />
+        {face && face.activeRegisters.length < 5 && (
+          <PanelRegisters registers={face.activeRegisters} angle={piece.angle ?? 0} active={pushingRegister} />
+        )}
       </svg>
     )
   }
@@ -330,7 +364,7 @@ function VictoryLabel({ board, robot, colour }: Readonly<{
 
 const NO_TAKEN_CUBES: ReadonlySet<string> = new Set()
 
-function BoardViewport({ board, robots, laserStep, focus = null, celebration = null, takenEnergyCubes = NO_TAKEN_CUBES }: BoardViewportProps) {
+function BoardViewport({ board, robots, panelStep, laserStep, focus = null, celebration = null, takenEnergyCubes = NO_TAKEN_CUBES }: BoardViewportProps) {
   const robotLasers = laserStep?.kind === 'ROBOT_LASERS'
   const beamLayer = robotLasers ? LASER_BEAM.robot.layer : LASER_BEAM.layer
   const viewportRef = useRef<HTMLElement>(null)
@@ -354,6 +388,7 @@ function BoardViewport({ board, robots, laserStep, focus = null, celebration = n
   // Only the robot that is rebooting has this phase, so only its reboot tile spins.
   const rebootingAt = new Set(robots.flatMap((robot) => robot.phase === 'pit-respawn'
     ? [`${robot.position.coordinate.x},${robot.position.coordinate.y}`] : []))
+  const pushingAt = panelStep && new Map(panelStep.panels.map(({ x, y }) => [`${x},${y}`, panelStep.registerIndex + 1]))
   const winningRobot = celebration && robots.find((robot) => robot.robotId === celebration.robotId)
   const topLayer = scene.planes.length - 1
 
@@ -365,6 +400,7 @@ function BoardViewport({ board, robots, laserStep, focus = null, celebration = n
       style={{
         '--tank-move-duration': `${ROBOT_MOVE_DURATION_MS}ms`,
         '--tank-turn-duration': `${ROBOT_TURN_DURATION_MS}ms`,
+        '--panel-duration': `${PANEL_DURATION_MS}ms`,
         '--pit-fall-duration': `${PIT_FALL_DURATION_MS}ms`,
         '--pit-respawn-duration': `${PIT_RESPAWN_DURATION_MS}ms`,
       } as PieceStyle}
@@ -377,7 +413,7 @@ function BoardViewport({ board, robots, laserStep, focus = null, celebration = n
       >
         <div
           aria-hidden="true"
-          dangerouslySetInnerHTML={{ __html: `${laserSprites}${antennaSprites}${conveyorSprites}${gearSprites}${rebootSprites}${energySprites}` }}
+          dangerouslySetInnerHTML={{ __html: `${panelSprites}${laserSprites}${antennaSprites}${conveyorSprites}${gearSprites}${rebootSprites}${energySprites}` }}
         />
         {scene.planes.map((pieces, layer) => {
           const robotComponent = ROBOT_COMPONENTS[layer - 3]
@@ -392,6 +428,7 @@ function BoardViewport({ board, robots, laserStep, focus = null, celebration = n
                 <BoardPiece
                   key={piece.key}
                   piece={piece}
+                  pushingRegister={pushingAt?.get(`${piece.cell.x},${piece.cell.y}`)}
                   rebooting={piece.componentName !== 'rebootClearance' &&
                     piece.componentName.startsWith('reboot') && rebootingAt.has(`${piece.cell.x},${piece.cell.y}`)}
                   taken={piece.componentName.startsWith('energyCube') &&
