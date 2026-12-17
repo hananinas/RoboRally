@@ -1,13 +1,10 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { BOARD_CONFIG } from './boardConfig.ts'
 import {
-  approach,
-  cellAtPoint,
   clamp,
   liftedDepth,
   parallaxOffset,
   rippleHeight,
-  surfaceEffect,
   zoomAround,
   type Camera,
   type Ripple,
@@ -43,14 +40,11 @@ type RuntimePart = Readonly<{
   element: HTMLElement
   height: number
   liftHeight: number
-  scalable: boolean
 }>
 
 type RuntimeTile = {
   cell: BoardScene['tiles'][number]['cell']
   hole: boolean
-  hover: number
-  hoverTarget: number
   parts: RuntimePart[]
   tileCentre: BoardScene['tiles'][number]['tileCentre']
 }
@@ -73,7 +67,6 @@ type DragState = {
   id: number
   moved: boolean
   start: ScreenPoint
-  tile: RuntimeTile | null
 }
 
 export default function useBoardInteraction({
@@ -131,7 +124,6 @@ export default function useBoardInteraction({
         element,
         height,
         liftHeight,
-        scalable: element.dataset.boardWall === undefined,
       }
       const parts = partsByTile.get(key)
       if (parts) parts.push(part)
@@ -141,8 +133,6 @@ export default function useBoardInteraction({
     const runtimeTiles: RuntimeTile[] = scene.tiles.map((tile) => ({
       cell: tile.cell,
       hole: tile.hole,
-      hover: 0,
-      hoverTarget: 0,
       parts: partsByTile.get(`${tile.cell.x},${tile.cell.y}`) ?? [],
       tileCentre: tile.tileCentre,
     }))
@@ -176,10 +166,7 @@ export default function useBoardInteraction({
     }
     let viewport = view.getBoundingClientRect()
     let drag: DragState | null = null
-    let hoveredTile: RuntimeTile | null = null
-    let pointer: ScreenPoint | null = null
     let frameId = 0
-    let previousFrame: number | null = null
     let glide: CameraGlide | null = null
     function render(now: number) {
       canvas.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`
@@ -188,7 +175,7 @@ export default function useBoardInteraction({
         const wave = tile.hole
           ? 0
           : rippleHeight(tile.cell, ripples, now, BOARD_CONFIG.ripple)
-        const effect = surfaceEffect(tile.hover, wave, BOARD_CONFIG)
+        const height = Math.max(BOARD_CONFIG.minimumHeight, 1 + wave)
         for (const part of tile.parts) {
           if (part.height === 0) continue
           const offset = parallaxOffset(
@@ -197,7 +184,7 @@ export default function useBoardInteraction({
             viewport,
             BOARD_CONFIG,
           )
-          const depth = liftedDepth(part.height, part.liftHeight, effect.height)
+          const depth = liftedDepth(part.height, part.liftHeight, height)
           part.element.style.setProperty(
             '--board-piece-x',
             `${offset.x * depth}px`,
@@ -205,10 +192,6 @@ export default function useBoardInteraction({
           part.element.style.setProperty(
             '--board-piece-y',
             `${offset.y * depth}px`,
-          )
-          part.element.style.setProperty(
-            '--board-piece-scale',
-            `${part.scalable ? effect.scale : 1}`,
           )
         }
       }
@@ -218,21 +201,6 @@ export default function useBoardInteraction({
       if (frameId === 0) {
         frameId = requestAnimationFrame(animate)
       }
-    }
-
-    function updateHover(delta: number): boolean {
-      const step =
-        BOARD_CONFIG.hoverDuration === 0
-          ? 1
-          : delta / BOARD_CONFIG.hoverDuration
-      let active = false
-
-      for (const tile of runtimeTiles) {
-        tile.hover = approach(tile.hover, tile.hoverTarget, step)
-        if (tile.hover !== tile.hoverTarget) active = true
-      }
-
-      return active
     }
 
     function updateGlide(now: number): boolean {
@@ -268,12 +236,6 @@ export default function useBoardInteraction({
 
     function animate(now: number) {
       frameId = 0
-      const delta =
-        previousFrame === null
-          ? 0
-          : Math.min(0.05, (now - previousFrame) / 1000)
-      previousFrame = now
-      const hoverActive = updateHover(delta)
       const glideActive = updateGlide(now)
       const lifetime = BOARD_CONFIG.ripple.lifetime * 1000
 
@@ -284,8 +246,7 @@ export default function useBoardInteraction({
       }
 
       render(now)
-      if (hoverActive || glideActive || ripples.length > 0) requestFrame()
-      else previousFrame = null
+      if (glideActive || ripples.length > 0) requestFrame()
     }
 
     function centredPoint(clientX: number, clientY: number): ScreenPoint {
@@ -295,137 +256,46 @@ export default function useBoardInteraction({
       }
     }
 
-    function tileAtClient(point: ScreenPoint): RuntimeTile | null {
-      if (
-        point.x < viewport.left ||
-        point.x >= viewport.right ||
-        point.y < viewport.top ||
-        point.y >= viewport.bottom
-      ) {
-        return null
-      }
-
-      const cell = cellAtPoint(
-        centredPoint(point.x, point.y),
-        camera,
-        {
-          columns: Number(canvas.dataset.boardColumns),
-          rows: Number(canvas.dataset.boardRows),
-        },
-        BOARD_CONFIG,
-      )
-      if (!cell) return null
-      return runtimeTiles[cell.y * Number(canvas.dataset.boardColumns) + cell.x]
-    }
-
-    function setHover(tile: RuntimeTile | null) {
-      const next = tile && !tile.hole ? tile : null
-      if (hoveredTile === next) return
-      if (hoveredTile) hoveredTile.hoverTarget = 0
-      hoveredTile = next
-      if (hoveredTile) hoveredTile.hoverTarget = 1
-      requestFrame()
-    }
-
-    function refreshHover() {
-      setHover(pointer && !drag?.moved ? tileAtClient(pointer) : null)
-    }
-
-    function rememberPointer(event: PointerEvent) {
-      pointer =
-        event.pointerType === 'touch'
-          ? null
-          : { x: event.clientX, y: event.clientY }
-    }
-
-    function startRipple(tile: RuntimeTile) {
-      ripples.push({
-        x: tile.cell.x,
-        y: tile.cell.y,
-        startedAt: performance.now(),
-      })
-      requestFrame()
-    }
-
-    function finishDrag(event: PointerEvent | null, cancelled: boolean) {
+    function finishDrag(event?: PointerEvent) {
       if (!drag || (event && event.pointerId !== drag.id)) return
-      const press = drag
+      const { id } = drag
       drag = null
       view.classList.remove('board-viewport--dragging')
-      if (view.hasPointerCapture(press.id)) {
-        view.releasePointerCapture(press.id)
-      }
-      if (cancelled || !event) pointer = null
-      else rememberPointer(event)
-      refreshHover()
-
-      if (
-        !cancelled &&
-        event &&
-        !press.moved &&
-        press.tile &&
-        Math.hypot(
-          event.clientX - press.start.x,
-          event.clientY - press.start.y,
-        ) <= BOARD_CONFIG.camera.dragThreshold
-      ) {
-        startRipple(press.tile)
-      }
+      if (view.hasPointerCapture(id)) view.releasePointerCapture(id)
     }
 
     function onPointerDown(event: PointerEvent) {
       if (event.button !== 0 || !event.isPrimary || drag) return
       event.preventDefault()
-      rememberPointer(event)
       drag = {
         camera: { ...camera },
         id: event.pointerId,
         moved: false,
         start: { x: event.clientX, y: event.clientY },
-        tile: tileAtClient({ x: event.clientX, y: event.clientY }),
       }
       view.setPointerCapture(event.pointerId)
-      refreshHover()
     }
 
     function onPointerMove(event: PointerEvent) {
-      if (!event.isPrimary) return
-      rememberPointer(event)
-      if (drag && drag.id === event.pointerId) {
-        const x = event.clientX - drag.start.x
-        const y = event.clientY - drag.start.y
-        if (Math.hypot(x, y) > BOARD_CONFIG.camera.dragThreshold) {
-          drag.moved = true
-        }
-        if (drag.moved) {
-          glide = null
-          camera.x = drag.camera.x + x
-          camera.y = drag.camera.y + y
-          view.classList.add('board-viewport--dragging')
-          requestFrame()
-        }
+      if (!event.isPrimary || !drag || drag.id !== event.pointerId) return
+      const x = event.clientX - drag.start.x
+      const y = event.clientY - drag.start.y
+      if (Math.hypot(x, y) > BOARD_CONFIG.camera.dragThreshold) {
+        drag.moved = true
       }
-      refreshHover()
-    }
-
-    function onPointerCancel(event: PointerEvent) {
-      finishDrag(event, true)
-    }
-
-    function onPointerUp(event: PointerEvent) {
-      finishDrag(event, false)
-    }
-
-    function onPointerLeave() {
-      pointer = null
-      refreshHover()
+      if (drag.moved) {
+        glide = null
+        camera.x = drag.camera.x + x
+        camera.y = drag.camera.y + y
+        view.classList.add('board-viewport--dragging')
+        requestFrame()
+      }
     }
 
     function onWheel(event: WheelEvent) {
       event.preventDefault()
       if (drag) return
       glide = null
-      pointer = { x: event.clientX, y: event.clientY }
 
       const unit =
         event.deltaMode === WheelEvent.DOM_DELTA_LINE
@@ -445,7 +315,6 @@ export default function useBoardInteraction({
         camera,
         zoomAround(centredPoint(event.clientX, event.clientY), camera, zoom),
       )
-      refreshHover()
       requestFrame()
     }
 
@@ -465,7 +334,7 @@ export default function useBoardInteraction({
         return
       }
 
-      finishDrag(null, true)
+      finishDrag()
       glide = null
       Object.assign(camera, {
         x: 0,
@@ -476,14 +345,11 @@ export default function useBoardInteraction({
           BOARD_CONFIG.camera.maxZoom,
         ),
       })
-      refreshHover()
       requestFrame()
     }
 
     function onBlur() {
-      finishDrag(null, true)
-      pointer = null
-      refreshHover()
+      finishDrag()
     }
 
     function onResize() {
@@ -494,10 +360,9 @@ export default function useBoardInteraction({
     const resizeObserver = new ResizeObserver(onResize)
     view.addEventListener('pointerdown', onPointerDown)
     view.addEventListener('pointermove', onPointerMove)
-    view.addEventListener('pointerup', onPointerUp)
-    view.addEventListener('pointercancel', onPointerCancel)
-    view.addEventListener('lostpointercapture', onPointerCancel)
-    view.addEventListener('pointerleave', onPointerLeave)
+    view.addEventListener('pointerup', finishDrag)
+    view.addEventListener('pointercancel', finishDrag)
+    view.addEventListener('lostpointercapture', finishDrag)
     view.addEventListener('wheel', onWheel, { passive: false })
     window.addEventListener('blur', onBlur)
     window.addEventListener('keydown', onKeyDown)
@@ -518,10 +383,9 @@ export default function useBoardInteraction({
       view.classList.remove('board-viewport--dragging')
       view.removeEventListener('pointerdown', onPointerDown)
       view.removeEventListener('pointermove', onPointerMove)
-      view.removeEventListener('pointerup', onPointerUp)
-      view.removeEventListener('pointercancel', onPointerCancel)
-      view.removeEventListener('lostpointercapture', onPointerCancel)
-      view.removeEventListener('pointerleave', onPointerLeave)
+      view.removeEventListener('pointerup', finishDrag)
+      view.removeEventListener('pointercancel', finishDrag)
+      view.removeEventListener('lostpointercapture', finishDrag)
       view.removeEventListener('wheel', onWheel)
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('keydown', onKeyDown)

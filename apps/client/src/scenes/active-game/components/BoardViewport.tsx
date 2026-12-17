@@ -51,7 +51,6 @@ type BoardViewportProps = Readonly<{
 
 type PieceStyle = CSSProperties &
   Readonly<{
-    '--board-piece-scale'?: number
     '--board-piece-angle'?: string
     '--board-piece-x'?: string
     '--board-piece-y'?: string
