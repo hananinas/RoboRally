@@ -72,7 +72,9 @@ Writes to game_snapshots happen at the beginning of the game and after a finishe
 
 ## Component View: `client`
 
-The client is a thin view of the `game-service`. It follows a state machine pattern: everything the client knows is one immutable session value, and every change, whether it comes from the server, the connection or the player, is an event that a pure reducer turns into the next state. Membership (browsing, in a lobby, in an assembly, in a game) is an explicit set of states, and the screen shown is a function of the current state. Imports run in one direction only, and the linter enforces it.
+The client is a thin view of the `game-service`. A note on terms: in this section *session* is the client's own in-memory `Session`, a snapshot of where the player stands. It is not the login session that `game-service` keeps in its Session Store and identifies with the cookie.
+
+The client follows a state machine pattern. It has two state machines, one for membership (browsing, in a lobby, in an assembly, in a game) and one for the game itself. Together with the connection status they make up one immutable `Session` value. Every change, whether it comes from the server, the connection or the player, is an event that a pure reducer turns into the next state, and the screen shown is a function of that state. Imports run in one direction only, and the linter enforces it.
 
 ![Component diagram of the client](figures/component-client.svg)
 
@@ -82,7 +84,7 @@ Source: [component-client.puml](figures/component-client.puml)
 
 - **`wiring/`** is the composition root (together with `App.tsx` in the root folder). It creates the socket, store, commands and actions, hands the store and actions to the screens, and forwards server events and connection changes into the store. Once everything is set up, the other areas talk to each other directly. When the service rejects the socket as unauthenticated, it sends the browser to log in at `game-service`, which hands over to `kratos-hydra-ui`.
 
-- **`application/`** is the session. It holds one immutable `Session` (membership state, game state, connection status, command in flight) in a store. Every change is an event, which `sessionReducer` passes to the reducers from `domain/` before the store notifies its subscribers. It also holds the actions a player can take: each sends one command at a time, turns the acknowledgement into events, and falls back on a timeout policy when none arrives.
+- **`application/`** is the session. It holds one immutable `Session`: the membership and game states from `domain/`, plus the connection status, whether a command is in flight and an `epoch` that counts lost connections. `sessionReducer` routes each event to the reducers from `domain/` and handles the connection fields itself. A store holds the current `Session` and notifies its subscribers after each change. It also holds the actions a player can take: each sends one command at a time, turns the acknowledgement into events, and falls back on a timeout policy when none arrives.
 
 - **`domain/`** holds the rules of what the client knows. It defines the membership state machine (browsing, lobby, assembly, game), the game state machine (phase, hand, registers with undo and redo, timer, votes, the board and robot playback) and the events that move them. It defines state reducers: given a state and an event it returns the next state.
 
@@ -94,4 +96,3 @@ Some terms that sound alike mean different things:
 
 - **Command and action.** A command is one request to the server over the socket, answered by an acknowledgement (`Commands`). An action is something the player can do, such as joining a lobby or submitting a program. It sends commands, if it needs any, and turns the replies into events. Some changes start as events instead: `ui/` sends each register edit straight to the store, and an action then saves the registers with a command.
 - **`Api`.** Reads over HTTP outside the socket, such as maps, colours and saved games. The results are shown by `ui/` but never enter the session.
-- **Session.** In the client this is the `Session` type, the in-memory state described above. It is not the login session that `game-service` keeps in its Session Store and identifies with the cookie.
