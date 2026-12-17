@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createCommands } from './commands.ts'
-import { ACKNOWLEDGEMENT_TIMEOUT_MS, type GameSocket } from './socket.ts'
+import { createCommands } from '../../../src/transport/commands.ts'
+import { ACKNOWLEDGEMENT_TIMEOUT_MS, type GameSocket } from '../../../src/transport/socket.ts'
 
 function fakeSocket(reply: () => Promise<unknown>) {
   const emitWithAck = vi.fn(reply)

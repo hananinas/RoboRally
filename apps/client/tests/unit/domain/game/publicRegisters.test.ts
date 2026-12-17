@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { RobotActionResolved } from '@robo-rally/game-events'
 import {
   canProgram, createClientGameState, gameStateReducer, getOtherPlayers,
-} from './gameState.ts'
-import { ADA_ID, ADA_OCCUPANCY, MIKKEL_ID, MIKKEL_OCCUPANCY, REGISTER_ROBOT_IDS, createRegisterState } from '../../../tests/player-registers-fixtures.ts'
-import { GAME_ID, PLAYER_ID, ROBOT_ID } from '../../../tests/game-fixture-data.ts'
+} from '../../../../src/domain/game/gameState.ts'
+import { ADA_ID, ADA_OCCUPANCY, MIKKEL_ID, MIKKEL_OCCUPANCY, REGISTER_ROBOT_IDS, createRegisterState } from '../../../player-registers-fixtures.ts'
+import { GAME_ID, PLAYER_ID, ROBOT_ID } from '../../../game-fixture-data.ts'
 
 function joined(executing = false) {
   return gameStateReducer(createClientGameState(), {

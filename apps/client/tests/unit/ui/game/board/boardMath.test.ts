@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOARD_COMPONENTS, BOARD_CONFIG, BOARD_RECIPES } from './boardConfig.ts'
+import { BOARD_COMPONENTS, BOARD_CONFIG, BOARD_RECIPES } from '../../../../../src/ui/game/board/boardConfig.ts'
 import {
   holeProfile,
   liftedDepth,
@@ -9,8 +9,8 @@ import {
   tileCentre,
   zoomAround,
   type Camera,
-} from './boardMath.ts'
-import { DEMO_BOARD } from '../../../domain/game/board/demoBoard.ts'
+} from '../../../../../src/ui/game/board/boardMath.ts'
+import { DEMO_BOARD } from '../../../../../src/domain/game/board/demoBoard.ts'
 
 const camera: Camera = { x: 0, y: 0, zoom: 1 }
 

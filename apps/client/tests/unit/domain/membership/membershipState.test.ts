@@ -1,6 +1,6 @@
 import type { GameInitialization, User } from '@robo-rally/game-events'
 import { describe, expect, it } from 'vitest'
-import { membershipReducer, type MembershipState } from './membershipState.ts'
+import { membershipReducer, type MembershipState } from '../../../../src/domain/membership/membershipState.ts'
 
 const user: User = {
   userId: '00000000-0000-4000-8000-000000000001',

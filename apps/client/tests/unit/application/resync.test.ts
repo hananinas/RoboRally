@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createSessionStore } from './session.ts'
-import { createResync } from './resync.ts'
+import { createSessionStore } from '../../../src/application/session.ts'
+import { createResync } from '../../../src/application/resync.ts'
 import { initialization, stubCommands, user } from './testSupport.ts'
 
 const noWait = () => Promise.resolve()

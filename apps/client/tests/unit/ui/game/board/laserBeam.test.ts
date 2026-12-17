@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import laserSprites from './assets/lasers.hbls?raw'
-import { BOARD_CONFIG, LASER_BEAM } from './boardConfig.ts'
-import { beamReach, laserAngle, laserRippleSources } from './laserBeam.ts'
+import laserSprites from '../../../../../src/ui/game/board/assets/lasers.hbls?raw'
+import { BOARD_CONFIG, LASER_BEAM } from '../../../../../src/ui/game/board/boardConfig.ts'
+import { beamReach, laserAngle, laserRippleSources } from '../../../../../src/ui/game/board/laserBeam.ts'
 
 describe('laser artwork', () => {
   // Each beam leaves the middle of an emitter box drawn in the sprite.

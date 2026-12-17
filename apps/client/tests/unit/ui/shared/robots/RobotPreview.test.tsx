@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import RobotPreview from './RobotPreview.tsx'
-import { parseRobotSheet, type RobotPreviewDefinition } from './robotPreviews.ts'
+import RobotPreview from '../../../../../src/ui/shared/robots/RobotPreview.tsx'
+import { parseRobotSheet, type RobotPreviewDefinition } from '../../../../../src/ui/shared/robots/robotPreviews.ts'
 
 const SHEET = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
   <symbol id="demo1" viewBox="0 0 57 87"><rect x="1" y="1" width="2" height="2" /></symbol>

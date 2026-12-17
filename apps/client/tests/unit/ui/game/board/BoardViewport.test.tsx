@@ -1,10 +1,10 @@
 import type { RobotDesign } from '@robo-rally/game-events'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { RobotSpriteProvider } from '../../shared/robots/robotSprites.tsx'
-import BoardViewport from './BoardViewport.tsx'
-import { DEMO_BOARD, DEMO_ROBOTS } from '../../../domain/game/board/demoBoard.ts'
-import { rectangularBoard } from '../../../domain/game/board/testBoards.ts'
+import { RobotSpriteProvider } from '../../../../../src/ui/shared/robots/robotSprites.tsx'
+import BoardViewport from '../../../../../src/ui/game/board/BoardViewport.tsx'
+import { DEMO_BOARD, DEMO_ROBOTS } from '../../../../../src/domain/game/board/demoBoard.ts'
+import { rectangularBoard } from '../../../../../src/domain/game/board/testBoards.ts'
 
 const LAYERS = 8
 

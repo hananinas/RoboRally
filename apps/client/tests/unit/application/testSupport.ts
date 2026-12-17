@@ -1,7 +1,7 @@
 import type { GameInitialization, User } from '@robo-rally/game-events'
 import { vi } from 'vitest'
-import type { Commands } from './commands.ts'
-import { createSessionStore, type SessionStore, type SessionEvent } from './session.ts'
+import type { Commands } from '../../../src/application/commands.ts'
+import { createSessionStore, type SessionStore, type SessionEvent } from '../../../src/application/session.ts'
 
 export const user: User = { userId: '00000000-0000-4000-8000-000000000001', username: 'Player' }
 export const gameId = '00000000-0000-4000-8000-000000000002'

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createBoardRenderModel } from './boardModel.ts'
-import { rectangularBoard } from './testBoards.ts'
+import { createBoardRenderModel } from '../../../../../src/domain/game/board/boardModel.ts'
+import { rectangularBoard } from '../../../../../src/domain/game/board/testBoards.ts'
 
 describe('createBoardRenderModel', () => {
   // A course assembled from several gameboards leaves part of its bounding box

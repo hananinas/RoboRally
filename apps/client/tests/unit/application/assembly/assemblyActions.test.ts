@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAssemblyActions } from './assemblyActions.ts'
+import { createAssemblyActions } from '../../../../src/application/assembly/assemblyActions.ts'
 import { assembly, browsing, connectedStore, gameId, stubCommands, synced } from '../testSupport.ts'
 
 describe('reopen', () => {

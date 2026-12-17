@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { afterStart, canRun, runCommand } from './command.ts'
-import { createSessionStore } from './session.ts'
+import { afterStart, canRun, runCommand } from '../../../src/application/command.ts'
+import { createSessionStore } from '../../../src/application/session.ts'
 import { browsing, connectedStore, inGame, settle } from './testSupport.ts'
 
 function deferred<T>() {

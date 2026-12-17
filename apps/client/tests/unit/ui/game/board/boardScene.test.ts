@@ -3,10 +3,10 @@ import {
   BOARD_COMPONENTS,
   BOARD_CONFIG,
   BOARD_RECIPES,
-} from './boardConfig.ts'
-import { createBoardScene } from './boardScene.ts'
-import { rectangularBoard } from '../../../domain/game/board/testBoards.ts'
-import { DEMO_BOARD } from '../../../domain/game/board/demoBoard.ts'
+} from '../../../../../src/ui/game/board/boardConfig.ts'
+import { createBoardScene } from '../../../../../src/ui/game/board/boardScene.ts'
+import { rectangularBoard } from '../../../../../src/domain/game/board/testBoards.ts'
+import { DEMO_BOARD } from '../../../../../src/domain/game/board/demoBoard.ts'
 
 describe('createBoardScene', () => {
   const scene = createBoardScene(

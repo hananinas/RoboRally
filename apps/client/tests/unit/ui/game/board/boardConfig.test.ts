@@ -3,9 +3,9 @@ import {
   BOARD_COMPONENTS,
   BOARD_CONFIG,
   BOARD_RECIPES,
-} from './boardConfig.ts'
-import { DEMO_BOARD, DEMO_ROBOTS } from '../../../domain/game/board/demoBoard.ts'
-import { validateBoardRendering } from '../../../domain/game/board/boardModel.ts'
+} from '../../../../../src/ui/game/board/boardConfig.ts'
+import { DEMO_BOARD, DEMO_ROBOTS } from '../../../../../src/domain/game/board/demoBoard.ts'
+import { validateBoardRendering } from '../../../../../src/domain/game/board/boardModel.ts'
 
 describe('board rendering definition', () => {
   it('retains the current demo board and visual tuning', () => {

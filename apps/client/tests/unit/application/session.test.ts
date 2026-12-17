@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createSessionStore, createSession, initializationOf, sessionReducer,
   type Change, type Session, type SessionEvent,
-} from './session.ts'
+} from '../../../src/application/session.ts'
 import { gameId, initialization, lobby, user } from './testSupport.ts'
 
 function run(events: readonly SessionEvent[], from: Session = createSession()): Session {

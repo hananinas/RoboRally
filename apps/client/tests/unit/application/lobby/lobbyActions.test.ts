@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createLobbyActions } from './lobbyActions.ts'
+import { createLobbyActions } from '../../../../src/application/lobby/lobbyActions.ts'
 import { browsing, connectedStore, inLobby, lobby, settle, stubCommands, synced } from '../testSupport.ts'
 
 describe('join', () => {

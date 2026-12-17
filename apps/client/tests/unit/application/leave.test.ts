@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createLeave } from './leave.ts'
+import { createLeave } from '../../../src/application/leave.ts'
 import { assembly, browsing, connectedStore, inGame, inLobby, stubCommands, synced } from './testSupport.ts'
 
 describe('leave', () => {

@@ -1,7 +1,7 @@
 import type { EnvironmentStepResolved } from '@robo-rally/game-events'
 import { describe, expect, it } from 'vitest'
-import { rectangularBoard } from './testBoards.ts'
-import { DEMO_ROBOTS } from './demoBoard.ts'
+import { rectangularBoard } from '../../../../../src/domain/game/board/testBoards.ts'
+import { DEMO_ROBOTS } from '../../../../../src/domain/game/board/demoBoard.ts'
 import {
   createRobotPlaybackState,
   PIT_FALL_DURATION_MS,
@@ -11,7 +11,7 @@ import {
   type ResolvedRobotAction,
   type Robot,
   type RobotPlaybackState,
-} from './playback.ts'
+} from '../../../../../src/domain/game/board/playback.ts'
 
 const steps: readonly ResolvedRobotAction[] = [
   { gameId: 'demo', playerId: 'red-player', registerIndex: 0, pushedRobots: [], reboots: [], robotId: 'red', instruction: 'MOVE_1', resolvedInstruction: 'MOVE_1', position: { coordinate: { x: 10, y: 6 }, orientation: 'NORTH' } },

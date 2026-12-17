@@ -1,8 +1,8 @@
 import type { Card, GameInitialization } from '@robo-rally/game-events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createGameActions } from './gameActions.ts'
+import { createGameActions } from '../../../../src/application/game/gameActions.ts'
 import { gameId, initialization, settle, stubCommands, user } from '../testSupport.ts'
-import { createSessionStore, type SessionStore } from '../session.ts'
+import { createSessionStore, type SessionStore } from '../../../../src/application/session.ts'
 
 const cards: readonly Card[] = [
   { id: '10000000-0000-4000-8000-000000000001', instruction: 'MOVE_1' },

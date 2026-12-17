@@ -25,7 +25,7 @@ import {
   type ClientGameState,
   type ProgramCard,
   type Registers,
-} from './gameState.ts'
+} from '../../../../src/domain/game/gameState.ts'
 
 const cards: readonly Card[] = [
   { id: '10000000-0000-4000-8000-000000000001', instruction: 'MOVE_1' },

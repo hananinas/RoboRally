@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ServerEvent } from '../domain/serverEvent.ts'
-import { subscribeToConnection, subscribeToServerEvents } from './incoming.ts'
-import type { GameSocket } from './socket.ts'
+import type { ServerEvent } from '../../../src/domain/serverEvent.ts'
+import { subscribeToConnection, subscribeToServerEvents } from '../../../src/transport/incoming.ts'
+import type { GameSocket } from '../../../src/transport/socket.ts'
 
 function fakeSocket(connected = true) {
   let listener: ((name: string, payload: unknown) => void) | null = null
