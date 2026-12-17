@@ -1,5 +1,5 @@
-import { expect, test } from './game-fixture.ts'
-import { GAME_ID } from './game-fixture-data.ts'
+import { expect, openGame, test } from './game-fixture.ts'
+import { GAME_ID, OTHER_PLAYER_ID, PLAYER_ID } from './game-fixture-data.ts'
 
 const saved = { gameId: GAME_ID, mapId: 'd04a8035-abc8-4a5e-bffb-18f968043095', name: 'Late shift', roundCount: 5 }
 
@@ -32,4 +32,18 @@ test('past results show the roster and restore focus to the selected game', asyn
   await expect(page.getByText('Winner')).toBeVisible()
   await page.getByRole('button', { name: '← Past games' }).click()
   await expect(row).toBeFocused()
+})
+
+test('the same player can propose adjournment again without blocking programming', async ({ page, game }) => {
+  await openGame(page)
+  const proposal = { proposalId: GAME_ID, action: { kind: 'ADJOURN_GAME' as const }, votesRequired: 2 }
+  const vote = page.getByRole('button', { name: 'Adjourn now' })
+  for (const voters of [[OTHER_PLAYER_ID], [], [OTHER_PLAYER_ID]]) {
+    await game.control({ type: 'votes', proposals: [{ ...proposal, voters }] })
+    await expect(vote).toBeVisible({ visible: voters.length > 0 })
+  }
+  await page.getByRole('region', { name: 'Programming hand' }).getByRole('button').first().click()
+  await expect(page.getByRole('button', { name: /remove from register 1/ })).toBeVisible()
+  await game.control({ type: 'connection-changed', payload: { gameId: GAME_ID, playerId: PLAYER_ID, connected: false, paused: true } })
+  await expect(page.locator('.game-popup').getByRole('button', { name: 'Adjourn now' })).toBeVisible()
 })

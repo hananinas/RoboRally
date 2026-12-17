@@ -170,6 +170,9 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
     case 'assembly-closed':
       for (const socket of fixture.sockets) socket.emit('game.assemblyClosed', { gameId: GAME_ID })
       break
+    case 'votes':
+      for (const socket of fixture.sockets) socket.emit('game.votesChanged', { gameId: GAME_ID, proposals: control.proposals })
+      break
     case 'connection-changed':
       for (const socket of fixture.sockets) socket.emit('game.playerConnectionChanged', control.payload)
       break

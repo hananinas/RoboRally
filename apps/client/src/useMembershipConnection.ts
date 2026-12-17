@@ -64,7 +64,7 @@ export default function useMembershipConnection(onReturnToSaved: () => void) {
     if (event.type === 'membership-result' && next.status === 'joined' && event.result.outcome === 'IN_GAME') initialize(event.result.initialization)
     if (event.type === 'left' || event.type === 'adjourned'
       || (event.type === 'membership-result' && event.result.outcome === 'NO_MEMBERSHIP')) dispatchGame({ type: 'reset' })
-    if (event.type === 'left' && current.current.status === 'assembling') {
+    if (event.type === 'adjourned' || (event.type === 'left' && current.current.status === 'assembling')) {
       onReturnToSaved()
     }
     current.current = next
