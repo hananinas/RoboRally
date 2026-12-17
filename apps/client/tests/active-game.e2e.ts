@@ -1019,7 +1019,10 @@ test('highlights the local register during a card choice without showing a playb
   await game.control({ type: 'decision-group' })
   await expect(register).toHaveAttribute('aria-current', 'step')
   await expect(page.locator('.register-panel__step')).toHaveText('1 / 5')
-  await page.clock.runFor(1000)
+  await page.clock.runFor(150)
+  // Let React start the movement and schedule its timer before advancing again.
+  await expect(page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()).toHaveAttribute('data-board-tile', '5,4')
+  await page.clock.runFor(350)
   await expect(register).not.toHaveAttribute('aria-current', 'step')
   await expect(register.locator('.register__card')).toHaveAttribute('data-played', 'true')
 })
