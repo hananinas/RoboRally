@@ -999,6 +999,31 @@ const sandbox = {
   options: ['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
 } satisfies CardDecision
 
+test('highlights the local register during a card choice without showing a playback counter', async ({ page, game }) => {
+  const { state, cards } = game.initial
+  const hand = cards.map((card, index) => index === 0 ? { ...card, instruction: sandbox.instruction } : card)
+  await game.control({ type: 'joined-state', state, hand, programSubmitted: false })
+  await openGame(page)
+  await dealtCards(page).first().click()
+  await pauseClock(page)
+  await game.control({
+    type: 'decision-group',
+    group: { id: sandbox.id, playerId: PLAYER_ID, decisions: [sandbox] },
+  })
+
+  const register = page.locator('.register').first()
+  await expect(register).toHaveAttribute('aria-current', 'step')
+  await expect(page.getByRole('status')).toHaveText('Your turn to choose')
+  await expect(page.locator('.register-panel__step')).toHaveCount(0)
+  await game.control({ type: 'round', actions: [{ ...ROUND_ACTIONS[0], instruction: sandbox.instruction }], deferHand: true })
+  await game.control({ type: 'decision-group' })
+  await expect(register).toHaveAttribute('aria-current', 'step')
+  await expect(page.locator('.register-panel__step')).toHaveText('1 / 5')
+  await page.clock.runFor(1000)
+  await expect(register).not.toHaveAttribute('aria-current', 'step')
+  await expect(register.locator('.register__card')).toHaveAttribute('data-played', 'true')
+})
+
 test('announces the chooser after playback and fits the console below the HUD in landscape', async ({ page, game }) => {
   await page.setViewportSize({ width: 568, height: 320 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

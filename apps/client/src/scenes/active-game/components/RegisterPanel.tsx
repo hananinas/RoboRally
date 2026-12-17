@@ -13,6 +13,7 @@ import type useCardDrag from './useCardDrag.ts'
 type RegisterPanelProps = {
   registers: Registers
   activeRegister: number | null
+  highlightedRegister?: number | null
   executing?: boolean
   playedCardIds?: ReadonlySet<string>
   disabled: boolean
@@ -89,6 +90,7 @@ function RegisterSlot({
 function RegisterPanel({
   registers,
   activeRegister,
+  highlightedRegister = activeRegister,
   executing = false,
   playedCardIds,
   disabled,
@@ -121,7 +123,7 @@ function RegisterPanel({
             key={index}
             card={card}
             index={index}
-            active={index === activeRegister}
+            active={index === highlightedRegister}
             dropTarget={index === drag?.registerTarget?.index}
             played={card !== null && playedCardIds?.has(card.id) === true}
             disabled={disabled}

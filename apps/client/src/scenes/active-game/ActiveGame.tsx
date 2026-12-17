@@ -15,6 +15,7 @@ import {
   isUpgrading,
   isSubmittableProgram,
   getOtherPlayers,
+  getChoosingRegister,
   getFinalStandings,
   type ClientGameState , 
   type ProgramCard 
@@ -95,8 +96,12 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const publicRegisters = player && (state.playbackRegisters?.get(player.playerId) ?? player.registers)
   const activeRegister = activeCard && activeCard.playerId === state.assignment?.playerId
     ? activeCard.registerIndex : null
+  const choosingRegister = getChoosingRegister(state)
+  const highlight = activeCard ?? choosingRegister
+  const highlightedRegister = highlight && highlight.playerId === state.assignment?.playerId
+    ? highlight.registerIndex : null
   const playedCardIds = new Set(displayedRegisters.flatMap((card, index) =>
-    card && publicRegisters?.[index]?.status === 'REVEALED' && index !== activeRegister ? [card.id] : [],
+    card && publicRegisters?.[index]?.status === 'REVEALED' && index !== highlightedRegister ? [card.id] : [],
   ))
   const gameOver = isGameOver(state) && state.connected
   const adjournProposal = state.proposals.find(({ action }) => action.kind === 'ADJOURN_GAME')
@@ -179,6 +184,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               <RegisterPanel
                 registers={displayedRegisters}
                 activeRegister={activeRegister}
+                highlightedRegister={highlightedRegister}
                 executing={Boolean(state.playback.active) || state.phase === 'EXECUTING'}
                 playedCardIds={playedCardIds}
                 disabled={disabled}
@@ -213,7 +219,8 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             checkpointCount={state.checkpointCount}
             phase={state.playback.active ? 'EXECUTING' : state.phase}
             activeAction={activeCard}
-            queuedActions={state.playback.pending.flatMap(({ action }) => 'kind' in action || action.rebootsStaged ? [] : [action])}
+            choosingRegister={choosingRegister}
+            handVersion={activeCard?.handVersion ?? state.handVersion}
             paused={state.paused || !state.connected}
           />
         )}
@@ -223,7 +230,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             cards={hand}
             retired={handRetired}
             registeredCardIds={registeredCardIds}
-            playedCardIds={playedCardIds}
+            playedCardIds={displayedRegisters === state.registers ? playedCardIds : undefined}
             disabled={disabled}
             highlightedIndex={highlightedIndex}
             onHighlightCard={highlightCard}
