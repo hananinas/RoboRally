@@ -1,4 +1,4 @@
-import type { GamePhase, PublicRegisterSlot, RobotActionResolved } from '@robo-rally/game-events'
+import type { GamePhase, PlayerId, PublicRegisterSlot, RobotActionResolved } from '@robo-rally/game-events'
 import { useEffect, useState } from 'react'
 import type { OpponentPlayer } from '../gameState.ts'
 import { cardPresentation } from './cardInstructions.ts'
@@ -15,40 +15,42 @@ function slotLabel(slot: PublicRegisterSlot): string {
 type PlaybackProps = {
   phase: GamePhase
   activeAction: RobotActionResolved | null
-  queuedActions: readonly RobotActionResolved[]
+  choosingRegister: { playerId: PlayerId; registerIndex: number } | null
+  handVersion: number
   paused: boolean
 }
 
-function OtherPlayerRow({ player, checkpointCount, phase, activeAction, queuedActions, paused }: PlaybackProps & {
+function OtherPlayerRow({ player, checkpointCount, phase, activeAction, choosingRegister, handVersion, paused }: PlaybackProps & {
   player: OpponentPlayer
   checkpointCount: number
 }) {
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const [dismissed, setDismissed] = useState(false)
-  const [dismissedAction, setDismissedAction] = useState<RobotActionResolved | null>(null)
+  const [dismissedRegister, setDismissedRegister] = useState<string | null>(null)
   const active = phase === 'EXECUTING' &&
     activeAction?.robotId === player.robotId && player.registers[activeAction.registerIndex]?.status === 'REVEALED'
   const executing = active && !paused && player.connected
+  const choosingIndex = choosingRegister?.playerId === player.playerId ? choosingRegister.registerIndex : null
+  const highlightedIndex = active ? activeAction.registerIndex : choosingIndex
+  const highlightKey = highlightedIndex === null ? null : `${handVersion}:${highlightedIndex}`
   const expanded = ((hovered || focused) && !dismissed) ||
-    (executing && activeAction !== dismissedAction)
+    (highlightKey !== null && highlightKey !== dismissedRegister && !paused && player.connected)
   useEffect(() => {
     if (!expanded) return
     const dismiss = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setDismissed(true)
-        setDismissedAction(activeAction)
+        setDismissedRegister(highlightKey)
       }
     }
     window.addEventListener('keydown', dismiss)
     return () => window.removeEventListener('keydown', dismiss)
-  }, [expanded, activeAction])
-  const timing = (slot: PublicRegisterSlot, index: number) => {
-    if (active && activeAction.registerIndex === index) return 'current'
+  }, [expanded, highlightKey])
+  const timing = (slot: PublicRegisterSlot, index: number, currentIndex = highlightedIndex) => {
+    if (index === currentIndex) return 'current'
     if (phase !== 'EXECUTING') return ''
-    if (slot.status !== 'REVEALED' ||
-        (activeAction && index > activeAction.registerIndex) ||
-        queuedActions.some((action) => action.robotId === player.robotId && action.registerIndex === index)) return 'future'
+    if (slot.status !== 'REVEALED' || (activeAction && index > activeAction.registerIndex)) return 'future'
     return 'past'
   }
   const slots = player.registers.map((slot, index) => ({
@@ -63,9 +65,10 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, queuedAc
       : phase === 'EXECUTING' ? 'Waiting'
         : phase === 'UPGRADE' ? (player.upgradeDone ? 'Done' : 'Upgrading')
           : player.programSubmitted ? 'Ready' : `${filled}/5 programmed`
-  const registersLabel = slots.map(({ label, state }, index) =>
-    `Register ${index + 1}: ${label}${state ? ` (${state === 'current' ? 'executing' : state})` : ''}`,
-  ).join('. ')
+  const registersLabel = slots.map(({ slot, label, state }, index) => {
+    const labelState = index === choosingIndex ? timing(slot, index, null) : state
+    return `Register ${index + 1}: ${label}${labelState ? ` (${labelState === 'current' ? 'executing' : labelState})` : ''}`
+  }).join('. ')
 
   return (
     <div
@@ -79,13 +82,13 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, queuedAc
         if (event.pointerType === 'touch') return
         setHovered(true)
         setDismissed(false)
-        setDismissedAction(null)
+        setDismissedRegister(null)
       }}
       onMouseDown={(event) => {
         if (event.button === 0) event.preventDefault()
       }}
       onPointerLeave={() => setHovered(false)}
-      onFocus={() => { setFocused(true); setDismissed(false); setDismissedAction(null) }}
+      onFocus={() => { setFocused(true); setDismissed(false); setDismissedRegister(null) }}
       onBlur={() => { setFocused(false); setDismissed(false) }}
     >
       <div className="other-player__identity">
