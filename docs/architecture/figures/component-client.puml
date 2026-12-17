@@ -10,7 +10,7 @@ Container_Ext(gameService, "game-service", "Node.js, Express", "Handles game ses
 
 Container_Boundary(client, "client (React, TypeScript)") {
     Component(transport, "transport/", "Socket.IO, fetch", "Implements the Commands and Api interfaces; turns server events into ServerEvent values")
-    Component(application, "application/", "TypeScript", "Session store, commands with their timeout policies, and the use cases for lobby, assembly and game")
+    Component(application, "application/", "TypeScript", "Session store, commands with their timeout policies, and the actions for lobby, assembly and game")
     Component(wiring, "wiring/", "React hooks", "Composition root: builds the store, commands, actions and starts the connection")
     Component(ui, "ui/", "React", "Renders the screens and handles user input")
     Component(domain, "domain/", "TypeScript", "Pure state for membershipState and gameState, their reducers, playback steps and the board model")
@@ -20,7 +20,7 @@ Rel_D(gameService, transport, "Acknowledgements\nand server events", "Socket.IO,
 Rel_U(transport, gameService, "Requests and reads", "Socket.IO, HTTPS")
 
 Rel_D(transport, application, "Delivers\nacknowledgements\nand server events")
-Rel_U(application, transport, "Sends commands,\nreads data")
+Rel_U(application, transport, "Sends commands")
 
 Rel_D(application, ui, "Notifies of each\nsession change")
 Rel_U(ui, application, "Calls actions\non user input")
