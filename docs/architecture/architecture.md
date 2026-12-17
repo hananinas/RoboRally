@@ -88,4 +88,10 @@ Source: [component-client.puml](figures/component-client.puml)
 
 - **`ui/`** is React. It shows the screen that matches the session (the lobby, the board, the hand and registers, and the other players, reading the reference data for these through the `Api` interface). It keeps only presentation state such as drag, zoom and highlight, and calls actions to `application/` on clicks and key presses. 
 
-Events come in three groups. Server events arrive through `transport/` with `wiring/` forwarding them to the store. Local events record what the player or an action did, such as a register edit or the result of a command. A few session events track the connection and the command in flight.
+Events come in two groups. Server events arrive through `transport/` with `wiring/` forwarding them to the store. Local events record what happened on the client: what the player or an action did, such as a register edit or the result of a command, and also a lost connection or a command in flight.
+
+Some terms that sound alike mean different things:
+
+- **Command and action.** A command is one request to the server over the socket, answered by an acknowledgement (`Commands`). An action is something the player can do, such as joining a lobby or submitting a program. It sends commands, if it needs any, and turns the replies into events. Some changes start as events instead: `ui/` sends each register edit straight to the store, and an action then saves the registers with a command.
+- **`Api`.** Reads over HTTP outside the socket, such as maps, colours and saved games. The results are shown by `ui/` but never enter the session.
+- **Session.** In the client this is the `Session` type, the in-memory state described above. It is not the login session that `game-service` keeps in its Session Store and identifies with the cookie.
