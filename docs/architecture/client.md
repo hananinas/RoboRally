@@ -100,7 +100,7 @@ src/
     api.ts                            The Api interface: HTTP reads, REFERENCE_UNAVAILABLE
     actions.ts                        createActions: assembles every action group
     lobby/lobbyActions.ts             list, join, create, selectRobot, start
-    assembly/assemblyActions.ts       reopen, start (a reopened saved game)
+    assembly/assemblyActions.ts       reopen, start(absentUserIds) (a reopened saved game)
     game/gameActions.ts               submit, decisions, upgrade, vote, clock and register sync
     leave.ts, resync.ts               Leave lobby/assembly/game; ask where the player is
     testSupport.ts                    Stores and stub commands for the unit tests
@@ -109,16 +109,17 @@ src/
     incoming.ts                       Server events and connection changes, delivered to a callback
     http.ts                           fetch for /maps, /colors, /robot-designs, /games/...
   ui/                                 React. Imports application/ and domain/, never transport/ or wiring/
-    shared/                           useSession, GameMenu, keybinds, ui-tokens.css, robots/ (sprites, previews)
+    shared/                           useSession, GameMenu, GameSeat, waiting-lobby.css, keybinds, ui-tokens.css,
+                                      robots/ (sprites, previews)
     setup/                            Lobby side: EntryScreen, EntryTabs, LobbyListScreen, WaitingLobby,
                                       AssemblyScreen, RobotPicker, LobbyMapPanel, MapLegend, entry-tokens.css
-    saved-games/                      ResumableGamesScreen, PastGamesScreen
+    saved-games/                      ResumableGamesScreen, PastGamesScreen, GameRow, useGameResource
     game/                             ActiveGame, useGameConnection, Panel, hud-tokens.css
       board/                          BoardViewport, boardConfig, boardScene, boardMath, laserBeam,
                                       useBoardInteraction, useRobotPlayback, assets/*.hbls
       program/                        RegisterPanel, ProgrammingHand, cards, drag and keybinds
       players/ decisions/ upgrade/    Player panels, reboot and card choices, upgrade panel
-      completion/ leave/              Game over and standings; leave, adjourn and vote
+      completion/ leave/              Game over and standings; leave and vote controls
 tests/                                Playwright e2e + fixtures (see Testing)
 ```
 
@@ -196,7 +197,6 @@ The `Session` ([session.ts](../../apps/client/src/application/session.ts)) is:
 | --- | --- |
 | `membership` | `MembershipState`: `resyncing \| browsing \| joining \| in-lobby \| in-assembly \| in-game \| sync-failed` |
 | `game` | `ClientGameState`, empty until the player is in a game |
-| `connectedSeatsByGameId` | How many seat-holders are connected to each assembly the client has heard about (0 once it closed), for the saved-games list |
 | `epoch` | Increases every time the connection is lost. An answer that started in an earlier epoch is stale and dropped |
 | `connected`, `busy` | The socket is connected; a command is awaiting its acknowledgement |
 
@@ -225,8 +225,8 @@ It resolves to whether the answer arrived and was applied. Game commands (`submi
 [wiring/useMembershipConnection.ts](../../apps/client/src/wiring/useMembershipConnection.ts) is the only place that connects the layers:
 
 - It creates the socket (`useGameSocket`), the store (`createSessionStore`), the commands (`createCommands(socket)`) and the actions (`createActions`), and starts `actions.watch()`.
-- It forwards server events and connection changes into the store: `subscribeToServerEvents(socket, store.send)` and `subscribeToConnection`. A `USER_ALREADY_IN_GAME` connect error while the game is showing disconnects the socket, and it refreshes the resumable list on `game.assemblyClosed`.
-- Reference data is loaded over HTTP, not Socket.IO: `/maps`, `/games/resumable` and `/games/past` (while browsing), `/colors` and `/robot-designs` (while in a lobby or a game). The robot list feeds `RobotSpriteProvider`, which supplies robot sprites to the lobby and the board.
+- It forwards server events and connection changes into the store: `subscribeToServerEvents(socket, store.send)` and `subscribeToConnection`. A `USER_ALREADY_IN_GAME` connect error while the game is showing disconnects the socket. It bumps `savedGamesRevision` when `game.assemblyClosed` arrives, and when `game.assemblyUpdated` arrives while browsing (neither changes the session, so the store would not announce them), so the saved-games list loads again. A store listener calls `onReturnToSaved` (the App switches to the saved-games tab) on `game.adjourned`, or on `left` out of an assembly.
+- Reference data is loaded over HTTP, not Socket.IO: `/maps` (while browsing or in an assembly), `/colors` and `/robot-designs` (while in a lobby or a game). The saved-games screens load `/games/resumable`, `/games/past` and `/games/past/:id` themselves with `useGameResource(load, revision)`; the loader is a method of the `Api` that `App` passes down, so `ui/` still never imports `transport/`. The robot list feeds `RobotSpriteProvider`, which supplies robot sprites to the lobby and the board.
 - It returns the connection status, the session's parts, the loaded lists and the action functions that `App.tsx` passes down to the screens.
 
 [src/App.tsx](../../apps/client/src/App.tsx) is the "router": if the membership is `in-game` (or `resyncing`) and the game has an assignment, render `ActiveGame`; otherwise render `EntryScreen` with `EntryTabs` (`LobbyListScreen`, `ResumableGamesScreen`, `PastGamesScreen`), `AssemblyScreen` (a reopened game) or `WaitingLobby` (with `LobbyMapPanel` and `RobotPicker`), or a "Restoring session" placeholder. It also owns the error-code to message map and the redirect to `/auth/login`, `/auth/logout` and `/auth/settings`.
@@ -514,8 +514,8 @@ Membership events:
 | --- | --- |
 | `lobby.updated` | Player list in `WaitingLobby` |
 | `game.started` | Switch to `ActiveGame` (see next section) |
-| `game.assemblyUpdated` | `AssemblyScreen` seats; also updates the connected-seat count per game in `connectedSeatsByGameId` |
-| `game.assemblyClosed` | Resets the connected-seat count for that game; the wiring refreshes the resumable list |
+| `game.assemblyUpdated` | `AssemblyScreen` seats; clears a stale error such as `ROSTER_CHANGED`; the wiring refreshes the saved-games list while browsing |
+| `game.assemblyClosed` | The wiring refreshes the saved-games list |
 | `game.adjourned` | Back to browsing; game state is reset |
 
 Connection changes (`connect`, `disconnect`, `connect_error`) become `connected { recovered }`, `disconnected` and `connect-error`: the session resyncs (`membership.get`) unless a recovered game connection needs no reconciliation, and the game shows a reconnecting overlay.
@@ -571,7 +571,7 @@ Setup and lobby commands (`application/`, sent through `runCommand` unless noted
 | Pick robot or colour | `RobotPicker.onSelect` | `lobby.selectRobot` (`resync-and-report-timeout`) | `lobby.selectRobot` | `ROBOT_SELECTED`, `COLOUR_TAKEN` (both update the lobby, the second also shows an error) |
 | Start | `WaitingLobby.onStart` | `lobby.start` | `lobby.start` | `STARTED` or `NOT_A_MEMBER` resync; others show an error |
 | Resume a game | `ResumableGamesScreen.onReopen` | `assembly.reopen` | `game.reopen` | `reopen-result` |
-| Start a reopened game | `AssemblyScreen.onStart` | `assembly.start` | `game.start` | Same as `lobby.start` |
+| Start a reopened game | `AssemblyScreen.onStart(absentUserIds)` | `assembly.start` | `game.start` with `{ absentUserIds }` | Same as `lobby.start`; `ROSTER_CHANGED` (attendance changed since the owner looked) shows an error |
 | Leave | `onLeave`, `onBackOut` | `leave` | `lobby.leave`, `game.detach` or `game.leave` | `LEFT`, `DETACHED`, `GAME_NOT_FOUND` become `left` |
 | (automatic) | none | `resync` | `membership.get` | Retried every 500 ms, up to 10 times, on `ALREADY_HAS_MEMBERSHIP` |
 

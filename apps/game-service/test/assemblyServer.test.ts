@@ -210,13 +210,27 @@ describe('reopening a game over Socket.IO', () => {
       .toEqual(expect.arrayContaining([['player-red', 8], ['player-blue', 5]]))
   })
 
+  it('keeps every seat if attendance changes before the host starts', async () => {
+    const red = await connect('red')
+    const blue = await connect('blue')
+    await reopen(red)
+    await reopen(blue)
+    expect((await red.emitWithAck('game.start', { absentUserIds: ['blue'] })).outcome).toBe('ROSTER_CHANGED')
+    await blue.emitWithAck('game.detach', {})
+    expect((await red.emitWithAck('game.start', {})).outcome).toBe('ROSTER_CHANGED')
+    expect((await red.emitWithAck('game.start', { absentUserIds: ['green'] })).outcome).toBe('ROSTER_CHANGED')
+    expect(gameRepository.markPlayerLeft).not.toHaveBeenCalled()
+    await reopen(blue)
+    expect((await red.emitWithAck('game.start', { absentUserIds: [] })).outcome).toBe('STARTED')
+  })
+
   it('leaves behind a member who is not connected when the owner starts', async () => {
     const red = await connect('red')
     await reopen(red)
     const startedForRed = new Promise<GameInitialization>((resolve) =>
       red.once('game.started', ({ initialization }) => resolve(initialization)))
 
-    expect((await red.emitWithAck('game.start', {})).outcome).toBe('STARTED')
+    expect((await red.emitWithAck('game.start', { absentUserIds: ['blue'] })).outcome).toBe('STARTED')
 
     const initialization = await startedForRed
     if (initialization.outcome !== 'JOINED') throw new Error(initialization.outcome)

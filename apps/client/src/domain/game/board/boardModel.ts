@@ -114,9 +114,6 @@ export type BoardRenderConfig = Readonly<{
     layers: number
     maxDepth: number
   }>
-  hoverDuration: number
-  hoverHeight: number
-  hoverScale: number
   minimumHeight: number
   parallax: number
   parallaxReferenceLayer: number

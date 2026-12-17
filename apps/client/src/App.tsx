@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { API_ROOT } from './transport/http.ts'
 import { REFERENCE_UNAVAILABLE } from './application/api.ts'
 import ActiveGame from './ui/game/ActiveGame.tsx'
@@ -29,6 +29,7 @@ function errorMessage(code: string): string {
     case 'GAME_ENDED': return 'That game is over. You can find it under Past games.'
     case 'BOARD_UNAVAILABLE': return 'That game\'s map is no longer available, so it cannot be continued.'
     case 'GAME_NOT_FOUND': return 'That game is no longer available. Refresh and try again.'
+    case 'ROSTER_CHANGED': return 'Attendance changed. Review the players before resuming.'
     case 'MEMBER_RECONNECTING': return 'A player is reconnecting. Wait for them before continuing.'
     case 'NOT_OWNER': return 'Only the player who reopened the game can continue it.'
     case REFERENCE_UNAVAILABLE: return 'Some game data could not be loaded. Refresh and try again.'
@@ -37,13 +38,14 @@ function errorMessage(code: string): string {
 }
 
 function App() {
+  const [tab, setTab] = useState<EntryTab>('lobbies')
+  const showSavedGames = useCallback(() => setTab('resumable'), [])
   const {
     connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError, referenceError,
-    connectedSeatsByGameId, resumableGames, resumableFailed,
+    savedGamesRevision,
     createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, refreshResumableGames, retrySync, selectRobot,
     reopenGame, startAssembly, api,
-  } = useMembershipConnection()
-  const [tab, setTab] = useState<EntryTab>('lobbies')
+  } = useMembershipConnection(showSavedGames)
 
   const selectTab = (next: EntryTab) => {
     setTab(next)
@@ -73,7 +75,7 @@ function App() {
 
   const offeredRobots = robots.filter((robot) => !robot.retired)
   const browsing = membership.status === 'browsing' || membership.status === 'joining'
-  const errorCode = ('error' in membership && membership.error) || referenceError || (browsing && listError)
+  const errorCode = ('error' in membership && membership.error) || referenceError || (browsing && tab === 'lobbies' && listError)
   const error = errorCode ? errorMessage(errorCode) : connection.error
   let content: ReactNode
   if (membership.status === 'browsing' || membership.status === 'joining') {
@@ -85,11 +87,10 @@ function App() {
         onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies} mapIconUrl={api.mapIconUrl}
       />}
       {tab === 'resumable' && <ResumableGamesScreen
-        games={resumableGames} failed={resumableFailed}
-        maps={maps} connectedSeatsByGameId={connectedSeatsByGameId} error={error}
+        api={api} revision={savedGamesRevision} maps={maps} error={error}
         disabled={busy || connection.status !== 'connected'} onReopen={reopenGame}
       />}
-      {tab === 'past' && <PastGamesScreen api={api} maps={maps} />}
+      {tab === 'past' && <PastGamesScreen api={api} maps={maps} robots={robots} />}
     </>
   } else if (membership.status === 'in-assembly') {
     content = <AssemblyScreen
@@ -135,7 +136,7 @@ function App() {
         </>
       ) : undefined}
     >
-      {error && (membership.status === 'in-lobby' || membership.status === 'resyncing' || membership.status === 'sync-failed') &&
+      {error && (membership.status === 'in-lobby' || membership.status === 'in-assembly' || membership.status === 'resyncing' || membership.status === 'sync-failed') &&
         <p role="alert" className="entry-validation entry-validation--error">{error}</p>}
       {content}
     </EntryScreen>

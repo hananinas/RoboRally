@@ -561,7 +561,7 @@ Each seat reports a `presence`. `CONNECTED` means someone is holding it. When a 
 
 ### Continuing
 
-The owner of an assembly is whoever reopened it, and only the owner may send `game.start {}`. Every seat-holder not connected at that moment is removed from the game: their seat is released and their robot leaves the board.
+The owner of an assembly is whoever reopened it, and only the owner may send `game.start {absentUserIds}`. The owner confirms the exact set of absent users whose seats and robots will be removed permanently. Omitting the list confirms nobody is absent. A mismatch or missing connection returns `ROSTER_CHANGED` without starting. Review attendance before retrying.
 
 Because that removal is permanent, a start is refused with `MEMBER_RECONNECTING` while any seat is still being kept for someone on their way back. Once every seat is `CONNECTED` or `ABSENT` the owner decides, and starting leaves the absent ones behind.
 

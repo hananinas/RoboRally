@@ -1,4 +1,4 @@
-import { type Result } from 'neverthrow'
+import { err, ok, type Result } from 'neverthrow'
 import type { SeatPresence, User } from '@robo-rally/game-events'
 import type { GameId } from '@/domain/game/index'
 import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
@@ -67,13 +67,16 @@ export class AssemblySession {
     })
   }
 
-  connectedSeats(): readonly ConnectedAssemblySeat[] {
+  resolveStartSeats(absentUserIds: readonly string[]): Result<ConnectedAssemblySeat[], 'MEMBER_RECONNECTING' | 'ROSTER_CHANGED'> {
+    if (this.anyReconnecting()) return err('MEMBER_RECONNECTING')
+    const confirmed = new Set(absentUserIds)
     const connected: ConnectedAssemblySeat[] = []
     for (const seat of this.storedGame.seats) {
       const connectionId = this.#seats.requireConnectionId(seat.userId)
       if (connectionId.isOk()) connected.push({ seat, connectionId: connectionId.value })
+      else if (!confirmed.delete(seat.userId)) return err('ROSTER_CHANGED')
     }
-    return connected
+    return confirmed.size === 0 ? ok(connected) : err('ROSTER_CHANGED')
   }
 
   absentSeats(): readonly StoredSeat[] {

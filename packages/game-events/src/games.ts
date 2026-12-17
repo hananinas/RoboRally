@@ -66,8 +66,13 @@ export type AssemblyUpdated = Readonly<{ assembly: AssemblyView }>
 
 export type AssemblyClosed = Readonly<{ gameId: GameId }>
 
+export const startRequestSchema = z.strictObject({
+  absentUserIds: z.array(z.string()).optional(),
+}).readonly()
+export type StartRequest = z.infer<typeof startRequestSchema>
+
 export type StartResult = Readonly<{
-  outcome: 'STARTED' | 'MEMBER_RECONNECTING' | 'NOT_OWNER' | 'NOT_A_MEMBER'
+  outcome: 'STARTED' | 'ROSTER_CHANGED' | 'MEMBER_RECONNECTING' | 'NOT_OWNER' | 'NOT_A_MEMBER'
     | 'INVALID_REQUEST' | 'INTERNAL_ERROR'
 }>
 

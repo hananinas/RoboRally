@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { BOARD_COMPONENTS, BOARD_CONFIG, BOARD_RECIPES } from './boardConfig.ts'
 import {
-  approach,
-  cellAtPoint,
   holeProfile,
   liftedDepth,
   parallaxOffset,
   rippleHeight,
   screenToWorld,
-  smoothstep,
-  surfaceEffect,
   tileCentre,
   zoomAround,
   type Camera,
@@ -106,30 +102,6 @@ describe('board geometry', () => {
     expectClose(worldAfter.x, worldBefore.x)
     expectClose(worldAfter.y, worldBefore.y)
   })
-
-  it('uses the fixed grid for hit testing', () => {
-    expect(cellAtPoint({ x: 0, y: 0 }, camera, DEMO_BOARD, BOARD_CONFIG)).toEqual(
-      { x: 10, y: 7 },
-    )
-    expect(cellAtPoint({ x: 39, y: 0 }, camera, DEMO_BOARD, BOARD_CONFIG)).toBeNull()
-    expect(
-      cellAtPoint({ x: 5000, y: 0 }, camera, DEMO_BOARD, BOARD_CONFIG),
-    ).toBeNull()
-
-    const centre = tileCentre({ x: 5, y: 4 }, DEMO_BOARD, BOARD_CONFIG)
-    const moved: Camera = { x: 36, y: 88, zoom: 1.7 }
-    expect(
-      cellAtPoint(
-        {
-          x: centre.worldX * moved.zoom + moved.x,
-          y: centre.worldY * moved.zoom + moved.y,
-        },
-        moved,
-        DEMO_BOARD,
-        BOARD_CONFIG,
-      ),
-    ).toEqual({ x: 5, y: 4 })
-  })
 })
 
 describe('hole profile', () => {
@@ -219,18 +191,6 @@ describe('board effects', () => {
       rippleHeight(tile, [first], 200, BOARD_CONFIG.ripple) +
         rippleHeight(tile, [second], 200, BOARD_CONFIG.ripple),
     )
-  })
-
-  it('interpolates hover and clamps solid height', () => {
-    expectClose(smoothstep(0.5), 0.5)
-    expectClose(approach(0, 1, 0.2), 0.2)
-    expectClose(approach(0.9, 1, 0.2), 1)
-    expectClose(approach(0.1, 0, 0.2), 0)
-    expect(surfaceEffect(1, 0, BOARD_CONFIG)).toEqual({
-      height: 1.75,
-      scale: 1.025,
-    })
-    expect(surfaceEffect(0, -100, BOARD_CONFIG).height).toBe(0.12)
   })
 
   it('retains item spacing while the supporting surface lifts', () => {

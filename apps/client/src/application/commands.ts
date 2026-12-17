@@ -31,7 +31,8 @@ export type Commands = Readonly<{
   }>
   assembly: Readonly<{
     reopen: (gameId: string) => Reply<'game.reopen'>
-    start: () => Reply<'game.start'>
+    /** `absentUserIds` are the seat-holders the owner resumes without. */
+    start: (absentUserIds: string[]) => Reply<'game.start'>
     detach: () => Reply<'game.detach'>
   }>
   game: Readonly<{

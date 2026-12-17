@@ -85,6 +85,8 @@ export type FixtureControl =
   | { type: 'inject-environment'; result: EnvironmentStepResolved }
   | { type: 'player-left'; player: PlayerLeft }
   | { type: 'decision-group'; group?: DecisionGroup; completedReboot?: RebootEffect; startedAction?: DecisionsChanged['startedAction']; rejectFirstReply?: boolean; dropReply?: boolean }
+  | { type: 'assembly-closed' }
+  | { type: 'votes'; proposals: NonNullable<PublicGameState['proposals']> }
   | { type: 'connection-changed'; payload: PlayerConnectionChanged }
   | { type: 'registers-changed'; payload: RegistersChanged }
   | { type: 'submission'; outcome: ProgramResultOutcome; deferred: boolean }

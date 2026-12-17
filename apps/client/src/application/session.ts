@@ -13,8 +13,6 @@ import type { ServerEvent } from '../domain/serverEvent.ts'
 export type Session = Readonly<{
   membership: MembershipState
   game: ClientGameState
-  /** How many seat-holders are connected to each assembly the client has heard about. None means it has closed. */
-  connectedSeatsByGameId: ReadonlyMap<string, number>
   /** Increases every time the connection is lost. A reply that started in an earlier epoch is stale. */
   epoch: number
   /** The socket is connected. */
@@ -33,7 +31,7 @@ export type SessionEvent =
 
 export function createSession(): Session {
   return {
-    membership: createMembershipState(), game: createClientGameState(), connectedSeatsByGameId: new Map(),
+    membership: createMembershipState(), game: createClientGameState(),
     epoch: 0, connected: false, busy: false,
   }
 }
@@ -70,16 +68,6 @@ function endsGame(event: DomainEvent): boolean {
     (event.type === 'membership-result' && event.result.outcome === 'NO_MEMBERSHIP')
 }
 
-function connectedSeatsAfter(known: ReadonlyMap<string, number>, event: DomainEvent): ReadonlyMap<string, number> {
-  if (event.type === 'game.assemblyUpdated') {
-    const { assembly } = event.payload
-    const present = assembly.seats.filter((seat) => seat.presence === 'CONNECTED').length
-    return new Map(known).set(assembly.gameId, present)
-  }
-  if (event.type === 'game.assemblyClosed') return new Map(known).set(event.payload.gameId, 0)
-  return known
-}
-
 // A recovered connection keeps the game as it was, unless a register edit may have been lost on the way.
 function reconnect(state: Session, recovered: boolean): Session {
   const trusted = recovered && !state.game.registersUnsaved
@@ -109,10 +97,9 @@ export function sessionReducer(state: Session, event: SessionEvent): Session {
     game = createClientGameState()
   }
 
-  const connectedSeatsByGameId = connectedSeatsAfter(state.connectedSeatsByGameId, event)
   const lost = event.type === 'disconnected'
   const next: Session = {
-    membership, game, connectedSeatsByGameId,
+    membership, game,
     epoch: lost ? state.epoch + 1 : state.epoch,
     connected: lost ? false : state.connected,
     busy: lost ? false : state.busy,

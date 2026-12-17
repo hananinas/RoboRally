@@ -35,7 +35,7 @@ export function createCommands(socket: GameSocket): Commands {
     },
     assembly: {
       reopen: (gameId: string) => ask(socket, 'game.reopen', { gameId }),
-      start: () => ask(socket, 'game.start', {}),
+      start: (absentUserIds) => ask(socket, 'game.start', { absentUserIds }),
       detach: () => ask(socket, 'game.detach', {}),
     },
     game: {

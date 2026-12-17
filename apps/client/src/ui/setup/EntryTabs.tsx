@@ -2,16 +2,15 @@ export type EntryTab = 'lobbies' | 'resumable' | 'past'
 
 const TABS: readonly (readonly [EntryTab, string])[] = [
   ['lobbies', 'Lobbies'],
-  ['resumable', 'Resumable'],
+  ['resumable', 'Saved games'],
   ['past', 'Past games'],
 ]
 
 export default function EntryTabs({ active, onSelect }: { active: EntryTab; onSelect: (tab: EntryTab) => void }) {
   return (
-    <div role="group" aria-label="Games">
+    <div className="entry-tabs" role="group" aria-label="Games">
       {TABS.map(([tab, label]) => (
         <button
-          className="entry-secondary-button"
           type="button"
           key={tab}
           aria-pressed={tab === active}

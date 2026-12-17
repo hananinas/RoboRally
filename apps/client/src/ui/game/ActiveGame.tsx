@@ -22,7 +22,7 @@ import {
 import type useGameConnection from './useGameConnection.ts'
 import LeaveGameButton from './leave/LeaveGameButton.tsx'
 import VoteControl from './leave/VoteControl.tsx'
-import AdjournDialog from './leave/AdjournDialog.tsx'
+import Panel from './Panel.tsx'
 import GameOverBanner from './completion/GameOverBanner.tsx'
 import FinalStandings from './completion/FinalStandings.tsx'
 import UpgradePanel from './upgrade/UpgradePanel.tsx'
@@ -64,7 +64,6 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
 }) {
   const { state, dispatch, submit } = game
   const [adjourning, setAdjourning] = useState(false)
-  const [acknowledgedVoters, setAcknowledgedVoters] = useState<readonly string[]>([])
   const [handOrder, setHandOrder] = useState<{
     deal: readonly ProgramCard[]
     cards: readonly ProgramCard[]
@@ -101,7 +100,23 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   ))
   const gameOver = isGameOver(state) && state.connected
   const adjournProposal = state.proposals.find(({ action }) => action.kind === 'ADJOURN_GAME')
-  const unseenVoters = (adjournProposal?.voters ?? []).filter((playerId) => !acknowledgedVoters.includes(playerId))
+  const adjournPanel = !gameOver && state.connected && (adjourning || adjournProposal?.voters.length) ? (
+    <Panel className="adjourn-vote" label="Adjourn game">
+      If all connected players agree, progress this round is lost. Resume from the last saved round.
+      {adjournProposal ? (
+        <VoteControl key={adjournProposal.proposalId} proposal={adjournProposal} label="Adjourn game"
+          buttonLabel={adjournProposal.voters.length + 1 === adjournProposal.votesRequired ? 'Adjourn now' : 'Vote to adjourn'}
+          ownPlayerId={state.assignment?.playerId} disabled={leaving} vote={async (id, yes) => {
+            const accepted = await game.vote(id, yes)
+            if (accepted) setAdjourning(false)
+            return accepted
+          }} />
+      ) : <p role="status">Voting is unavailable right now.</p>}
+      {!adjournProposal?.voters.length && (
+        <button className="game-popup__action" type="button" onClick={() => setAdjourning(false)}>Cancel</button>
+      )}
+    </Panel>
+  ) : null
   const upgrading = isUpgrading(state)
   const ownRobot = state.playback.robots.find((robot) => robot.robotId === state.assignment?.robotId)
   const robotColour = ownRobot?.colour
@@ -159,7 +174,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               onLogout={onLogout}
               onSettings={onSettings}
             />
-            {/* Once the race is over there is nothing left to program. */}
+            {!state.paused && adjournPanel}
             {!gameOver && !upgrading && (
               <RegisterPanel
                 registers={displayedRegisters}
@@ -258,26 +273,14 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               )
             })}
             <LeaveGameButton onLeave={onLeave} disabled={leaving || !state.connected} />
-            <button className="game-popup__action game-popup__leave" type="button"
-              disabled={leaving || !state.connected} onClick={() => setAdjourning(true)}>
-              Adjourn game
-            </button>
+            {adjournPanel ?? (
+              <button className="game-popup__action game-popup__leave" type="button"
+                disabled={leaving || !state.connected} onClick={() => setAdjourning(true)}>
+                Adjourn game
+              </button>
+            )}
           </div>
         </div>
-      )}
-      {(adjourning || unseenVoters.length > 0) && !gameOver && (
-        <AdjournDialog
-          round={state.currentRound}
-          proposal={adjournProposal}
-          players={state.players}
-          ownPlayerId={state.assignment?.playerId}
-          disabled={leaving || !state.connected}
-          vote={game.vote}
-          onDismiss={() => {
-            setAdjourning(false)
-            setAcknowledgedVoters(adjournProposal?.voters ?? [])
-          }}
-        />
       )}
     </div>
   )

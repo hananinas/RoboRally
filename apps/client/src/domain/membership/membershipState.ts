@@ -62,7 +62,7 @@ export function membershipReducer(state: MembershipState, event: MembershipEvent
         : { status: 'browsing', user: state.user, error: event.result.outcome }
     case 'game.assemblyUpdated':
       return state.status === 'in-assembly' && state.assembly.gameId === event.payload.assembly.gameId
-        ? { ...state, assembly: event.payload.assembly } : state
+        ? { ...state, assembly: event.payload.assembly, error: null } : state
     case 'game.started':
       return state.status === 'in-lobby' || state.status === 'joining' || state.status === 'in-assembly'
         ? { status: 'in-game', user: state.user, gameId: event.payload.initialization.assignment.gameId } : state

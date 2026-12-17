@@ -2,7 +2,7 @@ import type { LobbyState, RobotDesign } from '@robo-rally/game-events'
 import RobotPreview from '../shared/robots/RobotPreview.tsx'
 import { useRobotSprites } from '../shared/robots/robotSprites.tsx'
 import { placeholderPreview } from '../shared/robots/robotPreviews.ts'
-import './WaitingLobby.css'
+import '../shared/waiting-lobby.css'
 
 type Props = {
   lobby: LobbyState

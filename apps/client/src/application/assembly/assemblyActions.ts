@@ -8,9 +8,9 @@ export function createAssemblyActions({ store, commands }: ActionDeps) {
     }))
   }
 
-  async function start(): Promise<void> {
+  async function start(absentUserIds: string[]): Promise<void> {
     if (store.state.membership.status !== 'in-assembly') return
-    await runCommand(store, async () => afterStart(store, (await commands.assembly.start()).outcome), 'resync-unless-in-game')
+    await runCommand(store, async () => afterStart(store, (await commands.assembly.start(absentUserIds)).outcome), 'resync-unless-in-game')
   }
 
   return { reopen, start }

@@ -80,7 +80,7 @@ export type { DamageInstruction, Instruction, ResolvedInstruction } from './inst
 
 export * from './lobby.js'
 export type { MembershipResult } from './membership.js'
-export { gameRequestSchema } from './games.js'
+export { gameRequestSchema, startRequestSchema } from './games.js'
 export type {
   AssemblyClosed,
   AssemblySeat,
@@ -95,5 +95,6 @@ export type {
   ReopenResult,
   ResumableGame,
   SeatPresence,
+  StartRequest,
   StartResult,
 } from './games.js'

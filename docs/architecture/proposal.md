@@ -100,7 +100,7 @@ All of these are renames with at most a few import changes.
 - `transport/`: `socket.ts`, `commands.ts`, `incoming.ts`, `http.ts`.
 - `domain/serverEvent.ts`: the `ServerEvent` type.
 - `ui/shared/useSession.ts`, `ui/shared/keybinds.ts`.
-- 10 new test files, so 20 in total (317 tests). All of `application/` and `transport/` is tested without React or a socket.
+- 10 new test files, so 20 in total (315 tests). All of `application/` and `transport/` is tested without React or a socket.
 - Lint rules for the import directions.
 
 ### Removed

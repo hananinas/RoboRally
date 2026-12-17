@@ -338,3 +338,76 @@
     grid-column: auto;
   }
 }
+
+.entry-tabs {
+  display: flex;
+  gap: clamp(8px, 3vw, 24px);
+  border-bottom: 1px solid var(--entry-border-strong);
+  margin-bottom: var(--entry-space-4);
+}
+
+.entry-tabs button, .game-back {
+  padding: 0;
+  min-height: 44px;
+  color: #c7ced6;
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  font: inherit;
+  font-weight: 600;
+  font-size: clamp(13px, 3.6vw, 15px);
+  cursor: pointer;
+}
+
+.entry-tabs [aria-pressed=true] {
+  border-color: var(--entry-accent);
+  color: var(--entry-accent);
+}
+
+.entry-layout:has(.game-list, .game-summary) {
+  width: min(100% - 24px, 680px);
+}
+
+.game-list[hidden] { display: none; }
+.game-list { margin-bottom: 0; }
+
+.game-row {
+  background: var(--entry-inset);
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+
+.game-row:hover:enabled { background: var(--entry-selected); }
+.game-row:disabled { outline: none; opacity: .6; }
+.game-row img { width: 72px; height: 56px; object-fit: contain; }
+.game-row .lobby__status { max-width: 40%; font-size: 14px; text-align: right; }
+.game-row__live { color: #87e8bc; }
+.game-row__won, .game-back { color: #ffda4c; }
+
+.game-row small, .game-summary small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: #c7ced6;
+}
+
+.game-summary { overflow-wrap: anywhere; font-size: 14px; }
+.game-summary .waiting-lobby__seat--away .waiting-lobby__portrait { filter: grayscale(1); opacity: .55; }
+.game-summary .waiting-lobby__status, .game-summary .waiting-lobby__heading span { color: #c7ced6; }
+.game-summary dialog { width: min(100% - 24px, 390px); color: inherit; background: var(--entry-surface); }
+.game-summary dialog::backdrop { background: rgb(0 0 0 / 60%); }
+
+@media (max-width: 540px) {
+  .entry-panel:has(.entry-tabs, .game-summary) { padding: 16px 12px; }
+  .game-row { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; padding: 10px; }
+  .game-row img { grid-row: 1 / 3; width: 48px; }
+  .game-row .lobby__details { grid-column: 2; }
+  .game-row .lobby__status {
+    display: flex;
+    flex-wrap: wrap;
+    max-width: none;
+    gap: 4px 10px;
+    grid-column: 2;
+    text-align: left;
+  }
+}

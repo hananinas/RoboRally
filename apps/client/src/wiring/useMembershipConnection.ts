@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
 import type {
-  ColorOption, LobbySummary, MapSummary, ResumableGame, RobotDesign,
+  ColorOption, LobbySummary, MapSummary, RobotDesign,
 } from '@robo-rally/game-events'
 import { api } from '../transport/http.ts'
 import { REFERENCE_UNAVAILABLE, wasAborted, type Api } from '../application/api.ts'
@@ -34,7 +34,8 @@ function useReferenceList<T>(
   return listed
 }
 
-export default function useMembershipConnection() {
+/** `onReturnToSaved` must be stable: it is called when the player is sent back to the saved games. */
+export default function useMembershipConnection(onReturnToSaved: () => void) {
   const connection = useGameSocket()
   const { socket } = connection
   const [store] = useState(createSessionStore)
@@ -44,7 +45,7 @@ export default function useMembershipConnection() {
     [store, commands],
   )
   const game = useGameConnection(store, actions.game)
-  const { membership, connectedSeatsByGameId, busy } = useSession(store)
+  const { membership, busy } = useSession(store)
   const [lobbies, setLobbies] = useState<readonly LobbySummary[]>([])
   const [maps, setMaps] = useState<readonly MapSummary[]>([])
   const [mapsLoaded, setMapsLoaded] = useState(false)
@@ -58,28 +59,17 @@ export default function useMembershipConnection() {
     setReferenceError,
   )
   const [listError, setListError] = useState<string | null>(null)
-  const [resumableGames, setResumableGames] = useState<readonly ResumableGame[] | null>(null)
-  const [resumableFailed, setResumableFailed] = useState(false)
-  const pendingResumable = useRef<AbortController | null>(null)
-
-  const refreshResumableGames = useCallback(() => {
-    pendingResumable.current?.abort()
-    const pending = new AbortController()
-    pendingResumable.current = pending
-    void api.resumableGames(pending.signal)
-      .then((fetched) => {
-        setResumableFailed(false)
-        setResumableGames(fetched)
-      })
-      .catch((error: unknown) => {
-        if (wasAborted(pending.signal, error)) return
-        console.error(error)
-        setResumableFailed(true)
-      })
-  }, [])
+  const [savedGamesRevision, refreshResumableGames] = useReducer((revision: number) => revision + 1, 0)
 
   useEffect(() => {
-    const stopServerEvents = subscribeToServerEvents(socket, store.send)
+    // These events change nothing in the session while browsing, so the store would not announce them.
+    const stopServerEvents = subscribeToServerEvents(socket, (event) => {
+      store.send(event)
+      if (event.type === 'game.assemblyClosed' ||
+        (event.type === 'game.assemblyUpdated' && store.state.membership.status === 'browsing')) {
+        refreshResumableGames()
+      }
+    })
     const stopConnection = subscribeToConnection(socket, {
       connected: (recovered) => store.send({ type: 'connected', recovered }),
       disconnected: () => store.send({ type: 'disconnected' }),
@@ -88,8 +78,9 @@ export default function useMembershipConnection() {
         if (message === 'USER_ALREADY_IN_GAME' && store.state.game.assignment !== null) socket.disconnect()
       },
     })
-    const stopListening = store.subscribe(({ event }) => {
-      if (event.type === 'game.assemblyClosed') refreshResumableGames()
+    const stopListening = store.subscribe(({ event, previous }) => {
+      if (event.type === 'game.adjourned' ||
+        (event.type === 'left' && previous.membership.status === 'in-assembly')) onReturnToSaved()
     })
     return () => {
       stopServerEvents()
@@ -98,7 +89,7 @@ export default function useMembershipConnection() {
       // This socket is going away without necessarily saying so.
       if (store.state.connected) store.send({ type: 'disconnected' })
     }
-  }, [socket, store, refreshResumableGames])
+  }, [socket, store, onReturnToSaved])
 
   useEffect(() => actions.watch(), [actions])
 
@@ -115,7 +106,11 @@ export default function useMembershipConnection() {
   useEffect(() => {
     if (membership.status !== 'browsing') return
     refreshLobbies()
-    refreshResumableGames()
+  }, [membership.status, refreshLobbies])
+
+  const needsMaps = membership.status === 'browsing' || membership.status === 'in-assembly'
+  useEffect(() => {
+    if (!needsMaps) return
     const pendingMaps = new AbortController()
     void api.maps(pendingMaps.signal)
       .then((fetched) => {
@@ -129,11 +124,11 @@ export default function useMembershipConnection() {
         setMapsLoaded(true)
       })
     return () => pendingMaps.abort()
-  }, [membership.status, refreshLobbies, refreshResumableGames])
+  }, [needsMaps])
 
   return {
     connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError, referenceError,
-    connectedSeatsByGameId, resumableGames, resumableFailed, api: api satisfies Api,
+    savedGamesRevision, api: api satisfies Api,
     joinLobby: actions.lobby.join,
     createLobby: actions.lobby.create,
     selectRobot: actions.lobby.selectRobot,

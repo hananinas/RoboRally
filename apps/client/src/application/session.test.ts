@@ -3,7 +3,7 @@ import {
   createSessionStore, createSession, initializationOf, sessionReducer,
   type Change, type Session, type SessionEvent,
 } from './session.ts'
-import { assembly, gameId, initialization, lobby, user } from './testSupport.ts'
+import { gameId, initialization, lobby, user } from './testSupport.ts'
 
 function run(events: readonly SessionEvent[], from: Session = createSession()): Session {
   return events.reduce(sessionReducer, from)
@@ -67,13 +67,6 @@ describe('session', () => {
     expect(resyncing.game).toBe(inGame.game)
   })
 
-  it('counts how many seats are occupied in each assembly it hears about', () => {
-    let session = sessionReducer(createSession(), { type: 'game.assemblyUpdated', payload: { assembly } })
-    expect(session.connectedSeatsByGameId.get(gameId)).toBe(1)
-
-    session = sessionReducer(session, { type: 'game.assemblyClosed', payload: { gameId } })
-    expect(session.connectedSeatsByGameId.get(gameId)).toBe(0)
-  })
 })
 
 describe('connection', () => {
