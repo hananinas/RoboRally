@@ -75,7 +75,10 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
     dispatch({ type: 'move', fromIndex, toIndex })
   const handlePlaceCard = (card: ProgramCard, registerIndex: number) =>
     dispatch({ type: 'place', cardId: card.id, registerIndex })
-  const handleClearRegisters = () => dispatch({ type: 'clear' })
+  function handleClearRegisters() {
+    if (state.registers.every((card) => card === null)) return
+    cardDrag.cancelActiveDrag(() => dispatch({ type: 'clear' }))
+  }
   const handleUndo = () => dispatch({ type: 'undo' })
   const handleRedo = () => dispatch({ type: 'redo' })
   const hasHand = state.handVersion > 0

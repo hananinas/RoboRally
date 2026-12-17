@@ -13,6 +13,7 @@ export type CardDrag = {
 }
 
 type DragGesture = CardDrag & {
+  source: HTMLButtonElement
   pointerId: number
   startX: number
   startY: number
@@ -121,6 +122,7 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
     event.currentTarget.setPointerCapture(event.pointerId)
     setGesture({
       card: cards.find((candidate) => candidate.id === card.id) ?? card,
+      source: event.currentTarget,
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -196,6 +198,16 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
     }
   }
 
+  function cancelActiveDrag(update: () => void) {
+    const cancel = () => {
+      setGesture(null)
+      update()
+    }
+
+    if (gesture?.moved) animateCardTransfer(gesture.source, cancel, true)
+    else cancel()
+  }
+
   function dragHandlers(card: Card) {
     return {
       onClick: (event: MouseEvent<HTMLButtonElement>) => {
@@ -216,7 +228,7 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
     return drag?.card.id === card.id && drag.moved
   }
 
-  return { drag, dragHandlers, isDragging, fan }
+  return { drag, dragHandlers, isDragging, fan, cancelActiveDrag }
 }
 
 export default useCardDrag
