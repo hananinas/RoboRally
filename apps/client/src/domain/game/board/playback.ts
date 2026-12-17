@@ -1,5 +1,6 @@
 import type {
   Card,
+  DamageCounts,
   EnvironmentStepResolved,
   Orientation,
   PlayerId,
@@ -53,6 +54,8 @@ export type PlaybackAction = Readonly<{
   action: PlaybackResult
   phases: readonly PlaybackPhase[]
   showRegister: boolean
+  // Deck counts the service reported after this action. They show once it starts.
+  damageCounts?: DamageCounts
 }>
 
 const FIRST_TILE_DURATION_MS = 350
@@ -89,12 +92,16 @@ export type RobotPlaybackState = Readonly<{
   durationMs: number
   checkpoints: ReadonlyMap<PlayerId, number>
   energy: ReadonlyMap<PlayerId, number>
+  // The local player's deck counts as of the action now playing.
+  damageCounts: DamageCounts
   // Energy tiles, as "x,y", whose cube a robot has taken since the board was built.
   takenEnergyCubes: ReadonlySet<string>
 }>
 
 export type RobotPlaybackEvent =
   | Readonly<{ type: 'enqueue'; action: PlaybackResult; board?: BoardRenderModel | null }>
+  // The deck counts after the last queued action, or at once when nothing is queued.
+  | Readonly<{ type: 'damage'; counts: DamageCounts }>
   | Readonly<{ type: 'advance' }>
   | Readonly<{ type: 'complete' }>
   | Readonly<{ type: 'finish' }>
@@ -256,6 +263,7 @@ function settledPosition(state: RobotPlaybackState, robotId: string): Position |
 export function createRobotPlaybackState(
   robots: readonly Robot[],
   progress: readonly { playerId: PlayerId; lastCheckpoint: number; energy?: number }[] = [],
+  damageCounts: DamageCounts = { drawPile: 0, discardPile: 0 },
 ): RobotPlaybackState {
   return {
     robots: robots.map((robot) => ({
@@ -270,6 +278,7 @@ export function createRobotPlaybackState(
     durationMs: 0,
     checkpoints: new Map(progress.map(({ playerId, lastCheckpoint }) => [playerId, lastCheckpoint])),
     energy: new Map(progress.map(({ playerId, energy }) => [playerId, energy ?? 0])),
+    damageCounts,
     takenEnergyCubes: new Set(),
   }
 }
@@ -385,7 +394,10 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
   const checkpoints = new Map(state.checkpoints)
   const energy = new Map(state.energy)
   const takenEnergyCubes = new Set(state.takenEnergyCubes)
-  for (const [index, { action, phases, showRegister }] of state.pending.entries()) {
+  let damageCounts = state.damageCounts
+  for (const [index, { action, phases, showRegister, damageCounts: damaged }] of state.pending.entries()) {
+    // Counts follow even an entry that is skipped below.
+    if (damaged) damageCounts = damaged
     if ('kind' in action && action.kind === 'CHECKPOINTS') {
       for (const { playerId, lastCheckpoint } of action.checkpointProgress) {
         if (lastCheckpoint > (checkpoints.get(playerId) ?? 0)) checkpoints.set(playerId, lastCheckpoint)
@@ -417,6 +429,7 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
       lastRegister: register ?? state.lastRegister,
       checkpoints,
       energy,
+      damageCounts,
       takenEnergyCubes,
     }, action)
     // A card with no motion already gets a short hold of its own.
@@ -437,6 +450,7 @@ function startNext(state: RobotPlaybackState): RobotPlaybackState {
     durationMs: 0,
     checkpoints,
     energy,
+    damageCounts,
     takenEnergyCubes,
   }
 }
@@ -482,7 +496,12 @@ export function robotPlaybackReducer(
     return state
   }
   if (event.type === 'advance') return advance(state)
-
+  if (event.type === 'damage') {
+    const last = state.pending.at(-1)
+    return last
+      ? { ...state, pending: [...state.pending.slice(0, -1), { ...last, damageCounts: event.counts }] }
+      : { ...state, damageCounts: event.counts }
+  }
   const action = event.action
   const start = 'kind' in action && action.kind === 'REBOOT'
     ? settledPosition(state, action.robotId) : undefined

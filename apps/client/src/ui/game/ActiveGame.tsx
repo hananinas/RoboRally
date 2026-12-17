@@ -12,6 +12,7 @@ import useGameKeybinds from './program/useGameKeybinds.ts'
 import { 
   canProgram, 
   canFinishUpgrade,
+  getShownRound,
   isUpgrading,
   isSubmittableProgram,
   getOtherPlayers,
@@ -175,8 +176,8 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               player={{ name: username, lastCheckpoint, energy }}
               robotColour={robotColour}
               checkpointCount={state.checkpointCount}
-              round={gameOver ? undefined : state.currentRound}
-              damageCounts={state.damageCounts}
+              round={gameOver ? undefined : getShownRound(state)}
+              damageCounts={state.playback.damageCounts}
               onLeave={onLeave}
               leaveDisabled={leaving || !state.connected}
               onAdjourn={gameOver ? undefined : () => setAdjourning(true)}

@@ -15,6 +15,7 @@ import {
   gameStateReducer,
   getFinalStandings,
   getOtherPlayers,
+  getShownRound,
   isUpgrading,
   isSubmittableProgram,
   moveCard,
@@ -1239,6 +1240,25 @@ describe('upgrade phase', () => {
     expect(canFinishUpgrade(state)).toBe(true)
   })
 
+  it('counts the round as finished when the upgrade phase opens, once', () => {
+    const started = { type: 'upgrade.started', payload: { gameId: publicState.gameId } } as const
+    const programming = selectProgram()
+    const upgrading = gameStateReducer(programming, started)
+
+    expect(upgrading.currentRound).toBe(programming.currentRound + 1)
+    expect(gameStateReducer(upgrading, started).currentRound).toBe(upgrading.currentRound)
+  })
+
+  it('turns the round counter over only once the round has finished playing', () => {
+    let state = gameStateReducer(selectProgram(), { type: 'robot.actionResolved', payload: actions[0] })
+    state = gameStateReducer(state, { type: 'upgrade.started', payload: { gameId: publicState.gameId } })
+    expect(getShownRound(state)).toBe(1)
+
+    state = gameStateReducer(state, { type: 'complete' })
+
+    expect(getShownRound(state)).toBe(2)
+  })
+
   it('shows the upgrade screen only after the round has finished playing', () => {
     let state = gameStateReducer(selectProgram(), { type: 'submit' })
     state = gameStateReducer(state, { type: 'result', result: { outcome: 'ACCEPTED' }, handVersion: state.handVersion })
@@ -1369,5 +1389,79 @@ describe('clock sampling', () => {
     expect(state.localDeadline).toBe(1234)
     expect(gameStateReducer(state, { type: 'clock-sampled', localDeadline: 1234 })).toBe(state)
     expect(gameStateReducer(state, { type: 'clock-sampled', localDeadline: null }).localDeadline).toBeNull()
+  })
+})
+
+describe('damage counts', () => {
+  const damaged = (drawPile: number, discardPile: number) => ({
+    type: 'cards.damageChanged' as const, payload: { gameId: publicState.gameId, drawPile, discardPile },
+  })
+  const play = (state: ClientGameState, index: number) =>
+    gameStateReducer(state, { type: 'robot.actionResolved', payload: actions[index] })
+
+  it('shows counts at once when no action is waiting to play', () => {
+    const state = gameStateReducer(programmingState(), damaged(8, 1))
+
+    expect(state.playback.damageCounts).toEqual({ drawPile: 8, discardPile: 1 })
+  })
+
+  it('shows counts straight away for the action that is already playing', () => {
+    const state = gameStateReducer(play(programmingState(), 0), damaged(8, 1))
+
+    expect(state.playback.damageCounts).toEqual({ drawPile: 8, discardPile: 1 })
+  })
+
+  it('holds counts until the action they follow starts playing', () => {
+    let state = gameStateReducer(play(play(programmingState(), 0), 1), damaged(8, 1))
+    expect(state.playback.damageCounts).toEqual({ drawPile: 0, discardPile: 0 })
+
+    state = gameStateReducer(state, { type: 'complete' })
+
+    expect(state.playback.active).toMatchObject(actions[1])
+    expect(state.playback.damageCounts).toEqual({ drawPile: 8, discardPile: 1 })
+  })
+
+  it('shows each change as its own action starts', () => {
+    let state = play(programmingState(), 0)
+    state = gameStateReducer(play(state, 1), damaged(8, 1))
+    state = gameStateReducer(play(state, 2), damaged(7, 2))
+
+    state = gameStateReducer(state, { type: 'complete' })
+    expect(state.playback.damageCounts).toEqual({ drawPile: 8, discardPile: 1 })
+
+    state = gameStateReducer(state, { type: 'complete' })
+    expect(state.playback.damageCounts).toEqual({ drawPile: 7, discardPile: 2 })
+  })
+
+  it('keeps counts that follow the last queued action, even when the new hand arrives first', () => {
+    let state = play(play(selectProgram(), 0), 1)
+    state = gameStateReducer(state, { type: 'cards.dealt', payload: hand })
+    state = gameStateReducer(state, damaged(3, 0))
+    expect(state.playback.damageCounts).toEqual({ drawPile: 0, discardPile: 0 })
+
+    state = gameStateReducer(state, { type: 'complete' })
+    expect(state.playback.damageCounts).toEqual({ drawPile: 3, discardPile: 0 })
+    expect(state.handReady).toBe(false)
+
+    state = gameStateReducer(state, { type: 'complete' })
+
+    expect(state.handReady).toBe(true)
+    expect(state.playback.damageCounts).toEqual({ drawPile: 3, discardPile: 0 })
+  })
+
+  it('starts from the counts the service reported on joining', () => {
+    const state = gameStateReducer(createClientGameState(), {
+      type: 'joined', result: { ...result, damageCounts: { drawPile: 4, discardPile: 2 } },
+    })
+
+    expect(state.playback.damageCounts).toEqual({ drawPile: 4, discardPile: 2 })
+  })
+
+  it('ignores counts for another game', () => {
+    const state = gameStateReducer(programmingState(), {
+      type: 'cards.damageChanged', payload: { gameId: 'other', drawPile: 8, discardPile: 1 },
+    })
+
+    expect(state.playback.damageCounts).toEqual({ drawPile: 0, discardPile: 0 })
   })
 })

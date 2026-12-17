@@ -14,7 +14,6 @@ import type {
   RebootDecision,
   SubmitProgram,
   DecisionGroup,
-  DamageCounts,
   VoteProposal,
   UpgradeDoneResult,
 } from '@robo-rally/game-events'
@@ -66,7 +65,6 @@ export type ClientGameState = {
   players: readonly Player[]
   checkpointCount: number
   currentRound: number
-  damageCounts: DamageCounts
   board: BoardRenderModel | null
   playback: RobotPlaybackState
   playbackRegisters: ReadonlyMap<PlayerId, PublicRegisters> | null
@@ -165,7 +163,6 @@ export function createClientGameState(): ClientGameState {
     players: [],
     checkpointCount: 0,
     currentRound: 1,
-    damageCounts: { drawPile: 0, discardPile: 0 },
     board: null,
     playback: createRobotPlaybackState([]),
     playbackRegisters: null,
@@ -205,6 +202,11 @@ export function canProgram(state: ClientGameState): boolean {
 // The upgrade screen appears once the previous round has finished playing.
 export function isUpgrading(state: ClientGameState): boolean {
   return state.phase === 'UPGRADE' && !state.playback.active && state.winner === null && !state.aborted
+}
+
+// The service counts a round as finished when the upgrade phase opens. The counter turns over with the upgrade screen.
+export function getShownRound(state: ClientGameState): number {
+  return state.phase === 'UPGRADE' && state.playback.active ? state.currentRound - 1 : state.currentRound
 }
 
 export function canFinishUpgrade(state: ClientGameState): boolean {
@@ -428,6 +430,8 @@ export function gameStateReducer(
       if (event.payload.gameId !== state.assignment?.gameId) return state
       return {
         ...state,
+        // The service counts a round as complete when the upgrade phase opens. A snapshot taken during it already has that count.
+        currentRound: state.phase === 'UPGRADE' ? state.currentRound : state.currentRound + 1,
         phase: 'UPGRADE',
         handReady: false,
         upgradeRequest: 'idle',
@@ -543,7 +547,6 @@ export function gameStateReducer(
         connected: true,
         assignment: result.assignment,
         hand: result.hand,
-        damageCounts: result.damageCounts ?? { drawPile: 0, discardPile: 0 },
         registers: result.program,
         playbackProgram: snapshot.phase === 'EXECUTING' ? result.program : null,
         handVersion: result.hand.length > 0 ? 1 : 0,
@@ -569,14 +572,19 @@ export function gameStateReducer(
           upgradeDone: player.upgradeDone,
           registers: player.registers,
         })),
-        playback: createRobotPlaybackState(snapshot.robots, snapshot.players),
+        playback: createRobotPlaybackState(snapshot.robots, snapshot.players, result.damageCounts),
         board: createBoardFromSnapshot(snapshot.board, snapshot.antenna),
       }
       return joined.rebootDecision ? playRebootFall(joined, joined.rebootDecision, event.reducedMotion) : joined
     }
     case 'cards.damageChanged': {
       const { gameId, drawPile, discardPile } = event.payload
-      return gameId === state.assignment?.gameId ? { ...state, damageCounts: { drawPile, discardPile } } : state
+      if (gameId !== state.assignment?.gameId) return state
+      // Shown with the action it follows, like energy and checkpoints.
+      return {
+        ...state,
+        playback: robotPlaybackReducer(state.playback, { type: 'damage', counts: { drawPile, discardPile } }),
+      }
     }
     case 'cards.dealt': {
       const hand = event.payload
