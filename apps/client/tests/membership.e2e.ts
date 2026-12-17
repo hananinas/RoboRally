@@ -118,7 +118,7 @@ test('robot colours agree between clients and survive a departure followed by a 
   const other = await context.newPage()
   const colours = (client: Page) => client.locator('[data-robot-id]').evaluateAll((elements) =>
     Object.fromEntries(elements.map((element) => [element.getAttribute('data-robot-id'),
-      getComputedStyle(element).getPropertyValue('--tank-colour').trim()])))
+      getComputedStyle(element).getPropertyValue('--robot-colour').trim()])))
   try {
     await startTogether(page, other, 'bence', 'dane')
     const initial = await colours(other)

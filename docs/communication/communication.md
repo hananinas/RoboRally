@@ -32,6 +32,8 @@ A **player** is one participant in a game as the rules see it, identified by `pl
 
 A **seat** binds a user to a player. It is what survives a lost connection, and it ends only when that user leaves the game or is removed from it. A user holds at most one seat per game, and may hold seats in several unfinished games at once.
 
+An **assembly** is the waiting room of a reopened saved game, the counterpart of a lobby for a game that already has seats. Its seat-holders gather there, each shown with a `presence` (`CONNECTED`, `RECONNECTING` or `ABSENT`), until the user who reopened the game starts it again. It closes when no seat is `CONNECTED` or `RECONNECTING`. See [Assembling](#assembling).
+
 A **robot** is a player's piece on the board, identified by `robotId`. The design it is drawn as is a `robotDesignId`, chosen from the catalogue.
 
 ## Two channels

@@ -292,7 +292,7 @@ test('moves the conveyor blocker onto the pad before clearing it along the arrow
   await expect(blocker).toHaveAttribute('data-board-tile', '8,6')
   await expect(faller).toHaveAttribute('data-playback-phase', 'pit-clearance')
   expect(await blocker.evaluate((element) => (element as HTMLElement).style.top)).toBe(row)
-  await expect(blocker).toHaveAttribute('style', /--tank-move-duration:\s*350ms/)
+  await expect(blocker).toHaveAttribute('style', /--robot-move-duration:\s*350ms/)
   await page.clock.runFor(350)
   await expect(faller).toHaveAttribute('data-board-tile', '7,6')
   await expect(faller).toHaveAttribute('data-playback-phase', 'pit-respawn')

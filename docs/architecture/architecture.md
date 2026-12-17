@@ -72,4 +72,10 @@ Writes to game_snapshots happen at the beginning of the game and after a finishe
 
 ## Component View: `client`
 
-TODO
+The client mirrors the layering of `game-service`: `domain/` holds pure state and reducers, `application/` holds the session store and the use cases, `transport/` is the only code that touches Socket.IO and HTTP, and `ui/` is React. `wiring/` connects the layers. Imports run in one direction only and the linter enforces them. Server events reach the store through a single subscription, and every request to the server goes through one function that applies a common timeout policy.
+
+![Component diagram of the client](figures/component-client.svg)
+
+Source: [component-client.puml](figures/component-client.puml)
+
+See [client.md](client.md) for the dependency rules, the event flow from server to screen and back, robot playback and board rendering, and [proposal.md](proposal.md) for how this structure came about.

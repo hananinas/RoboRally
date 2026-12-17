@@ -6,19 +6,20 @@ LAYOUT_WITH_LEGEND()
 Container_Ext(gameService, "game-service", "Node.js, Express", "Handles game sessions and game logic; acts as BFF")
 
 Container_Boundary(client, "client (React, TypeScript)") {
-    Component(ui, "User Interface", "React", "Renders screens and forwards player input")
-    Component(sessionController, "Session Controller", "TypeScript", "Manages lobby and session state; initializes a game on start")
-    Component(gameController, "Game Controller", "TypeScript", "Manages programming actions and live game state")
-    Component(boardPresentation, "Board Presentation", "React", "Renders the board from resolved game state")
+    Component(ui, "ui/", "React", "Screens, board and HUD; reads the session and calls actions")
+    Component(wiring, "wiring/", "React hooks", "Composition root: builds the store, commands and actions and starts the connection")
+    Component(application, "application/", "TypeScript", "Session store, commands with their timeout policies, and the use cases for lobby, assembly and game")
+    Component(domain, "domain/", "TypeScript", "Pure state, reducers, playback steps and the board model")
+    Component(transport, "transport/", "Socket.IO, fetch", "Implements the Commands and Api interfaces; turns server events into ServerEvent values")
 }
 
-Rel(ui, sessionController, "Lobby actions and session state")
-Rel(ui, gameController, "Programming actions and game state")
-Rel(sessionController, gameController, "Initializes game state")
-Rel(gameController, boardPresentation, "Board state and resolved actions")
+Rel(ui, application, "Reads the session; calls actions")
+Rel(application, domain, "Applies each event with the reducers")
+Rel(transport, application, "Delivers server events; implements Commands and Api")
+Rel(wiring, application, "Creates the store and actions")
+Rel(wiring, transport, "Opens the socket; subscribes to events")
 
-Rel(sessionController, gameService, "Lobby and session messages", "Socket.IO")
-Rel(gameController, gameService, "Gameplay messages", "Socket.IO")
+Rel(transport, gameService, "Requests and events", "Socket.IO, HTTPS")
 
 SHOW_LEGEND()
 @enduml
