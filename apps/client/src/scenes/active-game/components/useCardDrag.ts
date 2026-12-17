@@ -189,19 +189,13 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
   }
 
   function cancelDrag(event: PointerEvent<HTMLButtonElement>) {
-    if (gesture?.pointerId !== event.pointerId) return
-
-    if (gesture.moved) {
-      animateCardTransfer(event.currentTarget, () => setGesture(null), true)
-    } else {
-      setGesture(null)
-    }
+    if (gesture?.pointerId === event.pointerId) cancelActiveDrag()
   }
 
-  function cancelActiveDrag(update: () => void) {
+  function cancelActiveDrag(update?: () => void) {
     const cancel = () => {
       setGesture(null)
-      update()
+      update?.()
     }
 
     if (gesture?.moved) animateCardTransfer(gesture.source, cancel, true)

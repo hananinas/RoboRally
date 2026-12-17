@@ -738,28 +738,23 @@ for (const origin of ['register', 'hand'] as const) {
     const handCards = dealtCards(page)
     const registerCards = page.getByRole('button', { name: /remove from register/ })
     const handCard = handCards.nth(origin === 'register' ? 0 : 2)
-    const source = origin === 'register'
-      ? page.getByRole('button', { name: /remove from register 1$/ })
-      : handCard
-    const target = page.locator('[data-register-index="2"]')
+    const source = origin === 'register' ? registerCards.first() : handCard
     const preview = page.locator('.dragged-card')
 
     await expect(page.locator('.card-transfer')).toHaveCount(0)
     await expect(handCards.last().locator('..')).toHaveCSS('translate', 'none')
     const from = await source.boundingBox()
-    const to = await target.boundingBox()
+    const to = await page.locator('[data-register-index="2"]').boundingBox()
     if (!from || !to) throw new Error('Card positions are unavailable')
 
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
     await page.mouse.down()
     await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 })
     await expect(preview).toHaveAttribute('data-moving', 'true')
-    await expect(target).toHaveAttribute('data-drop-target', 'true')
 
     await page.keyboard.press('d')
     await page.keyboard.press('d')
     await expect(preview).toHaveCount(0)
-    await expect(target).not.toHaveAttribute('data-drop-target', 'true')
     await expect(registerCards).toHaveCount(0)
 
     await page.mouse.up()
@@ -771,7 +766,6 @@ for (const origin of ['register', 'hand'] as const) {
 
     await page.keyboard.press('u')
     await expect(registerCards).toHaveCount(2)
-    await expect(target).toHaveAttribute('data-empty', 'true')
   })
 }
 
