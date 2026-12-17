@@ -53,12 +53,16 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, choosing
     if (slot.status !== 'REVEALED' || (activeAction && index > activeAction.registerIndex)) return 'future'
     return 'past'
   }
-  const slots = player.registers.map((slot, index) => ({
-    slot,
-    filled: slot.status !== 'EMPTY',
-    label: slotLabel(slot),
-    state: timing(slot, index),
-  }))
+  const slots = player.registers.map((slot, index) => {
+    const state = timing(slot, index)
+    return {
+      slot,
+      filled: slot.status !== 'EMPTY',
+      label: slotLabel(slot),
+      state,
+      visualState: index === highlightedIndex ? 'current' : state,
+    }
+  })
   const filled = slots.filter((slot) => slot.filled).length
   const status = !player.connected ? 'Reconnecting'
     : executing ? `${cardPresentation[activeAction.instruction].label} · executing`
@@ -98,31 +102,28 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, choosing
           <EnergyCount energy={player.energy} />
         </span>
         <span className="other-player__dots" aria-hidden="true">
-          {slots.map(({ filled }, index) => (
-            <span key={index} data-filled={filled || undefined} data-active={index === highlightedIndex || undefined} />
+          {slots.map(({ filled, visualState }, index) => (
+            <span key={index} data-filled={filled || undefined} data-active={visualState === 'current' || undefined} />
           ))}
         </span>
         <span className="other-player__status" title={status}>{status}</span>
       </div>
       <span className="other-player__registers" aria-hidden="true">
-        {slots.map(({ slot, filled, label, state }, index) => {
-          const visualState = index === highlightedIndex ? 'current' : state
-          return (
-            <span
-              key={index}
-              className={`other-player__slot register-card program-card--register other-player__slot--${slot.status.toLowerCase()}${visualState ? ` other-player__slot--${visualState}` : ''}`}
-              data-card-kind={slot.status === 'REVEALED' ? cardPresentation[slot.instruction].kind : undefined}
-              data-empty={!filled || undefined}
-              data-active={visualState === 'current' || undefined}
-              data-played={visualState === 'past' || undefined}
-            >
-              <span className="register-card__number">{index + 1}</span>
-              {slot.status === 'REVEALED'
-                ? <ProgramCardFace instruction={slot.instruction} labelClass="other-player__slot-label" />
-                : <span className="other-player__slot-label">{label}</span>}
-            </span>
-          )
-        })}
+        {slots.map(({ slot, filled, label, visualState }, index) => (
+          <span
+            key={index}
+            className={`other-player__slot register-card program-card--register other-player__slot--${slot.status.toLowerCase()}${visualState ? ` other-player__slot--${visualState}` : ''}`}
+            data-card-kind={slot.status === 'REVEALED' ? cardPresentation[slot.instruction].kind : undefined}
+            data-empty={!filled || undefined}
+            data-active={visualState === 'current' || undefined}
+            data-played={visualState === 'past' || undefined}
+          >
+            <span className="register-card__number">{index + 1}</span>
+            {slot.status === 'REVEALED'
+              ? <ProgramCardFace instruction={slot.instruction} labelClass="other-player__slot-label" />
+              : <span className="other-player__slot-label">{label}</span>}
+          </span>
+        ))}
       </span>
     </div>
   )
