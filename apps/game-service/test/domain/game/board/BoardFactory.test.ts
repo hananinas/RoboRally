@@ -84,13 +84,10 @@ describe('board factory', () => {
     expect(createBoard(TEST_MAP_LAYOUT).maxPlayers).toBe(TEST_MAP_LAYOUT.startTiles.length)
   })
 
-  // No rule builds a tile for the first two yet, so the factory can only check
-  // that a course puts them somewhere that exists.
-  it.each([
-    ['Push panel', { pushPanels: [{ at: [99, 0], direction: Direction.NORTH, activeRegisters: [1] }] }],
-  ] as const)('rejects a %s placed off the board', (what, elements) => {
-    expect(() => createBoard({ ...TEST_MAP_LAYOUT, ...elements }))
-      .toThrow(new RegExp(`^${what} at .* is outside the board$`))
+  it('rejects a push panel placed off the board', () => {
+    expect(() => createBoard({
+      ...TEST_MAP_LAYOUT, pushPanels: [{ at: [99, 0], direction: Direction.NORTH, activeRegisters: [1] }],
+    })).toThrow(/^Push panel at .* must occupy an empty non-checkpoint board tile$/)
   })
 
   it('rejects a board laser placed off the board', () => {
@@ -99,13 +96,16 @@ describe('board factory', () => {
     })).toThrow(/^Board laser at .* must occupy an empty board tile$/)
   })
 
-  it('builds a board whose elements no rule reads yet', () => {
+  it('preserves the panel schedule, direction and walls', () => {
     const board = createBoard({
       ...TEST_MAP_LAYOUT,
       pushPanels: [{ at: [1, 1], direction: Direction.NORTH, activeRegisters: [2, 4] }],
     })
 
-    expect(board.getTile({ x: Integer(1), y: Integer(1) })).toBeInstanceOf(EmptyTile)
+    expect(board.getTile({ x: Integer(1), y: Integer(1) })).toMatchObject({
+      kind: 'PUSH_PANEL', direction: Direction.NORTH, activeRegisters: [2, 4],
+      walls: new Set([Direction.NORTH, Direction.EAST]),
+    })
   })
 
   it('places an energy tile on each listed position, keeping its walls', () => {

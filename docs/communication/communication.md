@@ -367,13 +367,14 @@ Source: [figures/decisions.mmd](figures/decisions.mmd)
 
 #### Board effects
 
-Once every robot in a register has acted, the board itself acts. The service runs a fixed sequence of steps, each working from the state the previous one left: conveyors move robots in three passes, blue twice, then green, then gears turn them, then board lasers fire (on boards that have them), then active robots fire, then energy tiles hand out their cubes, then checkpoints are scored.
+Once every robot in a register has acted, the board itself acts. The service runs a fixed sequence of steps, each working from the state the previous one left: conveyors move robots in three passes, blue twice, then green, then matching push panels move robots one space, then gears turn them, then board lasers fire (on boards that have them), then active robots fire, then energy tiles hand out their cubes, then checkpoints are scored.
 
 Each step that changes anything is emitted to the [public room](#the-public-game-room) as `environment.stepResolved`, naming its `kind`:
 
 | `kind` | Reports |
 |---|---|
 | `CONVEYORS` | the robots a belt moved, and where they ended up |
+| `PUSH_PANELS` | the firing panel coordinates, zero-based register index, moved robots and reboots. Panels fire when their printed `activeRegisters` contain `registerIndex + 1` |
 | `GEARS` | the robots a gear turned, which changes their facing without moving them |
 | `LASERS` | each board laser's beam: where it ends and what it hits. Emitted on every board with lasers, even when no beam hits a robot. A hit awards one SPAM card per beam in the laser’s strength |
 | `ROBOT_LASERS` | shots that hit a robot. Walls and the priority antenna block shots. Each hit awards one SPAM card through the damage-card flow |

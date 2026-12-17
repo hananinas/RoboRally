@@ -27,6 +27,7 @@ import {
   EnergyTile,
   GearTile,
   LaserTile,
+  PushPanelTile,
   orientationOf,
   RebootTile,
   type Card,
@@ -97,6 +98,10 @@ function presentTile(game: Game, x: number, y: number): TilePayload | undefined 
     ...(tile.checkpointNumber === undefined
       ? {}
       : { checkpointNumber: tile.checkpointNumber }),
+  }
+
+  if (tile instanceof PushPanelTile) {
+    return { ...common, type: tile.kind, direction: orientationOf(tile.direction), activeRegisters: tile.activeRegisters }
   }
 
   if (tile instanceof LaserTile) {
@@ -294,11 +299,15 @@ function presentEnvironmentRobot({ robotId, position, direction }: EnvironmentRo
   return { robotId, position: presentPosition(position, direction) }
 }
 
-export function presentConveyorStep(
-  gameId: GameId, result: Extract<EnvironmentStepResult, { kind: 'CONVEYORS' }>,
-): Extract<EnvironmentStepResolved, { kind: 'CONVEYORS' }> {
+export function presentBoardMovement(
+  gameId: GameId, result: Extract<EnvironmentStepResult, { reboots: unknown }>,
+): Extract<EnvironmentStepResolved, { reboots: unknown }> {
   return {
-    gameId, kind: result.kind, robots: result.robots.map(presentEnvironmentRobot),
+    gameId,
+    ...(result.kind === 'PUSH_PANELS'
+      ? { kind: result.kind, registerIndex: result.registerIndex, panels: result.panels }
+      : { kind: result.kind }),
+    robots: result.robots.map(presentEnvironmentRobot),
     reboots: result.reboots.map(presentRebootEffect), ...rebootPlaybackStatus(result.reboots),
   }
 }
@@ -325,7 +334,7 @@ export function presentEnvironmentStepResolved(gameId: GameId, result: Environme
       })),
     }
   }
-  return kind === 'CONVEYORS'
-    ? presentConveyorStep(gameId, result)
-    : { gameId, kind, robots: result.robots.map(presentEnvironmentRobot) }
+  return kind === 'GEARS'
+    ? { gameId, kind, robots: result.robots.map(presentEnvironmentRobot) }
+    : presentBoardMovement(gameId, result)
 }

@@ -71,6 +71,24 @@
   transform-origin: center;
 }
 
+@property --panel-travel {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+[data-panel-pushing] {
+  animation: push-panel var(--panel-duration) var(--robot-move-easing);
+}
+
+.panel-plate {
+  transform: translateX(var(--panel-travel));
+}
+
+@keyframes push-panel {
+  66.667% { --panel-travel: calc(var(--board-tile) + var(--board-gap)); }
+}
+
 .board-piece--robot {
   transition:
     left var(--robot-move-duration) var(--robot-move-easing) var(--robot-move-delay, 0s),
@@ -295,6 +313,7 @@
   .board-piece--robot,
   .board-piece--robot[data-playback-phase='pit-respawn'] > g,
   .board-piece--robot[data-celebrating] > g,
+  [data-panel-pushing],
   .board-victory-glow,
   .board-piece[data-board-component='reboot3'][data-reboot-active] use,
   .board-piece[data-energy-taken] {

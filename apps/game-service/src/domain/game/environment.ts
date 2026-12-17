@@ -2,8 +2,8 @@ import type { GearRotation, LaserBeam } from '@robo-rally/game-events'
 import type { Board } from '@/domain/game/board/Board'
 import type { PlayerId, RobotId } from '@/domain/game/ids'
 import type { Player } from '@/domain/game/Player'
-import type { RobotPlacements } from '@/domain/game/RobotPlacements'
-import { ConveyorTile, EnergyTile, GearTile, type ConveyorLayout, type ConveyorSpeed } from '@/domain/game/board/Tile'
+import { pushChain, type RobotPlacements } from '@/domain/game/RobotPlacements'
+import { ConveyorTile, EnergyTile, GearTile, PushPanelTile, type ConveyorLayout, type ConveyorSpeed } from '@/domain/game/board/Tile'
 import { neighbour, rotateDirection, samePosition, type Direction, type Position } from '@/domain/game/spatial'
 
 export type EnvironmentRobotState = Readonly<{
@@ -98,6 +98,34 @@ function conveyorPass(speed: ConveyorSpeed) {
   }
 }
 
+function calculatePushPanels(
+  snapshot: EnvironmentSnapshot, board: Board, rebooted: ReadonlySet<RobotId> | undefined,
+  registerIndex: number,
+) {
+  const occupantAt = (at: Position) => snapshot.find((robot) => samePosition(robot.position, at))
+  const pushes = snapshot.flatMap(({ robotId, position }) => {
+    const tile = board.getTile(position)
+    if (!(tile instanceof PushPanelTile) || !tile.activeRegisters.includes(registerIndex + 1) ||
+        rebooted?.has(robotId)) return []
+    const chain = pushChain(board, position, tile.direction, occupantAt)
+    if (!chain.length) return []
+    return [{ position, chain, direction: tile.direction, end: neighbour(chain[0].position, tile.direction) }]
+  })
+
+  // Only the leading robot enters an empty space. Other destinations are
+  // occupied by the chain itself, so a shared robot also blocks both pushes.
+  const resolved = pushes.filter((push) => !pushes.some((other) => other !== push &&
+    (samePosition(push.end, other.end) || push.chain.some((robot) => other.chain.includes(robot)))))
+  return {
+    kind: 'PUSH_PANELS' as const, registerIndex,
+    panels: resolved.map((push) => push.position),
+    robots: resolved.flatMap(({ chain, direction: travelDirection }) =>
+      chain.map(({ robotId, direction, position }) => ({
+        robotId, direction, travelDirection, position: neighbour(position, travelDirection),
+      }))),
+  }
+}
+
 export function calculateGears(snapshot: EnvironmentSnapshot) {
   return {
     kind: 'GEARS' as const,
@@ -180,12 +208,13 @@ export function calculateCheckpoints(snapshot: EnvironmentSnapshot) {
 // board lasers, robot lasers, energy, checkpoints. Run only implemented steps.
 const blueConveyors = conveyorPass(2)
 const environmentSteps = [
-  blueConveyors, blueConveyors, conveyorPass(1), calculateGears, calculateLasers, calculateRobotLasers, calculateEnergy, calculateCheckpoints,
+  blueConveyors, blueConveyors, conveyorPass(1), calculatePushPanels, calculateGears,
+  calculateLasers, calculateRobotLasers, calculateEnergy, calculateCheckpoints,
 ] as const
 
-// Boards without lasers skip the laser step.
 export function environmentStepsFor(board: Board): readonly (typeof environmentSteps)[number][] {
-  return board.lasers.length > 0 ? environmentSteps : environmentSteps.filter((step) => step !== calculateLasers)
+  return environmentSteps.filter((step) =>
+    (step !== calculateLasers || board.lasers.length > 0) && (step !== calculatePushPanels || board.hasPushPanels))
 }
 
 export type EnvironmentChanges = ReturnType<(typeof environmentSteps)[number]>

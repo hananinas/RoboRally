@@ -1186,10 +1186,11 @@ components:
           completedReboot:
             $ref: '#/components/schemas/RebootEffect'
           startedAction:
-            description: Play the card movement or simultaneous conveyor arrivals before the first fall.
+            description: Play the card movement or simultaneous belt or panel arrivals before the first fall.
             oneOf:
               - $ref: '#/components/messages/RobotActionResolved/payload'
               - $ref: '#/components/schemas/ConveyorsResolved'
+              - $ref: '#/components/schemas/PushPanelsResolved'
 
     ProgramTimerChanged:
       name: program.timerChanged
@@ -2348,6 +2349,7 @@ components:
     EnvironmentStepResolved:
       oneOf:
         - $ref: '#/components/schemas/ConveyorsResolved'
+        - $ref: '#/components/schemas/PushPanelsResolved'
         - $ref: '#/components/schemas/GearsResolved'
         - $ref: '#/components/schemas/LasersResolved'
         - $ref: '#/components/schemas/EnergyResolved'
@@ -2363,6 +2365,35 @@ components:
           $ref: '#/components/schemas/GameId'
         kind:
           const: CONVEYORS
+        robots:
+          $ref: '#/components/schemas/EnvironmentRobotPositions'
+        reboots:
+          type: array
+          items:
+            $ref: '#/components/schemas/RebootEffect'
+        rebootsStaged:
+          const: true
+          description: Reboot animations were sent through game.decisionsChanged.
+
+    PushPanelsResolved:
+      type: object
+      additionalProperties: false
+      description: One simultaneous push after conveyors and before gears.
+      required: [gameId, kind, registerIndex, panels, robots, reboots]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        kind:
+          const: PUSH_PANELS
+        registerIndex:
+          type: integer
+          minimum: 0
+          maximum: 4
+        panels:
+          description: Positions of panels that moved a robot.
+          type: array
+          items:
+            $ref: '#/components/schemas/Coordinate'
         robots:
           $ref: '#/components/schemas/EnvironmentRobotPositions'
         reboots:
@@ -2784,7 +2815,7 @@ components:
           $ref: '#/components/schemas/Coordinate'
         type:
           type: string
-          enum: [ EMPTY, PIT, CONVEYOR, GEAR, REBOOT, START, LASER, ENERGY ]
+          enum: [ EMPTY, PIT, CONVEYOR, GEAR, REBOOT, START, LASER, ENERGY, PUSH_PANEL ]
           description: >-
             PIT triggers an immediate server-side reboot on entry during movement,
             discarding the remaining steps of that instruction. Walls can block entry.
@@ -2820,6 +2851,15 @@ components:
           $ref: '#/components/schemas/Orientation'
         rotation:
           enum: [ CLOCKWISE, COUNTERCLOCKWISE ]
+        activeRegisters:
+          description: Printed register numbers on a PUSH_PANEL. Direction gives the push direction.
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+            maximum: 5
         laserOrientation:
           $ref: '#/components/schemas/Orientation'
           description: Firing direction of a LASER tile. Omitted for other tile types.
