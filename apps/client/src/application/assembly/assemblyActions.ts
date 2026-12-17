@@ -1,4 +1,4 @@
-import { afterStart, runCommand, type ActionDeps } from '../command.ts'
+import { afterStart, runCommand, type ActionDeps } from '../runCommand.ts'
 
 /** The actions of an assembly: the waiting room of a reopened saved game. */
 export function createAssemblyActions({ store, commands }: ActionDeps) {

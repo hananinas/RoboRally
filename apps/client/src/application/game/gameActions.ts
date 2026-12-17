@@ -1,7 +1,7 @@
 import type { RegisterCardIds, SubmitDecisions } from '@robo-rally/game-events'
 import { canFinishUpgrade, canProgram, createSubmission, type ClientGameState } from '../../domain/game/gameState.ts'
 import { initializationOf } from '../session.ts'
-import type { ActionDeps } from '../command.ts'
+import type { ActionDeps } from '../runCommand.ts'
 
 const MAX_CLOCK_RETRIES = 2
 const registerEdits = new Set<string>(['place', 'remove', 'move', 'clear', 'undo', 'redo'])

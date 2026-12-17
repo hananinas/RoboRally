@@ -1,4 +1,4 @@
-import { runCommand, type ActionDeps } from './command.ts'
+import { runCommand, type ActionDeps } from './runCommand.ts'
 
 const CONFLICT_RETRY_MS = 500
 const MAX_CONFLICT_RETRIES = 10

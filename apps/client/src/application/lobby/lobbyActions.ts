@@ -1,5 +1,5 @@
 import type { LobbySummary, MapId, RobotDesignId } from '@robo-rally/game-events'
-import { afterStart, canRun, runCommand, type ActionDeps } from '../command.ts'
+import { afterStart, canRun, runCommand, type ActionDeps } from '../runCommand.ts'
 import type { SessionEvent } from '../session.ts'
 
 export type LobbyListing =

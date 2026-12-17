@@ -1,5 +1,5 @@
 import { createAssemblyActions } from './assembly/assemblyActions.ts'
-import type { ActionDeps } from './command.ts'
+import type { ActionDeps } from './runCommand.ts'
 import { createGameActions } from './game/gameActions.ts'
 import { createLeave } from './leave.ts'
 import { createLobbyActions } from './lobby/lobbyActions.ts'

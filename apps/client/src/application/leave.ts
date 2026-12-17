@@ -1,4 +1,4 @@
-import { runCommand, type ActionDeps } from './command.ts'
+import { runCommand, type ActionDeps } from './runCommand.ts'
 
 /** Leaves whatever the player is in: the lobby, the assembly (only detaching, so the game can be reopened) or the game. */
 export function createLeave({ store, commands }: ActionDeps) {
