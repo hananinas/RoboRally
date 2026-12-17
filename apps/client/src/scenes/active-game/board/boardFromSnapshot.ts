@@ -14,6 +14,8 @@ export function createBoardFromSnapshot(board: Board, antenna: Antenna): BoardRe
         .map((tile) => [tile.position.x, tile.position.y] as const),
       gearCounterclockwise: board.tiles.filter((tile) => tile.type === 'GEAR' && tile.rotation === 'COUNTERCLOCKWISE')
         .map((tile) => [tile.position.x, tile.position.y] as const),
+      pushPanels: board.tiles.flatMap((tile) => tile.type === 'PUSH_PANEL'
+        ? [{ ...tile.position, direction: tile.direction, activeRegisters: tile.activeRegisters }] : []),
       laser: board.tiles.flatMap((tile) => tile.type === 'LASER'
         ? [{ ...tile.position, orientation: tile.laserOrientation, strength: tile.laserStrength }] : []),
       conveyor: board.tiles.flatMap((tile) => tile.type === 'CONVEYOR' ? [{

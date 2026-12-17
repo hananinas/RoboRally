@@ -117,9 +117,9 @@ export function createBoardScene(
 
       const angle = antenna && !slice.wall
         ? antenna.angle * 180 / Math.PI - 90
-        : cell.tile === 'laser' && component.asset
-          ? laserAngle(cell.laserOrientation)
-          : undefined
+        : cell.tile === 'pushPanel' && component.asset ? laserAngle(cell.direction)
+        : cell.tile === 'laser' && component.asset ? laserAngle(cell.laserOrientation)
+        : undefined
       planes[slice.layer].push({
         cell,
         component,

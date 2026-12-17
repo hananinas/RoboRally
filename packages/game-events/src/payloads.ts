@@ -71,6 +71,7 @@ export type Tile = Readonly<{
     }>
   | Readonly<{ type: 'REBOOT'; clearanceDirection?: Orientation }>
   | Readonly<{ type: 'GEAR'; rotation: GearRotation }>
+  | Readonly<{ type: 'PUSH_PANEL'; direction: Orientation; activeRegisters: readonly number[] }>
   | Readonly<{ type: 'LASER'; laserOrientation: Orientation; laserStrength: LaserStrength }>
   // energyCube is false once a robot has taken the tile's cube.
   | Readonly<{ type: 'ENERGY'; energyCube: boolean }>
@@ -138,8 +139,7 @@ export type EnvironmentStepResolved = Readonly<{
       energyCollected?: never
     }>
   | Readonly<{ kind: 'LASERS' | 'ROBOT_LASERS'; beams: readonly LaserBeam[]; robots?: never; checkpointProgress?: never; energyCollected?: never }>
-  | Readonly<{
-      kind: 'CONVEYORS'
+  | Readonly<({ kind: 'CONVEYORS' } | { kind: 'PUSH_PANELS'; registerIndex: number; panels: readonly Coordinate[] }) & {
       robots: readonly Pick<Robot, 'robotId' | 'position'>[]
       reboots: readonly RebootEffect[]
       rebootsStaged?: true
@@ -385,7 +385,7 @@ export type DecisionsChanged = Readonly<{
   decisionGroup?: DecisionGroup
   rebootDecision?: RebootDecision
   completedReboot?: RebootEffect
-  startedAction?: RobotActionResolved | Extract<EnvironmentStepResolved, { kind: 'CONVEYORS' }>
+  startedAction?: RobotActionResolved | Extract<EnvironmentStepResolved, { reboots: unknown }>
 }>
 
 export type SubmitDecisions = Readonly<{

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Direction, EmptyTile, EnergyTile, PitTile, ConveyorTile, GearTile, LaserTile, RebootTile, RobotPlacements, StartTile } from '@/domain/game/index'
+import { Direction, EmptyTile, EnergyTile, PitTile, ConveyorTile, GearTile, LaserTile, PushPanelTile, RebootTile, RobotPlacements, StartTile } from '@/domain/game/index'
 import { PUSH_LIMIT } from '@/domain/game/RobotPlacements'
 import type { Position, Tile, TileKind } from '@/domain/game/index'
 import { Integer } from '@/numbers'
@@ -20,6 +20,7 @@ describe('robot ownership', () => {
     EMPTY: { tile: new EmptyTile(), canOccupy: true },
     PIT: { tile: new PitTile(), canOccupy: false},
     GEAR: { tile: new GearTile('CLOCKWISE'), canOccupy: true },
+    PUSH_PANEL: { tile: new PushPanelTile(Direction.EAST, [2, 4]), canOccupy: true },
     LASER: { tile: new LaserTile(Direction.EAST, 3), canOccupy: true },
     CONVEYOR: { tile: new ConveyorTile(1, 'straight', Direction.NORTH), canOccupy: true },
     REBOOT: { tile: new RebootTile(), canOccupy: true },

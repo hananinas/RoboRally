@@ -7,9 +7,9 @@ import {
   mergeProgress,
   type ActivationStep,
   type AppliedEnvironmentChanges,
+  type BoardMovement,
   type CardMovement,
   type CheckpointChanges,
-  type ConveyorChanges,
   type EnergyChanges,
   type EnergyCollection,
   type EnvironmentProgress,
@@ -509,11 +509,14 @@ export class Game {
 
     const steps = this.environmentSteps
     const snapshot = captureEnvironmentSnapshot(this.board, this.robotPlacements, this.roster.players, this.cancelledRobotIds)
-    const changes = steps[environment.stepIndex](snapshot, this.board, environment.rebooted)
+    const changes = steps[environment.stepIndex](snapshot, this.board, environment.rebooted, this.registerIndex)
+    let movement: BoardMovement | undefined
     let applied: AppliedEnvironmentChanges
     switch (changes.kind) {
       case 'CONVEYORS':
-        applied = this.applyConveyors(changes, environment)
+      case 'PUSH_PANELS':
+        movement = changes
+        applied = this.applyBoardMovement(changes, environment)
         break
       case 'GEARS':
         this.applyGears(changes.robots)
@@ -537,12 +540,11 @@ export class Game {
     const progress = environment.stepIndex === steps.length
       ? this.concludeRegister() : NO_PROGRESS
     return yield* this.prepareReboots(
-      { type: 'environment', result: { ...applied, ...progress } }, before,
-      changes.kind === 'CONVEYORS' ? changes : undefined,
+      { type: 'environment', result: { ...applied, ...progress } }, before, movement,
     )
   }
 
-  private applyConveyors(changes: ConveyorChanges, environment: EnvironmentProgress) {
+  private applyBoardMovement(changes: BoardMovement, environment: EnvironmentProgress) {
     const reboots: RebootResult[] = []
     this.robotPlacements.moveSimultaneously(changes.robots)
     // Assign reboot destinations in fall-square reading order.
@@ -564,11 +566,11 @@ export class Game {
     const robots = [...movedIds].map((robotId) => ({
       robotId, ...this.robotSnapshot(this.roster.requireOwner(robotId).robot),
     }))
-    return { kind: changes.kind, robots, reboots }
+    return { ...changes, robots, reboots }
   }
 
   private *prepareReboots(
-    step: ResolvedActivationStep, before: PendingRebootAction['before'], movement?: Position | ConveyorChanges,
+    step: ResolvedActivationStep, before: PendingRebootAction['before'], movement?: Position | BoardMovement,
   ): Resolution<ActivationStep> {
     if (!('reboots' in step.result) || step.result.reboots.length === 0) return step
     this.resolution!.before = before
@@ -581,14 +583,14 @@ export class Game {
   }
 
   private stageReboots(
-    step: ResolvedActivationStep, before: PendingRebootAction['before'], movement?: Position | ConveyorChanges,
+    step: ResolvedActivationStep, before: PendingRebootAction['before'], movement?: Position | BoardMovement,
   ): ActivationStep {
     const reboots = 'reboots' in step.result
       ? step.result.reboots.filter(({ robotId }) => this.roster.getOwner(robotId).isOk()) : []
     if (!reboots.length) return step
     const first = reboots[0]
     const facing = before.get(first.robotId)?.direction
-    // Conveyor arrivals are the positions before reboot placement and pad clearance.
+    // Board movement arrivals are the positions before reboot placement and pad clearance.
     const startedAction: StartedAction | undefined = movement && ('kind' in movement
       ? { ...movement, reboots: [], ...NO_PROGRESS }
       : step.type === 'robot' ? {
@@ -634,7 +636,7 @@ export class Game {
     const robots = new Map(this.players.map(({ robot }) => [robot.id, robot]))
     const reboots = pending.reboots.map(({ result }) => result).filter(({ robotId }) => robots.has(robotId))
     if (step.type === 'environment') {
-      if (step.result.kind !== 'CONVEYORS') return step
+      if (!('reboots' in step.result)) return step
       return {
         type: 'environment',
         result: {

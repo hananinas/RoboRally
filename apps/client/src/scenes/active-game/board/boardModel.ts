@@ -10,6 +10,11 @@ export type BoardTile =
       tile: 'empty' | 'hole' | 'gearClockwise' | 'gearCounterclockwise'
     }>
   | Readonly<{
+      tile: 'pushPanel'
+      direction: Orientation
+      activeRegisters: readonly number[]
+    }>
+  | Readonly<{
       tile: 'laser'
       laserOrientation: Orientation
       laserStrength: LaserStrength
@@ -54,6 +59,7 @@ export type BoardComponentName =
   | 'rebootClearance'
   | `energy${1 | 2 | 3 | 4 | 5 | 6 | 7}`
   | `energyCube${1 | 2 | 3 | 4}`
+  | 'pushPanelCap' | 'pushPanelShoulder' | 'pushPanelCentre' | 'pushPanel'
   | 'laser1'
   | 'laser3'
   | 'testTank1'
@@ -134,6 +140,7 @@ export type BoardAssignments = Readonly<{
   gearClockwise?: readonly (readonly [number, number])[]
   gearCounterclockwise?: readonly (readonly [number, number])[]
   hole?: readonly (readonly [number, number])[]
+  pushPanels?: readonly (BoardPoint & Readonly<{ direction: Orientation; activeRegisters: readonly number[] }>)[]
   laser?: readonly (BoardPoint & Readonly<{ orientation: Orientation; strength: LaserStrength }>)[]
   conveyor?: readonly (BoardPoint & Readonly<{
     sprite: string
@@ -211,6 +218,12 @@ export function createBoardRenderModel(
       }
       tiles.set(key, { tile })
     }
+  }
+
+  for (const { x, y, direction, activeRegisters } of assignments.pushPanels ?? []) {
+    const key = positionKey(x, y)
+    if (tiles.has(key)) throw new RangeError(`Board cell ${key} is assigned twice`)
+    tiles.set(key, { tile: 'pushPanel', direction, activeRegisters })
   }
 
   for (const { x, y, orientation, strength } of assignments.laser ?? []) {

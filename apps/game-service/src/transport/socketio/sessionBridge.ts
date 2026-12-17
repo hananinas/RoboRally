@@ -3,7 +3,7 @@ import type { GameSocketServer } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
 import {
-  presentCardsDealt, presentConveyorStep, presentEnvironmentStepResolved, presentGameState,
+  presentCardsDealt, presentBoardMovement, presentEnvironmentStepResolved, presentGameState,
   presentInitialization, presentProgramFinalized,
   presentProgrammingTimer, presentRebootEffect, presentRegistersChanged, presentRobotActionResolved,
 } from '@/transport/socketio/presenters/gamePresenter'
@@ -74,7 +74,7 @@ export function createSessionBridge(io: GameSocketServer): Publish {
           decisionPlayerId: group?.playerId ?? null,
           rebootDecision: decision?.kind === 'reboot' ? decision : undefined,
           ...(startedAction ? { startedAction: 'kind' in startedAction
-            ? presentConveyorStep(gameId, startedAction)
+            ? presentBoardMovement(gameId, startedAction)
             : presentRobotActionResolved(gameId, startedAction) } : {}),
           ...(completedReboot ? { completedReboot: presentRebootEffect(completedReboot) } : {}),
         }

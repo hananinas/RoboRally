@@ -57,6 +57,8 @@ export type PlaybackAction = Readonly<{
 }>
 
 const FIRST_TILE_DURATION_MS = 350
+// Return the plate in half the time of its one-tile push.
+export const PANEL_DURATION_MS = FIRST_TILE_DURATION_MS * 1.5
 const EXTRA_TILE_DURATION_MS = 175
 const MAX_MOVE_TILES = 3
 export const ROBOT_MOVE_DURATION_MS = FIRST_TILE_DURATION_MS + EXTRA_TILE_DURATION_MS * (MAX_MOVE_TILES - 1)
@@ -122,7 +124,7 @@ function pitPhases(
 }
 
 export function playbackPhases(
-  action: ResolvedRobotAction | Extract<EnvironmentStepResolved, { kind: 'CONVEYORS' }>,
+  action: ResolvedRobotAction | Extract<EnvironmentStepResolved, { reboots: unknown }>,
   startOf: (robotId: string) => Position | undefined,
 ): readonly PlaybackPhase[] {
   if (action.rebootsStaged) return []
@@ -344,7 +346,8 @@ function timeMotion(
   const staggeredPush = !stagedApproach && actorTiles <= MAX_MOVE_TILES &&
     distances.some((tiles) => tiles > 0 && tiles < actorTiles)
   const lasers = action && 'beams' in action
-  let durationMs = conveyor ? CONVEYOR_MOVE_DURATION_MS
+  const pushing = action && 'kind' in action && action.kind === 'PUSH_PANELS' && !action.rebootsStaged
+  let durationMs = pushing ? PANEL_DURATION_MS : conveyor ? CONVEYOR_MOVE_DURATION_MS
     : lasers ? ROBOT_MOVE_DURATION_MS
     : phase?.kind === 'pit-enter' ? 0 : phase?.durationMs ?? NO_MOTION_DURATION_MS
   const robots = placed.map((robot, index): DisplayRobot => {
