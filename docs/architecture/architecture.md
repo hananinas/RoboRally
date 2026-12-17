@@ -74,8 +74,20 @@ Writes to game_snapshots happen at the beginning of the game and after a finishe
 
 The client is a thin view of the `game-service`. It follows a state machine pattern: everything the client knows is one immutable session value, and every change, whether it comes from the server, the socket or the player, is an event that a pure reducer turns into the next state. Membership (browsing, in a lobby, in an assembly, in a game) is an explicit set of states, and the screen shown is a function of the current state.
 
-The code is divided into areas with one job each: `domain/` holds the pure state and reducers, `application/` holds the session store and the actions the player can take, `transport/` is the only code that touches Socket.IO and HTTP, and `ui/` is React. `wiring/` connects the areas. Imports run in one direction only, and the linter enforces it.
-
 ![Component diagram of the client](figures/component-client.svg)
+
+Events come in three groups. Server events arrive through `transport/` with `wiring/` forwardning them to the store. Local events record what the player or an action did, such as a register edit or the result of a command. A few session events track the connection and the command in flight.
+
+- **`transport/`** speaks to `game-service`. It carries commands over Socket.IO, reads reference data and saved games over HTTP, and wraps each incoming message as a `ServerEvent`.
+
+- **`wiring/`** is the composition root (together with `App.tsx` in root folder). It creates the socket, store, commands and actions, forwards server events and connection changes into the store, and gives the screens the session and actions.
+
+- **`application/`** is the session. It holds one immutable `Session`: the membership state, the game state, whether the socket is connected, whether a command is in flight, and an `epoch` that increases each time the connection drops. The session store holds it. `sessionReducer` hands server and local events to the membership and game reducers from `domain/`, and handles the session's own events (connected, command started and finished) itself. If nothing changes, the store stays silent. Otherwise it replaces the session and tells subscribers. <br>
+It also holds the actions a player can take. An action marks the session busy, sends one command, waits for the acknowledgement and turns the answer into local events. Only one command is in flight at a time. If the connection drops meanwhile, the answer is stale and dropped. If no answer arrives, a timeout policy either asks the service where the player is, reports a timeout, or does both.
+
+- **`domain/`** holds the rules of what the client knows. It defines the membership state machine (browsing, lobby, assembly, game), the game state machine (phase, hand, registers with undo and redo, timer, votes, the board and robot playback) and the events that move them. It defines state reducers: given a state and an event it returns the next state.
+
+- **`ui/`** is React. It shows the screen that matches the session (the lobby, the board, the hand and registers, and the other players, reading the reference data for these through the Api interface). It keeps only presentation state such as drag, zoom and highlight, and calls actions to `application/` on clicks and key presses. 
+
 
 Source: [component-client.puml](figures/component-client.puml)
