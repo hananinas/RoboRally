@@ -1,3 +1,5 @@
+# Author: Malte Janssen - s254294
+
 { pkgs }:
 
 pkgs.writeShellApplication {
