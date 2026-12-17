@@ -147,12 +147,14 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
       if (highlightedIndex !== null) highlightCard(cards.indexOf(hand[highlightedIndex]))
     },
   })
-  const { cancelActiveDrag } = cardDrag
+  const { resetDrag } = cardDrag
   useLayoutEffect(() => {
     clearRegisters.current = () => {
-      if (state.registers.some((card) => card !== null)) cancelActiveDrag(() => dispatch({ type: 'clear' }))
+      if (state.registers.every((card) => card === null)) return
+      resetDrag()
+      dispatch({ type: 'clear' })
     }
-  }, [cancelActiveDrag, dispatch, state.registers])
+  }, [resetDrag, dispatch, state.registers])
   return (
     <div className="game">
       {state.board && (
