@@ -8,7 +8,7 @@ import { enterAssembly } from '@/application/assembly/enterAssembly'
 import { restartStoredGame } from '@/application/game/createGame'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import { assemblyRoom, gameRoomsFor } from '@/transport/socketio/rooms'
-import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
+import type { Socket, SocketContext } from '@/transport/socketio/socketGateway'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { withValidatedRequest } from '@/transport/socketio/requests/withValidatedRequest'
 
@@ -25,7 +25,7 @@ function startStoredGame(context: SocketContext, assembly: AssemblySession, conn
 
 export function handleStartGame(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: StartRequest,
   acknowledge: (result: StartResult) => void,
 ): void {
@@ -53,7 +53,7 @@ export function handleStartGame(
 
 export function handleDetachGame(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: EmptyRequest,
   acknowledge: (result: DetachResult) => void,
 ): void {
@@ -75,7 +75,7 @@ export function handleDetachGame(
 
 export function handleReopenGame(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: GameRequest,
   acknowledge: (result: ReopenResult) => void,
 ): void {

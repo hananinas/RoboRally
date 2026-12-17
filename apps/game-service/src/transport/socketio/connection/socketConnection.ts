@@ -1,12 +1,12 @@
 import { err, ok, type Result } from 'neverthrow'
 import { readSessionCookie } from '@/transport/sessionCookie'
 import type { SessionStore } from '@/application/auth/sessionStore'
-import type { GameSocket, GameSocketServer, SocketContext } from '@/transport/socketio/gameServer'
+import type { Socket, SocketGateway, SocketContext } from '@/transport/socketio/socketGateway'
 import type { MembershipRegistry } from '@/application/MembershipRegistry'
 import { gameRoomsFor, userRoom } from '@/transport/socketio/rooms'
 import { logError } from '@/logger'
 
-export function authenticateSocket(sessionStore: SessionStore, socket: GameSocket, next: (error?: Error) => void): void {
+export function authenticateSocket(sessionStore: SessionStore, socket: Socket, next: (error?: Error) => void): void {
   const { sessionId, session: authSession } = readSessionCookie(socket.handshake.headers.cookie, sessionStore)
   if (!sessionId || !authSession) {
     next(new Error('UNAUTHENTICATED'))
@@ -22,7 +22,7 @@ export function authenticateSocket(sessionStore: SessionStore, socket: GameSocke
   next()
 }
 
-export function rejectExpiredSession(sessionStore: SessionStore, socket: GameSocket, next: (error?: Error) => void): void {
+export function rejectExpiredSession(sessionStore: SessionStore, socket: Socket, next: (error?: Error) => void): void {
   if (sessionStore.get(socket.data.sessionId)) {
     next()
     return
@@ -32,7 +32,7 @@ export function rejectExpiredSession(sessionStore: SessionStore, socket: GameSoc
 }
 
 /** The open connection with this id. */
-export function requireSocket(io: GameSocketServer, connectionId: string): Result<GameSocket, 'NOT_CONNECTED'> {
+export function requireSocket(io: SocketGateway, connectionId: string): Result<Socket, 'NOT_CONNECTED'> {
   const socket = io.sockets.sockets.get(connectionId)
   return socket?.connected ? ok(socket) : err('NOT_CONNECTED')
 }
@@ -45,12 +45,12 @@ export function recoveryError(registry: MembershipRegistry, userId: string, sock
   return undefined
 }
 
-export function validateSocketSession(context: SocketContext, socket: GameSocket, next: (error?: Error) => void): void {
+export function validateSocketSession(context: SocketContext, socket: Socket, next: (error?: Error) => void): void {
   const error = socket.recovered && recoveryError(context.membershipRegistry, socket.data.user.userId, socket.id, socket.rooms)
   next(error ? new Error(error) : undefined)
 }
 
-export function recoverSocketSession(context: SocketContext, socket: GameSocket): void {
+export function recoverSocketSession(context: SocketContext, socket: Socket): void {
   void socket.join(userRoom(socket.data.user.userId))
   if (!socket.recovered) return
   const gameSession = context.membershipRegistry.getCurrentGame(socket.data.user.userId)

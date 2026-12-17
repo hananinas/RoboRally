@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import type { SocketGateway } from '@/transport/socketio/socketGateway'
 
 const io = {
   sockets: {
@@ -9,7 +9,7 @@ const io = {
       ['closing', { id: 'closing', connected: false }],
     ]),
   },
-} as unknown as GameSocketServer
+} as unknown as SocketGateway
 
 describe('requireSocket', () => {
   it('hands back an open connection', () => {
