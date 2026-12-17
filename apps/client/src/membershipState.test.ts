@@ -120,8 +120,9 @@ describe('assembly transitions', () => {
 
   it('takes roster updates for the assembly it is in, and ignores another one', () => {
     const away = { ...assembly, seats: [{ ...assembly.seats[0]!, presence: 'RECONNECTING' as const }] }
-    expect(membershipReducer(assembling, { type: 'assembly-updated', assembly: away }))
-      .toMatchObject({ status: 'assembling', assembly: away })
+    const stale = membershipReducer(assembling, { type: 'error', error: 'ROSTER_CHANGED' })
+    expect(membershipReducer(stale, { type: 'assembly-updated', assembly: away }))
+      .toMatchObject({ status: 'assembling', assembly: away, error: null })
     expect(membershipReducer(assembling, { type: 'assembly-updated', assembly: { ...away, gameId: 'other' } }))
       .toBe(assembling)
   })

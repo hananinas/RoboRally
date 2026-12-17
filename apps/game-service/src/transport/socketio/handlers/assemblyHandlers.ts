@@ -1,9 +1,9 @@
 import { err, ok } from 'neverthrow'
 import {
-  emptyRequestSchema, gameRequestSchema,
-  type DetachResult, type EmptyRequest, type GameRequest, type ReopenResult, type StartResult,
+  emptyRequestSchema, gameRequestSchema, startRequestSchema,
+  type DetachResult, type EmptyRequest, type GameRequest, type ReopenResult, type StartRequest, type StartResult,
 } from '@robo-rally/game-events'
-import type { AssemblySession } from '@/application/assembly/AssemblySession'
+import type { AssemblySession, ConnectedAssemblySeat } from '@/application/assembly/AssemblySession'
 import { enterAssembly } from '@/application/assembly/enterAssembly'
 import { restartStoredGame } from '@/application/game/createGame'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
@@ -12,9 +12,7 @@ import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { withValidatedRequest } from '@/transport/socketio/requests/withValidatedRequest'
 
-function startStoredGame(context: SocketContext, assembly: AssemblySession): void {
-  const connected = assembly.connectedSeats()
-    .filter(({ connectionId }) => requireSocket(context.io, connectionId).isOk())
+function startStoredGame(context: SocketContext, assembly: AssemblySession, connected: readonly ConnectedAssemblySeat[]): void {
   const gameSession = restartStoredGame(context, assembly, connected)
   for (const { seat, connectionId } of connected) {
     requireSocket(context.io, connectionId).andTee((seated) => {
@@ -28,22 +26,26 @@ function startStoredGame(context: SocketContext, assembly: AssemblySession): voi
 export function handleStartGame(
   context: SocketContext,
   socket: GameSocket,
-  payload: EmptyRequest,
+  payload: StartRequest,
   acknowledge: (result: StartResult) => void,
 ): void {
   withValidatedRequest({
-    socket, command: 'game.start', schema: emptyRequestSchema, payload, acknowledge,
-    resolve: (user) => {
+    socket, command: 'game.start', schema: startRequestSchema, payload, acknowledge,
+    resolve: (user, { absentUserIds = [] }) => {
       const assembly = context.membershipRegistry.getCurrentAssembly(user.userId)
       if (!assembly || assembly.requireActiveSeat(user.userId, socket.id).isErr()) {
         return err({ outcome: 'NOT_A_MEMBER' as const })
       }
       if (assembly.ownerUserId !== user.userId) return err({ outcome: 'NOT_OWNER' as const })
-      if (assembly.anyReconnecting()) return err({ outcome: 'MEMBER_RECONNECTING' as const })
-      return ok({ assembly })
+      const seats = assembly.resolveStartSeats(absentUserIds)
+      if (seats.isErr()) return err({ outcome: seats.error })
+      if (seats.value.some(({ connectionId }) => requireSocket(context.io, connectionId).isErr())) {
+        return err({ outcome: 'ROSTER_CHANGED' as const })
+      }
+      return ok({ assembly, connected: seats.value })
     },
-    run: ({ assembly }, ack) => {
-      startStoredGame(context, assembly)
+    run: ({ assembly, connected }, ack) => {
+      startStoredGame(context, assembly, connected)
       ack({ outcome: 'STARTED' })
     },
   })

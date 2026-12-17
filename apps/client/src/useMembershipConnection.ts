@@ -31,7 +31,7 @@ function useReferenceList<T>(
   return listed
 }
 
-export default function useMembershipConnection() {
+export default function useMembershipConnection(onReturnToSaved: () => void) {
   const connection = useGameSocket()
   const { socket } = connection
   const game = useGameConnection(socket)
@@ -64,9 +64,12 @@ export default function useMembershipConnection() {
     if (event.type === 'membership-result' && next.status === 'joined' && event.result.outcome === 'IN_GAME') initialize(event.result.initialization)
     if (event.type === 'left' || event.type === 'adjourned'
       || (event.type === 'membership-result' && event.result.outcome === 'NO_MEMBERSHIP')) dispatchGame({ type: 'reset' })
+    if (event.type === 'left' && current.current.status === 'assembling') {
+      onReturnToSaved()
+    }
     current.current = next
     setMembership(next)
-  }, [initialize, dispatchGame])
+  }, [initialize, dispatchGame, onReturnToSaved])
 
   const run = useCallback(async (operation: () => Promise<MembershipEvent | undefined>, kind: 'sync' | 'command' | 'start' = 'command') => {
     if (pending.current || !socket.connected) return
@@ -164,6 +167,11 @@ export default function useMembershipConnection() {
   useEffect(() => {
     if (membership.status !== 'browsing') return
     refreshLobbies()
+  }, [membership.status, refreshLobbies])
+
+  const needsMaps = membership.status === 'browsing' || membership.status === 'assembling'
+  useEffect(() => {
+    if (!needsMaps) return
     const pendingMaps = new AbortController()
     void fetchJson<readonly MapSummary[]>('/maps', { signal: pendingMaps.signal })
       .then((fetched) => {
@@ -177,7 +185,7 @@ export default function useMembershipConnection() {
         setMapsLoaded(true)
       })
     return () => pendingMaps.abort()
-  }, [membership.status, refreshLobbies])
+  }, [needsMaps])
 
   function joinLobby(lobbyId: string) {
     if (pending.current || !socket.connected) return
@@ -242,10 +250,10 @@ export default function useMembershipConnection() {
       result: await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.reopen', { gameId }),
     }))
   }
-  function startAssembly() {
+  function startAssembly(absentUserIds: string[]) {
     if (membership.status !== 'assembling') return
     void run(async () => {
-      const result = await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.start', {})
+      const result = await socket.timeout(ACKNOWLEDGEMENT_TIMEOUT_MS).emitWithAck('game.start', { absentUserIds })
       if (result.outcome === 'STARTED' && current.current.status === 'joined') return
       return result.outcome === 'STARTED' || result.outcome === 'NOT_A_MEMBER'
         ? { type: 'sync-requested' } : { type: 'error', error: result.outcome }

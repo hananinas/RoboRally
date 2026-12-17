@@ -1,8 +1,6 @@
 import type { AssemblyView, MapSummary, RobotDesign } from '@robo-rally/game-events'
-import RobotPreview from './RobotPreview.tsx'
-import { useRobotSprites } from '../../robotSprites.tsx'
-import { placeholderPreview } from './robotPreviews.ts'
-import './WaitingLobby.css'
+import { useRef } from 'react'
+import GameSeat from './GameSeat.tsx'
 
 type Props = {
   assembly: AssemblyView
@@ -10,79 +8,67 @@ type Props = {
   robots: readonly RobotDesign[]
   userId: string
   disabled: boolean
-  onStart: () => void
+  onStart: (absentUserIds: string[]) => void
   onBackOut: () => void
 }
 
-const PRESENCE_LABELS = {
-  CONNECTED: 'Here',
-  RECONNECTING: 'Reconnecting',
-  ABSENT: 'Away',
-} as const
-
 export default function AssemblyScreen({ assembly, maps, robots, userId, disabled, onStart, onBackOut }: Props) {
-  const sprites = useRobotSprites()
+  const confirmation = useRef<HTMLDialogElement>(null)
   const map = maps.find((candidate) => candidate.id === assembly.mapId)
+  const host = assembly.seats.find((seat) => seat.userId === assembly.ownerUserId)
   const owner = assembly.ownerUserId === userId
-  const waitingFor = assembly.seats.filter((seat) => seat.presence === 'RECONNECTING').map((seat) => seat.username)
-  const leftBehind = assembly.seats.filter((seat) => seat.presence === 'ABSENT').map((seat) => seat.username)
-
-  const ownerStatus = waitingFor.length > 0
-    ? `Waiting for ${waitingFor.join(', ')} to come back.`
-    : leftBehind.length > 0
-      ? `Starting now continues without ${leftBehind.join(', ')}.`
-      : 'Everyone is here. Start when ready.'
+  const reconnecting = assembly.seats.filter((seat) => seat.presence === 'RECONNECTING')
+  const absent = assembly.seats.filter((seat) => seat.presence === 'ABSENT')
+  const here = assembly.seats.length - reconnecting.length - absent.length
+  const absentUserIds = absent.map((seat) => seat.userId)
+  const names = absent.map((seat) => seat.username).join(', ')
 
   return (
-    <section className="waiting-lobby" aria-labelledby="assembly-title">
+    <section className="game-summary" aria-labelledby="assembly-title">
       <h2 id="assembly-title" className="waiting-lobby__title">{assembly.name}</h2>
-      <p className="waiting-lobby__status">{owner ? ownerStatus : 'Waiting for the owner to continue the game.'}</p>
-      <div aria-live="polite" aria-atomic="true">
-        <p className="waiting-lobby__heading">
-          <span>Players</span>
-          <span>{map?.name} · {assembly.roundCount} {assembly.roundCount === 1 ? 'round' : 'rounds'} played</span>
-        </p>
-        <ul className="waiting-lobby__players" aria-label="Assembly seats">
-          {assembly.seats.map((seat) => {
-            const self = seat.userId === userId
-            const seatIsOwner = seat.userId === assembly.ownerUserId
-            const robot = robots.find((option) => option.id === seat.robotDesignId)
-            const seatClasses = ['waiting-lobby__seat']
-            if (self) seatClasses.push('waiting-lobby__seat--self')
-            if (seat.presence !== 'CONNECTED') seatClasses.push('waiting-lobby__seat--away')
-            return (
-              <li className={seatClasses.join(' ')} key={seat.userId}>
-                <span className="waiting-lobby__portrait" role="img" aria-label={`${robot?.name ?? 'Unknown'} robot`}>
-                  <RobotPreview sprite={sprites.get(seat.robotDesignId) ?? placeholderPreview} color={seat.colorHex} />
-                </span>
-                <span className="waiting-lobby__name">{seat.username}</span>
-                <span className="waiting-lobby__roles">
-                  {seatIsOwner && <span className="waiting-lobby__badge waiting-lobby__badge--owner">Owner</span>}
-                  <span className="waiting-lobby__badge">{PRESENCE_LABELS[seat.presence]}</span>
-                  <span className="waiting-lobby__badge">
-                    {seat.lastCheckpoint}/{map?.checkpointCount} checkpoints
-                  </span>
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-      </div>
+      <p className="waiting-lobby__status">{map?.name ?? 'Unknown map'} · Resume at round {assembly.roundCount + 1}</p>
+      <p className="waiting-lobby__heading" aria-live="polite">
+        <span>{here} of {assembly.seats.length} here</span><span>Checkpoints</span>
+      </p>
+      <ul className="waiting-lobby__players" aria-label="Players">
+        {assembly.seats.map((seat) => (
+          <GameSeat key={seat.userId} player={seat} robots={robots} total={map?.checkpointCount}
+            self={seat.userId === userId} host={seat === host} />
+        ))}
+      </ul>
+      <p role="status">
+        {reconnecting.length > 0 ? `Waiting for ${reconnecting.map((seat) => seat.username).join(', ')} to reconnect.`
+          : !owner ? `Waiting for ${host?.username ?? 'the host'} to resume.`
+          : absent.length > 0 ? `Resuming now permanently removes ${names} from this game.`
+          : 'Everyone is here.'}
+      </p>
+      <p>Leaving the room keeps your seat until the game resumes.</p>
       <div className="waiting-lobby__actions">
+        <button className="entry-secondary-button" type="button" disabled={disabled} onClick={onBackOut}>
+          Leave room
+        </button>
         {owner && (
-          <button
-            className="entry-primary-button"
-            type="button"
-            disabled={disabled || waitingFor.length > 0}
-            onClick={onStart}
-          >
-            Continue game
+          <button className="entry-primary-button" type="button" disabled={disabled || reconnecting.length > 0}
+            onClick={() => absent.length ? confirmation.current?.showModal() : onStart([])}>
+            {absent.length ? 'Resume anyway…' : 'Resume game'}
           </button>
         )}
-        <button className="entry-secondary-button" type="button" disabled={disabled} onClick={onBackOut}>
-          Back out
-        </button>
       </div>
+      {/* Remount closed if the players covered by the confirmation change. */}
+      {owner && absent.length > 0 && !reconnecting.length && (
+        <dialog className="entry-panel" ref={confirmation} aria-labelledby="confirm-title"
+          key={JSON.stringify(absentUserIds)}>
+          <h2 id="confirm-title">Resume without {names}?</h2>
+          <p>Anyone left out loses their seat and robot permanently and cannot rejoin this game.</p>
+          <button className="entry-secondary-button" type="button" autoFocus onClick={() => confirmation.current?.close()}>
+            Keep waiting
+          </button>
+          <button className="entry-primary-button" type="button" disabled={disabled} onClick={() => {
+            confirmation.current?.close()
+            onStart(absentUserIds)
+          }}>Remove and resume</button>
+        </dialog>
+      )}
     </section>
   )
 }
