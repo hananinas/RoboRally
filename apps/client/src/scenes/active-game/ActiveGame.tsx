@@ -94,14 +94,12 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   const player = state.players.find((candidate) => candidate.playerId === state.assignment?.playerId)
   const displayedRegisters = state.playbackProgram ?? state.registers
   const publicRegisters = player && (state.playbackRegisters?.get(player.playerId) ?? player.registers)
-  const activeRegister = activeCard && activeCard.playerId === state.assignment?.playerId
-    ? activeCard.registerIndex : null
   const choosingRegister = getChoosingRegister(state)
   const highlight = activeCard ?? choosingRegister
-  const highlightedRegister = highlight && highlight.playerId === state.assignment?.playerId
+  const activeRegister = highlight && highlight.playerId === state.assignment?.playerId
     ? highlight.registerIndex : null
   const playedCardIds = new Set(displayedRegisters.flatMap((card, index) =>
-    card && publicRegisters?.[index]?.status === 'REVEALED' && index !== highlightedRegister ? [card.id] : [],
+    card && publicRegisters?.[index]?.status === 'REVEALED' && index !== activeRegister ? [card.id] : [],
   ))
   const gameOver = isGameOver(state) && state.connected
   const adjournProposal = state.proposals.find(({ action }) => action.kind === 'ADJOURN_GAME')
@@ -184,7 +182,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               <RegisterPanel
                 registers={displayedRegisters}
                 activeRegister={activeRegister}
-                highlightedRegister={highlightedRegister}
+                showStep={activeCard !== null}
                 executing={Boolean(state.playback.active) || state.phase === 'EXECUTING'}
                 playedCardIds={playedCardIds}
                 disabled={disabled}

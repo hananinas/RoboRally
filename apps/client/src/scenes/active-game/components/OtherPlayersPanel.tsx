@@ -47,31 +47,28 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, choosing
     window.addEventListener('keydown', dismiss)
     return () => window.removeEventListener('keydown', dismiss)
   }, [expanded, highlightKey])
-  const timing = (slot: PublicRegisterSlot, index: number) => {
-    if (active && activeAction.registerIndex === index) return 'current'
+  const timing = (slot: PublicRegisterSlot, index: number, currentIndex = highlightedIndex) => {
+    if (index === currentIndex) return 'current'
     if (phase !== 'EXECUTING') return ''
     if (slot.status !== 'REVEALED' || (activeAction && index > activeAction.registerIndex)) return 'future'
     return 'past'
   }
-  const slots = player.registers.map((slot, index) => {
-    const state = timing(slot, index)
-    return {
-      slot,
-      filled: slot.status !== 'EMPTY',
-      label: slotLabel(slot),
-      state,
-      visualState: index === highlightedIndex ? 'current' : state,
-    }
-  })
+  const slots = player.registers.map((slot, index) => ({
+    slot,
+    filled: slot.status !== 'EMPTY',
+    label: slotLabel(slot),
+    state: timing(slot, index),
+  }))
   const filled = slots.filter((slot) => slot.filled).length
   const status = !player.connected ? 'Reconnecting'
     : executing ? `${cardPresentation[activeAction.instruction].label} · executing`
       : phase === 'EXECUTING' ? 'Waiting'
         : phase === 'UPGRADE' ? (player.upgradeDone ? 'Done' : 'Upgrading')
           : player.programSubmitted ? 'Ready' : `${filled}/5 programmed`
-  const registersLabel = slots.map(({ label, state }, index) =>
-    `Register ${index + 1}: ${label}${state ? ` (${state === 'current' ? 'executing' : state})` : ''}`,
-  ).join('. ')
+  const registersLabel = slots.map(({ slot, label, state }, index) => {
+    const labelState = index === choosingIndex ? timing(slot, index, null) : state
+    return `Register ${index + 1}: ${label}${labelState ? ` (${labelState === 'current' ? 'executing' : labelState})` : ''}`
+  }).join('. ')
 
   return (
     <div
@@ -102,21 +99,21 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, choosing
           <EnergyCount energy={player.energy} />
         </span>
         <span className="other-player__dots" aria-hidden="true">
-          {slots.map(({ filled, visualState }, index) => (
-            <span key={index} data-filled={filled || undefined} data-active={visualState === 'current' || undefined} />
+          {slots.map(({ filled, state }, index) => (
+            <span key={index} data-filled={filled || undefined} data-active={state === 'current' || undefined} />
           ))}
         </span>
         <span className="other-player__status" title={status}>{status}</span>
       </div>
       <span className="other-player__registers" aria-hidden="true">
-        {slots.map(({ slot, filled, label, visualState }, index) => (
+        {slots.map(({ slot, filled, label, state }, index) => (
           <span
             key={index}
-            className={`other-player__slot register-card program-card--register other-player__slot--${slot.status.toLowerCase()}${visualState ? ` other-player__slot--${visualState}` : ''}`}
+            className={`other-player__slot register-card program-card--register other-player__slot--${slot.status.toLowerCase()}${state ? ` other-player__slot--${state}` : ''}`}
             data-card-kind={slot.status === 'REVEALED' ? cardPresentation[slot.instruction].kind : undefined}
             data-empty={!filled || undefined}
-            data-active={visualState === 'current' || undefined}
-            data-played={visualState === 'past' || undefined}
+            data-active={state === 'current' || undefined}
+            data-played={state === 'past' || undefined}
           >
             <span className="register-card__number">{index + 1}</span>
             {slot.status === 'REVEALED'
