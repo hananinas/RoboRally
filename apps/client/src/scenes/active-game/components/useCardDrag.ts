@@ -216,7 +216,7 @@ function useCardDrag({ cards, registers, disabled, onPlace, onRemove, onMove, on
     return drag?.card.id === card.id && drag.moved
   }
 
-  return { drag, dragHandlers, isDragging, fan }
+  return { drag, dragHandlers, isDragging, fan, resetDrag: () => setGesture(null) }
 }
 
 export default useCardDrag
