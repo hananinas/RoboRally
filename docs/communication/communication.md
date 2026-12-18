@@ -32,6 +32,8 @@ A **player** is one participant in a game as the rules see it, identified by `pl
 
 A **seat** binds a user to a player. It is what survives a lost connection, and it ends only when that user leaves the game or is removed from it. A user holds at most one seat per game, and may hold seats in several unfinished games at once.
 
+An **assembly** is the waiting room of a reopened saved game, the counterpart of a lobby for a game that already has seats. Its seat-holders gather there, each shown with a `presence` (`CONNECTED`, `RECONNECTING` or `ABSENT`), until the user who reopened the game starts it again. It closes when no seat is `CONNECTED` or `RECONNECTING`. See [Assembling](#assembling).
+
 A **robot** is a player's piece on the board, identified by `robotId`. The design it is drawn as is a `robotDesignId`, chosen from the catalogue.
 
 ## Two channels
@@ -365,14 +367,17 @@ Source: [figures/decisions.mmd](figures/decisions.mmd)
 
 #### Board effects
 
-Once every robot in a register has acted, the board itself acts. The service runs a fixed sequence of steps, each working from the state the previous one left: conveyors move robots in three passes, blue twice, then green, then gears turn them, then energy tiles hand out their cubes, then checkpoints are scored.
+Once every robot in a register has acted, the board itself acts. The service runs a fixed sequence of steps, each working from the state the previous one left: conveyors move robots in three passes, blue twice, then green, then matching push panels move robots one space, then gears turn them, then board lasers fire (on boards that have them), then active robots fire, then energy tiles hand out their cubes, then checkpoints are scored.
 
 Each step that changes anything is emitted to the [public room](#the-public-game-room) as `environment.stepResolved`, naming its `kind`:
 
 | `kind` | Reports |
 |---|---|
 | `CONVEYORS` | the robots a belt moved, and where they ended up |
+| `PUSH_PANELS` | the firing panel coordinates, zero-based register index, moved robots and reboots. Panels fire when their printed `activeRegisters` contain `registerIndex + 1` |
 | `GEARS` | the robots a gear turned, which changes their facing without moving them |
+| `LASERS` | each board laser's beam: where it ends and what it hits. Emitted on every board with lasers, even when no beam hits a robot. A hit awards one SPAM card per beam in the laser’s strength |
+| `ROBOT_LASERS` | shots that hit a robot. Walls and the priority antenna block shots. Each hit awards one SPAM card through the damage-card flow |
 | `ENERGY` | the players who took an energy cube, and the tile each took it from |
 | `CHECKPOINTS` | the players who advanced a checkpoint |
 
@@ -562,6 +567,8 @@ If every member loses their connection and no one returns within five minutes, t
 
 The service saves a game whenever a round's programming phase opens, once that round's hands have been dealt. Nothing in between is saved.
 
+The save includes each player's upgrades, the face-up shop cards, the draw and discard piles, and whether the next refill should replace unsold cards. A game saved before upgrades were introduced resumes with a fresh upgrade deck and no owned upgrades.
+
 ### Finding a game
 
 Two [HTTP](#two-channels) requests list the signed-in user's own games:
@@ -594,7 +601,7 @@ Each seat reports a `presence`. `CONNECTED` means someone is holding it. When a 
 
 ### Continuing
 
-The owner of an assembly is whoever reopened it, and only the owner may send `game.start {}`. Every seat-holder not connected at that moment is removed from the game: their seat is released and their robot leaves the board.
+The owner of an assembly is whoever reopened it, and only the owner may send `game.start {absentUserIds}`. The owner confirms the exact set of absent users whose seats and robots will be removed permanently. Omitting the list confirms nobody is absent. A mismatch or missing connection returns `ROSTER_CHANGED` without starting. Review attendance before retrying.
 
 Because that removal is permanent, a start is refused with `MEMBER_RECONNECTING` while any seat is still being kept for someone on their way back. Once every seat is `CONNECTED` or `ABSENT` the owner decides, and starting leaves the absent ones behind.
 

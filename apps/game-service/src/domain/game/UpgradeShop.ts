@@ -12,22 +12,18 @@ export class UpgradeShop {
   #drawPile: UpgradeCard[]
   #discardPile: UpgradeCard[] = []
   #cards: UpgradeCard[] = []
-  #refilled = false
-  #soldSinceRefill = false
+  #replaceUnsold = false
 
   constructor(cards: readonly UpgradeCard[]) {
     this.#drawPile = [...cards]
   }
 
-  // A shop as it was saved. It counts as refilled with a sale since, so the next refill keeps
-  // the cards for sale and only fills empty slots.
-  static fromSnapshot({ cards, drawPile, discardPile }: UpgradeShopSnapshot): UpgradeShop {
+  static fromSnapshot({ replaceUnsold, cards, drawPile, discardPile }: UpgradeShopSnapshot): UpgradeShop {
     const restore = (pile: UpgradeShopSnapshot['cards']) => pile.map(({ id, upgrade }) => new UpgradeCard(id, upgrade))
     const shop = new UpgradeShop(restore(drawPile))
     shop.#cards = restore(cards)
     shop.#discardPile = restore(discardPile)
-    shop.#refilled = true
-    shop.#soldSinceRefill = true
+    shop.#replaceUnsold = replaceUnsold
     return shop
   }
 
@@ -45,6 +41,7 @@ export class UpgradeShop {
 
   get snapshot(): UpgradeShopSnapshot {
     return {
+      replaceUnsold: this.#replaceUnsold,
       cards: this.#cards.map(upgradeCardSnapshot),
       drawPile: this.#drawPile.map(upgradeCardSnapshot),
       discardPile: this.#discardPile.map(upgradeCardSnapshot),
@@ -59,22 +56,21 @@ export class UpgradeShop {
     if (!Number.isSafeInteger(playerCount) || playerCount < 0) {
       throw new RangeError(`Invalid player count: ${playerCount}`)
     }
-    if (this.#refilled && !this.#soldSinceRefill) this.#discardPile.push(...this.#cards.splice(0))
+    if (this.#replaceUnsold) this.#discardPile.push(...this.#cards.splice(0))
     this.#discardPile.push(...this.#cards.splice(playerCount))
     while (this.#cards.length < playerCount) {
       const card = this.#drawCard()
       if (!card) break
       this.#cards.push(card)
     }
-    this.#refilled = true
-    this.#soldSinceRefill = false
+    this.#replaceUnsold = true
   }
 
   // Removes a card from sale; undefined when no such card is for sale.
   take(cardId: UpgradeCardId): UpgradeCard | undefined {
     const index = this.#cards.findIndex((card) => card.id === cardId)
     if (index < 0) return undefined
-    this.#soldSinceRefill = true
+    this.#replaceUnsold = false
     return this.#cards.splice(index, 1)[0]
   }
 

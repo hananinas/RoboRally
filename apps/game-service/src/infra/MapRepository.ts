@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { err, type Result } from 'neverthrow'
-import { parseBoardLayout, type BoardLayout } from '@/domain/game/board/BoardLayout'
+import { parseBoardLayout, type BoardLayout } from '@/domain/game/index'
 
 export type MapIndexEntry = Readonly<{
   id: string

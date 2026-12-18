@@ -7,9 +7,9 @@ import type {
 import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { UpgradeCard, type Game } from '@/domain/game/index'
-import type { GameSocketServer } from '@/transport/socketio/gameServer.ts'
-import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession.ts'
-import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
+import type { SocketGateway } from '@/transport/socketio/socketGateway'
+import * as gameSessionModule from '@/application/game/GameSession'
+import { createSessionStore, type SessionStore } from '@/application/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 import { withAddableMaps } from './mapCatalogTestHelper.ts'
 import { startTestSocketServer } from './gameServerTestHelper.ts'
@@ -39,7 +39,7 @@ function calmestProgram(hand: readonly Card[]): ProgramCardIds {
 
 // Real Socket.IO connections exercise validation, acknowledgements and the public broadcast.
 describe('upgrade.use over Socket.IO', () => {
-  let server: GameSocketServer
+  let server: SocketGateway
   let url: string
   let clients: Client[]
   let sessions: MockInstance<typeof gameSessionModule.GameSession>
@@ -179,7 +179,7 @@ describe('upgrade.use over Socket.IO', () => {
     const shop = (await enterUpgradePhase([first, second], joined)).shop
     const buyerIndex = joined.findIndex(({ assignment }) => assignment.playerId === shop.buyerId)
     const [buyer, other] = buyerIndex === 0 ? [first, second] : [second, first]
-    game.players.find(({ id }) => id === shop.buyerId)!.gainEnergy(2)
+    const energyBeforePurchase = game.players.find(({ id }) => id === shop.buyerId)!.energy
     const card = shop.cards[0]
     const bought = [first, second].map((client) => new Promise<UpgradeBought>((resolve) => client.once('upgrade.bought', resolve)))
     const changed = [first, second].map((client) => new Promise<UpgradeShopChanged>((resolve) => client.once('upgrade.shopChanged', resolve)))
@@ -189,7 +189,7 @@ describe('upgrade.use over Socket.IO', () => {
 
     const expectedCard = card
     for (const event of await Promise.all(bought)) {
-      expect(event).toEqual({ gameId: game.id, playerId: shop.buyerId, card: expectedCard, energy: 7 - card.cost })
+      expect(event).toEqual({ gameId: game.id, playerId: shop.buyerId, card: expectedCard, energy: energyBeforePurchase - card.cost })
     }
     const otherPlayerId = joined[1 - buyerIndex].assignment.playerId
     for (const event of await Promise.all(changed)) {

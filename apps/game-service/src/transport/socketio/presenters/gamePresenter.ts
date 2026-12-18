@@ -8,7 +8,6 @@ import type {
   ProgramTimerChanged,
   GamePhase as GamePhasePayload,
   Position as PositionPayload,
-  PlayerConnectionChanged,
   PrivateProgram,
   PublicGameState,
   RobotDesignId,
@@ -29,10 +28,18 @@ import type {
   UpgradeUsed,
 } from '@robo-rally/game-events'
 import {
+  ConveyorTile,
+  EnergyTile,
+  GearTile,
+  LaserTile,
+  PushPanelTile,
   orientationOf,
+  RebootTile,
   type Card,
   type CompletedProgram,
   type Direction,
+  type EnvironmentRobotState,
+  type EnvironmentStepResult,
   type Game,
   type GameId,
   type GamePhase,
@@ -40,6 +47,7 @@ import {
   type Player,
   type Position,
   type PlayerId,
+  type RebootResult,
   type RegisterView,
   type Registers,
   type BoughtUpgrade,
@@ -48,9 +56,7 @@ import {
   type UsedUpgrade,
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
-import type { EnvironmentStepResult, RebootResult } from '@/domain/game/Game'
-import type { EnvironmentRobotState } from '@/domain/game/environment'
-import { ConveyorTile, EnergyTile, GearTile, RebootTile } from '@/domain/game/board/Tile'
+import type { GameSession } from '@/application/game/GameSession'
 
 const phases: Record<GamePhase, GamePhasePayload> = {
   programming: 'PROGRAMMING',
@@ -83,7 +89,7 @@ function presentRegister(view: RegisterView): PublicRegisterSlot {
 }
 
 function presentRegisters(game: Game, player: Player): PublicRegisters {
-  const registers: readonly PublicRegisterSlot[] = game.registerViewsFor(player).map(presentRegister)
+  const registers: readonly PublicRegisterSlot[] = game.registerViewsFor(player.id).map(presentRegister)
   return registers as PublicRegisters
 }
 
@@ -101,6 +107,19 @@ function presentTile(game: Game, x: number, y: number): TilePayload | undefined 
     ...(tile.checkpointNumber === undefined
       ? {}
       : { checkpointNumber: tile.checkpointNumber }),
+  }
+
+  if (tile instanceof PushPanelTile) {
+    return { ...common, type: tile.kind, direction: orientationOf(tile.direction), activeRegisters: tile.activeRegisters }
+  }
+
+  if (tile instanceof LaserTile) {
+    return {
+      ...common,
+      type: tile.kind,
+      laserOrientation: orientationOf(tile.orientation),
+      laserStrength: tile.strength,
+    }
   }
 
   if (tile instanceof ConveyorTile) {
@@ -148,10 +167,6 @@ export function presentUpgradeCard(card: UpgradeCard): UpgradeCardPayload {
 
 export function presentUpgradeUsed(gameId: GameId, used: UsedUpgrade): UpgradeUsed {
   return { gameId, playerId: used.playerId, card: presentUpgradeCard(used.card), energy: used.energy }
-}
-
-export function presentWinner(playerId: PlayerId, username: string): Winner {
-  return { playerId, username }
 }
 
 export function presentPublicGameState(
@@ -220,15 +235,22 @@ export function presentUpgradeBought(gameId: GameId, bought: BoughtUpgrade): Upg
   return { gameId, playerId: bought.playerId, card: presentUpgradeCard(bought.card), energy: bought.energy }
 }
 
+export function presentGameState(session: GameSession): PublicGameState {
+  return presentPublicGameState(
+    session.game, session.timerState(), session.seatsView(), session.winner, session.voteSummaries(),
+  )
+}
+
 export function presentProgrammingTimer(gameId: GameId, timer: ProgrammingTimer): ProgramTimerChanged {
   return { gameId, serverTime: Date.now(), timer }
 }
 
 export function presentCardsDealt(
   gameId: GameId,
-  player: Player,
+  playerId: PlayerId,
+  hand: readonly Card[],
 ): CardsDealt {
-  return { gameId, playerId: player.id, cards: player.hand.map(presentCard) }
+  return { gameId, playerId, cards: hand.map(presentCard) }
 }
 
 export function presentInitialization(game: Game, player: Player, state: PublicGameState): GameInitialization {
@@ -238,19 +260,20 @@ export function presentInitialization(game: Game, player: Player, state: PublicG
     outcome: 'JOINED',
     assignment: { gameId: game.id, playerId: player.id, robotId: player.robot.id },
     state,
-    hand: presentCardsDealt(game.id, player).cards,
+    hand: presentCardsDealt(game.id, player.id, player.hand).cards,
+    damageCounts: player.damageCounts,
     program: presentProgram(player.registers),
     programSubmitted: game.hasSubmittedProgram(player.id),
   }
 }
 
-export function presentRegistersChanged(game: Game, player: Player): RegistersChanged {
-  const registers = presentRegisters(game, player) as RegistersChanged['registers']
-  return { gameId: game.id, playerId: player.id, registers }
-}
-
-export function presentPlayerConnectionChanged(game: Game, player: Player, connected: boolean): PlayerConnectionChanged {
-  return { gameId: game.id, playerId: player.id, connected, paused: game.paused }
+export function presentRegistersChanged(
+  gameId: GameId,
+  playerId: PlayerId,
+  views: readonly RegisterView[],
+): RegistersChanged {
+  const registers: readonly PublicRegisterSlot[] = views.map(presentRegister)
+  return { gameId, playerId, registers: registers as RegistersChanged['registers'] }
 }
 
 export function presentProgramFinalized(
@@ -290,9 +313,10 @@ function rebootPlaybackStatus(reboots: readonly RebootResult[]): { rebootsStaged
   return reboots.some(({ direction }) => direction !== undefined) ? { rebootsStaged: true } : {}
 }
 
-export function presentRebootEffect({ robotId, fellAt, landedAt, direction, clearance }: RebootResult): RebootEffect {
+export function presentRebootEffect({ robotId, fellAt, landedAt, direction, clearance, cause }: RebootResult): RebootEffect {
   return {
     robotId, fellAt, landedAt,
+    ...(cause ? { cause } : {}),
     ...(direction === undefined ? {} : { orientation: orientationOf(direction) }),
     ...(clearance ? { clearance: {
       robotId: clearance.robotId,
@@ -306,11 +330,15 @@ function presentEnvironmentRobot({ robotId, position, direction }: EnvironmentRo
   return { robotId, position: presentPosition(position, direction) }
 }
 
-export function presentConveyorStep(
-  gameId: GameId, result: Extract<EnvironmentStepResult, { kind: 'CONVEYORS' }>,
-): Extract<EnvironmentStepResolved, { kind: 'CONVEYORS' }> {
+export function presentBoardMovement(
+  gameId: GameId, result: Extract<EnvironmentStepResult, { reboots: unknown }>,
+): Extract<EnvironmentStepResolved, { reboots: unknown }> {
   return {
-    gameId, kind: result.kind, robots: result.robots.map(presentEnvironmentRobot),
+    gameId,
+    ...(result.kind === 'PUSH_PANELS'
+      ? { kind: result.kind, registerIndex: result.registerIndex, panels: result.panels }
+      : { kind: result.kind }),
+    robots: result.robots.map(presentEnvironmentRobot),
     reboots: result.reboots.map(presentRebootEffect), ...rebootPlaybackStatus(result.reboots),
   }
 }
@@ -318,6 +346,17 @@ export function presentConveyorStep(
 export function presentEnvironmentStepResolved(gameId: GameId, result: EnvironmentStepResult): EnvironmentStepResolved {
   const { kind } = result
   if (kind === 'CHECKPOINTS') return { gameId, kind, checkpointProgress: result.checkpointProgress }
+  if (kind === 'LASERS' || kind === 'ROBOT_LASERS') {
+    return {
+      gameId, kind,
+      beams: result.beams.map(({ origin, direction, strength, cells, end, robotId }) => ({
+        origin: { x: origin.x, y: origin.y },
+        orientation: orientationOf(direction),
+        strength, cells, end,
+        ...(robotId === undefined ? {} : { robotId }),
+      })),
+    }
+  }
   if (kind === 'ENERGY') {
     return {
       gameId, kind,
@@ -326,7 +365,7 @@ export function presentEnvironmentStepResolved(gameId: GameId, result: Environme
       })),
     }
   }
-  return kind === 'CONVEYORS'
-    ? presentConveyorStep(gameId, result)
-    : { gameId, kind, robots: result.robots.map(presentEnvironmentRobot) }
+  return kind === 'GEARS'
+    ? { gameId, kind, robots: result.robots.map(presentEnvironmentRobot) }
+    : presentBoardMovement(gameId, result)
 }

@@ -73,7 +73,6 @@ const layoutSchema = z.strictObject({
   conveyors: z.array(conveyorSchema).optional(),
   startTiles: z.array(coordinateSchema),
   rebootTiles: z.array(rebootSchema),
-  // Recorded so a course is transcribed once; no rule reads them yet.
   pushPanels: z.array(pushPanelSchema).optional(),
   boardLasers: z.array(boardLaserSchema).optional(),
   energySpaces: z.array(coordinateSchema).optional(),

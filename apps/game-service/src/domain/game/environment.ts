@@ -1,9 +1,9 @@
-import type { GearRotation } from '@robo-rally/game-events'
+import type { GearRotation, LaserBeam } from '@robo-rally/game-events'
 import type { Board } from '@/domain/game/board/Board'
 import type { PlayerId, RobotId } from '@/domain/game/ids'
 import type { Player } from '@/domain/game/Player'
-import type { RobotPlacements } from '@/domain/game/RobotPlacements'
-import { ConveyorTile, EnergyTile, GearTile, type ConveyorLayout, type ConveyorSpeed } from '@/domain/game/board/Tile'
+import { pushChain, type RobotPlacements } from '@/domain/game/RobotPlacements'
+import { ConveyorTile, EnergyTile, GearTile, PushPanelTile, type ConveyorLayout, type ConveyorSpeed } from '@/domain/game/board/Tile'
 import { neighbour, rotateDirection, samePosition, type Direction, type Position } from '@/domain/game/spatial'
 
 export type EnvironmentRobotState = Readonly<{
@@ -18,12 +18,14 @@ type EnvironmentSnapshot = readonly (EnvironmentRobotState & Readonly<{
   checkpointNumber?: number
   gearRotation?: GearRotation
   onEnergyTile: boolean
+  canFire: boolean
 }>)[]
 
 export function captureEnvironmentSnapshot(
   board: Board,
   robotPlacements: RobotPlacements,
   players: readonly Player[],
+  cancelledRobots?: ReadonlySet<RobotId>,
 ): EnvironmentSnapshot {
   return players.map((player) => {
     const position = robotPlacements.positionOf(player.robot.id)
@@ -33,6 +35,7 @@ export function captureEnvironmentSnapshot(
       position,
       direction: player.robot.direction,
       playerId: player.id,
+      canFire: !cancelledRobots?.has(player.robot.id),
       lastCheckpoint: player.lastCheckpoint,
       checkpointNumber: tile?.checkpointNumber,
       gearRotation: tile instanceof GearTile ? tile.rotation : undefined,
@@ -95,6 +98,34 @@ function conveyorPass(speed: ConveyorSpeed) {
   }
 }
 
+function calculatePushPanels(
+  snapshot: EnvironmentSnapshot, board: Board, rebooted: ReadonlySet<RobotId> | undefined,
+  registerIndex: number,
+) {
+  const occupantAt = (at: Position) => snapshot.find((robot) => samePosition(robot.position, at))
+  const pushes = snapshot.flatMap(({ robotId, position }) => {
+    const tile = board.getTile(position)
+    if (!(tile instanceof PushPanelTile) || !tile.activeRegisters.includes(registerIndex + 1) ||
+        rebooted?.has(robotId)) return []
+    const chain = pushChain(board, position, tile.direction, occupantAt)
+    if (!chain.length) return []
+    return [{ position, chain, direction: tile.direction, end: neighbour(chain[0].position, tile.direction) }]
+  })
+
+  // Only the leading robot enters an empty space. Other destinations are
+  // occupied by the chain itself, so a shared robot also blocks both pushes.
+  const resolved = pushes.filter((push) => !pushes.some((other) => other !== push &&
+    (samePosition(push.end, other.end) || push.chain.some((robot) => other.chain.includes(robot)))))
+  return {
+    kind: 'PUSH_PANELS' as const, registerIndex,
+    panels: resolved.map((push) => push.position),
+    robots: resolved.flatMap(({ chain, direction: travelDirection }) =>
+      chain.map(({ robotId, direction, position }) => ({
+        robotId, direction, travelDirection, position: neighbour(position, travelDirection),
+      }))),
+  }
+}
+
 export function calculateGears(snapshot: EnvironmentSnapshot) {
   return {
     kind: 'GEARS' as const,
@@ -103,6 +134,55 @@ export function calculateGears(snapshot: EnvironmentSnapshot) {
         robotId, position,
         direction: rotateDirection(direction, gearRotation === 'COUNTERCLOCKWISE' ? 1 : 3),
       }]),
+  }
+}
+
+// Where a beam ends and what it hits; same vocabulary as the LASERS event
+type BeamTrace = Pick<LaserBeam, 'cells' | 'end' | 'robotId'>
+
+// A beam leaves the cell it starts in and stops at the first robot or the
+// priority antenna (in the cell it occupies), the first wall on either side of
+// a cell boundary (before the wall), or the edge of the board.
+export function traceBeam(
+  board: Board,
+  origin: Position,
+  direction: Direction,
+  robots: readonly Readonly<{ robotId: RobotId; position: Position }>[],
+): BeamTrace {
+  let position = origin
+  for (let cells = 0; ; cells += 1) {
+    const robot = robots.find((candidate) => samePosition(candidate.position, position))
+    if (robot) return { cells, end: 'ROBOT', robotId: robot.robotId }
+    if (board.isAntenna(position)) return { cells, end: 'ANTENNA' }
+
+    if (board.hasWallBetween(position, direction)) return { cells, end: 'WALL' }
+    const next = neighbour(position, direction)
+    if (board.getTile(next) === undefined) return { cells, end: 'EDGE' }
+    position = next
+  }
+}
+
+// Every board laser fires; each beam reports where it ends and what it hits.
+export function calculateLasers(snapshot: EnvironmentSnapshot, board: Board) {
+  return {
+    kind: 'LASERS' as const,
+    beams: board.lasers.map(({ position, direction, strength }) => ({
+      origin: position,
+      direction,
+      strength,
+      ...traceBeam(board, position, direction, snapshot),
+    })),
+  }
+}
+
+export function calculateRobotLasers(snapshot: EnvironmentSnapshot, board: Board) {
+  return {
+    kind: 'ROBOT_LASERS' as const,
+    beams: snapshot.flatMap(({ robotId, position, direction, canFire }) => {
+      if (!canFire) return []
+      const hit = traceBeam(board, position, direction, snapshot.filter((robot) => robot.robotId !== robotId))
+      return hit.end === 'ROBOT' ? [{ origin: position, direction, strength: 1 as const, ...hit }] : []
+    }),
   }
 }
 
@@ -127,7 +207,14 @@ export function calculateCheckpoints(snapshot: EnvironmentSnapshot) {
 // 2016 Game Guide, p. 8: blue belts, green belts, push panels, gears,
 // board lasers, robot lasers, energy, checkpoints. Run only implemented steps.
 const blueConveyors = conveyorPass(2)
-export const environmentSteps = [
-  blueConveyors, blueConveyors, conveyorPass(1), calculateGears, calculateEnergy, calculateCheckpoints,
+const environmentSteps = [
+  blueConveyors, blueConveyors, conveyorPass(1), calculatePushPanels, calculateGears,
+  calculateLasers, calculateRobotLasers, calculateEnergy, calculateCheckpoints,
 ] as const
+
+export function environmentStepsFor(board: Board): readonly (typeof environmentSteps)[number][] {
+  return environmentSteps.filter((step) =>
+    (step !== calculateLasers || board.lasers.length > 0) && (step !== calculatePushPanels || board.hasPushPanels))
+}
+
 export type EnvironmentChanges = ReturnType<(typeof environmentSteps)[number]>

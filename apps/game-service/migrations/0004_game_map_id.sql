@@ -1,8 +1,4 @@
 -- migrate:up transaction:false
--- SQLite cannot ADD CONSTRAINT, so the foreign key to maps needs the table
--- rebuild. The column rename and the UUID translation ride along in the same
--- copy. Foreign keys must be off because game_players references games, and
--- dropping the parent counts as deleting its rows
 PRAGMA foreign_keys = off;
 
 BEGIN;

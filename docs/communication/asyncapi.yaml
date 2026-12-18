@@ -217,6 +217,8 @@ channels:
         $ref: '#/components/messages/GameStarted'
       cardsDealt:
         $ref: '#/components/messages/CardsDealt'
+      damageCountsChanged:
+        $ref: '#/components/messages/DamageCountsChanged'
       programFinalized:
         $ref: '#/components/messages/ProgramFinalized'
       programTimerChanged:
@@ -647,9 +649,9 @@ components:
       name: game.start
       description: >-
         Continues an assembled game. Only its owner may send it. Every seat-holder not connected at
-        that moment is removed from the game.
+        that moment must be confirmed for permanent removal.
       payload:
-        $ref: '#/components/schemas/EmptyRequest'
+        $ref: '#/components/schemas/StartRequest'
     GameStartReply:
       name: game.startResult
       description: Delivered only through the request acknowledgement.
@@ -1359,7 +1361,7 @@ components:
 
     SubmitDecisions:
       name: game.submitDecisions
-      description: The authenticated chooser submits one answer. The service supports one decision per activation.
+      description: The authenticated chooser submits one answer to the current decision.
       payload:
         type: object
         additionalProperties: false
@@ -1414,10 +1416,11 @@ components:
           completedReboot:
             $ref: '#/components/schemas/RebootEffect'
           startedAction:
-            description: Play the card movement or simultaneous conveyor arrivals before the first fall.
+            description: Play the card movement or simultaneous belt or panel arrivals before the first fall.
             oneOf:
               - $ref: '#/components/messages/RobotActionResolved/payload'
               - $ref: '#/components/schemas/ConveyorsResolved'
+              - $ref: '#/components/schemas/PushPanelsResolved'
 
     ProgramTimerChanged:
       name: program.timerChanged
@@ -1473,8 +1476,8 @@ components:
             $ref: "#/components/schemas/Instruction"
           resolvedInstruction:
             description: >-
-              Concrete movement, rotation or POWER_UP selected or repeated by the card;
-              null when a repeat has nothing to repeat.
+              Concrete movement, rotation or POWER_UP selected, repeated or drawn as a replacement;
+              null when no command was executed.
             oneOf:
               - $ref: "#/components/schemas/ResolvedInstruction"
               - type: 'null'
@@ -1563,8 +1566,13 @@ components:
     EnvironmentStepResolved:
       name: environment.stepResolved
       description: >-
-        Reports changed robots, collected energy or checkpoint progress. Apply changes together after
-        the register's robot actions, in event order. Steps without changes produce no event.
+        Reports changed robots, collected energy, checkpoint progress or fired
+        laser beams. Apply changes together after the register's robot actions,
+        in event order. Steps without changes produce no event. A LASERS step is
+        sent on boards that have lasers and lists every beam with the cells it
+        crosses and what stops it; clients only draw the beams while the step
+        plays.
+        ROBOT_LASERS follows board lasers and lists only shots that hit a robot.
       payload:
         $ref: '#/components/schemas/EnvironmentStepResolved'
       examples:
@@ -1586,6 +1594,18 @@ components:
             checkpointProgress:
               - playerId: 00000000-0000-4000-8000-000000000002
                 lastCheckpoint: 1
+
+    DamageCountsChanged:
+      name: cards.damageChanged
+      description: Sends updated damage card counts privately to the player.
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/DamageCounts'
+          - type: object
+            required: [gameId]
+            properties:
+              gameId:
+                $ref: '#/components/schemas/GameId'
 
     CardsDealt:
       name: cards.dealt
@@ -2112,6 +2132,16 @@ components:
         INVALID_REQUEST: the request did not match the expected shape.
         INTERNAL_ERROR: unexpected service failure; do not expose internals.
 
+    StartRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        absentUserIds:
+          type: array
+          description: Exact set of absent users confirmed by the host. Defaults to empty.
+          items:
+            type: string
+
     StartResult:
       type: object
       additionalProperties: false
@@ -2119,9 +2149,10 @@ components:
       properties:
         outcome:
           type: string
-          enum: [ STARTED, MEMBER_RECONNECTING, NOT_OWNER, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
+          enum: [ STARTED, ROSTER_CHANGED, MEMBER_RECONNECTING, NOT_OWNER, NOT_A_MEMBER, INVALID_REQUEST, INTERNAL_ERROR ]
       description: |
         STARTED: the game is active again.
+        ROSTER_CHANGED: review current attendance and confirm again. No seats were removed.
         MEMBER_RECONNECTING: a seat is being kept while its member comes back, so starting would
         remove someone who is on their way. Wait for their presence to settle.
         NOT_OWNER: only the assembly's owner may start it.
@@ -2230,6 +2261,8 @@ components:
           $ref: "#/components/schemas/PlayerAssignment"
         decisionGroup:
           $ref: '#/components/schemas/DecisionGroup'
+        damageCounts:
+          $ref: '#/components/schemas/DamageCounts'
         state:
           $ref: "#/components/schemas/PublicGameState"
         hand:
@@ -2559,7 +2592,9 @@ components:
     EnvironmentStepResolved:
       oneOf:
         - $ref: '#/components/schemas/ConveyorsResolved'
+        - $ref: '#/components/schemas/PushPanelsResolved'
         - $ref: '#/components/schemas/GearsResolved'
+        - $ref: '#/components/schemas/LasersResolved'
         - $ref: '#/components/schemas/EnergyResolved'
         - $ref: '#/components/schemas/CheckpointsResolved'
 
@@ -2573,6 +2608,35 @@ components:
           $ref: '#/components/schemas/GameId'
         kind:
           const: CONVEYORS
+        robots:
+          $ref: '#/components/schemas/EnvironmentRobotPositions'
+        reboots:
+          type: array
+          items:
+            $ref: '#/components/schemas/RebootEffect'
+        rebootsStaged:
+          const: true
+          description: Reboot animations were sent through game.decisionsChanged.
+
+    PushPanelsResolved:
+      type: object
+      additionalProperties: false
+      description: One simultaneous push after conveyors and before gears.
+      required: [gameId, kind, registerIndex, panels, robots, reboots]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        kind:
+          const: PUSH_PANELS
+        registerIndex:
+          type: integer
+          minimum: 0
+          maximum: 4
+        panels:
+          description: Positions of panels that moved a robot.
+          type: array
+          items:
+            $ref: '#/components/schemas/Coordinate'
         robots:
           $ref: '#/components/schemas/EnvironmentRobotPositions'
         reboots:
@@ -2607,6 +2671,52 @@ components:
             $ref: '#/components/schemas/RobotId'
           position:
             $ref: '#/components/schemas/Position'
+
+    LasersResolved:
+      type: object
+      additionalProperties: false
+      required: [gameId, kind, beams]
+      properties:
+        gameId:
+          $ref: '#/components/schemas/GameId'
+        kind:
+          enum: [LASERS, ROBOT_LASERS]
+        beams:
+          type: array
+          description: One trace per board emitter in reading order, or one beam per successful robot shot.
+          items:
+            $ref: '#/components/schemas/LaserBeam'
+
+    LaserBeam:
+      type: object
+      additionalProperties: false
+      required: [origin, orientation, strength, cells, end]
+      description: >-
+        A beam leaves its laser's cell and stops at the first robot or the priority
+        antenna in its path, at the first wall on either side of a cell boundary,
+        or at the edge of the board.
+      properties:
+        origin:
+          $ref: '#/components/schemas/Coordinate'
+        orientation:
+          $ref: '#/components/schemas/Orientation'
+        strength:
+          type: integer
+          enum: [1, 2, 3]
+          description: Number of parallel beams the laser fires.
+        cells:
+          type: integer
+          minimum: 0
+          description: Cells the beam crosses beyond the laser's own cell.
+        end:
+          type: string
+          enum: [WALL, EDGE, ROBOT, ANTENNA]
+          description: >-
+            What stops the beam. ROBOT and ANTENNA are hit in the cell the beam
+            reaches; WALL stops it at the edge of the last cell.
+        robotId:
+          $ref: '#/components/schemas/RobotId'
+          description: The robot that is hit. Present only when end is ROBOT.
 
     EnergyResolved:
       type: object
@@ -2792,6 +2902,7 @@ components:
           items:
             oneOf:
               - $ref: '#/components/schemas/CardDecision'
+              - $ref: '#/components/schemas/DamageDecision'
               - $ref: '#/components/schemas/RebootDecision'
 
     CardDecision:
@@ -2816,9 +2927,46 @@ components:
           items:
             $ref: '#/components/schemas/RoutineOption'
 
+    DamageDecision:
+      type: object
+      required: [id, kind, registerIndex, instruction, options]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          const: damage
+        registerIndex:
+          type: integer
+          minimum: 0
+          maximum: 4
+        instruction:
+          $ref: '#/components/schemas/DamageInstruction'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/DamageInstruction'
+
+    DamageCounts:
+      type: object
+      description: Damage cards currently in the draw and discard piles.
+      required: [drawPile, discardPile]
+      properties:
+        drawPile:
+          type: integer
+          minimum: 0
+        discardPile:
+          type: integer
+          minimum: 0
+
+    DamageInstruction:
+      type: string
+      enum: [SPAM, TROJAN_HORSE, WORM, VIRUS]
+
     Instruction:
       type: string
-      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, POWER_UP, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE ]
+      enum: [ MOVE_1, MOVE_2, MOVE_3, BACK_UP, TURN_LEFT, TURN_RIGHT, U_TURN, POWER_UP, AGAIN, SANDBOX_ROUTINE, WEASEL_ROUTINE, SPEED_ROUTINE, REPEAT_ROUTINE, SPAM, TROJAN_HORSE, WORM, VIRUS ]
 
     Card:
       type: object
@@ -2881,8 +3029,8 @@ components:
         fellAt:
           type: object
           description: >-
-            The pit the robot entered, or the square just outside the board where
-            it left the board, so x or y can be -1, width or height.
+            The square the robot rebooted from. Its coordinates can be outside
+            the board if the robot drove off an edge.
           required: [ x, y ]
           properties:
             x:
@@ -2893,6 +3041,9 @@ components:
               minimum: -1
         landedAt:
           $ref: "#/components/schemas/Coordinate"
+        cause:
+          type: string
+          enum: [WORM]
         orientation:
           $ref: '#/components/schemas/Orientation'
         clearance:
@@ -2954,7 +3105,7 @@ components:
           $ref: '#/components/schemas/Coordinate'
         type:
           type: string
-          enum: [ EMPTY, PIT, CONVEYOR, GEAR, REBOOT, START, ENERGY ]
+          enum: [ EMPTY, PIT, CONVEYOR, GEAR, REBOOT, START, LASER, ENERGY, PUSH_PANEL ]
           description: >-
             PIT triggers an immediate server-side reboot on entry during movement,
             discarding the remaining steps of that instruction. Walls can block entry.
@@ -2965,6 +3116,9 @@ components:
             START marks a position where a robot spawns when the game begins; it
             behaves like an EMPTY tile for the rest of the game, and the number of
             START tiles is the map's player capacity.
+            LASER is a wall-mounted laser emitter on an otherwise ordinary tile; it
+            does not affect movement and always carries laserOrientation and
+            laserStrength.
             ENERGY is an energy tile. Robots stand on and move across it like an
             EMPTY tile; see EnergyResolved for when a robot takes energy there.
         walls:
@@ -2987,6 +3141,22 @@ components:
           $ref: '#/components/schemas/Orientation'
         rotation:
           enum: [ CLOCKWISE, COUNTERCLOCKWISE ]
+        activeRegisters:
+          description: Printed register numbers on a PUSH_PANEL. Direction gives the push direction.
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+            maximum: 5
+        laserOrientation:
+          $ref: '#/components/schemas/Orientation'
+          description: Firing direction of a LASER tile. Omitted for other tile types.
+        laserStrength:
+          type: integer
+          enum: [ 1, 2, 3 ]
+          description: Number of beams a LASER tile fires. Omitted for other tile types.
         energyCube:
           type: boolean
           description: >-

@@ -3,13 +3,13 @@ import type { AddressInfo } from 'node:net'
 import type { PastGame, PastGameDetail, ResumableGame } from '@robo-rally/game-events'
 import express from 'express'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSessionStore, type SessionStore } from '@/auth/sessionStore'
+import { createSessionStore, type SessionStore } from '@/application/auth/sessionStore'
 import type { GameLibrary, StoredResumableGame } from '@/infra/GameRepository'
-import type { AssemblySession } from '@/transport/socketio/AssemblySession'
-import { MembershipRegistry } from '@/membership/MembershipRegistry'
+import { MembershipRegistry } from '@/application/MembershipRegistry'
 import { API_ROOT } from '@/config'
 import { createGameRoutes } from '@/transport/http/gameRoutes'
 import { authCookieHeader } from '../../authTestHelper.ts'
+import { fakeAssemblySession } from '../../assemblySessionTestHelper.ts'
 
 const ME = 'user-me'
 
@@ -22,10 +22,6 @@ const ATTACHED: StoredResumableGame = { ...RESUMABLE, gameId: 'attached' }
 
 function served(game: StoredResumableGame, assembling = false): ResumableGame {
   return { ...game, assembling }
-}
-
-function fakeAssembly(gameId: string): AssemblySession {
-  return { gameId, setHandlers: () => {}, announceClosed: () => {} } as unknown as AssemblySession
 }
 
 const PAST: PastGame = {
@@ -101,7 +97,7 @@ describe('the game routes', () => {
   })
 
   it('marks a row whose game is being assembled', async () => {
-    membershipRegistry.addAssembly(fakeAssembly('resumable'))
+    membershipRegistry.addAssembly(fakeAssemblySession('resumable'))
 
     expect(await (await get('/games/resumable')).json())
       .toEqual([served(RESUMABLE, true), served(ATTACHED)])

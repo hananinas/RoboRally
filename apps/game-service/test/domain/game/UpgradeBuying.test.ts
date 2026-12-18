@@ -102,7 +102,7 @@ describe('Buying upgrades', () => {
 
     expect(game.buyUpgrade(closest.id, 'hover')._unsafeUnwrapErr()).toBe('NOT_ENOUGH_ENERGY')
     expect(game.upgradeShopState).toMatchObject({ buyerId: closest.id })
-    expect(game.upgradeShop.map(({ id }) => id)).toEqual(['hover'])
+    expect(game.upgradeShopState!.cards.map(({ id }) => id)).toEqual(['hover'])
   })
 
   it('refuses a card that is not for sale', () => {
@@ -159,7 +159,7 @@ describe('Buying upgrades', () => {
     const second = game.upgradeShopState!.cards.map(({ id }) => id)
     expect(second.some((id) => first.includes(id))).toBe(false)
 
-    const bought = game.upgradeShop.find(({ cost }) => cost <= 1)!
+    const bought = game.upgradeShopState!.cards.find(({ cost }) => cost <= 1)!
     game.buyUpgrade(closest.id, bought.id)._unsafeUnwrap()
     completeUpgrade(game)
 
@@ -182,10 +182,14 @@ describe('Buying upgrades', () => {
   it('orders tied robots clockwise from the antenna dish', () => {
     // Both robots are 2 spaces away; the dish faces east, so (2, 0) comes before (0, 2).
     const board = createTestBoard(createEmptyTileGrid(4, 4), { ...at(0, 0), angle: 0 }, [at(3, 3)])
-    const south = createTestPlayerSnapshot(at(0, 2), { direction: Direction.NORTH })
-    const east = createTestPlayerSnapshot(at(2, 0), { direction: Direction.NORTH })
+    const deck = () => new Deck(Array.from({ length: 20 }, (_, i) => new Card(`left-${i}`, 'TURN_LEFT')))
+    const south = createTestPlayerSnapshot(at(0, 2), { deck: deck() })
+    const east = createTestPlayerSnapshot(at(2, 0), { deck: deck() })
     const game = createTestGame({ board, players: [south, east] })
 
-    expect(game.playersByPriority().map(({ id }) => id)).toEqual([east.playerId, south.playerId])
+    openShop(game, game.players)
+    expect(game.upgradeShopState?.buyerId).toBe(east.playerId)
+    game.markUpgradeDone(east.playerId)._unsafeUnwrap()
+    expect(game.upgradeShopState?.buyerId).toBe(south.playerId)
   })
 })

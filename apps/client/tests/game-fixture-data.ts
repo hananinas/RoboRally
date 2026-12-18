@@ -4,6 +4,7 @@ import type {
   DecisionsChanged,
   MapId,
   CardsDealt,
+  DamageCountsChanged,
   SubmitDecisions,
   EnvironmentStepResolved,
   PlayerLeft,
@@ -85,6 +86,8 @@ export type FixtureControl =
   | { type: 'inject-environment'; result: EnvironmentStepResolved }
   | { type: 'player-left'; player: PlayerLeft }
   | { type: 'decision-group'; group?: DecisionGroup; completedReboot?: RebootEffect; startedAction?: DecisionsChanged['startedAction']; rejectFirstReply?: boolean; dropReply?: boolean }
+  | { type: 'assembly-closed' }
+  | { type: 'votes'; proposals: NonNullable<PublicGameState['proposals']> }
   | { type: 'connection-changed'; payload: PlayerConnectionChanged }
   | { type: 'registers-changed'; payload: RegistersChanged }
   | { type: 'submission'; outcome: ProgramResultOutcome; deferred: boolean }
@@ -94,6 +97,7 @@ export type FixtureControl =
   | { type: 'round'; actions: readonly (RobotActionResolved | EnvironmentStepResolved)[]; deferHand?: boolean }
   | { type: 'deal' }
   | { type: 'hand'; hand: CardsDealt }
+  | { type: 'damage-counts'; payload: DamageCountsChanged }
   | { type: 'submitted'; submission: ProgramSubmitted }
   | { type: 'finalized'; program: ProgramFinalized }
   | { type: 'timer'; timer: ProgrammingTimer; serverTime?: number }

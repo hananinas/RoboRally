@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import type { GameId, PlayerId } from './payloads.js'
 
+// A player holds at most three upgrades of each kind (2016 Game Guide, p. 5).
+export const MAX_UPGRADES_PER_KIND = 3
+
 export type UpgradeName = 'RECHARGE' | 'HOVER_UNIT'
 export type UpgradeKind = 'PERMANENT' | 'TEMPORARY'
 

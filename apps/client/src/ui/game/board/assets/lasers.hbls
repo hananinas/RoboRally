@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <!-- Mount (laser1) and emitter boxes (laser3) per beam count. Emitter centres match LASER_BEAM.centres. -->
+  <!-- laser1, strength 1 -->
+  <symbol id="laser1-s1" viewBox="0 0 72 72">
+    <rect x="0" y="31" width="11.4141" height="10.9186" rx="4" fill="#7E8A98"/>
+    <path d="M0 27H4.08852C5.1442 27 6 27.8971 6 29.0037L5.99999 43.9963C5.99999 45.1029 5.14419 46 4.08851 46H0L0 27Z" fill="#6E7986"/>
+    <path d="M1.28186 36.4593L6.28311 31.0019V41.9168L1.28186 36.4593Z" fill="#7E8A98"/>
+  </symbol>
+
+  <!-- laser1, strength 2 -->
+  <symbol id="laser1-s2" viewBox="0 0 72 72">
+    <rect x="0" y="21.5" width="11.4141" height="10.9186" rx="4" fill="#7E8A98"/>
+    <rect x="0" y="40.5" width="11.4141" height="10.9186" rx="4" fill="#7E8A98"/>
+    <path d="M0 17.5H4.08852C5.1442 17.5 6 18.3971 6 19.5037L5.99999 53.4963C5.99999 54.6029 5.14419 55.5 4.08851 55.5H0L0 17.5Z" fill="#6E7986"/>
+    <path d="M1.28186 26.9593L6.28311 21.5019V32.4168L1.28186 26.9593Z" fill="#7E8A98"/>
+    <path d="M1.28186 45.9593L6.28311 40.5019V51.4168L1.28186 45.9593Z" fill="#7E8A98"/>
+  </symbol>
+
+  <!-- laser1, strength 3 -->
+  <symbol id="laser1-s3" viewBox="0 0 72 72">
+    <rect x="0" y="12" width="11.4141" height="10.9186" rx="4" fill="#7E8A98"/>
+    <rect x="0" y="31" width="11.4141" height="10.9186" rx="4" fill="#7E8A98"/>
+    <rect x="0" y="50" width="11.4141" height="10.9186" rx="4" fill="#7E8A98"/>
+    <path d="M0 8H4.08852C5.1442 8 6 8.8971 6 10.0037L5.99999 62.9963C5.99999 64.1029 5.14419 65 4.08851 65H0L0 8Z" fill="#6E7986"/>
+    <path d="M1.28186 17.4593L6.28311 12.0019V22.9168L1.28186 17.4593Z" fill="#7E8A98"/>
+    <path d="M1.28186 36.4593L6.28311 31.0019V41.9168L1.28186 36.4593Z" fill="#7E8A98"/>
+    <path d="M1.28186 55.4593L6.28311 50.0019V60.9168L1.28186 55.4593Z" fill="#7E8A98"/>
+  </symbol>
+
+  <!-- laser3, strength 1 -->
+  <symbol id="laser3-s1" viewBox="0 0 72 72">
+    <rect x="0" y="31" width="11.4141" height="10.9186" rx="4" fill="#D25252"/>
+  </symbol>
+
+  <!-- laser3, strength 2 -->
+  <symbol id="laser3-s2" viewBox="0 0 72 72">
+    <rect x="0" y="21.5" width="11.4141" height="10.9186" rx="4" fill="#D25252"/>
+    <rect x="0" y="40.5" width="11.4141" height="10.9186" rx="4" fill="#D25252"/>
+  </symbol>
+
+  <!-- laser3, strength 3 -->
+  <symbol id="laser3-s3" viewBox="0 0 72 72">
+    <rect x="0" y="12" width="11.4141" height="10.9186" rx="4" fill="#D25252"/>
+    <rect x="0" y="31" width="11.4141" height="10.9186" rx="4" fill="#D25252"/>
+    <rect x="0" y="50" width="11.4141" height="10.9186" rx="4" fill="#D25252"/>
+  </symbol>
+
+</svg>

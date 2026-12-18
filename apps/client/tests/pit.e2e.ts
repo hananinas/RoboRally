@@ -59,11 +59,21 @@ async function openPitBoard(page: Page, game: Game, pit = { x: 5, y: 3 }, otherR
   if (turntable) await openGame(page, 320, 700)
   else await openGame(page)
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+  // The fake clock only paces the playback queue; CSS transitions still run in real time, so on a loaded
+  // machine a move can be over before a test samples it. Note each move as it starts instead (see expectDriving).
+  await page.evaluate(() => {
+    document.addEventListener('transitionrun', (event) => {
+      if ((event.propertyName === 'left' || event.propertyName === 'top')
+        && event.target instanceof SVGElement && event.target.dataset.robotId) {
+        event.target.dataset.testDriving = 'true'
+      }
+    })
+  })
 }
 
-// Where the tank is drawn at the start and halfway through what it is currently animating.
-function drawnAt(tank: Locator) {
-  return tank.evaluate((element) => {
+// Where the robot is drawn at the start and halfway through what it is currently animating.
+function drawnAt(robot: Locator) {
+  return robot.evaluate((element) => {
     const animations = element.getAnimations()
     const saved = animations.map((animation) => animation.currentTime)
     const sample = (progress: number) => {
@@ -79,19 +89,18 @@ function drawnAt(tank: Locator) {
   })
 }
 
-function opacity(tank: Locator) {
-  return tank.evaluate((element) => getComputedStyle(element).opacity)
+function opacity(robot: Locator) {
+  return robot.evaluate((element) => getComputedStyle(element).opacity)
 }
 
-async function expectDriving(tank: Locator) {
-  await expect.poll(async () => {
-    const [start, midway] = await drawnAt(tank)
-    return midway !== start
-  }).toBe(true)
+// The robot began a move since the last call. Consumes the mark, so the next call waits for the next move.
+async function expectDriving(robot: Locator) {
+  await expect(robot).toHaveAttribute('data-test-driving', 'true')
+  await robot.evaluate((element) => element.removeAttribute('data-test-driving'))
 }
 
-async function expectStill(tank: Locator) {
-  const [start, midway] = await drawnAt(tank)
+async function expectStill(robot: Locator) {
+  const [start, midway] = await drawnAt(robot)
   expect(midway).toBe(start)
 }
 
@@ -114,9 +123,9 @@ test('plays the pushing card and movement before the pushed robot falls', async 
   await expect(page.getByRole('group', { name: /Pusher.*Register 1: Move 1.*executing/i })).toBeVisible()
   await page.clock.runFor(150)
   await expect(pusher).toHaveAttribute('data-board-tile', '5,5')
-  await expectDriving(pusher)
+  await expect(pusher).toHaveAttribute('data-test-driving', 'true')
   await expect(faller).toHaveAttribute('data-board-tile', '5,4')
-  await expectDriving(faller)
+  await expect(faller).toHaveAttribute('data-test-driving', 'true')
   await expect(panel).toHaveCount(0)
   await page.clock.runFor(350)
   await expect(faller).toHaveAttribute('data-playback-phase', 'pit-fall')
@@ -127,7 +136,7 @@ test('plays the pushing card and movement before the pushed robot falls', async 
 test('opens the choice after the fall, then clears the pad and plays the respawn once', async ({ page, game }) => {
   const pad = { x: 1, y: 9 }
   await openPitBoard(page, game, { x: 5, y: 3 }, pad, true)
-  const tank = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
+  const robot = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
   const blocker = page.locator(`[data-robot-id="${OTHER_ROBOT_ID}"]`).first()
   const from = { coordinate: pad, orientation: 'NORTH' } as const
   const to = { coordinate: { x: 2, y: 9 }, orientation: 'NORTH' } as const
@@ -141,16 +150,16 @@ test('opens the choice after the fall, then clears the pad and plays the respawn
     clearance: { robotId: OTHER_ROBOT_ID, from, to },
   } as const
   await game.control({ type: 'decision-group', group: { id: choice.id, playerId: PLAYER_ID, decisions: [choice] } })
-  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-enter')
+  await expect(robot).toHaveAttribute('data-playback-phase', 'pit-enter')
   await expect(panel).toHaveCount(0)
   await expect(blocker).toHaveAttribute('data-board-tile', '1,9')
   await page.clock.runFor(525)
-  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-fall')
+  await expect(robot).toHaveAttribute('data-playback-phase', 'pit-fall')
   await expect(panel).toHaveCount(0)
   await expect(blocker).toHaveAttribute('data-board-tile', '1,9')
   await page.clock.runFor(450)
   await expect(panel.getByRole('heading')).toHaveText('Reboot · Register 2')
-  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-waiting')
+  await expect(robot).toHaveAttribute('data-playback-phase', 'pit-waiting')
   await expect(panel.locator('.robot-preview')).toHaveAttribute('style', /--robot-colour:\s*#4d8deb/)
   await expect(panel.locator('.robot-preview svg').first()).toHaveAttribute('viewBox', '0 0 84 84')
   await expect(page.getByRole('img', { name: 'Reboot clearance: east' }).first()).toBeVisible()
@@ -171,84 +180,86 @@ test('opens the choice after the fall, then clears the pad and plays the respawn
     reboots: [completed],
   }] })
   await expect(panel).toHaveCount(0)
-  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-clearance')
+  await expect(robot).toHaveAttribute('data-playback-phase', 'pit-clearance')
   await expect(blocker).toHaveAttribute('data-board-tile', '2,9')
   await expectDriving(blocker)
   await page.clock.runFor(350)
-  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-respawn')
-  await expect(tank).toHaveAttribute('style', /--board-piece-angle:\s*-90deg/)
-  await expectStill(tank)
+  await expect(robot).toHaveAttribute('data-playback-phase', 'pit-respawn')
+  await expect(robot).toHaveAttribute('style', /--board-piece-angle:\s*-90deg/)
+  await expectStill(robot)
   await page.clock.runFor(1500)
-  await expect(tank).not.toHaveAttribute('data-playback-phase')
-  await expect(tank).toHaveAttribute('data-board-tile', '1,9')
+  await expect(robot).not.toHaveAttribute('data-playback-phase')
+  await expect(robot).toHaveAttribute('data-board-tile', '1,9')
 })
 
 test('falls into the pit and pops up on the reboot tile while its arrows spin', async ({ page, game }) => {
   await openPitBoard(page, game)
-  const tank = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
+  const robot = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
   const hole = page.locator('[data-board-tile-type="hole"][data-board-tile="5,3"]')
   const arrows = page.locator('[data-board-component="reboot3"][data-board-tile="1,9"]')
   await game.control({ type: 'round', actions: [...ROUND] })
 
   await playRegisterPreview(page, 0)
-  await expect(tank).toHaveAttribute('data-board-tile', '5,4')
-  await expect(tank).not.toHaveAttribute('data-playback-phase')
-  await expectDriving(tank)
+  await expect(robot).toHaveAttribute('data-board-tile', '5,4')
+  await expect(robot).not.toHaveAttribute('data-playback-phase')
+  await expectDriving(robot)
   await page.clock.runFor(350)
 
   await playRegisterPreview(page, 1)
-  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-enter')
-  await expect(tank).toHaveAttribute('data-board-tile', '5,3')
-  await expectDriving(tank)
+  await expect(robot).toHaveAttribute('data-playback-phase', 'pit-enter')
+  await expect(robot).toHaveAttribute('data-board-tile', '5,3')
+  await expectDriving(robot)
   await expect(hole).not.toHaveAttribute('data-pit-active')
   await page.clock.runFor(350)
 
-  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-fall')
-  await expect(tank).toHaveAttribute('data-board-tile', '5,3')
+  await expect(robot).toHaveAttribute('data-playback-phase', 'pit-fall')
+  await expect(robot).toHaveAttribute('data-board-tile', '5,3')
   await expect(hole).toHaveAttribute('data-pit-active', 'true')
-  await expect.poll(() => opacity(tank)).toBe('0')
+  await expect.poll(() => opacity(robot)).toBe('0')
+  await expect(robot.locator(':scope > g')).toHaveCSS('scale', '0.7')
+  await expect(robot.locator('[fill]').first()).toHaveCSS('fill', 'rgb(18, 22, 26)')
   await page.clock.runFor(450)
 
-  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-respawn')
-  await expect(tank).toHaveAttribute('data-board-tile', '1,9')
+  await expect(robot).toHaveAttribute('data-playback-phase', 'pit-respawn')
+  await expect(robot).toHaveAttribute('data-board-tile', '1,9')
   await expect(hole).not.toHaveAttribute('data-pit-active')
-  await expectStill(tank)
+  await expectStill(robot)
   await expect(arrows).toHaveAttribute('data-reboot-active', 'true')
   await expect(arrows.locator('use')).toHaveCSS('animation-name', 'reboot-spin')
-  await expect(tank.locator(':scope > g')).toHaveCSS('animation-name', 'reboot-pop')
+  await expect(robot.locator(':scope > g')).toHaveCSS('animation-name', 'reboot-pop')
   await expect(page.locator('[data-reboot-active]')).toHaveCount(4)
   await page.clock.runFor(900)
 
-  await expect(tank).not.toHaveAttribute('data-playback-phase')
-  await expect(tank).toHaveAttribute('data-board-tile', '1,9')
-  await expect.poll(() => opacity(tank)).toBe('1')
+  await expect(robot).not.toHaveAttribute('data-playback-phase')
+  await expect(robot).toHaveAttribute('data-board-tile', '1,9')
+  await expect.poll(() => opacity(robot)).toBe('1')
   await expect(page.locator('[data-pit-active]')).toHaveCount(0)
   await expect(page.locator('[data-reboot-active]')).toHaveCount(0)
 })
 
 test('shows the fall when the robot reboots on a tile it drove over', async ({ page, game }) => {
   await openPitBoard(page, game)
-  const tank = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
+  const robot = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
   const hole = page.locator('[data-board-tile-type="hole"][data-board-tile="5,3"]')
   await game.control({ type: 'round', actions: [...REBOOT_ON_PATH] })
 
   await playRegisterPreview(page, 0)
-  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-enter')
-  await expect(tank).toHaveAttribute('data-board-tile', '5,3')
-  await expectDriving(tank)
+  await expect(robot).toHaveAttribute('data-playback-phase', 'pit-enter')
+  await expect(robot).toHaveAttribute('data-board-tile', '5,3')
+  await expectDriving(robot)
   await page.clock.runFor(525)
 
-  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-fall')
+  await expect(robot).toHaveAttribute('data-playback-phase', 'pit-fall')
   await expect(hole).toHaveAttribute('data-pit-active', 'true')
   await page.clock.runFor(450)
 
-  await expect(tank).toHaveAttribute('data-playback-phase', 'pit-respawn')
-  await expect(tank).toHaveAttribute('data-board-tile', '5,4')
+  await expect(robot).toHaveAttribute('data-playback-phase', 'pit-respawn')
+  await expect(robot).toHaveAttribute('data-board-tile', '5,4')
   await expect(page.locator('[data-reboot-active]')).toHaveCount(0)
   await page.clock.runFor(900)
 
-  await expect(tank).not.toHaveAttribute('data-playback-phase')
-  await expect(tank).toHaveAttribute('data-board-tile', '5,4')
+  await expect(robot).not.toHaveAttribute('data-playback-phase')
+  await expect(robot).toHaveAttribute('data-board-tile', '5,4')
 })
 
 test('animates only the robot that is rebooting when a push sends two robots into a pit', async ({ page, game }) => {
@@ -300,14 +311,14 @@ test('animates only the robot that is rebooting when a push sends two robots int
 test('skips every pit phase with reduced motion', async ({ page, game }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openPitBoard(page, game)
-  const tank = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
+  const robot = page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()
   await game.control({ type: 'round', actions: [...ROUND] })
 
-  await expect(tank).toHaveAttribute('data-board-tile', '5,4')
+  await expect(robot).toHaveAttribute('data-board-tile', '5,4')
   await page.clock.runFor(200)
-  await expect(tank).toHaveAttribute('data-board-tile', '1,9')
-  await expect(tank).not.toHaveAttribute('data-playback-phase')
+  await expect(robot).toHaveAttribute('data-board-tile', '1,9')
+  await expect(robot).not.toHaveAttribute('data-playback-phase')
   await expect(page.locator('[data-pit-active]')).toHaveCount(0)
   await expect(page.locator('[data-reboot-active]')).toHaveCount(0)
-  await expectStill(tank)
+  await expectStill(robot)
 })

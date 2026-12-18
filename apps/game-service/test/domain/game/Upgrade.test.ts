@@ -1,7 +1,7 @@
 import { resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
-import { Card, Deck, Direction, EmptyTile, HAND_SIZE } from '@/domain/game/index.ts'
-import type { Game, Player } from '@/domain/game/index.ts'
+import { Card, Deck, Direction, EmptyTile, HAND_SIZE } from '@/domain/game/index'
+import type { Game, Player } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 

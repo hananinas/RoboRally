@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { Card, Deck, Direction, EmptyTile } from '@/domain/game/index'
+import { Card, Deck, Direction, EmptyTile, LaserTile, type Tile } from '@/domain/game/index'
+import { isObservable, type AppliedEnvironmentChanges } from '@/domain/game/activation'
 import { Integer } from '@/numbers'
 import { completeUpgrade, resolveEnvironment } from '../../activationTestHelper.ts'
 import { createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
 
-function createGame(count = 2) {
-  const tiles = Array.from({ length: 3 }, () => Array.from({ length: 5 }, () => new EmptyTile()))
+function createGame(count = 2, lasers = false) {
+  const tiles: Tile[][] = Array.from({ length: 3 }, () => Array.from({ length: 5 }, () => new EmptyTile()))
   tiles[1][1] = new EmptyTile([], 1)
   tiles[2][2] = new EmptyTile([], 2)
+  if (lasers) tiles[2][4] = new LaserTile(Direction.WEST, 3)
   const board = createTestBoard(tiles, { x: Integer(0), y: Integer(0), angle: 0 }, { x: Integer(0), y: Integer(2) }, [{ x: Integer(3), y: Integer(1) }])
   const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'TURN_LEFT'))
   const placements = Array.from({ length: count }, (_, index) =>
@@ -19,6 +21,62 @@ function createGame(count = 2) {
 }
 
 describe('environment execution', () => {
+  it('runs robot lasers after gears and any board lasers, before checkpoints', () => {
+    const kinds = (lasers: boolean) => {
+      const { game, players } = createGame(2, lasers)
+      for (const _player of players) game.executeNextStep()
+      const steps: string[] = []
+      while (game.hasPendingEnvironment) {
+        const step = game.executeNextStep()
+        if (step.type === 'environment') steps.push(step.result.kind)
+      }
+      return steps
+    }
+
+    const conveyors = ['CONVEYORS', 'CONVEYORS', 'CONVEYORS']
+    expect(kinds(true)).toEqual([...conveyors, 'GEARS', 'LASERS', 'ROBOT_LASERS', 'ENERGY', 'CHECKPOINTS'])
+    expect(kinds(false)).toEqual([...conveyors, 'GEARS', 'ROBOT_LASERS', 'ENERGY', 'CHECKPOINTS'])
+  })
+
+  it('reports each laser beam with where it ends', () => {
+    const { game, players } = createGame(2, true)
+    for (const _player of players) game.executeNextStep()
+    for (let step = 0; step < 4; step++) game.executeNextStep()
+    expect(game.executeNextStep()).toEqual({
+      type: 'environment',
+      result: {
+        kind: 'LASERS', roundConcluded: false, declaredWinner: null, programmingStarted: false,
+        beams: [{
+          origin: { x: 4, y: 2 }, direction: Direction.WEST, strength: 3,
+          cells: 4, end: 'EDGE',
+        }],
+      },
+    })
+  })
+
+  it.each([1, 2, 3] as const)('awards %i SPAM for a board laser hit to the nearest robot only', (strength) => {
+    const board = createTestBoard([
+      [new LaserTile(Direction.EAST, strength), new EmptyTile(), new EmptyTile()],
+      [new EmptyTile(), new EmptyTile(), new EmptyTile()],
+    ], { x: Integer(0), y: Integer(1), angle: 0 }, { x: Integer(1), y: Integer(1) })
+    const cards = Array.from({ length: 5 }, (_, index) => new Card(`card-${index}`, 'TURN_LEFT'))
+    const game = createTestGame({
+      board,
+      players: [1, 2].map((x) => createTestPlayerSnapshot({ x: Integer(x), y: Integer(0) }, {
+        direction: Direction.EAST, deck: new Deck(cards),
+      })),
+    })
+    for (const player of game.players) {
+      game.submitProgram(player.id, cards.map(({ id }) => id))._unsafeUnwrap()
+    }
+    for (const _player of game.players) game.executeNextStep()
+    resolveEnvironment(game)
+    expect(game.players.map(({ damageCounts }) => damageCounts)).toEqual([
+      { drawPile: 0, discardPile: strength },
+      { drawPile: 0, discardPile: 0 },
+    ])
+  })
+
   it('finishes environment steps before advancing each register across two rounds', () => {
     const { game, players, cards } = createGame()
     for (let roundNumber = 1; roundNumber <= 2; roundNumber++) {
@@ -56,6 +114,7 @@ describe('environment execution', () => {
         expect(game.lastActivePhase).toBe('activation')
         expect(players[0].registers.slots.every((card) => card !== null)).toBe(true)
         expect(game.hasPendingEnvironment).toBe(true)
+        expect(game.executeNextStep().result).toMatchObject({ kind: 'ROBOT_LASERS' })
         expect(game.executeNextStep()).toEqual({
           type: 'environment', result: {
             kind: 'ENERGY', energyCollected: [], roundConcluded: false, declaredWinner: null, programmingStarted: false,
@@ -141,5 +200,33 @@ describe('environment execution', () => {
     expect(game.abandoned).toBe(true)
     expect(players[0].lastCheckpoint).toBe(0)
     expect(() => game.executeNextStep()).toThrow()
+  })
+})
+
+describe('observable environment changes', () => {
+  const position = { x: Integer(0), y: Integer(0) }
+  const robot = { robotId: 'robot-1', position, direction: Direction.NORTH }
+  const beam = { origin: position, direction: Direction.NORTH, strength: 1, cells: 2, end: 'EDGE' } as const
+
+  it.each<[string, AppliedEnvironmentChanges]>([
+    ['conveyors that moved nobody', { kind: 'CONVEYORS', robots: [], reboots: [] }],
+    ['gears that turned nobody', { kind: 'GEARS', robots: [] }],
+    ['energy nobody collected', { kind: 'ENERGY', energyCollected: [] }],
+    ['checkpoints nobody reached', { kind: 'CHECKPOINTS', checkpointProgress: [] }],
+    ['board lasers that fired no beam', { kind: 'LASERS', beams: [] }],
+    ['robot lasers that hit nobody', { kind: 'ROBOT_LASERS', beams: [] }],
+  ])('suppresses %s', (_step, changes) => {
+    expect(isObservable(changes)).toBe(false)
+  })
+
+  it.each<[string, AppliedEnvironmentChanges]>([
+    ['conveyors that moved a robot', { kind: 'CONVEYORS', robots: [robot], reboots: [] }],
+    ['gears that turned a robot', { kind: 'GEARS', robots: [robot] }],
+    ['energy a robot collected', { kind: 'ENERGY', energyCollected: [{ playerId: 'player-1', position, source: 'TILE', energy: 1 }] }],
+    ['a checkpoint a robot reached', { kind: 'CHECKPOINTS', checkpointProgress: [{ playerId: 'player-1', lastCheckpoint: 1 }] }],
+    ['a board laser that fired', { kind: 'LASERS', beams: [beam] }],
+    ['a robot laser that hit', { kind: 'ROBOT_LASERS', beams: [{ ...beam, end: 'ROBOT', robotId: 'robot-2' }] }],
+  ])('announces %s', (_step, changes) => {
+    expect(isObservable(changes)).toBe(true)
   })
 })

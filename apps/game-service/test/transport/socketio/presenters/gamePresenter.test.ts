@@ -19,7 +19,7 @@ import {
   createBoard,
   type Player,
   type TileKind,
-} from '@/domain/game/index.ts'
+} from '@/domain/game/index'
 import {
   presentCardsDealt,
   presentEnvironmentStepResolved,
@@ -64,6 +64,27 @@ describe('game presenter', () => {
       robots: [
         { robotId: 'robot', position: { coordinate: { x: 2, y: 3 }, orientation: 'WEST' } },
         { robotId: 'other', position: { coordinate: { x: 4, y: 5 }, orientation: 'EAST' } },
+      ],
+    })
+  })
+
+  it('presents laser beams with orientations and the robot they hit', () => {
+    const resolved = presentEnvironmentStepResolved('game', {
+      roundConcluded: false, declaredWinner: null, programmingStarted: false, kind: 'LASERS',
+      beams: [
+        {
+          origin: { x: Integer(4), y: Integer(2) }, direction: Direction.WEST, strength: 3,
+          cells: 2, end: 'ROBOT', robotId: 'robot',
+        },
+        { origin: { x: Integer(0), y: Integer(0) }, direction: Direction.SOUTH, strength: 1, cells: 5, end: 'EDGE' },
+      ],
+    })
+    expectTypeOf(resolved).toEqualTypeOf<EnvironmentStepResolved>()
+    expect(resolved).toEqual({
+      gameId: 'game', kind: 'LASERS',
+      beams: [
+        { origin: { x: 4, y: 2 }, orientation: 'WEST', strength: 3, cells: 2, end: 'ROBOT', robotId: 'robot' },
+        { origin: { x: 0, y: 0 }, orientation: 'SOUTH', strength: 1, cells: 5, end: 'EDGE' },
       ],
     })
   })
@@ -328,7 +349,7 @@ describe('game presenter', () => {
     const cards = instructions.map((instruction) => new Card(instruction, instruction))
     const player = createTestPlayer({ deck: new Deck(cards) })
     player.drawHand()
-    const dealt = presentCardsDealt('game', player)
+    const dealt = presentCardsDealt('game', player.id, player.hand)
 
     expectTypeOf(dealt).toEqualTypeOf<CardsDealt>()
     expect(dealt.cards).toHaveLength(instructions.length)

@@ -1,6 +1,6 @@
 import type { MapSummary } from '@robo-rally/game-events'
 import express, { type Router } from 'express'
-import type { CatalogMap, MapCatalog } from '@/maps/MapCatalog'
+import type { CatalogMap, MapCatalog } from '@/infra/MapCatalog'
 import { logError } from '@/logger'
 
 const ICON_MAX_AGE_SECONDS = 3600

@@ -167,11 +167,20 @@ function controlFixture(fixture: Fixture, control: FixtureControl) {
       fixture.dropDecisionReply = control.dropReply
       setDecisionGroup(fixture, control.group, control.completedReboot, control.startedAction)
       break
+    case 'assembly-closed':
+      for (const socket of fixture.sockets) socket.emit('game.assemblyClosed', { gameId: GAME_ID })
+      break
+    case 'votes':
+      for (const socket of fixture.sockets) socket.emit('game.votesChanged', { gameId: GAME_ID, proposals: control.proposals })
+      break
     case 'connection-changed':
       for (const socket of fixture.sockets) socket.emit('game.playerConnectionChanged', control.payload)
       break
     case 'registers-changed':
       for (const socket of fixture.sockets) socket.emit('game.registersChanged', control.payload)
+      break
+    case 'damage-counts':
+      for (const socket of fixture.sockets) socket.emit('cards.damageChanged', control.payload)
       break
     case 'hand':
       for (const socket of fixture.sockets) socket.emit('cards.dealt', control.hand)

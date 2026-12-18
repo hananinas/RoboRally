@@ -15,6 +15,8 @@ export type {
   EnvironmentStepResolved,
   EnergyCollected,
   GearRotation,
+  LaserStrength,
+  LaserBeam,
   GameAborted,
   GameAdjourned,
   GameWon,
@@ -55,7 +57,10 @@ export type {
   UpgradeStarted,
   User,
   UserId,
+  DamageDecision,
   CardDecision,
+  DamageCounts,
+  DamageCountsChanged,
   DecisionGroup,
   DecisionsChanged,
   SubmitDecisions,
@@ -67,7 +72,7 @@ export type { ProgramCardIds, SubmitProgram } from './submitProgram.js'
 export { updateRegistersSchema } from './updateRegisters.js'
 export type { RegisterCardIds } from './updateRegisters.js'
 
-export { buyUpgradeSchema, useUpgradeSchema } from './upgrades.js'
+export { MAX_UPGRADES_PER_KIND, buyUpgradeSchema, useUpgradeSchema } from './upgrades.js'
 export type {
   BuyUpgrade, BuyUpgradeResult, UpgradeBought, UpgradeCard, UpgradeKind, UpgradeName, UpgradeShop, UpgradeShopChanged,
   UpgradeUsed, UseUpgrade, UseUpgradeResult,
@@ -76,12 +81,12 @@ export type {
 export { voteSchema } from './vote.js'
 export type { Vote, VoteAction, VoteProposal, VoteResult, VotesChanged } from './vote.js'
 
-export { effects } from './instructions.js'
-export type { Instruction, ResolvedInstruction } from './instructions.js'
+export { damageInstructions, effects, isDamageInstruction } from './instructions.js'
+export type { DamageInstruction, Instruction, ResolvedInstruction } from './instructions.js'
 
 export * from './lobby.js'
 export type { MembershipResult } from './membership.js'
-export { gameRequestSchema } from './games.js'
+export { gameRequestSchema, startRequestSchema } from './games.js'
 export type {
   AssemblyClosed,
   AssemblySeat,
@@ -96,5 +101,6 @@ export type {
   ReopenResult,
   ResumableGame,
   SeatPresence,
+  StartRequest,
   StartResult,
 } from './games.js'

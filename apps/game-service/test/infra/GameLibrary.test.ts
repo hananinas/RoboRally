@@ -1,3 +1,4 @@
+import { UpgradeShop } from '@/domain/game/UpgradeShop'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createGameRepository, type GameLibrary, type GameRepository, type StoredGame, type StoredSeat } from '@/infra/GameRepository'
@@ -18,6 +19,7 @@ function seatFor(playerId: string, userId: string, username: string): StoredSeat
       position: { x: 1, y: 2 },
       orientation: 'NORTH',
       lastCheckpoint: userId === ME ? 3 : 1,
+      upgrades: [],
       energy: 5,
       hand: [{ id: `hand-${playerId}`, instruction: 'MOVE_1' }],
       deck: { drawPile: [], discardPile: [] },
@@ -26,7 +28,7 @@ function seatFor(playerId: string, userId: string, username: string): StoredSeat
 }
 
 function gameOf(id: string, name: string, mapId: string, seats: readonly StoredSeat[]): StoredGame {
-  return { id, name, mapId, completedRounds: 7, seats, energyCubes: [] }
+  return { id, name, mapId, completedRounds: 7, seats, upgradeShop: UpgradeShop.withFullDeck().snapshot, energyCubes: [] }
 }
 
 describe('GameLibrary', () => {

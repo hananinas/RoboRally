@@ -43,6 +43,106 @@ test('renders the programming interface', async ({ page }) => {
   await expect(controls.getByRole('heading', { name: 'Checkpoints', exact: true }).locator('..')).toContainText('0/0')
 })
 
+test('shows live deck and discard damage counts below checkpoints', async ({ page, game }) => {
+  await openGame(page)
+  const controls = page.getByRole('complementary', { name: 'Game controls' })
+  const damage = controls.getByRole('heading', { name: 'Damage', exact: true }).locator('..')
+  await expect(damage.locator('dt')).toHaveText(['Deck', 'Discard'])
+  await expect(damage.locator('dd')).toHaveText(['0', '0'])
+  await expect(damage.locator('..').getByRole('heading')).toHaveText(['Checkpoints', 'Damage', 'Energy', 'Upgrades'])
+
+  await game.control({ type: 'damage-counts', payload: { gameId: GAME_ID, drawPile: 2, discardPile: 5 } })
+  await expect(damage.locator('dd')).toHaveText(['2', '5'])
+})
+
+test('submits the chosen substitute for an empty damage pile', async ({ page, game }) => {
+  await openGame(page)
+  const group = {
+    id: '11111111-1111-4111-8111-111111111114',
+    playerId: PLAYER_ID,
+    decisions: [{
+      id: '11111111-1111-4111-8111-111111111115',
+      kind: 'damage',
+      registerIndex: 0,
+      instruction: 'VIRUS',
+      options: ['SPAM', 'WORM'],
+    }],
+  } satisfies DecisionGroup
+  await game.control({ type: 'decision-group', group })
+  const console = page.getByRole('region', { name: 'Player Interaction Console' })
+  await expect(console.getByRole('heading', { name: 'Replace Virus damage · Register 1' })).toBeVisible()
+  await console.getByRole('button', { name: 'Worm', exact: true }).click()
+  await console.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect.poll(async () => (await game.snapshot()).choices).toEqual([{
+    groupId: group.id,
+    answers: [{ decisionId: group.decisions[0].id, option: 'WORM' }],
+  }])
+})
+
+for (const { kind, color, foreground, instructions, labels } of [
+  {
+    kind: 'damage',
+    color: 'rgb(158, 55, 73)',
+    foreground: 'rgb(255, 245, 246)',
+    instructions: ['SPAM', 'TROJAN_HORSE', 'WORM', 'VIRUS'],
+    labels: ['SPAM', 'Trojan Horse', 'Worm', 'Virus'],
+  },
+  {
+    kind: 'routine',
+    color: 'rgb(47, 101, 165)',
+    foreground: 'rgb(244, 249, 255)',
+    instructions: ['SANDBOX_ROUTINE', 'WEASEL_ROUTINE', 'SPEED_ROUTINE', 'REPEAT_ROUTINE'],
+    labels: ['Sandbox Routine', 'Weasel Routine', 'Speed Routine', 'Repeat Routine'],
+  },
+] as const) {
+  test(`colors ${kind} cards in the hand and registers`, async ({ page, game }) => {
+    const hand = game.initial.cards.map((card, index) => instructions[index]
+      ? { ...card, instruction: instructions[index] } : card)
+    await game.control({ type: 'joined-state', state: game.initial.state, hand, programSubmitted: false })
+    await openGame(page)
+
+    const handRegion = page.getByRole('region', { name: 'Programming hand' })
+    const registers = page.locator('.registers .register-card')
+    const icons = new Set<string | null>()
+    for (const [index, label] of labels.entries()) {
+      const card = handRegion.getByRole('button', { name: label, exact: true })
+      await expect(card).toHaveCSS('background-color', color)
+      await expect(card).toHaveCSS('color', foreground)
+      const icon = card.locator('img.program-card__icon')
+      await expect(icon).toHaveCSS('width', '44px')
+      await expect.poll(() => icon.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+      icons.add(await icon.getAttribute('src'))
+      await card.click()
+      // The next card can move under the pointer as the hand closes the gap.
+      await page.mouse.move(0, 0)
+      await expect(registers.nth(index).getByRole('button', { name: `${label}, remove from register ${index + 1}` })).toBeVisible()
+      await expect(registers.nth(index)).toHaveCSS('background-color', color)
+      await expect(registers.nth(index).locator('.program-card__icon')).toHaveCSS('width', '44px')
+    }
+    expect(icons.size).toBe(labels.length)
+  })
+}
+
+test('aligns icons above both single-line and wrapped card labels', async ({ page, game }) => {
+  const instructions = ['SPAM', 'TROJAN_HORSE', 'WEASEL_ROUTINE'] as const
+  const hand = game.initial.cards.map((card, index) => instructions[index]
+    ? { ...card, instruction: instructions[index] } : card)
+  await game.control({ type: 'joined-state', state: game.initial.state, hand, programSubmitted: false })
+  await openGame(page, 1440, 900)
+
+  const cards = page.getByRole('region', { name: 'Programming hand' })
+  const measurements = await Promise.all(['SPAM', 'Trojan Horse', 'Weasel Routine'].map(async (name) =>
+    cards.getByRole('button', { name, exact: true }).evaluate((button) => ({
+      iconTop: button.querySelector<HTMLElement>('.program-card__icon')!.offsetTop,
+      labelHeight: button.querySelector<HTMLElement>('.program-card__label')!.offsetHeight,
+    })),
+  ))
+
+  expect(measurements[1].labelHeight).toBeGreaterThan(measurements[0].labelHeight)
+  expect(measurements[2].labelHeight).toBeGreaterThan(measurements[0].labelHeight)
+  expect(measurements.map(({ iconTop }) => iconTop)).toEqual(Array(3).fill(measurements[0].iconTop))
+})
+
 test('keeps the card-choice error colour and spacing', async ({ page, game }) => {
   await page.clock.install()
   await openGame(page)
@@ -178,11 +278,11 @@ test('collapses player details from the keyboard', async ({ page }) => {
 
   const expand = page.getByRole('button', { name: 'Expand player details' })
   await expect(expand).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByRole('heading', { name: 'Health' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Damage' })).toHaveCount(0)
 
   await expand.click()
   await expect(collapse).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.getByRole('heading', { name: 'Health' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Damage' })).toBeVisible()
 })
 
 test('deals cards in sequence and slides the unused hand off screen after confirmation', async ({ page }) => {
@@ -630,6 +730,45 @@ test('d then a digit removes one register, and dd clears all of them', async ({ 
   ])
 })
 
+for (const origin of ['register', 'hand'] as const) {
+  test(`dd cancels a drag from the ${origin} before pointer release`, async ({ page }) => {
+    await openGame(page)
+    await fillProgram(page, [0, 1])
+
+    const handCards = dealtCards(page)
+    const registerCards = page.getByRole('button', { name: /remove from register/ })
+    const handCard = handCards.nth(origin === 'register' ? 0 : 2)
+    const source = origin === 'register' ? registerCards.first() : handCard
+    const preview = page.locator('.dragged-card')
+
+    await expect(page.locator('.card-transfer')).toHaveCount(0)
+    await expect(handCards.last().locator('..')).toHaveCSS('translate', 'none')
+    const from = await source.boundingBox()
+    const to = await page.locator('[data-register-index="2"]').boundingBox()
+    if (!from || !to) throw new Error('Card positions are unavailable')
+
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 })
+    await expect(preview).toHaveAttribute('data-moving', 'true')
+
+    await page.keyboard.press('d')
+    await page.keyboard.press('d')
+    await expect(preview).toHaveCount(0)
+    await expect(registerCards).toHaveCount(0)
+
+    await page.mouse.up()
+    await expect(registerCards).toHaveCount(0)
+    await expect(page.locator('.card-transfer')).toHaveCount(0)
+    await expect(handCard).toBeVisible()
+    await expect(handCard).toBeEnabled()
+    await expect(handCard).toHaveCSS('opacity', '1')
+
+    await page.keyboard.press('u')
+    await expect(registerCards).toHaveCount(2)
+  })
+}
+
 test('clears a dangling "d" instead of letting it bleed into the next round', async ({ page, game }) => {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await openGame(page)
@@ -732,6 +871,7 @@ test.describe('compact touch hand', () => {
     await openGame(page)
 
     const cards = page.getByRole('region', { name: 'Programming hand' }).getByRole('button')
+    await expect(cards.nth(4).locator('.program-card__icon')).toHaveCSS('width', '30px')
     await cards.nth(4).tap({ position: { x: 12, y: 20 } })
     await expect(cards).toHaveCount(8)
     await expect(page.getByRole('button', { name: 'Turn Left, remove from register 1' })).toBeVisible()
@@ -897,6 +1037,33 @@ const sandbox = {
   instruction: 'SANDBOX_ROUTINE',
   options: ['MOVE_1', 'MOVE_2', 'MOVE_3', 'BACK_UP', 'TURN_LEFT', 'TURN_RIGHT', 'U_TURN'],
 } satisfies CardDecision
+
+test('highlights the local register during a card choice without showing a playback counter', async ({ page, game }) => {
+  const [firstCard, ...otherCards] = game.initial.cards
+  const hand = [{ ...firstCard, instruction: sandbox.instruction }, ...otherCards]
+  await game.control({ type: 'joined-state', state: game.initial.state, hand, programSubmitted: false })
+  await openGame(page)
+  await dealtCards(page).first().click()
+  await pauseClock(page)
+  await game.control({
+    type: 'decision-group',
+    group: { id: sandbox.id, playerId: PLAYER_ID, decisions: [sandbox] },
+  })
+
+  const register = page.locator('.register').first()
+  await expect(register).toHaveAttribute('aria-current', 'step')
+  await expect(page.getByRole('status')).toHaveText('Your turn to choose')
+  await expect(page.locator('.register-panel__step')).toHaveCount(0)
+  await game.control({ type: 'round', actions: [{ ...ROUND_ACTIONS[0], instruction: sandbox.instruction }], deferHand: true })
+  await game.control({ type: 'decision-group' })
+  await expect(register).toHaveAttribute('aria-current', 'step')
+  await expect(page.locator('.register-panel__step')).toHaveText('1 / 5')
+  await playRegisterPreview(page, sandbox.registerIndex)
+  await expect(page.locator(`[data-robot-id="${ROBOT_ID}"]`).first()).toHaveAttribute('data-board-tile', '5,4')
+  await page.clock.runFor(350)
+  await expect(register).not.toHaveAttribute('aria-current', 'step')
+  await expect(register.locator('.register__card')).toHaveAttribute('data-played', 'true')
+})
 
 test('announces the chooser after playback and fits the console below the HUD in landscape', async ({ page, game }) => {
   await page.setViewportSize({ width: 568, height: 320 })

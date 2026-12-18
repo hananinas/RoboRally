@@ -1,4 +1,4 @@
-import type { Instruction, ResolvedInstruction } from './instructions.js'
+import type { DamageInstruction, Instruction, ResolvedInstruction } from './instructions.js'
 import type { RobotDesignId } from './lobby.js'
 import type { UpgradeCard, UpgradeShop } from './upgrades.js'
 import type { VoteProposal } from './vote.js'
@@ -59,6 +59,9 @@ export const GEAR_ROTATIONS = ['CLOCKWISE', 'COUNTERCLOCKWISE'] as const
 
 export type GearRotation = typeof GEAR_ROTATIONS[number]
 
+// The number of beams a board laser fires.
+export type LaserStrength = 1 | 2 | 3
+
 export type Tile = Readonly<{
   position: Coordinate
   walls?: readonly Orientation[]
@@ -69,6 +72,8 @@ export type Tile = Readonly<{
     }>
   | Readonly<{ type: 'REBOOT'; clearanceDirection?: Orientation }>
   | Readonly<{ type: 'GEAR'; rotation: GearRotation }>
+  | Readonly<{ type: 'PUSH_PANEL'; direction: Orientation; activeRegisters: readonly number[] }>
+  | Readonly<{ type: 'LASER'; laserOrientation: Orientation; laserStrength: LaserStrength }>
   // energyCube is false once a robot has taken the tile's cube.
   | Readonly<{ type: 'ENERGY'; energyCube: boolean }>
   | Readonly<{
@@ -100,6 +105,20 @@ export type ProgramTimerChanged = Readonly<{
   timer: ProgrammingTimer
 }>
 
+// What a laser beam reaches when it fires. A beam leaves its laser's
+// cell and stops at the first robot or the priority antenna in its path, at the
+// first wall, or at the edge of the board.
+export type LaserBeam = Readonly<{
+  origin: Coordinate
+  orientation: Orientation
+  strength: LaserStrength
+  // Cells the beam crosses beyond the laser's own cell
+  cells: number
+  end: 'WALL' | 'EDGE' | 'ROBOT' | 'ANTENNA'
+  // The robot the beam hits; present only when end is ROBOT
+  robotId?: RobotId
+}>
+
 // One robot taking an energy cube at the end of a register. A TILE cube leaves
 // the energy tile empty for the rest of the game; a BANK cube is the bonus for
 // ending the fifth register on an empty energy tile.
@@ -120,8 +139,8 @@ export type EnvironmentStepResolved = Readonly<{
       checkpointProgress?: never
       energyCollected?: never
     }>
-  | Readonly<{
-      kind: 'CONVEYORS'
+  | Readonly<{ kind: 'LASERS' | 'ROBOT_LASERS'; beams: readonly LaserBeam[]; robots?: never; checkpointProgress?: never; energyCollected?: never }>
+  | Readonly<({ kind: 'CONVEYORS' } | { kind: 'PUSH_PANELS'; registerIndex: number; panels: readonly Coordinate[] }) & {
       robots: readonly Pick<Robot, 'robotId' | 'position'>[]
       reboots: readonly RebootEffect[]
       rebootsStaged?: true
@@ -198,6 +217,9 @@ export type LeaveResult = Readonly<{
   outcome: 'LEFT' | 'INVALID_REQUEST' | 'GAME_NOT_FOUND' | 'INTERNAL_ERROR'
 }>
 
+export type DamageCounts = Readonly<{ drawPile: number; discardPile: number }>
+export type DamageCountsChanged = DamageCounts & Readonly<{ gameId: GameId }>
+
 export type CardsDealt = Readonly<{
   gameId: GameId
   playerId: PlayerId
@@ -261,6 +283,7 @@ export type RebootEffect = Readonly<{
   robotId: RobotId
   fellAt: Coordinate
   landedAt: Coordinate
+  cause?: 'WORM'
   orientation?: Orientation
   clearance?: Readonly<{ robotId: RobotId; from: Position; to: Position }>
 }>
@@ -281,7 +304,7 @@ export type RobotActionResolved = Readonly<{
   robotId: RobotId
   playerId: PlayerId
   instruction: Instruction
-  // What the register actually did; null when Again had nothing to repeat.
+  // Movement or turn that occurred, including a command drawn by a damage card.
   resolvedInstruction: ResolvedInstruction | null
   position: Position
   pushedRobots: readonly Pick<Robot, 'robotId' | 'position'>[]
@@ -345,7 +368,15 @@ export type CardDecision = Readonly<{
   options: readonly Exclude<ResolvedInstruction, 'POWER_UP'>[]
 }>
 
-type Decision = CardDecision | RebootDecision
+export type DamageDecision = Readonly<{
+  id: string
+  kind: 'damage'
+  registerIndex: number
+  instruction: DamageInstruction
+  options: readonly DamageInstruction[]
+}>
+
+type Decision = CardDecision | DamageDecision | RebootDecision
 
 export type DecisionGroup = Readonly<{
   id: string
@@ -359,7 +390,7 @@ export type DecisionsChanged = Readonly<{
   decisionGroup?: DecisionGroup
   rebootDecision?: RebootDecision
   completedReboot?: RebootEffect
-  startedAction?: RobotActionResolved | Extract<EnvironmentStepResolved, { kind: 'CONVEYORS' }>
+  startedAction?: RobotActionResolved | Extract<EnvironmentStepResolved, { reboots: unknown }>
 }>
 
 export type SubmitDecisions = Readonly<{
@@ -376,6 +407,7 @@ export type GameInitialization = Readonly<{
   decisionGroup?: DecisionGroup
   state: PublicGameState
   hand: readonly Card[]
+  damageCounts?: DamageCounts
   program: PrivateProgram
   programSubmitted: boolean
 }>

@@ -38,11 +38,11 @@ test('renders sprite artwork at its configured aspect ratio', async ({ page }) =
         ? { rendered: 59.04, viewBox: 72 }
         : symbol?.startsWith('#antenna')
           ? { rendered: 84, viewBox: 84 }
-          : symbol?.startsWith('#testTank')
+          : symbol?.startsWith('#fixtureRobotLayer')
             ? { rendered: 46.8, viewBox: 57 }
             : robotDesignId && robotDesignId !== 'tank'
               ? { rendered: 46.8, viewBox: 100 }
-              : component?.startsWith('testTank')
+              : component?.startsWith('robotLayer')
                 ? { rendered: 46.8, viewBox: 57 }
                 : undefined
       const valid = (
@@ -199,20 +199,6 @@ test('renders directional walls between tiles', async ({ page }) => {
     Math.max(northBox.y, eastBox.y)
   expect(overlapWidth).toBeCloseTo(12, 4)
   expect(overlapHeight).toBeCloseTo(12, 4)
-
-  const surface = page.locator(
-    '[data-board-tile="8,4"][data-board-component="surface"]',
-  )
-  const raisedWall = page.locator(
-    '[data-board-layer="2"] [data-board-tile="8,4"][data-board-wall="west"]',
-  )
-  await page.mouse.move(484, 126)
-  await expect
-    .poll(() => styleNumber(surface, '--board-piece-scale'))
-    .toBeCloseTo(1.025, 5)
-  await expect
-    .poll(() => styleNumber(raisedWall, '--board-piece-scale'))
-    .toBe(1)
 })
 
 test('uses a pillar without a base for tiles walled on every side', async ({ page }) => {
@@ -281,81 +267,26 @@ test('recalculates parallax after a portrait resize', async ({ page }) => {
   await expect.poll(pieceX).toBeCloseTo(-4.71744, 4)
 })
 
-test('animates hover and ripple without moving the ground plane', async ({ page }) => {
-  // Reload with a controlled clock so slow CI reads cannot miss the ripple peak.
-  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
-  await page.reload()
-  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'))
+test.describe('board pointer interaction', () => {
+  test.use({ hasTouch: true })
 
-  const surface = page.locator(
-    '[data-board-component="surface"][data-board-tile="6,5"]',
-  )
-  const ground = page.locator(
-    '[data-board-layer="0"] [data-board-tile="6,5"]',
-  )
-  const calmX = await styleNumber(surface, '--board-piece-x')
-  const groundStyle = await ground.getAttribute('style')
+  test('hover, click and tap leave the board still', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
+    await page.reload()
+    await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'))
+    const surface = page.locator('[data-board-component="surface"][data-board-tile="6,5"]')
+    const before = await surface.getAttribute('style')
 
-  await page.mouse.move(328, 204)
-  await page.clock.runFor(160)
-  await expect
-    .poll(() => styleNumber(surface, '--board-piece-scale'))
-    .toBeCloseTo(1.025, 5)
-  const hoverX = await styleNumber(surface, '--board-piece-x')
-  expect(Math.abs(hoverX)).toBeGreaterThan(Math.abs(calmX))
-
-  await page.mouse.click(328, 204)
-  const rippleSamples: number[] = []
-  for (let index = 0; index < 8; index += 1) {
+    await page.mouse.move(328, 204)
+    await page.clock.runFor(160)
+    expect(await surface.getAttribute('style')).toBe(before)
+    await page.mouse.click(328, 204)
     await page.clock.runFor(16)
-    rippleSamples.push(
-      Math.abs(await styleNumber(surface, '--board-piece-x')),
-    )
-  }
-  expect(
-    rippleSamples.some((position) => position > Math.abs(hoverX) + 1),
-  ).toBe(true)
-  expect(await ground.getAttribute('style')).toBe(groundStyle)
-
-  await page.clock.runFor(2400)
-  await expect
-    .poll(() => styleNumber(surface, '--board-piece-x'))
-    .toBeCloseTo(hoverX, 4)
-
-  await page.mouse.move(1100, 100)
-  await page.clock.runFor(160)
-  await expect
-    .poll(() => styleNumber(surface, '--board-piece-scale'))
-    .toBeCloseTo(1, 5)
-})
-
-test('lifts laser artwork without stretching its item stack', async ({ page }) => {
-  const selectors = [
-    '[data-board-layer="3"] [data-board-component="laser1"][data-board-tile="6,7"]',
-    '[data-board-layer="4"] [data-board-component="laser1"][data-board-tile="6,7"]',
-    '[data-board-layer="5"] [data-board-component="laser2"][data-board-tile="6,7"]',
-    '[data-board-layer="6"] [data-board-component="laser3"][data-board-tile="6,7"]',
-  ]
-  const pieces = selectors.map((selector) => page.locator(selector))
-  const positions = () =>
-    Promise.all(
-      pieces.map((piece) => styleNumber(piece, '--board-piece-x')),
-    )
-  const before = await positions()
-
-  await page.mouse.move(328, 360)
-  await expect
-    .poll(() => styleNumber(pieces[0], '--board-piece-scale'))
-    .toBeCloseTo(1.025, 5)
-  const after = await positions()
-
-  expect(Math.abs(after[0])).toBeGreaterThan(Math.abs(before[0]))
-  for (let index = 0; index < 3; index += 1) {
-    expect(after[index + 1] - after[index]).toBeCloseTo(
-      before[index + 1] - before[index],
-      5,
-    )
-  }
+    expect(await surface.getAttribute('style')).toBe(before)
+    await page.touchscreen.tap(328, 204)
+    await page.clock.runFor(16)
+    expect(await surface.getAttribute('style')).toBe(before)
+  })
 })
 
 test('pans without turning the press into a ripple', async ({ page }) => {
@@ -368,19 +299,11 @@ test('pans without turning the press into a ripple', async ({ page }) => {
   await page.mouse.move(428, 244, { steps: 4 })
   await page.mouse.up()
   await expect
-    .poll(() => styleNumber(surface, '--board-piece-scale'))
-    .toBeCloseTo(1.025, 5)
-  await expect
     .poll(() => styleNumber(surface, '--board-piece-x'))
-    .toBeCloseTo(-4.3824375, 4)
+    .toBeCloseTo(-2.50425, 4)
 })
 
 test('stops scheduling animation frames while idle', async ({ page }) => {
-  await page.mouse.move(328, 204)
-  await page.waitForTimeout(160)
-  await page.mouse.move(1100, 100)
-  await page.waitForTimeout(160)
-
   await page.evaluate(() => {
     const original = window.requestAnimationFrame
     let scheduledFrames = 0
@@ -392,26 +315,12 @@ test('stops scheduling animation frames while idle', async ({ page }) => {
       get: () => scheduledFrames,
     })
   })
+  await page.mouse.move(328, 204)
   await page.waitForTimeout(300)
 
   expect(await page.evaluate(() => Reflect.get(window, '__scheduledBoardFrames'))).toBe(
     0,
   )
-})
-
-test.describe('touch board interaction', () => {
-  test.use({ hasTouch: true })
-
-  test('does not leave a hovered tile after a tap', async ({ page }) => {
-    const surface = page.locator(
-      '[data-board-component="surface"][data-board-tile="6,5"]',
-    )
-
-    await page.touchscreen.tap(328, 204)
-    await expect
-      .poll(() => styleNumber(surface, '--board-piece-scale'))
-      .toBeCloseTo(1, 5)
-  })
 })
 
 test('preserves the board camera across HUD rerenders', async ({ page }) => {

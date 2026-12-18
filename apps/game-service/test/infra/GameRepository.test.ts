@@ -1,3 +1,4 @@
+import { UpgradeShop } from '@/domain/game/UpgradeShop'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Orientation } from '@robo-rally/game-events'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -26,6 +27,7 @@ function seatFor(playerId: string, overrides: SeatOverrides = {}): StoredSeat {
       position: overrides.position ?? { x: 1, y: 2 },
       orientation: overrides.orientation ?? 'NORTH',
       lastCheckpoint: overrides.lastCheckpoint ?? 0,
+      upgrades: [],
       energy: overrides.energy ?? 5,
       hand: [{ id: `hand-${playerId}`, instruction: 'MOVE_1' }],
       deck: {
@@ -41,7 +43,7 @@ function gameOf(
   seats: readonly StoredSeat[],
   energyCubes: StoredGame['energyCubes'] = [{ x: 3, y: 4 }],
 ): StoredGame {
-  return { id: 'game-1', name: 'Friday night', mapId: TEST_MAP_ID, completedRounds, seats, energyCubes }
+  return { id: 'game-1', name: 'Friday night', mapId: TEST_MAP_ID, completedRounds, seats, upgradeShop: UpgradeShop.withFullDeck().snapshot, energyCubes }
 }
 
 describe('GameRepository', () => {
@@ -74,6 +76,23 @@ describe('GameRepository', () => {
   function saveFirstRound() {
     repository.saveRound(gameOf(0, [red, blue]))
   }
+
+  it('round-trips damage cards in a saved game', () => {
+    const seat = {
+      ...red,
+      player: {
+        ...red.player,
+        hand: [{ id: 'spam', instruction: 'SPAM' as const }],
+        deck: {
+          drawPile: [{ id: 'worm', instruction: 'WORM' as const }],
+          discardPile: [{ id: 'virus', instruction: 'VIRUS' as const }],
+        },
+      },
+    }
+    const game = gameOf(1, [seat])
+    repository.saveRound(game)
+    expect(repository.loadGame(game.id)._unsafeUnwrap()).toEqual(game)
+  })
 
   it('creates the game, a seat per player and every card', () => {
     saveFirstRound()
@@ -208,6 +227,44 @@ describe('GameRepository', () => {
     const bySeat = (game: StoredGame) => ({
       ...game,
       seats: [...game.seats].sort((a, b) => a.player.playerId.localeCompare(b.player.playerId)),
+    })
+
+    it('preserves ownership, card order and refill state across consecutive saves', () => {
+      const hover = { id: 'h1', upgrade: 'HOVER_UNIT' } as const
+      const recharge = { id: 'r1', upgrade: 'RECHARGE' } as const
+      const stored: StoredGame = {
+        ...gameOf(1, [blue, { ...red, player: { ...red.player, upgrades: [recharge, hover] } }]),
+        upgradeShop: {
+          replaceUnsold: false,
+          cards: [{ id: 'r3', upgrade: 'RECHARGE' }, { id: 'h2', upgrade: 'HOVER_UNIT' }],
+          drawPile: [{ id: 'h3', upgrade: 'HOVER_UNIT' }],
+          discardPile: [{ id: 'r2', upgrade: 'RECHARGE' }],
+        },
+      }
+      repository.saveRound(stored)
+      expect(repository.loadGame(stored.id)._unsafeUnwrap()).toEqual(stored)
+
+      const next = {
+        ...stored, completedRounds: 2,
+        seats: [blue, { ...red, player: { ...red.player, upgrades: [hover] } }],
+        upgradeShop: {
+          ...stored.upgradeShop, replaceUnsold: true,
+          discardPile: [...stored.upgradeShop.discardPile, recharge],
+        },
+      }
+      repository.saveRound(next)
+      expect(repository.loadGame(next.id)._unsafeUnwrap()).toEqual(next)
+    })
+
+    it('only supplies a fresh deck for games saved before upgrades existed', () => {
+      const empty = { replaceUnsold: false, cards: [], drawPile: [], discardPile: [] }
+      repository.saveRound({ ...gameOf(2, [red]), upgradeShop: empty })
+      expect(repository.loadGame('game-1')._unsafeUnwrap().upgradeShop).toEqual(empty)
+
+      database.exec('UPDATE game SET replace_unsold = NULL')
+      const legacy = repository.loadGame('game-1')._unsafeUnwrap()
+      expect(legacy.seats[0].player.upgrades).toEqual([])
+      expect(legacy.upgradeShop.drawPile).toHaveLength(UpgradeShop.withFullDeck().snapshot.drawPile.length)
     })
 
     it('returns every seat and pile exactly as it was stored', () => {

@@ -5,13 +5,13 @@ import type {
 } from '@robo-rally/game-events'
 import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import * as actionScheduler from '@/transport/socketio/gameSession/actionScheduler'
+import * as actionScheduler from '@/application/game/actionScheduler'
 import type { Game } from '@/domain/game/Game'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import type { SocketGateway } from '@/transport/socketio/socketGateway'
 import { startTestSocketServer } from './gameServerTestHelper.ts'
 import { EMPTY_MAP_ID, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
-import * as gameSessionModule from '@/transport/socketio/gameSession/GameSession'
-import type { SessionStore } from '@/auth/sessionStore'
+import * as gameSessionModule from '@/application/game/GameSession'
+import type { SessionStore } from '@/application/auth/sessionStore'
 import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -22,7 +22,7 @@ const partial = [0, null, 2, null, null] as const
 
 // Real Socket.IO connections exercise room routing, serialization and acknowledgement ordering.
 describe('public registers over Socket.IO', () => {
-  let server: GameSocketServer
+  let server: SocketGateway
   let url: string
   let clients: Client[]
   let contexts: MockInstance<typeof gameSessionModule.GameSession>
@@ -207,7 +207,8 @@ describe('public registers over Socket.IO', () => {
     events.length = 0
     // Session routing selects the caller's own game; the per-session membership guard rejects a foreign socket directly.
     const foreignGame = contexts.mock.results[0].value as gameSessionModule.GameSession
-    expect(foreignGame.isMember(server.sockets.sockets.get(outsider.id!)!).isErr()).toBe(true)
+    const outsiderSocket = server.sockets.sockets.get(outsider.id!)!
+    expect(foreignGame.requireActiveSeat(outsiderSocket.data.user.userId, outsiderSocket.id).isErr()).toBe(true)
     expect(await raw(outsider, update(other))).toEqual({ outcome: 'ACCEPTED' })
     expect((await snapshot(outsider)).state.players[0].registers).toEqual([
       { status: 'HIDDEN' }, { status: 'EMPTY' }, { status: 'HIDDEN' },
@@ -420,7 +421,7 @@ describe('public registers over Socket.IO', () => {
     await snapshot(first)
     await snapshot(second)
     const game = currentGame()
-    const before = game.players.map((player) => game.registerViewsFor(player))
+    const before = game.players.map((player) => game.registerViewsFor(player.id))
     const events: RegistersChanged[] = []
     for (const client of [first, second]) client.on('game.registersChanged', (event) => events.push(event))
     const acknowledgementIds: (number | undefined)[] = []
@@ -436,7 +437,7 @@ describe('public registers over Socket.IO', () => {
     expect(acknowledgementIds).toHaveLength(2) // Command ACK, then the membership.get barrier ACK.
     expect(new Set(acknowledgementIds).size).toBe(2)
     expect(events).toEqual([])
-    expect(game.players.map((player) => game.registerViewsFor(player))).toEqual(before)
+    expect(game.players.map((player) => game.registerViewsFor(player.id))).toEqual(before)
   })
 
   it('rejects occupancy during disconnected programming and execution', async () => {

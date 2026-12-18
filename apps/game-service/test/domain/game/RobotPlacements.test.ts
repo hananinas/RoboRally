@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Direction, EmptyTile, EnergyTile, PitTile, ConveyorTile, GearTile, RebootTile, RobotPlacements, StartTile } from '@/domain/game/index.ts'
-import { PUSH_LIMIT } from '@/domain/game/RobotPlacements'
-import type { Position, Tile, TileKind } from '@/domain/game/index.ts'
+import { Direction, EmptyTile, EnergyTile, PitTile, ConveyorTile, GearTile, LaserTile, PushPanelTile, RebootTile, RobotPlacements, StartTile } from '@/domain/game/index'
+import type { Position, Tile, TileKind } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import { createEmptyTileGrid, createTestBoard } from '../../fixtures.ts'
 
@@ -20,6 +19,8 @@ describe('robot ownership', () => {
     EMPTY: { tile: new EmptyTile(), canOccupy: true },
     PIT: { tile: new PitTile(), canOccupy: false},
     GEAR: { tile: new GearTile('CLOCKWISE'), canOccupy: true },
+    PUSH_PANEL: { tile: new PushPanelTile(Direction.EAST, [2, 4]), canOccupy: true },
+    LASER: { tile: new LaserTile(Direction.EAST, 3), canOccupy: true },
     CONVEYOR: { tile: new ConveyorTile(1, 'straight', Direction.NORTH), canOccupy: true },
     REBOOT: { tile: new RebootTile(), canOccupy: true },
     START: { tile: new StartTile(1), canOccupy: true },
@@ -155,21 +156,6 @@ describe('robot ownership', () => {
     expect(robotPlacements.occupantAt({ x: Integer(0), y: Integer(0) })).toBeUndefined()
     expect(robotPlacements.occupantAt({ x: Integer(1), y: Integer(0) })).toBe('alpha')
     expect(robotPlacements.occupantAt({ x: Integer(2), y: Integer(0) })).toBe('beta')
-  })
-
-  it('blocks the whole step when more than PUSH_LIMIT robots are in the way', () => {
-    expect(PUSH_LIMIT).toBe(1)
-    const board = createTestBoard(createEmptyTileGrid(4, 2), { ...antenna, y: Integer(1) }, { x: Integer(3), y: Integer(1) })
-    const robotPlacements = new RobotPlacements(board)
-    robotPlacements.place('alpha', { x: Integer(0), y: Integer(0) })
-    robotPlacements.place('beta', { x: Integer(1), y: Integer(0) })
-    robotPlacements.place('gamma', { x: Integer(2), y: Integer(0) })
-
-    expect(robotPlacements.push('alpha', Direction.EAST)).toEqual([])
-    expect(robotPlacements.positionOf('alpha')).toEqual({ x: 0, y: 0 })
-    expect(robotPlacements.positionOf('beta')).toEqual({ x: 1, y: 0 })
-    expect(robotPlacements.positionOf('gamma')).toEqual({ x: 2, y: 0 })
-    expect(robotPlacements.occupantAt({ x: Integer(3), y: Integer(0) })).toBeUndefined()
   })
 
   it('moves into a pit without resolving its entry effect', () => {

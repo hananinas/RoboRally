@@ -1,5 +1,5 @@
 import type { AssemblyView } from '@robo-rally/game-events'
-import type { AssemblySession } from '@/transport/socketio/AssemblySession'
+import type { AssemblySession } from '@/application/assembly/AssemblySession'
 
 export function presentAssembly(assemblySession: AssemblySession): AssemblyView {
   const { storedGame, map } = assemblySession

@@ -1,4 +1,4 @@
-import type { Instruction, Orientation } from '@robo-rally/game-events'
+import type { DamageInstruction, Instruction, Orientation } from '@robo-rally/game-events'
 import type { Card } from '@/domain/game/Card'
 import type { CardId, PlayerId, UpgradeCardId } from '@/domain/game/ids'
 import type { UpgradeCard, UpgradeName } from '@/domain/game/UpgradeCard'
@@ -22,6 +22,7 @@ export function upgradeCardSnapshot(card: UpgradeCard): UpgradeCardSnapshot {
 }
 
 export type UpgradeShopSnapshot = Readonly<{
+  replaceUnsold: boolean
   cards: readonly UpgradeCardSnapshot[]
   drawPile: readonly UpgradeCardSnapshot[]
   discardPile: readonly UpgradeCardSnapshot[]
@@ -38,17 +39,17 @@ export type PlayerSnapshot = Readonly<{
   orientation: Orientation
   lastCheckpoint: number
   energy: number
-  // Missing in a game saved before upgrades were stored: the player then holds none.
-  upgrades?: readonly UpgradeCardSnapshot[]
+  upgrades: readonly UpgradeCardSnapshot[]
   hand: readonly CardSnapshot[]
   deck: DeckSnapshot
 }>
 
 export type GameSnapshot = Readonly<{
   completedRounds: number
+  // Snapshots written before damage cards have no supply to record.
+  damageSupply?: Readonly<Record<DamageInstruction, number>>
   players: readonly PlayerSnapshot[]
   // Energy tiles that still hold their cube.
   energyCubes: readonly Readonly<{ x: number; y: number }>[]
-  // Missing in a game saved before the shop was stored: the game then gets a fresh upgrade deck.
-  upgradeShop?: UpgradeShopSnapshot
+  upgradeShop: UpgradeShopSnapshot
 }>

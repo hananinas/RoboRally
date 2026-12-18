@@ -1,0 +1,1220 @@
+@import "./hud-tokens.css";
+
+/* Page layers */
+.game {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.board-viewport,
+.game-overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.game-overlay {
+  --overlay-gutter: var(--ui-space-lg);
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--hud-panel-width);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--ui-space-md);
+  padding-block: var(--overlay-gutter);
+  color: var(--hud-text);
+  pointer-events: none;
+}
+
+.game-hud {
+  grid-area: 1 / 2;
+  align-self: start;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  margin-inline-start: calc(-1 * var(--hud-panel-shadow-gutter));
+  padding-inline-start: var(--hud-panel-shadow-gutter);
+  padding-block: var(--ui-space-xs) var(--hud-panel-shadow-gutter);
+}
+
+.game-hud:has(.register-panel:not(.register-panel--executing)) {
+  justify-self: end;
+  inline-size: calc(max(var(--hud-panel-width), min(var(--hud-program-register-panel-width), 48vw)) + var(--hud-panel-shadow-gutter));
+  margin-inline-start: 0;
+}
+
+.game-hud__content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-space-md);
+}
+
+.game-hud__content > .panel {
+  pointer-events: auto;
+}
+
+.game-hud__content > .player-panel {
+  justify-self: end;
+  inline-size: var(--hud-panel-width);
+}
+
+.game-overlay > .other-players {
+  grid-area: 1 / 1;
+  align-self: start;
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-inline-end: var(--hud-panel-shadow-gutter);
+  padding-block: var(--ui-space-xs) var(--hud-panel-shadow-gutter);
+}
+
+.game-overlay > .final-standings {
+  grid-area: 1 / 1;
+  align-self: start;
+}
+
+/* Panels */
+.hud-panel-surface {
+  background: var(--hud-surface);
+  box-shadow: var(--hud-panel-shadow);
+}
+
+.panel {
+  padding: var(--ui-space-md);
+  border-radius: var(--hud-radius) 0 0 var(--hud-radius);
+}
+
+.game-status p {
+  margin: 0;
+  color: var(--hud-text);
+  line-height: 1.4;
+}
+
+.player-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-md);
+}
+
+.robot-swatch {
+  display: inline-block;
+  width: var(--hud-robot-swatch-size);
+  height: var(--hud-robot-swatch-size);
+  flex-shrink: 0;
+  border-radius: 50%;
+  box-shadow: var(--hud-robot-swatch-shadow);
+}
+
+.player-panel__name,
+.register-panel__heading {
+  margin: 0;
+  color: var(--hud-text);
+}
+
+.player-panel__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--hud-font-heading);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.player-panel__details {
+  margin-top: var(--ui-space-sm);
+}
+
+.player-panel__detail {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ui-space-sm);
+  padding-block: var(--ui-space-sm);
+  border-top: 1px solid var(--hud-border);
+}
+
+.player-panel__damage {
+  display: flex;
+  gap: var(--ui-space-sm);
+  margin: 0;
+  font-size: var(--hud-font-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.player-panel__damage > div {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-xs);
+}
+
+.player-panel__damage dd {
+  min-width: 1.4em;
+  margin: 0;
+  padding-inline: var(--ui-space-xs);
+  border-radius: var(--ui-control-radius);
+  background: var(--hud-damage-card-surface);
+  color: var(--hud-damage-card-foreground);
+  font-weight: 700;
+  text-align: center;
+}
+
+.player-panel__detail h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.player-panel__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.player-panel__round {
+  margin: 0 var(--ui-space-sm) 0 0;
+  color: var(--hud-text-muted);
+  font-size: var(--hud-font-small);
+  white-space: nowrap;
+}
+
+.player-panel__toggle {
+  display: grid;
+  place-items: center;
+  width: var(--ui-control-size);
+  height: var(--ui-control-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-control-radius);
+  background: transparent;
+  color: var(--hud-text-muted);
+  cursor: pointer;
+}
+
+.player-panel__toggle:hover {
+  color: var(--hud-text);
+}
+
+.player-panel__toggle::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-0.125rem) rotate(45deg);
+}
+
+.player-panel__toggle[aria-expanded='true']::before {
+  transform: translateY(0.125rem) rotate(225deg);
+}
+
+.checkpoint-progress {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.checkpoint-progress__flags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.125em;
+}
+
+.checkpoint-progress__flag {
+  width: 1.1em;
+  height: 1.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--hud-text-muted);
+}
+
+.checkpoint-progress__flag[data-collected] {
+  color: var(--hud-accent);
+  fill: currentColor;
+}
+
+.energy-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.energy-count__cube {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+
+.energy-count__cube rect {
+  fill: var(--hud-accent);
+}
+
+.energy-count__cube path {
+  fill: var(--hud-accent-text);
+}
+
+/* Registers */
+.register-panel {
+  justify-self: end;
+  inline-size: max-content;
+  max-inline-size: 100%;
+}
+
+.register-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-sm);
+}
+
+.register-panel__heading {
+  font-size: var(--hud-font-heading);
+}
+
+.register-panel__error {
+  margin: var(--ui-space-sm) 0 0;
+  color: var(--hud-danger);
+}
+
+.register-panel--executing {
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  font-size: var(--hud-font-small);
+}
+
+.register-panel--executing .registers {
+  --register-width: var(--hud-register-width);
+  --register-icon: var(--hud-register-icon);
+
+  margin: 0;
+  padding: var(--ui-space-xs);
+}
+
+.register-panel__step {
+  color: var(--hud-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.programming-countdown {
+  --countdown-color: var(--hud-accent);
+
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.875rem;
+  aspect-ratio: 1;
+  border: 1px solid var(--hud-border);
+  border-radius: 50%;
+  background: var(--hud-surface-inset);
+  color: var(--countdown-color);
+  box-shadow: inset 0 2px 3px #253746, 0 2px #253746;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.programming-countdown[data-urgent] {
+  --countdown-color: var(--hud-danger);
+}
+
+.programming-countdown::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: inherit;
+  background: conic-gradient(var(--countdown-color) var(--countdown-fill), var(--hud-surface-raised) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+}
+
+.registers {
+  --register-width: var(--hud-program-register-width);
+  --register-icon: var(--hud-hand-icon);
+
+  display: grid;
+  grid-template-columns: repeat(var(--hud-register-count), var(--register-width));
+  gap: var(--ui-space-xs);
+  justify-content: safe center;
+  margin: 0.25rem 0 0;
+  padding: 0.5rem 0.5rem 0.25rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  list-style: none;
+}
+
+.register {
+  min-width: 0;
+}
+
+[data-card-kind='damage'] {
+  --card-surface: var(--hud-damage-card-surface);
+  --card-border: var(--hud-damage-card-border);
+  --card-foreground: var(--hud-damage-card-foreground);
+}
+
+[data-card-kind='routine'] {
+  --card-surface: var(--hud-routine-card-surface);
+  --card-border: var(--hud-routine-card-border);
+  --card-foreground: var(--hud-routine-card-foreground);
+}
+
+.register-card {
+  --card-width: var(--register-width, var(--hud-register-width));
+
+  position: relative;
+  display: grid;
+  width: var(--card-width);
+  height: calc(var(--card-width) / (var(--hud-card-aspect-ratio)));
+  place-items: center;
+  border: 1px solid var(--card-border, var(--hud-border));
+  border-radius: var(--ui-control-radius);
+  background: var(--card-surface, var(--hud-surface-raised));
+  color: var(--hud-text);
+}
+
+.register-card[data-empty] {
+  border-style: dashed;
+  background: var(--hud-surface-inset);
+}
+
+[data-registers-locked] .register-card:not([data-empty]) {
+  border-color: var(--hud-accent);
+  background-color: var(--card-surface, var(--hud-register-locked-surface));
+}
+
+.register-card[data-drop-target] {
+  box-shadow: inset 0 0 0 2px var(--hud-accent);
+}
+
+.register-card[data-active] {
+  border-color: var(--hud-accent);
+  box-shadow: 0 0 0 1px var(--hud-accent);
+}
+
+.register-card[data-played],
+.program-card--hand[data-played] {
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .register-card,
+  .program-card--hand:disabled {
+    transition: opacity var(--hud-card-motion-duration) ease-out,
+      box-shadow var(--hud-card-motion-duration) var(--hud-card-motion-ease);
+  }
+}
+
+.register-card[data-pending-delete] {
+  outline: 2px solid var(--hud-danger);
+  outline-offset: 2px;
+}
+
+.register-card__number {
+  position: absolute;
+  inset-block-start: var(--ui-space-xs);
+  inset-inline-start: var(--ui-space-xs);
+  z-index: 1;
+  color: var(--card-foreground, var(--hud-text-muted));
+  font-size: var(--hud-font-small);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.register-panel__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-sm);
+  margin-top: var(--ui-space-sm);
+  color: var(--hud-text-muted);
+  font-size: var(--hud-font-small);
+}
+
+.register-panel__done {
+  padding: var(--ui-space-sm) var(--ui-space-lg);
+  border: 0;
+  border-radius: var(--ui-control-radius);
+  background: var(--hud-accent);
+  color: var(--hud-accent-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.register-panel__done:disabled {
+  background: var(--hud-surface-inset);
+  color: var(--hud-text-muted);
+  cursor: default;
+}
+
+.register-panel__done--awaiting-confirm {
+  outline: 2px solid var(--hud-accent);
+  outline-offset: 2px;
+}
+
+/* Hand and cards */
+.programming-hand {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  --hand-travel: calc(var(--hud-hand-height) + 5rem);
+
+  container-type: inline-size;
+  position: relative;
+  isolation: isolate;
+  margin-inline: auto;
+  width: min(100%, 42rem);
+  height: calc(var(--hud-hand-height) + 3rem);
+  transition: translate var(--card-motion);
+}
+
+.programming-hand[data-retired] {
+  translate: 0 var(--hand-travel);
+}
+
+.programming-hand:has(+ .interaction-console) {
+  opacity: 0;
+  transition: none;
+}
+
+.programming-hand[data-retired] .programming-hand__slot {
+  pointer-events: none;
+}
+
+.programming-hand__slot {
+  --fan-step: min(
+    var(--hud-hand-width) - var(--ui-space-md),
+    (100cqw - var(--hud-hand-width) - 2.5rem) / var(--fan-intervals)
+  );
+
+  position: absolute;
+  inset: var(--ui-space-md) auto auto calc(50% - var(--hud-hand-width) / 2);
+  transform: translate(calc(var(--fan-offset) * var(--fan-step)), var(--fan-exit-drop, var(--fan-drop)))
+    rotate(var(--fan-angle));
+  transform-origin: center 85%;
+  transition:
+    transform var(--card-motion),
+    opacity var(--card-motion);
+  pointer-events: auto;
+}
+
+.programming-hand__slot[data-outside-fan] {
+  --fan-exit-drop: 2.25rem;
+
+  opacity: 0;
+  pointer-events: none;
+}
+
+:is(.programming-hand__slot, .card-choice__slot) > .program-card {
+  position: relative;
+  transition: translate var(--card-motion), background-color var(--card-motion);
+}
+
+:is(.programming-hand__slot, .card-choice__slot) > .program-card:focus-visible {
+  translate: 0 calc(-1 * var(--hud-hand-hover-lift));
+  background-color: color-mix(in srgb, var(--card-surface, var(--hud-surface)) 90%, var(--hud-surface));
+}
+
+@media (hover: hover) {
+  :is(.programming-hand__slot, .card-choice__slot):hover > .program-card:enabled {
+    translate: 0 calc(-1 * var(--hud-hand-hover-lift));
+    background-color: color-mix(in srgb, var(--card-surface, var(--hud-surface)) 90%, var(--hud-surface));
+  }
+
+  /* Keep the original lower edge clickable as the card lifts. */
+  :is(.programming-hand__slot, .card-choice__slot):hover > .program-card:enabled::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: var(--hud-hand-hover-lift);
+  }
+
+  .register__card:hover > .program-card:enabled .program-card__icon {
+    scale: 1.1;
+  }
+}
+
+.program-card {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-xs);
+  flex: none;
+  box-sizing: border-box;
+  padding: var(--ui-space-sm);
+  border: 0;
+  background: var(--card-surface, var(--hud-surface-raised));
+  color: var(--card-foreground, var(--hud-text));
+  cursor: pointer;
+  touch-action: none;
+}
+
+.program-card__icon {
+  display: block;
+  flex-shrink: 0;
+}
+
+.program-card--hand .program-card__icon {
+  width: var(--hud-hand-icon);
+  height: var(--hud-hand-icon);
+}
+
+.program-card--register .program-card__icon {
+  width: min(var(--register-icon, var(--hud-register-icon)), 72%);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+
+.program-card__label {
+  font-weight: 700;
+  text-align: center;
+}
+
+.program-card--register .program-card__label {
+  display: none;
+}
+
+.program-card--hand {
+  display: grid;
+  grid-template-rows: var(--hud-hand-icon) 2lh;
+  align-content: center;
+  justify-items: center;
+  width: var(--hud-hand-width);
+  height: var(--hud-hand-height);
+  border: 1px solid var(--card-border, var(--hud-border));
+  box-shadow: var(--hud-hand-card-shadow);
+  font-size: var(--hud-font-small);
+  line-height: 1.15;
+  border-radius: var(--hud-radius);
+}
+
+.program-card--register {
+  padding: var(--ui-space-sm) 0 0;
+  border-radius: var(--ui-control-radius);
+}
+
+.register-card > .program-card {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding-inline: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+
+.register__card .program-card__icon {
+  transition: scale var(--hud-card-motion-duration) var(--hud-card-motion-ease);
+}
+
+.program-card:disabled {
+  cursor: default;
+}
+
+.program-card--dragging {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dragged-card {
+  transition:
+    width var(--card-motion),
+    height var(--card-motion),
+    border-radius var(--card-motion);
+}
+
+.dragged-card,
+.card-transfer {
+  position: fixed;
+  z-index: 2;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+/* Player interaction console */
+.interaction-console {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-self: end;
+  gap: var(--ui-space-sm);
+  width: min(calc(100% - 2 * var(--ui-space-md)), 44rem);
+  max-height: 100dvh;
+  margin-inline: auto;
+  margin-block-end: calc(-1 * var(--overlay-gutter));
+  padding: var(--ui-space-md);
+  padding-block-end: calc(var(--ui-space-md) + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--hud-radius) var(--hud-radius) 0 0;
+  pointer-events: auto;
+  animation: interaction-console-rise var(--card-motion) both;
+}
+
+@keyframes interaction-console-rise {
+  from { translate: 0 100%; }
+}
+
+.interaction-console__body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--hud-hand-hover-lift) + var(--ui-space-xs)) var(--ui-space-md) var(--ui-space-sm);
+  border-radius: var(--ui-control-radius);
+  background: var(--hud-surface-inset);
+}
+
+.interaction-console__body [role='alert'] {
+  margin: 0 0 var(--ui-space-sm);
+  color: var(--hud-danger);
+}
+
+.interaction-console__waiting {
+  margin: 0;
+  text-align: center;
+}
+
+.interaction-console__controls {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(0, max-content) minmax(6rem, 1fr);
+  align-items: center;
+  gap: var(--ui-space-xs);
+}
+
+.interaction-console__controls > h2 {
+  grid-column: 2;
+  grid-row: 1;
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(0.9rem, 3.2vw, var(--hud-font-heading));
+}
+
+.interaction-console__controls > button {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  margin: 0;
+}
+
+.interaction-console__pages {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ui-space-xs);
+  max-width: 100%;
+}
+
+.interaction-console__dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ui-space-xs);
+}
+
+.interaction-console__pages button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--hud-text);
+  cursor: pointer;
+}
+
+.interaction-console__pages button::before {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  border-right: 3px solid currentColor;
+  border-bottom: 3px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.interaction-console__pages button:first-child::before {
+  transform: rotate(135deg);
+}
+
+.interaction-console__pages button:enabled:hover {
+  color: var(--hud-accent);
+}
+
+.interaction-console__pages button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.interaction-console__dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--hud-text-muted);
+}
+
+.interaction-console__dot[data-decided='true'] {
+  background: var(--hud-accent);
+}
+
+.interaction-console__dot[aria-current] {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* Upgrade panel */
+.upgrade-panel .game-status {
+  margin-top: var(--ui-space-sm);
+}
+
+.card-choice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ui-space-sm);
+}
+
+.card-choice__actions .program-card {
+  touch-action: manipulation;
+}
+
+.card-choice__actions .program-card:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.card-choice__actions .program-card[aria-pressed='true'] {
+  border-color: var(--hud-accent);
+}
+
+.card-transfer {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.card-transfer__face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  appearance: none;
+  border-radius: inherit;
+}
+
+.dragged-card[data-moving='true'] {
+  translate:
+    calc(-50% + clamp(-12px, var(--register-snap-x), 12px))
+    calc(-50% + clamp(-12px, var(--register-snap-y), 12px));
+  transition: translate var(--card-motion), box-shadow var(--card-motion);
+  animation: card-pickup var(--card-motion);
+}
+
+.dragged-card[data-register-target] {
+  box-shadow: var(--hud-hand-card-shadow), 0 0 0 2px var(--hud-accent);
+}
+
+@keyframes card-pickup {
+  from { transform: translate(var(--pickup-x), var(--pickup-y)); }
+  to { transform: none; }
+}
+
+.dragged-card[data-moving='false'] {
+  visibility: hidden;
+}
+
+@container (width < 36rem) {
+  .programming-hand__slot .program-card__icon {
+    position: absolute;
+    inset: var(--ui-space-sm) auto auto var(--ui-space-xs);
+    width: var(--hud-register-icon);
+    height: var(--hud-register-icon);
+  }
+
+  .programming-hand__slot .program-card__label {
+    position: absolute;
+    inset: auto var(--ui-space-xs) var(--ui-space-sm);
+    opacity: 0;
+  }
+
+  .programming-hand__slot:has(.program-card:focus-visible) .program-card__label,
+  .programming-hand__slot:hover .program-card__label {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dragged-card[data-moving='true'] {
+    translate: -50% -50%;
+    transition: none;
+    animation: none;
+  }
+
+  .programming-hand,
+  .programming-hand__slot,
+  :is(.programming-hand__slot, .card-choice__slot) > .program-card,
+  .register__card .program-card__icon,
+  .dragged-card,
+  .dragged-card .program-card__icon,
+  .dragged-card .program-card__label {
+    transition: none;
+  }
+}
+
+/* Interaction states */
+.game :is(button, summary, .other-player):focus-visible {
+  outline: 2px solid var(--hud-accent);
+  outline-offset: -2px;
+}
+
+/* Blocking overlays */
+.game-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: var(--hud-backdrop);
+  backdrop-filter: blur(6px);
+}
+
+.game-popup {
+  padding: 2rem;
+  max-width: calc(100% - 2 * var(--ui-space-lg));
+  max-height: 100%;
+  overflow-y: auto;
+  border-radius: var(--hud-radius);
+  background: var(--hud-surface);
+  color: var(--hud-text);
+  text-align: center;
+}
+
+.game-popup h2 {
+  margin: 0;
+}
+
+.disconnect-spinner {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 1.5rem auto;
+  border: 4px solid var(--hud-border);
+  border-top-color: var(--hud-text);
+  border-radius: 50%;
+  animation: disconnect-spin 1s linear infinite;
+}
+
+@keyframes disconnect-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vote-control {
+  display: grid;
+  gap: var(--ui-space-sm);
+  margin-top: var(--ui-space-md);
+}
+
+.game-popup__leave {
+  margin-top: 1.5rem;
+}
+
+.game-popup__action, .vote-control button {
+  min-height: var(--ui-control-size);
+  padding: var(--ui-space-sm) var(--ui-space-md);
+  border: 0;
+  border-radius: var(--ui-control-radius);
+  background: var(--hud-surface-inset);
+  color: var(--hud-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.game-popup__action:enabled:hover, .vote-control button:enabled:hover {
+  background: var(--hud-surface-raised);
+}
+
+.game-popup__action:disabled, .vote-control button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.adjourn-vote {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.adjourn-vote .vote-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: var(--ui-space-xs);
+}
+
+.adjourn-vote > button { margin-top: var(--ui-space-xs); }
+
+.game-popup .adjourn-vote {
+  margin-top: var(--ui-space-md);
+  max-width: 24rem;
+}
+
+/* Game over */
+.game-over-banner {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-md);
+  max-width: min(40rem, calc(100% - 2 * var(--ui-space-lg)));
+  padding: var(--ui-space-md) var(--ui-space-lg);
+  border-radius: var(--hud-radius);
+  box-shadow: var(--hud-panel-shadow);
+  pointer-events: auto;
+  animation: game-over-banner-rise 0.4s var(--hud-card-motion-ease) both;
+}
+
+.game-over-banner__colour {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+}
+
+.game-over-banner__text {
+  min-width: 0;
+}
+
+.game-over-banner h2 {
+  margin: 0;
+  font-size: var(--hud-font-heading);
+}
+
+.game-over-banner p {
+  margin: var(--ui-space-xs) 0 0;
+  color: var(--hud-text-muted);
+  font-size: var(--hud-font-small);
+}
+
+.game-over-banner .game-popup__leave {
+  flex: none;
+  margin-top: 0;
+}
+
+@keyframes game-over-banner-rise {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+
+@media (width <= 36rem) {
+  .game {
+    --hud-opponent-column-width: 100vw;
+    --hud-hand-width: 4.5rem;
+    --hud-hand-icon: 2.25rem;
+  }
+
+  .game-overlay {
+    --overlay-gutter: var(--ui-space-sm);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: var(--ui-space-sm);
+  }
+
+  .game-hud {
+    grid-area: 1 / 1;
+    justify-self: end;
+    width: calc(min(100% - var(--ui-space-lg), var(--hud-panel-width)) + var(--hud-panel-shadow-gutter));
+    max-height: 53dvh;
+  }
+
+  .game-overlay > .other-players { grid-area: 2 / 1; }
+
+  /* Sit just above the banner, clear of the winning robot in the middle of the screen. */
+  .game-overlay > .final-standings {
+    grid-area: 2 / 1;
+    align-self: end;
+  }
+
+  .programming-hand,
+  .game-over-banner { grid-row: 3; }
+
+  .game-overlay:has(> .interaction-console) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .programming-hand:has(+ .interaction-console) { display: none; }
+
+  .game-overlay > .interaction-console {
+    grid-row: 2;
+    max-height: calc(100% + var(--overlay-gutter));
+  }
+
+  .game-over-banner {
+    flex-wrap: wrap;
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .interaction-console,
+  .game-over-banner {
+    animation: none;
+  }
+}
+
+.upgrade-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ui-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upgrade-list__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-sm);
+}
+
+.upgrade-list__item[data-kind='temporary'] .upgrade-list__name {
+  font-style: italic;
+}
+
+.upgrade-list__empty {
+  opacity: 0.7;
+}
+
+.upgrade-list__use {
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--hud-accent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.upgrade-list__use:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.upgrade-shop__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.upgrade-shop__header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.upgrade-shop__status {
+  margin: var(--ui-space-xs) 0 var(--ui-space-sm);
+  font-size: var(--hud-font-small);
+}
+
+.upgrade-shop__cards {
+  display: grid;
+  gap: var(--ui-space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upgrade-shop__card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas:
+    'cost name buy'
+    'cost kind buy'
+    'cost effect buy';
+  column-gap: var(--ui-space-sm);
+  align-items: center;
+  padding: var(--ui-space-sm);
+  border: 1px solid var(--hud-border);
+  border-left: 4px solid var(--upgrade-kind-colour);
+  border-radius: var(--ui-control-radius);
+  background: var(--hud-surface-raised);
+}
+
+/* Permanent upgrade cards are yellow and temporary ones are red (2016 Game Guide, p. 5). */
+.upgrade-shop__card[data-kind='permanent'] {
+  --upgrade-kind-colour: #e0b72f;
+}
+
+.upgrade-shop__card[data-kind='temporary'] {
+  --upgrade-kind-colour: #d8483c;
+}
+
+.upgrade-shop__cost {
+  grid-area: cost;
+  display: grid;
+  place-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--hud-accent);
+  color: var(--hud-accent-text);
+  font-weight: 700;
+}
+
+.upgrade-shop__name {
+  grid-area: name;
+  font-weight: 600;
+}
+
+.upgrade-shop__kind,
+.upgrade-shop__effect {
+  font-size: var(--hud-font-small);
+  opacity: 0.85;
+}
+
+.upgrade-shop__kind {
+  grid-area: kind;
+}
+
+.upgrade-shop__effect {
+  grid-area: effect;
+}
+
+.upgrade-shop__buy {
+  grid-area: buy;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--hud-accent);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.upgrade-shop__buy:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.upgrade-shop__empty {
+  margin: 0;
+  opacity: 0.7;
+}
