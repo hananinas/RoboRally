@@ -1,20 +1,18 @@
-import DraggedCard from '../src/scenes/active-game/components/DraggedCard.tsx'
-import useCardDrag from '../src/scenes/active-game/components/useCardDrag.ts'
+import DraggedCard from '../src/ui/game/program/DraggedCard.tsx'
+import useCardDrag from '../src/ui/game/program/useCardDrag.ts'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../src/index.css'
-import '../src/scenes/active-game/ActiveGame.css'
-import BoardViewport from '../src/scenes/active-game/components/BoardViewport.tsx'
-import { RobotSpriteProvider } from '../src/robotSprites.tsx'
-import PlayerPanel from '../src/scenes/active-game/components/PlayerPanel.tsx'
-import ProgrammingHand from '../src/scenes/active-game/components/ProgrammingHand.tsx'
-import RegisterPanel from '../src/scenes/active-game/components/RegisterPanel.tsx'
-import useGameKeybinds from '../src/scenes/active-game/components/useGameKeybinds.ts'
-import { DEMO_BOARD, DEMO_ROBOTS } from '../src/scenes/active-game/board/demoBoard.ts'
-import {
-  useRobotPlayback,
-  type ResolvedRobotAction,
-} from '../src/scenes/active-game/board/robotPlayback.ts'
+import '../src/ui/game/ActiveGame.css'
+import BoardViewport from '../src/ui/game/board/BoardViewport.tsx'
+import { RobotSpriteProvider } from '../src/ui/shared/robots/robotSprites.tsx'
+import PlayerPanel from '../src/ui/game/players/PlayerPanel.tsx'
+import ProgrammingHand from '../src/ui/game/program/ProgrammingHand.tsx'
+import RegisterPanel from '../src/ui/game/program/RegisterPanel.tsx'
+import useGameKeybinds from '../src/ui/game/program/useGameKeybinds.ts'
+import { DEMO_BOARD, DEMO_ROBOTS } from '../src/domain/game/board/demoBoard.ts'
+import { useRobotPlayback } from '../src/ui/game/board/useRobotPlayback.ts'
+import type { ResolvedRobotAction } from '../src/domain/game/board/playback.ts'
 import {
   moveCard,
   placeCard,
@@ -22,7 +20,7 @@ import {
   removeCard,
   type ProgramCard,
   type Registers,
-} from '../src/scenes/active-game/gameState.ts'
+} from '../src/domain/game/gameState.ts'
 
 export type BoardHarnessApi = {
   enqueue: (actions: readonly ResolvedRobotAction[]) => void
@@ -40,7 +38,7 @@ const fixtureDesigns = [{
   previewSize: 175,
   retired: false,
   sprite: `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">${
-    Array.from({ length: 8 }, (_, index) => `<symbol id="fixtureTank${index}" viewBox="0 0 57 87">`
+    Array.from({ length: 8 }, (_, index) => `<symbol id="fixtureRobotLayer${index}" viewBox="0 0 57 87">`
       + `<rect x="${8 + index}" y="30" width="22" height="42" rx="3" fill="var(--robot-colour)" />`
       + '</symbol>').join('')
   }</svg>`,

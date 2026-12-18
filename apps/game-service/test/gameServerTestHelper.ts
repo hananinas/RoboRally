@@ -4,20 +4,20 @@ import { createSessionStore, type SessionStore } from '@/application/auth/sessio
 import { MembershipRegistry } from '@/application/MembershipRegistry'
 import { userRoom } from '@/transport/socketio/rooms'
 import {
-  createGameSocketServer, type GameSocket, type GameSocketServer, type GameSocketServerDeps,
-} from '@/transport/socketio/gameServer'
+  createSocketGateway, type Socket, type SocketGateway, type SocketGatewayDeps,
+} from '@/transport/socketio/socketGateway'
 import { fakeColorRepository } from './colorRepositoryTestHelper.ts'
 import { createFakeMapCatalog } from './mapCatalogTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
 import { fakeRobotDesignRepository } from './robotDesignRepositoryTestHelper.ts'
 
 export type ListeningTestServer = Readonly<{
-  server: GameSocketServer
+  server: SocketGateway
   sessionStore: SessionStore
   url: string
 }>
 
-function withDefaults(overrides: Partial<GameSocketServerDeps>): GameSocketServerDeps {
+function withDefaults(overrides: Partial<SocketGatewayDeps>): SocketGatewayDeps {
   return {
     httpServer: overrides.httpServer ?? createServer(),
     // Rejecting rather than stubbing: no test here expects a refresh, so an
@@ -34,17 +34,17 @@ function withDefaults(overrides: Partial<GameSocketServerDeps>): GameSocketServe
   }
 }
 
-/** A socket server that never listens, for tests that drive it in process. */
-export function createTestSocketServer(overrides: Partial<GameSocketServerDeps> = {}): GameSocketServer {
-  return createGameSocketServer(withDefaults(overrides))
+/** A gateway over an http server that never listens, for tests that drive it in process. */
+export function createTestSocketServer(overrides: Partial<SocketGatewayDeps> = {}): SocketGateway {
+  return createSocketGateway(withDefaults(overrides))
 }
 
-/** A socket server listening on a free port, with the URL clients connect to. */
+/** A gateway whose http server listens on a free port, with the URL clients connect to. */
 export async function startTestSocketServer(
-  overrides: Partial<GameSocketServerDeps> = {},
+  overrides: Partial<SocketGatewayDeps> = {},
 ): Promise<ListeningTestServer> {
   const deps = withDefaults(overrides)
-  const server = createGameSocketServer(deps)
+  const server = createSocketGateway(deps)
   await new Promise<void>((resolve) => deps.httpServer.listen(0, '127.0.0.1', resolve))
   return {
     server,
@@ -56,7 +56,7 @@ export async function startTestSocketServer(
 /**
  * The rooms a socket holds besides `user:{userId}`, which every connection joins.
  */
-export function sessionRooms(socket: GameSocket): Set<string> {
+export function sessionRooms(socket: Socket): Set<string> {
   const own = userRoom(socket.data.user.userId)
   return new Set([...socket.rooms].filter((room) => room !== own))
 }

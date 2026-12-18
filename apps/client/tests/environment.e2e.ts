@@ -183,7 +183,7 @@ test('keeps a queued environment result when the active robot leaves', async ({ 
   await page.clock.install()
   await setCheckpointState(game, {
     players: [...game.initial.state.players, {
-      playerId: OTHER_PLAYER_ID, username: 'Other', connected: true, programSubmitted: false, upgradeDone: false, registers: game.initial.state.players[0].registers, lastCheckpoint: 0, energy: 0,
+      playerId: OTHER_PLAYER_ID, username: 'Other', connected: true, programSubmitted: false, upgradeDone: false, registers: game.initial.state.players[0].registers, lastCheckpoint: 0, energy: 0, upgrades: [],
     }],
   })
   await openGame(page)
@@ -292,7 +292,7 @@ test('moves the conveyor blocker onto the pad before clearing it along the arrow
   await expect(blocker).toHaveAttribute('data-board-tile', '8,6')
   await expect(faller).toHaveAttribute('data-playback-phase', 'pit-clearance')
   expect(await blocker.evaluate((element) => (element as HTMLElement).style.top)).toBe(row)
-  await expect(blocker).toHaveAttribute('style', /--tank-move-duration:\s*350ms/)
+  await expect(blocker).toHaveAttribute('style', /--robot-move-duration:\s*350ms/)
   await page.clock.runFor(350)
   await expect(faller).toHaveAttribute('data-board-tile', '7,6')
   await expect(faller).toHaveAttribute('data-playback-phase', 'pit-respawn')

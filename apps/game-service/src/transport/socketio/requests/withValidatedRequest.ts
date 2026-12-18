@@ -6,7 +6,7 @@ import type { ZodType } from 'zod'
 import type { Result } from 'neverthrow'
 import type { User } from '@robo-rally/game-events'
 import { logError, logWarn } from '@/logger'
-import type { GameSocket } from '@/transport/socketio/gameServer'
+import type { Socket } from '@/transport/socketio/socketGateway'
 import { withAcknowledgeOnce } from '@/transport/socketio/requests/acknowledgeOnce'
 
 export type RequestFailure = Readonly<{ outcome: 'INVALID_REQUEST' | 'INTERNAL_ERROR' }>
@@ -20,7 +20,7 @@ export function withValidatedRequest<T, Resolved, F, R>({
   acknowledge,
   run,
 }: {
-  socket: GameSocket
+  socket: Socket
   command: string
   schema: ZodType<T>
   payload: unknown

@@ -12,9 +12,11 @@ import {
   emptyRequestSchema,
   submitProgramSchema,
   updateRegistersSchema,
+  upgradeRequestSchema,
+  voteSchema,
+  type BuyUpgradeResult,
   type DecisionResult,
   type SubmitDecisions,
-  voteSchema,
   type EmptyRequest,
   type LeaveResult,
   type ProgramResult,
@@ -22,6 +24,8 @@ import {
   type UpdateRegisters,
   type UpdateRegistersResult,
   type UpgradeDoneResult,
+  type UpgradeRequest,
+  type UseUpgradeResult,
   type User,
   type Vote,
   type VoteResult,
@@ -29,7 +33,7 @@ import {
 import { err, ok } from 'neverthrow'
 import { z } from 'zod'
 import { withValidatedRequest } from '@/transport/socketio/requests/withValidatedRequest'
-import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
+import type { Socket, SocketContext } from '@/transport/socketio/socketGateway'
 import { gameRoomsFor } from '@/transport/socketio/rooms'
 
 function excludeAbandoned<T extends string>(error: T): Exclude<T, 'GAME_ABANDONED'> {
@@ -37,7 +41,7 @@ function excludeAbandoned<T extends string>(error: T): Exclude<T, 'GAME_ABANDONE
   return error as Exclude<T, 'GAME_ABANDONED'>
 }
 
-function resolveActiveMember(context: SocketContext, socket: GameSocket, user: User) {
+function resolveActiveMember(context: SocketContext, socket: Socket, user: User) {
   const gameSession = context.membershipRegistry.getCurrentGame(user.userId)
   if (!gameSession) return err({ outcome: 'NOT_A_MEMBER' as const })
   return gameSession.requireActiveSeat(user.userId, socket.id)
@@ -47,7 +51,7 @@ function resolveActiveMember(context: SocketContext, socket: GameSocket, user: U
 
 export function handleSubmitProgram(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: SubmitProgram,
   acknowledge: (result: ProgramResult) => void,
 ): void {
@@ -65,7 +69,7 @@ export function handleSubmitProgram(
 
 export function handleUpgradeDone(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: EmptyRequest,
   acknowledge: (result: UpgradeDoneResult) => void,
 ): void {
@@ -83,7 +87,7 @@ export function handleUpgradeDone(
 
 export function handleVote(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: Vote,
   acknowledge: (result: VoteResult) => void,
 ): void {
@@ -102,7 +106,7 @@ export function handleVote(
 
 export function handleLeaveGame(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: EmptyRequest,
   acknowledge: (result: LeaveResult) => void,
 ): void {
@@ -131,7 +135,7 @@ export function handleLeaveGame(
 
 export function handleUpdateRegisters(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: UpdateRegisters,
   acknowledge: (result: UpdateRegistersResult) => void,
 ): void {
@@ -154,7 +158,7 @@ const submitDecisionsSchema = z.strictObject({
 
 export function handleSubmitDecisions(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: SubmitDecisions,
   acknowledge: (result: DecisionResult) => void,
 ): void {
@@ -164,6 +168,42 @@ export function handleSubmitDecisions(
       .map((member) => ({ ...member, choice })),
     run: ({ gameSession, playerId, choice }, ack) => {
       gameSession.submitDecisions(playerId, choice).match((announce) => {
+        ack({ outcome: 'ACCEPTED' })
+        announce()
+      }, (error) => ack({ outcome: excludeAbandoned(error) }))
+    },
+  })
+}
+
+export function handleUseUpgrade(
+  context: SocketContext,
+  socket: Socket,
+  payload: UpgradeRequest,
+  acknowledge: (result: UseUpgradeResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'upgrade.use', schema: upgradeRequestSchema, payload, acknowledge,
+    resolve: (user) => resolveActiveMember(context, socket, user),
+    run: ({ gameSession, playerId }, ack) => {
+      gameSession.useUpgrade(playerId, payload.cardId).match((announce) => {
+        ack({ outcome: 'ACCEPTED' })
+        announce()
+      }, (error) => ack({ outcome: excludeAbandoned(error) }))
+    },
+  })
+}
+
+export function handleBuyUpgrade(
+  context: SocketContext,
+  socket: Socket,
+  payload: UpgradeRequest,
+  acknowledge: (result: BuyUpgradeResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'upgrade.buy', schema: upgradeRequestSchema, payload, acknowledge,
+    resolve: (user) => resolveActiveMember(context, socket, user),
+    run: ({ gameSession, playerId }, ack) => {
+      gameSession.buyUpgrade(playerId, payload.cardId).match((announce) => {
         ack({ outcome: 'ACCEPTED' })
         announce()
       }, (error) => ack({ outcome: excludeAbandoned(error) }))

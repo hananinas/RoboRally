@@ -12,6 +12,7 @@
 
 import type { DamageInstruction, Instruction, ResolvedInstruction } from './instructions.js'
 import type { RobotDesignId } from './lobby.js'
+import type { UpgradeCard, UpgradeShop } from './upgrades.js'
 import type { VoteProposal } from './vote.js'
 
 export type { UpdateRegisters } from './updateRegisters.js'
@@ -83,6 +84,7 @@ export type Tile = Readonly<{
     }>
   | Readonly<{ type: 'REBOOT'; clearanceDirection?: Orientation }>
   | Readonly<{ type: 'GEAR'; rotation: GearRotation }>
+  | Readonly<{ type: 'PUSH_PANEL'; direction: Orientation; activeRegisters: readonly number[] }>
   | Readonly<{ type: 'LASER'; laserOrientation: Orientation; laserStrength: LaserStrength }>
   // energyCube is false once a robot has taken the tile's cube.
   | Readonly<{ type: 'ENERGY'; energyCube: boolean }>
@@ -150,8 +152,7 @@ export type EnvironmentStepResolved = Readonly<{
       energyCollected?: never
     }>
   | Readonly<{ kind: 'LASERS' | 'ROBOT_LASERS'; beams: readonly LaserBeam[]; robots?: never; checkpointProgress?: never; energyCollected?: never }>
-  | Readonly<{
-      kind: 'CONVEYORS'
+  | Readonly<({ kind: 'CONVEYORS' } | { kind: 'PUSH_PANELS'; registerIndex: number; panels: readonly Coordinate[] }) & {
       robots: readonly Pick<Robot, 'robotId' | 'position'>[]
       reboots: readonly RebootEffect[]
       rebootsStaged?: true
@@ -191,6 +192,8 @@ export type PublicGameState = Readonly<{
   paused: boolean
   aborted: boolean
   winner : Winner | null
+  // The upgrade shop while it is open, otherwise null.
+  upgradeShop: UpgradeShop | null
 }>
 
 export type PlayerState = Readonly<{
@@ -198,6 +201,8 @@ export type PlayerState = Readonly<{
   lastCheckpoint: number
   // Energy cubes in the player's reserve.
   energy: number
+  // Installed permanent and held temporary upgrades, at most three of each kind.
+  upgrades: readonly UpgradeCard[]
   username: string
   programSubmitted: boolean
   upgradeDone: boolean
@@ -397,7 +402,7 @@ export type DecisionsChanged = Readonly<{
   decisionGroup?: DecisionGroup
   rebootDecision?: RebootDecision
   completedReboot?: RebootEffect
-  startedAction?: RobotActionResolved | Extract<EnvironmentStepResolved, { kind: 'CONVEYORS' }>
+  startedAction?: RobotActionResolved | Extract<EnvironmentStepResolved, { reboots: unknown }>
 }>
 
 export type SubmitDecisions = Readonly<{

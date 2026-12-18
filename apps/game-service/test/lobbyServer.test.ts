@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import * as InitialGame from '@/domain/game/initialGame'
 import * as gamePresenter from '@/transport/socketio/presenters/gamePresenter'
 import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import type { SocketGateway } from '@/transport/socketio/socketGateway'
 import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
 import { withAddableMaps, type FakeMapCatalog } from './mapCatalogTestHelper.ts'
 import type { SessionStore } from '@/application/auth/sessionStore'
@@ -12,7 +12,7 @@ import { authCookieHeader } from './authTestHelper.ts'
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>
 describe('lobby lifecycle over Socket.IO', () => {
-  let server: GameSocketServer
+  let server: SocketGateway
   let sessionStore: SessionStore
   let url: string
   let clients: Client[]

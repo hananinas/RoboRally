@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 // tests, which leaves no way to read a stylesheet there.
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-const BOARD = '../../../client/src/scenes/active-game/board/'
+const BOARD = '../../../client/src/ui/game/board/'
 
 const palette = Object.fromEntries(
   [...read('../../../../packages/theme/map-palette.css')
@@ -94,13 +94,13 @@ describe('the map icon palette', () => {
 
   // The beam is drawn by the board piece, not by the emitter sprites.
   it('draws a laser beam in the palette colour', () => {
-    const fills = [...read(`${BOARD}../components/LaserBeamPiece.tsx`)
+    const fills = [...read(`${BOARD}LaserBeamPiece.tsx`)
       .matchAll(/fill="([^"]+)"/g)].map(([, value]) => value.toLowerCase())
     expect(fills).toContain(palette['laser'])
   })
 
   it('draws a checkpoint in the colour the board gives the token', () => {
-    const fills = [...read(`${BOARD}../components/CheckpointPiece.tsx`)
+    const fills = [...read(`${BOARD}CheckpointPiece.tsx`)
       .matchAll(/fill:\s*'([^']+)'/g)].map(([, value]) => value.toLowerCase())
     expect(fills).toContain(palette['checkpoint'])
   })

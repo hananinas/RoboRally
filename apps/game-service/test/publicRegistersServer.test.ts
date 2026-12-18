@@ -11,7 +11,7 @@ import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import * as actionScheduler from '@/application/game/actionScheduler'
 import type { Game } from '@/domain/game/Game'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import type { SocketGateway } from '@/transport/socketio/socketGateway'
 import { startTestSocketServer } from './gameServerTestHelper.ts'
 import { EMPTY_MAP_ID, TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 import * as gameSessionModule from '@/application/game/GameSession'
@@ -26,7 +26,7 @@ const partial = [0, null, 2, null, null] as const
 
 // Real Socket.IO connections exercise room routing, serialization and acknowledgement ordering.
 describe('public registers over Socket.IO', () => {
-  let server: GameSocketServer
+  let server: SocketGateway
   let url: string
   let clients: Client[]
   let contexts: MockInstance<typeof gameSessionModule.GameSession>
@@ -405,7 +405,8 @@ describe('public registers over Socket.IO', () => {
       expect(events.filter((event) => event.name !== 'environment.stepResolved').map((event) => event.name)).toEqual([
         ...finalizationEvents[index],
         ...Array.from({ length: 10 }, () => 'robot.actionResolved'),
-        'upgrade.started', 'upgrade.playerDone', 'upgrade.playerDone', 'cards.dealt',
+        'upgrade.started', 'upgrade.shopChanged',
+        'upgrade.playerDone', 'upgrade.shopChanged', 'upgrade.playerDone', 'cards.dealt',
       ])
     }
     const publicPayloads = JSON.stringify([activation.state, actions, executionStates, next.state, otherNext.state])

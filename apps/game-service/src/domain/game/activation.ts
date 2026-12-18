@@ -88,23 +88,29 @@ export type EnergyCollection = Readonly<{
   energy: number
 }>
 
-export type ConveyorChanges = Extract<EnvironmentChanges, { kind: 'CONVEYORS' }>
+type ConveyorMovement = Extract<EnvironmentChanges, { kind: 'CONVEYORS' }>
+type PanelMovement = Extract<EnvironmentChanges, { kind: 'PUSH_PANELS' }>
+export type BoardMovement = ConveyorMovement | PanelMovement
 export type EnergyChanges = Extract<EnvironmentChanges, { kind: 'ENERGY' }>
 export type CheckpointChanges = Extract<EnvironmentChanges, { kind: 'CHECKPOINTS' }>
 export type LaserChanges = Extract<EnvironmentChanges, { kind: 'LASERS' | 'ROBOT_LASERS' }>
 export type AppliedEnvironmentChanges =
-  | Exclude<EnvironmentChanges, ConveyorChanges | EnergyChanges>
-  | Readonly<{ kind: 'CONVEYORS'; robots: readonly EnvironmentRobotState[]; reboots: readonly RebootResult[] }>
+  | Exclude<EnvironmentChanges, BoardMovement | EnergyChanges>
+  | ((Omit<ConveyorMovement, 'robots'> | Omit<PanelMovement, 'robots'>) & Readonly<{
+      robots: readonly EnvironmentRobotState[]
+      reboots: readonly RebootResult[]
+    }>)
   | Readonly<{ kind: 'ENERGY'; energyCollected: readonly EnergyCollection[] }>
 
 export type EnvironmentProgress = { stepIndex: number; rebooted?: Set<RobotId> }
 
 export type EnvironmentStepResult = AppliedEnvironmentChanges & GameProgress
-export type StartedAction = NextActionResult | Extract<EnvironmentStepResult, { kind: 'CONVEYORS' }>
+export type StartedAction = NextActionResult | Extract<EnvironmentStepResult, { reboots: unknown }>
 
 export function isObservable(changes: AppliedEnvironmentChanges): boolean {
   switch (changes.kind) {
     case 'CONVEYORS':
+    case 'PUSH_PANELS':
     case 'GEARS':
       return changes.robots.length > 0
     case 'LASERS':

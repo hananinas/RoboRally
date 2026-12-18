@@ -2,7 +2,7 @@ import { SessionAwareAdapter, type BroadcastOptions } from 'socket.io-adapter'
 import { describe, expect, it, vi } from 'vitest'
 import { createAuthGatedAdapter } from '@/transport/socketio/connection/authGatedAdapter'
 import type { SessionStore } from '@/application/auth/sessionStore'
-import type { GameSocket } from '@/transport/socketio/gameServer'
+import type { Socket } from '@/transport/socketio/socketGateway'
 
 type Nsp = ConstructorParameters<typeof SessionAwareAdapter>[0]
 
@@ -15,7 +15,7 @@ describe('AuthGatedAdapter', () => {
       id: 'expired',
       data: { sessionId: 'gone' },
       disconnect,
-    } as unknown as GameSocket
+    } as unknown as Socket
     const nsp = {
       sockets: new Map([['expired', expiredSocket]]),
       server: { encoder: {}, opts: { connectionStateRecovery: { maxDisconnectionDuration: 0 } } },

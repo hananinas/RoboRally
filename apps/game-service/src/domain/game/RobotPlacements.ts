@@ -14,9 +14,21 @@ import type { RobotId } from '@/domain/game/ids'
 import { manhattanDistance, neighbour, samePosition, type Direction, type Position } from '@/domain/game/spatial'
 import { Integer } from '@/numbers'
 
-// Issue #273: a moving robot may push at most this many robots in a single step.
-// If more robots are lined up behind the pushed ones, the whole step is blocked.
-export const PUSH_LIMIT = 1
+// Plan one atomic step, farthest first. Cards read live placements and panels
+// read the common snapshot taken before any of them move.
+export function pushChain<T>(
+  board: Board, start: Position, direction: Direction, occupantAt: (position: Position) => T | undefined,
+): T[] {
+  const chain: T[] = []
+  let position = start
+  while (true) {
+    const occupant = occupantAt(position)
+    if (occupant === undefined) return chain.reverse()
+    if (board.blocksMovementFrom(position, direction)) return []
+    chain.push(occupant)
+    position = neighbour(position, direction)
+  }
+}
 
 export class RobotPlacements {
   readonly #board: Board
@@ -92,22 +104,8 @@ export class RobotPlacements {
     return nearest
   }
 
-  // One atomic step. Pushes at most PUSH_LIMIT robots; a longer line blocks the step.
-  // Return displaced robots farthest first for entry effects.
   push(robotId: RobotId, direction: Direction): readonly RobotId[] {
-    const chain = [robotId]
-    let position = this.positionOf(robotId)
-    while (true) {
-      if (this.#board.blocksMovementFrom(position, direction)) return []
-      const nextPosition = neighbour(position, direction)
-      const occupant = this.occupantAt(nextPosition)
-      if (occupant === undefined) break
-      if (chain.length > PUSH_LIMIT) return []
-      chain.push(occupant)
-      position = nextPosition
-    }
-
-    chain.reverse()
+    const chain = pushChain(this.#board, this.positionOf(robotId), direction, (at) => this.occupantAt(at))
     for (const id of chain) {
       this.#moveTo(id, neighbour(this.positionOf(id), direction))
     }

@@ -1,6 +1,6 @@
 @import "@robo-rally/theme/tokens.css";
 @import "@robo-rally/theme/map-palette.css";
-@import "./ui-tokens.css";
+@import "./ui/shared/ui-tokens.css";
 
 :root {
   font-family: var(--theme-font);

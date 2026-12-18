@@ -63,7 +63,10 @@ Will update with a more conceptual domain diagram which will be used for present
         -registers: Card?[5] ordered
         +lastCheckpoint: int
         +energy: int
-        +gainEnergy()
+        +upgrades: UpgradeCard[]
+        +gainEnergy(int amount)
+        +buyUpgrade(UpgradeCard card)
+        +removeUpgrade(UpgradeCardId cardId) UpgradeCard
         +updateRegisters(Card?[5] registers)
         +cardInRegister(int index) Card
         +completeCheckpoint(int number) bool
@@ -88,6 +91,22 @@ Will update with a more conceptual domain diagram which will be used for present
             +instruction: Instruction
         }
 
+        class UpgradeCard {
+            +id: UpgradeCardId
+            +upgrade: UpgradeName
+            +kind: PERMANENT_or_TEMPORARY
+            +cost: int
+        }
+
+        class UpgradeShop {
+            -deck: UpgradeCard[] ordered
+            -discard: UpgradeCard[]
+            +cards: UpgradeCard[]
+            +refill(int playerCount)
+            +take(UpgradeCardId cardId) UpgradeCard
+            +discard(UpgradeCard card)
+        }
+
         Game "1" *--> "1" Board
         Game *--> "1..*" Player
         Board "1" *-- "1..*" Tile
@@ -104,6 +123,9 @@ Will update with a more conceptual domain diagram which will be used for present
         Game "1" --> "*" Card : deck
         Player "1" --> "*" Card : hand
         Player "1" --> "5" Card : registers
+        Game "1" *--> "1" UpgradeShop
+        UpgradeShop "1" --> "*" UpgradeCard
+        Player "1" --> "*" UpgradeCard : upgrades
 
 ```
 
@@ -111,7 +133,7 @@ Will update with a more conceptual domain diagram which will be used for present
 
 Game deals cards, accepts programs, and executes five registers. `submitProgram()` validates five distinct card IDs against the player's hand. Each action selects a pending robot using current Board positions and antenna priority. Movement uses `Game.moveRobot()`; turns change Robot's direction.
 
-`Game.moveRobot(robot, direction, steps)` calls `RobotPlacements.push()` one step at a time. After each successful step, it resolves entry effects for every displaced robot, farthest first. Blocked steps, including a step that would push more than one robot, stop movement without an effect and preserve earlier successful steps. Entering a pit or leaving the board immediately reboots that robot through the same resolver. A pushed robot rebooting does not stop the initiating robot's remaining movement; the initiating robot rebooting does. Facing and programmed registers are preserved. Pushing does not mark the displaced robot as activated. Each programmed action reports the acting robot's final position and orientation before pending priority is recalculated.
+`Game.moveRobot(robot, direction, steps)` calls `RobotPlacements.push()` one step at a time. After each successful step, it resolves entry effects for every displaced robot, farthest first. Blocked steps stop movement without an effect and preserve earlier successful steps. Entering a pit or leaving the board immediately reboots that robot through the same resolver. A pushed robot rebooting does not stop the initiating robot's remaining movement; the initiating robot rebooting does. Facing and programmed registers are preserved. Pushing does not mark the displaced robot as activated. Each programmed action reports the acting robot's final position and orientation before pending priority is recalculated.
 
 After all remaining robots act, Game resolves gears together, hands out energy and checks each
 robot's final tile for its next checkpoint. A robot that ends a register on an energy tile
@@ -124,7 +146,7 @@ Otherwise, register five ends the round and Game deals new hands.
 
 Board owns the tile grid, antenna, and RobotId-to-Position map. It resolves one spatial movement step at a time without executing tile effects. The antenna square is impassable. Entering a pit or leaving the board records the robot's new position; Game resolves the reboot before another gameplay step or action.
 
-`RobotPlacements.push()` validates the complete step before changing any positions. A moving robot can push at most `PUSH_LIMIT = 1` robot (issue #273): if another robot is directly behind the pushed robot, the whole step is blocked and nobody moves. A wall on either side of any crossed boundary or the priority antenna also blocks the whole step. Otherwise it moves the pushed robot first, then the moving robot, and returns the displaced robot IDs in that order (farthest first). Board only changes positions; Game handles entry effects after the complete step. Gameplay displacement goes through Game's movement operation.
+`RobotPlacements.push()` validates the complete step before changing any positions. A moving robot pushes every robot lined up in front of it. A wall on either side of any crossed boundary or the priority antenna blocks the whole step, and nobody moves. Otherwise it moves the chain farthest first, then the moving robot, and returns the displaced robot IDs in that order. Board only changes positions; Game handles entry effects after the complete step. Gameplay displacement goes through Game's movement operation.
 
 Placement, relocation, spawning, reboot configuration, and safe-destination search use `Board.allowsPlacement()` to check bounds, tile suitability, and exclusion of the antenna. Robot occupancy is checked separately. Pits remain enterable during movement. Relocation does not trigger entry effects. Reboot tiles are RebootTile instances in the grid; Board lists their positions as `rebootTiles`, top-to-bottom and left-to-right, and requires at least one, including on maps without pits. Each map defines four. A rebooting robot goes to the free reboot tile with the smallest Manhattan distance from where it fell, with ties kept in that order. If every reboot tile is occupied, the search falls back to the nearest free tile to the closest reboot tile, using Manhattan distance, then top-to-bottom and left-to-right tie-breaking; enclosing walls do not exclude a destination.
 
@@ -174,6 +196,19 @@ Has an ID and its direction. Robot does not know its position or which Tile it o
 
 Has an assigned Robot, an unordered hand of cards, five ordered register slots, and an energy reserve that starts at the rulebook's 5. A five-card program is submitted through Game, which writes it to the registers.
 
+A Player holds up to three permanent and three temporary UpgradeCards. Purchased routines use no equipment slots. Spending more energy than the player has is rejected.
+
+# Upgrades
+
+Game opens the UpgradeShop in the upgrade phase and refills it to one offer per player.
+If nobody bought anything last round, the shop replaces all offers. Each player can buy
+one card in priority order or pass by pressing Done. Player checks the purchase and
+deducts the cost before the shop removes the card.
+
+Recharge grants three energy on use. Hover Unit lets a robot cross pits during its own
+move. Firewall prevents reboot SPAM, Memory Stick adds one card to each hand, and
+Double Barrel Laser increases robot laser damage by one.
+
 # Cards
 
 Each Card has an instance ID and an Instruction. The shared instruction catalog defines movement distances and quarter turns, and its keys define the Instruction type. Game interprets these effects through Board and Robot. Cards describe actions rather than executing themselves.
@@ -184,15 +219,14 @@ A Player's hand and Game's deck are unordered Card collections. A Player's regis
 
 ## Special programming cards
 
-Sandbox Routine, Weasel Routine, Speed Routine and Repeat Routine are supported.
-The Power Up programming card (one per deck) gives the acting player one energy; Again after
-Power Up gives one more. Energy Routine and SPAM Folder remain deferred until upgrades and
-damage support are available.
+New decks include one Power Up and no routines. Buying a routine adds it to the
+discard pile. It joins the draw pile at the next reshuffle.
 
 | Card | Resolution |
 | --- | --- |
 | Sandbox Routine | The owner chooses Move 1, Move 2, Move 3, Back Up, Turn Left, Turn Right or U-Turn during activation. |
 | Weasel Routine | The owner chooses Turn Left, Turn Right or U-Turn during activation. |
+| Energy Routine and Power Up | Gain one energy. |
 | Speed Routine | Resolves as the existing Move 3 action. |
 | Repeat Routine and Again | Repeat the previous register's card. If that card is interactive, the owner makes a new choice. |
 
@@ -207,12 +241,7 @@ also contains a repeat card, follow the chain back to the card being repeated. R
 Sandbox Routine or Weasel Routine offers the same options as the original card and waits
 for a fresh choice in the current register. For example, a player who chose Move 1 for
 Sandbox Routine in register 1 can choose Turn Left when Again repeats it in register 2.
-Repeating a card that requires no choice resolves automatically. Damage-card and
-multiple-card upgrade exceptions remain deferred with those features.
-
-Until upgrade acquisition is implemented, newly created lobby games include one copy of
-each supported special card in every player's private deck. This temporary availability
-rule differs from the rulebook's upgrade acquisition rule.
+Repeating a card that requires no choice resolves automatically.
 
 # Direction
 

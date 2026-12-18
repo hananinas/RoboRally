@@ -4,7 +4,7 @@
 
 import { ok, Result } from 'neverthrow'
 import { emptyRequestSchema, type EmptyRequest, type MembershipResult, type User } from '@robo-rally/game-events'
-import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
+import type { Socket, SocketContext } from '@/transport/socketio/socketGateway'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { presentGameState, presentInitialization } from '@/transport/socketio/presenters/gamePresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
@@ -13,7 +13,7 @@ import { withValidatedRequest } from '@/transport/socketio/requests/withValidate
 import { assemblyRoom, gameRoomsFor, lobbyRoom } from '@/transport/socketio/rooms'
 import { logError } from '@/logger'
 
-function resolveLobbyMembership(context: SocketContext, socket: GameSocket, user: User): MembershipResult {
+function resolveLobbyMembership(context: SocketContext, socket: Socket, user: User): MembershipResult {
   const lobbySession = context.membershipRegistry.getCurrentLobby(user.userId)
   if (!lobbySession) throw new Error('Membership references a missing lobby')
   return lobbySession.reattach(user.userId, socket.id).match(() => {
@@ -22,7 +22,7 @@ function resolveLobbyMembership(context: SocketContext, socket: GameSocket, user
   }, (outcome) => ({ outcome }))
 }
 
-function resolveAssemblyMembership(context: SocketContext, socket: GameSocket, user: User): MembershipResult {
+function resolveAssemblyMembership(context: SocketContext, socket: Socket, user: User): MembershipResult {
   const assemblySession = context.membershipRegistry.getCurrentAssembly(user.userId)
   if (!assemblySession) throw new Error('Membership references a missing assembly')
   return assemblySession.attach(user.userId, socket.id).match(() => {
@@ -31,7 +31,7 @@ function resolveAssemblyMembership(context: SocketContext, socket: GameSocket, u
   }, (outcome) => ({ outcome }))
 }
 
-function resolveGameMembership(context: SocketContext, socket: GameSocket, user: User): {
+function resolveGameMembership(context: SocketContext, socket: Socket, user: User): {
   result: MembershipResult
   announceReconnected: () => void
 } {
@@ -62,7 +62,7 @@ function resolveGameMembership(context: SocketContext, socket: GameSocket, user:
 
 export function handleGetMembership(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: EmptyRequest,
   acknowledge: (result: MembershipResult) => void,
 ): void {
@@ -81,7 +81,7 @@ export function handleGetMembership(
   })
 }
 
-export function handleSocketDisconnect(context: SocketContext, socket: GameSocket): void {
+export function handleSocketDisconnect(context: SocketContext, socket: Socket): void {
   const { userId } = socket.data.user
   try {
     const lobbySession = context.membershipRegistry.getCurrentLobby(userId)

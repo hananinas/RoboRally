@@ -27,6 +27,7 @@ export class Board {
   readonly antenna: Antenna
   readonly rebootTiles: readonly Position[]
   readonly startTiles: readonly Position[]
+  readonly hasPushPanels: boolean
   readonly lasers: readonly Laser[]
   readonly energyTiles: readonly Position[]
 
@@ -41,6 +42,7 @@ export class Board {
 
     this.checkpointTotal = tiles.flat()
       .filter((tile) => tile?.checkpointNumber !== undefined).length
+    this.hasPushPanels = tiles.some((row) => row.some((tile) => tile?.kind === 'PUSH_PANEL'))
     this.width = width
     this.height = tiles.length
     for (const row of tiles) for (const tile of row) if (tile) Object.freeze(tile)

@@ -137,7 +137,7 @@ These stories were moved to V3, including the remaining work on partially implem
 
 As a player, I want conveyor belts and robot pushing to affect robot positions consistently, so that I can predict how my robot interacts with the board and other players.
 
-A robot can push one robot at a time. A step is blocked when another robot occupies the square behind the pushed robot. Blue belts move robots up to two squares, then green belts move robots up to one square.
+A robot pushes every robot lined up in front of it; a wall or the priority antenna blocks the whole step. Blue belts move robots up to two squares, then green belts move robots up to one square.
 
 #### V2-03 - Interactive commands
 

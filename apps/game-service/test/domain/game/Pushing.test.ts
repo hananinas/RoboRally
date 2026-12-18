@@ -2,7 +2,6 @@ import { playRobotAction, resolveEnvironment, resolveRobotAction, submitRebootFa
 import { describe, expect, it } from 'vitest'
 import type { Instruction } from '@robo-rally/game-events'
 import { Card, Direction, EmptyTile, PitTile, type Antenna, type Position, type Tile } from '@/domain/game/index'
-import { PUSH_LIMIT } from '@/domain/game/RobotPlacements'
 import { Deck } from '@/domain/game/Deck'
 import { Integer } from '@/numbers'
 import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot, programLeadingWith } from '../../fixtures.ts'
@@ -52,10 +51,6 @@ describe('robot pushing', () => {
     expect(result.pushedRobots).toEqual(expected)
   })
 
-  it('limits a push to a single robot', () => {
-    expect(PUSH_LIMIT).toBe(1)
-  })
-
   it.each([
     { direction: Direction.NORTH, starts: [position(4, 4), position(4, 3)], ends: [position(4, 3), position(4, 2)] },
     { direction: Direction.EAST, starts: [position(1), position(2)], ends: [position(2), position(3)] },
@@ -79,11 +74,11 @@ describe('robot pushing', () => {
   })
 
   it.each([
-    { direction: Direction.NORTH, starts: [position(4, 4), position(4, 3), position(4, 2)] },
-    { direction: Direction.EAST, starts: [position(1), position(2), position(3)] },
-    { direction: Direction.SOUTH, starts: [position(4, 2), position(4, 3), position(4, 4)] },
-    { direction: Direction.WEST, starts: [position(5), position(4), position(3)] },
-  ])('blocks the step $direction when another robot is behind the pushed robot', ({ direction, starts }) => {
+    { direction: Direction.NORTH, starts: [position(4, 4), position(4, 3), position(4, 2)], ends: [position(4, 3), position(4, 2), position(4, 1)] },
+    { direction: Direction.EAST, starts: [position(1), position(2), position(3)], ends: [position(2), position(3), position(4)] },
+    { direction: Direction.SOUTH, starts: [position(4, 2), position(4, 3), position(4, 4)], ends: [position(4, 3), position(4, 4), position(4, 5)] },
+    { direction: Direction.WEST, starts: [position(5), position(4), position(3)], ends: [position(4), position(3), position(2)] },
+  ])('pushes a chain $direction and preserves all facing directions', ({ direction, starts, ends }) => {
     const { robots, players, cards, game } = createGame(starts)
     robots[0].turn([Direction.EAST, Direction.NORTH, Direction.WEST, Direction.SOUTH].indexOf(direction))
     const facing = robots.map((robot) => robot.direction)
@@ -95,8 +90,7 @@ describe('robot pushing', () => {
     let result = playRobotAction(game)
     while (result.action.robotId !== robots[0].id) result = playRobotAction(game)
 
-    expect(result.pushedRobots).toEqual([])
-    expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual(starts)
+    expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual(ends)
     expect(robots.map((robot) => robot.direction)).toEqual(facing)
   })
 
@@ -142,20 +136,6 @@ describe('robot pushing', () => {
     expect(playRobotAction(game).action.robotId).toBe(robots[0].id)
 
     expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual([position(3), position(4)])
-  })
-
-  it('keeps successful steps and stops when the pushed robot reaches another robot', () => {
-    const { robots, players, cards, game } = createGame([position(1), position(2), position(4)])
-    const moveProgram = programLeadingWith(cards, 'MOVE_3')
-    game.submitProgram(players[0].id, moveProgram.map((card) => card.id))._unsafeUnwrap()
-    for (const player of players.slice(1)) game.submitProgram(player.id, cards.slice(0, 5).map((card) => card.id))._unsafeUnwrap()
-
-    const result = playRobotAction(game)
-    expect(result.action.robotId).toBe(robots[0].id)
-
-    // Step 1 pushes robots[1] next to robots[2]; step 2 would push two robots, so it is blocked.
-    expect(robots.map((robot) => game.getRobotPosition(robot.id))).toEqual([position(2), position(3), position(4)])
-    expect(result.pushedRobots).toEqual([{ robotId: robots[1].id, position: position(3), direction: Direction.NORTH }])
   })
 
   it.each([
