@@ -70,6 +70,7 @@ describe('gameRecorder', () => {
           player: stateByPlayerId.get(players[1].id),
         },
       ],
+      upgradeShop: snapshot.upgradeShop,
       energyCubes: snapshot.energyCubes,
     })
   })

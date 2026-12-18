@@ -12,7 +12,7 @@ import { HAND_SIZE } from '@/domain/game/Deck'
 import { DECK_INSTRUCTIONS } from '@/domain/game/deckComposition'
 import { DATABASE_FILE_NAME, openDatabase } from '@/infra/database'
 import { createGameRepository } from '@/infra/GameRepository'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import type { SocketGateway } from '@/transport/socketio/socketGateway'
 import { authCookieHeader } from './authTestHelper.ts'
 import { startTestSocketServer } from './gameServerTestHelper.ts'
 import { TEST_MAP_ID } from './fixtures/boardLayouts.ts'
@@ -24,7 +24,7 @@ const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations', import.meta.url))
 describe('a game played over Socket.IO', () => {
   let dataDir: string
   let database: DatabaseSync
-  let server: GameSocketServer
+  let server: SocketGateway
   let sessionStore: SessionStore
   let url: string
   let clients: Client[]

@@ -38,11 +38,11 @@ test('renders sprite artwork at its configured aspect ratio', async ({ page }) =
         ? { rendered: 59.04, viewBox: 72 }
         : symbol?.startsWith('#antenna')
           ? { rendered: 84, viewBox: 84 }
-          : symbol?.startsWith('#testTank')
+          : symbol?.startsWith('#fixtureRobotLayer')
             ? { rendered: 46.8, viewBox: 57 }
             : robotDesignId && robotDesignId !== 'tank'
               ? { rendered: 46.8, viewBox: 100 }
-              : component?.startsWith('testTank')
+              : component?.startsWith('robotLayer')
                 ? { rendered: 46.8, viewBox: 57 }
                 : undefined
       const valid = (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Direction, EmptyTile, EnergyTile, GearTile, RobotPlacements, type Board, type Tile } from '@/domain/game/index'
+import { UpgradeCard, Direction, EmptyTile, EnergyTile, GearTile, RobotPlacements, type Board, type Tile } from '@/domain/game/index'
 import {
   calculateCheckpoints, calculateEnergy, calculateGears, calculateRobotLasers, captureEnvironmentSnapshot, traceBeam,
 } from '@/domain/game/environment'
@@ -62,8 +62,10 @@ describe('environment calculations', () => {
       placements.place(robot.id, position(x))
       return createTestPlayer({ id: `player-${x}`, robot })
     })
+    players[0].buyUpgrade(new UpgradeCard('laser', 'DOUBLE_BARREL_LASER'))._unsafeUnwrap()
     const snapshot = captureEnvironmentSnapshot(board, placements, players, new Set(['robot-1']))
     const beams = calculateRobotLasers(snapshot, board).beams
+    expect(beams.map(beam => beam.strength)).toEqual(wall === undefined ? [2, 1] : [1])
     expect(beams.map(({ origin, robotId, cells }) => [origin.x, robotId, cells]))
       .toEqual(wall === undefined ? [[0, 'robot-1', 1], [4, 'robot-1', 3]] : [[4, 'robot-1', 3]])
   })

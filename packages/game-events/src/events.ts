@@ -31,6 +31,7 @@ import type {
   UpgradeStarted,
 } from './payloads.js'
 import type { SubmitProgram } from './submitProgram.js'
+import type { BuyUpgradeResult, UpgradeChange, UpgradeRequest, UpgradeShopChanged, UseUpgradeResult } from './upgrades.js'
 import type { Vote, VoteResult, VotesChanged } from './vote.js'
 
 export type ProgramResultAcknowledgement = (result: ProgramResult) => void
@@ -56,6 +57,8 @@ export interface ClientToServerEvents {
   ) => void
   'upgrade.done': (payload: EmptyRequest, acknowledge: (result: UpgradeDoneResult) => void) => void
   'game.submitDecisions': (payload: SubmitDecisions, acknowledge: (result: DecisionResult) => void) => void
+  'upgrade.use': (payload: UpgradeRequest, acknowledge: (result: UseUpgradeResult) => void) => void
+  'upgrade.buy': (payload: UpgradeRequest, acknowledge: (result: BuyUpgradeResult) => void) => void
 }
 
 export interface ServerToClientEvents {
@@ -80,4 +83,7 @@ export interface ServerToClientEvents {
   'game.adjourned': (payload: GameAdjourned) => void
   'game.won': (payload: GameWon) => void
   'game.decisionsChanged': (payload: DecisionsChanged) => void
+  'upgrade.used': (payload: UpgradeChange) => void
+  'upgrade.shopChanged': (payload: UpgradeShopChanged) => void
+  'upgrade.bought': (payload: UpgradeChange) => void
 }

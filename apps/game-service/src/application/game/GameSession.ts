@@ -6,6 +6,7 @@ import type { Publish } from '@/application/events'
 import {
   GAME_PHASES, mergeProgress, NO_PROGRESS,
   type CardId, type CompletedProgram, type Game, type GameId, type GameProgress, type PhaseError, type Player, type PlayerId,
+  type UpgradeCardId, type BuyUpgradeError, type UseUpgradeError,
   type SubmitProgramError, type UpdateRegistersError, type UpgradeDoneError,
 } from '@/domain/game/index'
 import type { GameRepository } from '@/infra/GameRepository'
@@ -58,28 +59,35 @@ export class GameSession {
       onWinnerDeclared: (playerId) => this.announceWinner(playerId),
       onRoundConcluded: () => this.recorder.saveState(),
       onAborted: () => this.abort(),
-      onProgrammingStarted: () => this.programmingTimer.reset(),
+      resetPhaseTimer: () => this.programmingTimer.reset(),
       onStop: () => this.programmingTimer.stop(),
     })
     this.programmingTimer = createProgrammingTimer({
-      onExpire: () => this.onProgrammingExpired(),
+      onExpire: () => this.onPhaseExpired(),
       onChange: (timer) => this.onProgrammingTimerChanged(timer),
     })
   }
 
-  private onProgrammingExpired(): void {
+  private onPhaseExpired(): void {
     if (this.game.aborted || this.game.winner !== undefined || this.seats.size === 0) {
       this.programmingTimer.stop()
       return
     }
     try {
+      if (this.game.lastActivePhase === GAME_PHASES.UPGRADE) {
+        const waiting = this.game.players.filter(player => !this.game.hasMarkedUpgradeDone(player.id))
+        const progress = this.game.completeUpgrades()
+        for (const player of waiting) this.publish({ kind: 'upgradeDone', gameId: this.gameId, playerId: player.id })
+        this.actionScheduler.announceProgress(progress)
+        return
+      }
       const completed = this.game.completePrograms()
       if (completed.isErr()) throw new Error(`Cannot complete programs: ${completed.error}`)
       for (const program of completed.value) {
         this.announceProgramFinalized(program, 'TIMEOUT')
       }
     } catch (error) {
-      logError('Failed to complete programs at the deadline', error, { gameId: this.game.id, source: 'programmingTimer' })
+      logError('Failed to complete phase at the deadline', error, { gameId: this.game.id, source: 'programmingTimer' })
       this.abort()
     }
   }
@@ -261,7 +269,7 @@ export class GameSession {
     return this.seats.requireActiveSeat(userId, connectionId)
   }
 
-  private expireProgrammingIfDue(): Result<void, 'WRONG_PHASE'> {
+  private expirePhaseIfDue(): Result<void, 'WRONG_PHASE'> {
     if (this.game.requireActive().isErr()) return ok(undefined)
 
     const expired = this.programmingTimer.expireIfDue()
@@ -276,7 +284,7 @@ export class GameSession {
   }
 
   submitProgram(playerId: PlayerId, cardIds: readonly CardId[]): Result<() => void, SubmitProgramError> {
-    return this.expireProgrammingIfDue()
+    return this.expirePhaseIfDue()
       .andThen(() => this.game.submitProgram(playerId, cardIds))
       .map((program) => () => {
         this.announceProgramFinalized(program, 'SUBMITTED')
@@ -289,15 +297,33 @@ export class GameSession {
       .map((completed) => () => this.actionScheduler.scheduleNextAction(completed))
   }
 
-  markUpgradeDone(playerId: PlayerId): Result<() => void, UpgradeDoneError> {
-    return this.game.markUpgradeDone(playerId).map((progress) => () => {
-      this.publish({ kind: 'upgradeDone', gameId: this.gameId, playerId })
-      this.actionScheduler.announceProgress(progress)
+  buyUpgrade(playerId: PlayerId, cardId: UpgradeCardId): Result<() => void, BuyUpgradeError> {
+    return this.expirePhaseIfDue()
+      .andThen(() => this.game.buyUpgrade(playerId, cardId))
+      .map((bought) => () => {
+        this.publish({ kind: 'upgradeBought', gameId: this.gameId, bought })
+        this.actionScheduler.announceShop()
+      })
+  }
+
+  useUpgrade(playerId: PlayerId, cardId: UpgradeCardId): Result<() => void, UseUpgradeError> {
+    return this.game.useUpgrade(playerId, cardId).map((used) => () => {
+      this.publish({ kind: 'upgradeUsed', gameId: this.gameId, used })
     })
   }
 
+  markUpgradeDone(playerId: PlayerId): Result<() => void, UpgradeDoneError> {
+    return this.expirePhaseIfDue()
+      .andThen(() => this.game.markUpgradeDone(playerId))
+      .map((progress) => () => {
+        this.publish({ kind: 'upgradeDone', gameId: this.gameId, playerId })
+        if (!progress.programmingStarted) this.programmingTimer.start()
+        this.actionScheduler.announceProgress(progress)
+      })
+  }
+
   updateRegisters(playerId: PlayerId, cardIds: readonly (CardId | null)[]): Result<() => void, UpdateRegistersError> {
-    return this.expireProgrammingIfDue()
+    return this.expirePhaseIfDue()
       .andThen(() => this.game.updateRegisters(playerId, cardIds))
       .map(() => () => {
         this.publish({

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
 import { expect, test } from './real-game-fixture.ts'
-import { browse, createLobby, gameStatus, reconnect, robotIds } from './browserClient.ts'
+import { browse, createLobby, gameStatus, shopDone, reconnect, robotIds } from './browserClient.ts'
 
 async function program(page: Page, cards: readonly string[]) {
   const hand = page.getByRole('region', { name: 'Programming hand' })
@@ -42,28 +42,26 @@ test('keeps three clients synchronized through pushing and a fresh snapshot', as
     await expect.poll(() => robotIds(page)).toHaveLength(3)
     const ids = await robotIds(page)
 
-    const initialTiles = ['6,13', '5,13', '3,13']
+    const initialTiles = ['6,13', '5,13', '4,13']
     for (const client of pages) {
       for (const [index, id] of ids.entries()) {
         await expect(client.locator(`[data-robot-id="${id}"]`).first()).toHaveAttribute('data-board-tile', initialTiles[index])
       }
     }
 
-    // The pusher turns to face west and plays Move 2. Step 1 pushes the robot at
-    // x=5 onto x=4; step 2 is blocked because the robot at x=3 is behind it and
-    // only one robot can be pushed at a time. The other two submit only turns,
-    // so their own cards never move them.
+    // The pusher turns to face west and moves, pushing the other two. Those
+    // two submit only turns, so their own cards never move them.
     await program(pages[0], ['Turn Left', 'Move 2', 'Turn Right', 'Turn Right', 'Turn Right'])
     for (const client of pages.slice(1)) {
       await program(client, ['Turn Right', 'Turn Right', 'Turn Right', 'Turn Right', 'Turn Left'])
     }
 
     await Promise.all(pages.map((client) =>
-      expect(gameStatus(client)).toHaveText('Press Done to continue', { timeout: 10_000 })))
+      expect(shopDone(client)).toBeEnabled({ timeout: 10_000 })))
     for (const client of pages) await client.getByRole('button', { name: 'Done', exact: true }).click()
     await Promise.all(pages.map((client) => expect(gameStatus(client)).toHaveText('Programming')))
 
-    const finalTiles = ['5,13', '4,13', '3,13']
+    const finalTiles = ['4,13', '3,13', '2,13']
     for (const [index, id] of ids.entries()) expect(await tileOf(page, id)).toBe(finalTiles[index])
     for (const client of pages.slice(1)) {
       for (const id of ids) {

@@ -1,3 +1,4 @@
+import { UpgradeShop } from '@/domain/game/UpgradeShop'
 import { randomUUID } from 'node:crypto'
 import { resolveRobotAction } from './activationTestHelper.js'
 import { submitProgramSchema, type Instruction, type VoteProposal, type VotesChanged } from '@robo-rally/game-events'
@@ -7,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { DECK_INSTRUCTIONS, Game, createBoard, type BoardLayout } from '@/domain/game/index'
 import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID, TEST_MAP_LAYOUT } from './fixtures/boardLayouts.ts'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import type { SocketGateway } from '@/transport/socketio/socketGateway'
 import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
 import * as gameSessionModule from '@/application/game/GameSession'
@@ -20,7 +21,7 @@ type Client = Socket<ServerToClientEvents, ClientToServerEvents>
 const buildGame = Game.fromSnapshot.bind(Game)
 
 describe('started game membership over Socket.IO', () => {
-  let server: GameSocketServer
+  let server: SocketGateway
   let sessionStore: SessionStore
   let url: string
   let clients: Client[]
@@ -82,11 +83,13 @@ describe('started game membership over Socket.IO', () => {
             position: { x, y },
             orientation: 'NORTH' as const,
             lastCheckpoint: 0,
+            upgrades: [],
             energy: 5,
             hand: hand.map((card) => ({ id: card.id, instruction: card.instruction })),
             deck: deck.snapshot,
           }
         }),
+        upgradeShop: UpgradeShop.withFullDeck().snapshot,
         energyCubes: [],
       },
     }))
@@ -957,7 +960,7 @@ describe('started game membership over Socket.IO', () => {
       expect(events).toEqual([
         'program.finalized', 'game.registersChanged', 'program.submitted',
         'cards.damageChanged', 'game.decisionsChanged', 'game.decisionsChanged',
-        'robot.actionResolved', 'upgrade.started', 'upgrade.playerDone', 'cards.dealt', 'cards.damageChanged',
+        'robot.actionResolved', 'upgrade.started', 'upgrade.shopChanged', 'upgrade.playerDone', 'cards.dealt', 'cards.damageChanged',
       ])
       const snapshot = await getSnapshot(client)
       expect(snapshot.outcome).toBe('JOINED')

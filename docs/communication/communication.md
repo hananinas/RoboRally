@@ -32,6 +32,8 @@ A **player** is one participant in a game as the rules see it, identified by `pl
 
 A **seat** binds a user to a player. It is what survives a lost connection, and it ends only when that user leaves the game or is removed from it. A user holds at most one seat per game, and may hold seats in several unfinished games at once.
 
+An **assembly** is the waiting room of a reopened saved game, the counterpart of a lobby for a game that already has seats. Its seat-holders gather there, each shown with a `presence` (`CONNECTED`, `RECONNECTING` or `ABSENT`), until the user who reopened the game starts it again. It closes when no seat is `CONNECTED` or `RECONNECTING`. See [Assembling](#assembling).
+
 A **robot** is a player's piece on the board, identified by `robotId`. The design it is drawn as is a `robotDesignId`, chosen from the catalogue.
 
 ## Two channels
@@ -263,7 +265,7 @@ The board's start tiles decide where robots begin. Robots are placed in roster o
 
 ### Programming
 
-Each player holds a private deck and is dealt a hand of nine cards from it. Five go into the player's five registers, in order; the rest are discarded when the program is submitted.
+Each player draws nine cards from a private deck, or ten with Memory Stick. The player assigns five cards to the registers in order and discards the rest when submitting the program.
 
 The first hand arrives in `game.started` as `initialization.hand`. Later rounds deal through `cards.dealt` — see [Dealing the next hand](#dealing-the-next-hand).
 
@@ -305,15 +307,15 @@ Source: [figures/programming.mmd](figures/programming.mmd)
 
 ### Programming timer
 
-The first accepted `program.submit` starts a shared 30-second countdown; later submissions do not restart it. Whenever the timer changes, the [public room](#the-public-game-room) receives:
+The first accepted `program.submit` starts a shared 30-second countdown. The upgrade phase reuses this timer, starting on the first accepted `upgrade.done`. Later submissions and purchases do not restart it. Whenever the timer changes, the [public room](#the-public-game-room) receives:
 
 `program.timerChanged {gameId, serverTime, timer}`
 
 | `timer` | Meaning |
 |---|---|
-| `{status: IDLE}` | nobody has submitted yet |
-| `{status: RUNNING, deadline}` | programming is open until `deadline` |
-| `{status: CLOSED}` | programming has ended |
+| `{status: IDLE}` | nobody has finished the current phase yet |
+| `{status: RUNNING, deadline}` | the current phase is open until `deadline` |
+| `{status: CLOSED}` | the deadline has passed or programming has ended |
 
 `serverTime` and `deadline` are Unix timestamps in milliseconds, and the public game state carries the same timer state as `programmingTimer`.
 
@@ -387,15 +389,12 @@ Source: [figures/board-effects.mmd](figures/board-effects.mmd)
 
 #### Energy
 
-Some tiles are energy tiles (`Tile.type` `ENERGY`). Each starts the game with one energy cube, shown by `energyCube: true`. Every player starts with the 5 energy the rulebook gives them. `PlayerState.energy` holds a player's current energy, so reconnecting players see it too.
+Some tiles are energy tiles (`Tile.type` `ENERGY`). Each starts the game with one energy cube, shown by `energyCube: true`. 
 
-The `ENERGY` step lists every robot that took a cube that register (2016 Game Guide, pages 8 and 13):
+The `ENERGY` step lists every robot that took a cube that register,
 
 - A robot that ends a register on an energy tile that still holds its cube takes it (`source: TILE`). The tile stays empty for the rest of the game.
-- A robot that ends the fifth register on an empty energy tile takes a cube from the energy bank (`source: BANK`). The bank never runs out.
-- A robot takes at most one cube per register.
 
-Each entry carries the player's new `energy` total. A Power Up card gives the acting player one energy; `robot.actionResolved` then carries the new total in `energy`. Nothing spends energy yet; upgrades will.
 
 ### Upgrade phase
 
@@ -415,9 +414,55 @@ The player comes from the authenticated connection. A successful request is ackn
 
 to the [public game room](#the-public-game-room). `PlayerState.upgradeDone` carries the same flag in snapshots, so a reconnecting client sees who is already done. A repeated request is answered with `ALREADY_DONE`, and a request outside the upgrade phase with `WRONG_PHASE`.
 
-The client shows the upgrade screen with a Done button once the queued actions from the round have finished playing.
+#### Upgrade shop
 
-A player who leaves or is removed during the upgrade phase counts as done, so the phase never waits for a player who is no longer in the game.
+Each player can buy one item in priority order before pressing Done. The shop groups offers by type.
+
+| Robot upgrade | Energy | Effect |
+| --- | ---: | --- |
+| Hover Unit | 1 | Cross pits during a programmed move. Stopping on a pit still reboots the robot. |
+| Recharge | 0 | Use once to gain 3 energy. |
+| Firewall | 3 | Take no SPAM damage on reboot. |
+| Memory Stick | 3 | Draw one extra programming card each round. |
+| Double Barrel Laser | 2 | Deal one extra SPAM with each robot laser hit. |
+
+New decks start without routines. Buying a `ROUTINE` puts a programming card in the player's discard pile. It stays in the deck and is listed in `PlayerState.upgrades` without using an equipment slot. Sandbox costs 4 energy, Weasel costs 2, and Speed, Repeat and Energy cost 3 each. Energy Routine resolves as Power Up.
+
+**Refilling the shop.** The shop opens with the phase and is refilled to one card per player. If the shop is already full, nobody bought last round, so its cards are discarded and a fresh set is dealt. The upgrade deck holds several copies of each card. Discarded and used cards go to an upgrade discard pile, which is shuffled back into the deck when it runs out, so the shop never stays empty. The shop closes again when the phase ends.
+
+**Buying in priority order.** Players take turns by priority, using the same antenna rule as activation (p. 4). Alongside `upgrade.started`, and after every turn, the service broadcasts
+
+`upgrade.shopChanged {gameId, shop: {cards, buyerId}}`
+
+to the [public game room](#the-public-game-room). `buyerId` names the player whose turn it is, and is `null` once every player has taken their turn. On their turn a player buys one card:
+
+`upgrade.buy {cardId}`
+
+A successful purchase pays the card's `cost` from the player's energy, acknowledges `ACCEPTED`, and broadcasts
+
+`upgrade.bought {gameId, playerId, card, energy}`
+
+A purchase is rejected with `NOT_YOUR_TURN`, `CARD_NOT_IN_SHOP` or `NOT_ENOUGH_ENERGY`. It is also rejected with `UPGRADE_SLOTS_FULL` when the player already holds three permanent or three temporary upgrades of the requested kind. This is a house rule: the rulebook lets the player discard one to make room. Finally, it is rejected with `ALREADY_OWNED` for a permanent upgrade the player already has, and with `WRONG_PHASE` outside the upgrade phase, when the shop is closed.
+
+When the 30 seconds expire, all remaining players pass automatically and keep their purchases. As in programming, a pause does not stop the countdown. New hands are dealt once the game resumes.
+
+Passing is pressing Done: `upgrade.done` ends the player's turn in the shop as well, so the next player can buy without waiting for someone who has finished. Buying does not finish the phase; a player who bought still presses Done.
+
+**Using a temporary upgrade.** During the programming or activation phase a player uses a temporary upgrade with
+
+`upgrade.use {cardId}`
+
+The effect resolves at once, the card is discarded, and the service broadcasts
+
+`upgrade.used {gameId, playerId, card, energy}`
+
+A robot that rebooted this round may not use upgrades (p. 15), so the request is rejected with `ROBOT_REBOOTED`.
+
+`PlayerState.upgrades` lists each player's upgrades and `PublicGameState.upgradeShop` holds the open shop, so reconnecting players see both.
+
+The client shows the upgrade screen with the shop and a Done button once the queued actions from the round have finished playing.
+
+A player who leaves or is removed during the upgrade phase counts as done and leaves the buying order, so neither the phase nor the shop waits for a player who is no longer in the game.
 
 ### Dealing the next hand
 
@@ -527,6 +572,8 @@ Source: [figures/reconnect-recovery-failure.mmd](figures/reconnect-recovery-fail
 If every member loses their connection and no one returns within five minutes, the service drops the game from memory.
 
 The service saves a game whenever a round's programming phase opens, once that round's hands have been dealt. Nothing in between is saved.
+
+The save includes each player's upgrades, the face-up shop cards, the draw and discard piles, and whether the next refill should replace unsold cards. A game saved before upgrades were introduced resumes with a fresh upgrade deck and no owned upgrades.
 
 ### Finding a game
 

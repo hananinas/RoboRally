@@ -1,3 +1,4 @@
+import { UpgradeShop } from '@/domain/game/UpgradeShop'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { StoredGame } from '@/infra/GameRepository'
 import type { CatalogMap } from '@/infra/MapCatalog'
@@ -17,6 +18,7 @@ function storedSeat(userId: string, lastCheckpoint: number) {
       position: { x: 1, y: 2 },
       orientation: 'NORTH' as const,
       lastCheckpoint,
+      upgrades: [],
       energy: 5,
       hand: [],
       deck: { drawPile: [], discardPile: [] },
@@ -30,6 +32,7 @@ const STORED_GAME: StoredGame = {
   mapId: EMPTY_MAP_ID,
   completedRounds: 4,
   seats: [storedSeat('user-red', 2), storedSeat('user-blue', 1)],
+  upgradeShop: UpgradeShop.withFullDeck().snapshot,
   energyCubes: [],
 }
 

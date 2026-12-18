@@ -215,7 +215,7 @@ Within each register, the eligible robot closest to the antenna by Manhattan dis
 
 ### Special programming cards
 
-Sandbox Routine lets the player choose a move or turn. Weasel Routine offers turns only. Speed Routine moves three spaces. Repeat Routine and Again repeat a previous instruction and prompt for a fresh choice if needed. Repeat Routine has no effect in register 1. Power Up grants one energy.
+Sandbox Routine lets the player choose a move or turn. Weasel Routine offers turns only. Speed Routine moves three spaces. Repeat Routine and Again repeat a previous instruction and prompt for a fresh choice if needed. Repeat Routine has no effect in register 1. Energy Routine and Power Up each grant one energy. Starting decks contain one Power Up and no routines.
 
 ### Board effects and victory
 
@@ -229,4 +229,8 @@ Laser hits add damage cards to the player’s discard pile. Entering a pit, leav
 
 ### Upgrade phase
 
-Each game has its own upgrade shop. In priority order, each player may spend energy to buy one card or pass. Each player may hold up to three permanent and three temporary upgrades. Routines do not count towards either limit. Permanent upgrades stay installed, and temporary upgrades are discarded after use. Buying a routine adds the corresponding programming card to the player's discard pile.
+Each game has its own upgrade shop. At the start of the upgrade phase, the shop refills to one offer per player if enough cards are available. If nobody bought an upgrade in the previous round, all unsold offers are replaced. In priority order, each player may spend energy to buy one card or pass. Each player may hold up to three permanent and three temporary upgrades. Duplicate permanent upgrades are prohibited. Routines do not count towards either limit.
+
+Permanent upgrades stay installed, and temporary upgrades are discarded after use. Buying a routine adds the corresponding programming card to the player's discard pile.
+
+Recharge grants three energy when used. Hover Unit lets a robot cross pits during its own programmed movement. Firewall prevents reboot SPAM, Memory Stick adds one card to each hand, and Double Barrel Laser increases robot laser damage by one.
