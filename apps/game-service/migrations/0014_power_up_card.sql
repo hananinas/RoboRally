@@ -1,3 +1,5 @@
+-- Author: Abid - s252729
+
 -- migrate:up transaction:false
 -- The Power Up programming card (#198) is in every deck, so stored cards may hold it.
 PRAGMA foreign_keys = off;

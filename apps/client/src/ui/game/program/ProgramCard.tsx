@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Abid - s252729
+ * Nathan Dane - s244832
+ */
+
 import type { ComponentProps } from 'react'
 import type { Card, Instruction } from '@robo-rally/game-events'
 import { cardPresentation } from './cardInstructions.ts'

@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Malte Janssen - s254294
+ * Abid - s252729
+ */
+
 import type { DatabaseSync } from 'node:sqlite'
 import { err, ok, type Result } from 'neverthrow'
 import type {

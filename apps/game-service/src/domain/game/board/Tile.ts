@@ -1,3 +1,12 @@
+/*
+ * Authors: 
+ * Nathan Dane - s244832
+ * Bence Gattyan - s204773
+ * Eirik Sigurstein - s242338
+ * Abid - s252729
+ */
+
+
 import type { GearRotation, LaserStrength } from '@robo-rally/game-events'
 import { Direction } from '@/domain/game/spatial'
 

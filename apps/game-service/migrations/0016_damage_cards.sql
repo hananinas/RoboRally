@@ -1,3 +1,5 @@
+-- Author: Nathan Dane - s244832
+
 -- migrate:up transaction:false
 -- Saved games may contain damage cards in any card pile.
 PRAGMA foreign_keys = off;

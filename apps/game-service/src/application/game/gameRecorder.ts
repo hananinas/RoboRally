@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { Game, PlayerId } from '@/domain/game/index'
 import type { GameRepository, StoredGame } from '@/infra/GameRepository'
 import type { Seat } from '@/application/game/GameSession'

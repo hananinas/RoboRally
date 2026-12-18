@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import { err, ok, type Result } from 'neverthrow'
 import { createBoard, type Board } from '@/domain/game/index'
 import type { MapIndexEntry, MapRepository } from '@/infra/MapRepository'

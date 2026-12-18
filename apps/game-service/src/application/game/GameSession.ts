@@ -1,3 +1,9 @@
+/*
+ * Author: Malte Janssen - s254294
+ * Timer implementation + Voting: Eirik Sigurstein - s242338
+ */
+
+
 import type {
   ProgramFinalized, RobotDesignId, SubmitDecisions, User, VoteAction, VotesChanged, Winner,
 } from '@robo-rally/game-events'

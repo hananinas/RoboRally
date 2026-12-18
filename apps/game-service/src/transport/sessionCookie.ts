@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import { parseCookie } from 'cookie'
 import { SESSION_COOKIE_NAME, type Session, type SessionStore } from '@/application/auth/sessionStore'
 

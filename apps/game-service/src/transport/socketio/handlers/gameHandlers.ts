@@ -1,3 +1,13 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Abid - s252729
+ * Nathan Dane - s244832
+ * Malte Janssen - s254294
+ * Hanan Choudhary Hadayat- s253866
+ * Eirik Sigurstein - s242338
+ */
+
 import {
   emptyRequestSchema,
   submitProgramSchema,

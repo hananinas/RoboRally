@@ -1,3 +1,7 @@
+/*
+ * Author: Eirik Sigurstein - s242338
+ */
+
 import { ok } from 'neverthrow'
 import { emptyRequestSchema, type ClockResult, type EmptyRequest } from '@robo-rally/game-events'
 import type { Socket } from '@/transport/socketio/socketGateway'

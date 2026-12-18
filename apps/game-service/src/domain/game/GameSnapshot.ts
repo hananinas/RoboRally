@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { DamageInstruction, Instruction, Orientation } from '@robo-rally/game-events'
 import type { Card } from '@/domain/game/Card'
 import type { CardId, PlayerId, UpgradeCardId } from '@/domain/game/ids'

@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import { err, ok, type Result } from 'neverthrow'
 import type { SeatPresence, User } from '@robo-rally/game-events'
 import type { GameId } from '@/domain/game/index'

@@ -1,3 +1,4 @@
+Author: Eirik Sigurstein - s242338
 
 # User stories
 > “As a \[role\], I want \[goal\] so that \[reason\].”

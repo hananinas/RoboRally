@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { ZodType } from 'zod'
 import type { Result } from 'neverthrow'
 import type { User } from '@robo-rally/game-events'

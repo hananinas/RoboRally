@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { RobotDesign } from '@robo-rally/game-events'
 import type { DatabaseSync } from 'node:sqlite'
 

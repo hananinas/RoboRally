@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import { randomUUID } from 'node:crypto'
 import type { OidcClient } from '@/infra/oidcClient'
 

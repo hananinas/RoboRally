@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Hanan Choudhary Hadayat- s253866
+ * Nathan Dane - s244832
+ */
+
 import { useCallback, useEffect, useState } from 'react'
 import type { Socket } from 'socket.io-client'
 import { createSocket, type GameSocket } from '../transport/socket.ts'

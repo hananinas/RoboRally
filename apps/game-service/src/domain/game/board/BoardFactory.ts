@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Malte Janssen - s254294
+ * Nathan Dane - s244832
+ */
 import { Board } from '@/domain/game/board/Board'
 import type { BoardLayout, Rectangle } from '@/domain/game/board/BoardLayout'
 import type { Direction } from '@/domain/game/spatial'

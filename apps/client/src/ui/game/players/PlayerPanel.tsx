@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Charlie Goddard - s245415
+ */
+
 import { useId, useState } from 'react'
 import type { DamageCounts, UpgradeCard } from '@robo-rally/game-events'
 import CheckpointProgress from './CheckpointProgress.tsx'

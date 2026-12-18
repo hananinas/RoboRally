@@ -1,3 +1,7 @@
+/*
+ * Author: Abid - s252729
+ */
+
 import { purchaseError, type PlayerId, type UpgradeCard, type UpgradeShop } from '@robo-rally/game-events'
 import { useState } from 'react'
 import UpgradeIcon from './UpgradeIcon.tsx'

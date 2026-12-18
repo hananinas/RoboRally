@@ -1,3 +1,10 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Pratha - s261483
+ * Hanan Choudhary Hadayat- s253866
+ */
+
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { API_ROOT } from './transport/http.ts'

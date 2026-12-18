@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 export function withAcknowledgeOnce<R>(
   acknowledge: ((result: R) => void) | undefined,
   run: (ack: (result: R) => void) => void,

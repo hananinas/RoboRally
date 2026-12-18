@@ -1,3 +1,10 @@
+/*
+ * Authors: 
+ * Nathan Dane - s244832
+ * Bence Gattyan - s204773
+ * Malte Janssen - s254294
+ */
+
 import type { Orientation } from '@robo-rally/game-events'
 import { Integer } from '@/numbers'
 

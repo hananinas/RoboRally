@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Bence Gattyan - s204773
+ */
+
 import type { LaserBeam, Orientation } from '@robo-rally/game-events'
 import { LASER_BEAM } from './boardConfig.ts'
 import type { RippleSource } from './boardMath.ts'

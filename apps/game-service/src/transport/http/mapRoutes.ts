@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { MapSummary } from '@robo-rally/game-events'
 import express, { type Router } from 'express'
 import type { CatalogMap, MapCatalog } from '@/infra/MapCatalog'

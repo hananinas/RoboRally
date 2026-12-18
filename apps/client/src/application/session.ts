@@ -1,3 +1,7 @@
+/*
+ * Author: Bence Gattyan - s204773
+ */
+
 import type { GameInitialization } from '@robo-rally/game-events'
 import {
   createClientGameState, gameStateReducer, isLocalGameEvent,

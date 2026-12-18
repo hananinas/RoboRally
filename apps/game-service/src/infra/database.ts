@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 

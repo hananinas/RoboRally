@@ -1,3 +1,7 @@
+/*
+ * Author: Abid - s252729
+ */
+
 import { useState } from 'react'
 import { MAX_UPGRADES_PER_KIND, type UpgradeCard, type UpgradeName } from '@robo-rally/game-events'
 import { cardPresentation } from '../program/cardInstructions.ts'
