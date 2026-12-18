@@ -1425,8 +1425,9 @@ components:
     ProgramTimerChanged:
       name: program.timerChanged
       description: >-
-        Broadcasts the current programming timer state to game members. Also
-        sent privately when a player reconnects.
+        Broadcasts the shared 30-second timer for programming and upgrades. The first
+        program submission or upgrade.done starts it for that phase. Reconnecting
+        players receive the current state privately.
       payload:
         type: object
         additionalProperties: false
@@ -2541,7 +2542,7 @@ components:
 
     ProgrammingTimer:
       description: >-
-        Current programming timer state. RUNNING includes the server deadline.
+        Current programming or upgrade timer state. RUNNING includes the server deadline.
       oneOf:
         - type: object
           additionalProperties: false
@@ -2561,7 +2562,7 @@ components:
               type: integer
               minimum: 0
               maximum: 9007199254740991
-              description: Server Unix timestamp in milliseconds when programming closes.
+              description: Server Unix timestamp in milliseconds when the current phase closes.
 
     RegisterCardIds:
       type: array

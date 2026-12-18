@@ -41,7 +41,7 @@ describe('activation scheduler', () => {
     onRoundConcluded = vi.fn()
     onAborted = vi.fn()
     scheduler = createActionScheduler({ publish: (event) => published.push(event), game, onWinnerDeclared: vi.fn(),
-      onRoundConcluded, onAborted, onProgrammingStarted: vi.fn(), onStop: vi.fn() })
+      onRoundConcluded, onAborted, resetPhaseTimer: vi.fn(), onStop: vi.fn() })
     const events = () => published
     const environmentChanges = () => published.flatMap((event) => event.kind === 'environmentResolved' ? [event.changes] : [])
     return { game, board, player, events, environmentChanges }

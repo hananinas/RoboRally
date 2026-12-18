@@ -2,6 +2,7 @@ import { purchaseError, type PlayerId, type UpgradeCard, type UpgradeShop } from
 import { useState } from 'react'
 import UpgradeIcon from './UpgradeIcon.tsx'
 import './UpgradeShopPanel.css'
+import ProgrammingCountdown from '../program/ProgrammingCountdown.tsx'
 import EnergyCount from '../players/EnergyCount.tsx'
 import { upgradePresentation } from './UpgradeList.tsx'
 
@@ -16,6 +17,7 @@ export function purchaseBlocker(card: UpgradeCard, energy: number, owned: readon
 
 type Props = {
   shop: UpgradeShop | null
+  localDeadline?: number | null
   status: string
   error: string | null
   onDone: () => void
@@ -33,7 +35,7 @@ const acquired = { PERMANENT: 'Installed', TEMPORARY: 'Ready to use', ROUTINE: '
 const pageSize = 5
 
 export default function UpgradeShopPanel({
-  shop, playerId, energy, owned, buyerName, disabled, status, error, onBuy, onDone,
+  shop, localDeadline, playerId, energy, owned, buyerName, disabled, status, error, onBuy, onDone,
 }: Props) {
   const cards = shop?.cards ?? []
   const groups = [cards.filter(c => c.kind !== 'ROUTINE'), cards.filter(c => c.kind === 'ROUTINE')]
@@ -56,7 +58,11 @@ export default function UpgradeShopPanel({
   return (
     <section className="interaction-console hud-panel-surface upgrade-shop" aria-label="Upgrade shop">
       <div className="interaction-console__controls">
-        <div className="balance"><EnergyCount energy={energy} /><span>Energy</span></div>
+        <div className="balance">
+          <EnergyCount energy={energy} />
+          {localDeadline == null ? <span>Energy</span> :
+            <ProgrammingCountdown localDeadline={localDeadline} label="Upgrade time remaining" />}
+        </div>
         <h2 className="register-panel__heading">Upgrade shop
           <small role="status">{disabled || !shop ? status : prompt}</small>
         </h2>

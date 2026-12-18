@@ -242,6 +242,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
         {upgrading && (
           <UpgradeShopPanel
             shop={state.upgradeShop}
+            localDeadline={state.localDeadline}
             playerId={state.assignment?.playerId ?? null}
             energy={energy}
             owned={player?.upgrades ?? []}

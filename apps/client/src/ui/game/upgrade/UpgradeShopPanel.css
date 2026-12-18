@@ -104,6 +104,8 @@
     .interaction-console__controls { grid-template-columns: 62px 1fr 62px; }
     .register-panel__done { padding: 8px 11px; font-size: 14px; }
     .balance > span:last-child { display: none; }
+    .balance:has(.programming-countdown) { flex-direction: column; gap: 2px; }
+    .programming-countdown { width: 36px; font-size: 13px; }
     .groups button { padding: 0; font-size: 12px; }
     .inspect div > span { display: block; margin: 1px 0 0; }
     .purchase { min-width: 93px; max-width: 104px; font-size: 14px; }

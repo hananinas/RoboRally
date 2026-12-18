@@ -1364,6 +1364,11 @@ describe('upgrade phase', () => {
     expect(canFinishUpgrade(state)).toBe(false)
     expect(gameStateReducer(state, { type: 'upgrade-submit' })).toBe(state)
 
+    const timed = gameStateReducer(state, { type: 'program.timerChanged', payload: {
+      gameId: publicState.gameId, serverTime: 0, timer: { status: 'RUNNING', deadline: 30_000 },
+    } })
+    expect(canFinishUpgrade(timed)).toBe(true)
+
     while (state.playback.active) state = gameStateReducer(state, { type: 'complete' })
     expect(state.phase).toBe('UPGRADE')
     expect(isUpgrading(state)).toBe(true)

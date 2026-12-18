@@ -38,7 +38,7 @@ function calmestProgram(hand: readonly Card[]): ProgramCardIds {
 }
 
 // Real Socket.IO connections exercise validation, acknowledgements and the public broadcast.
-describe('upgrade.use over Socket.IO', () => {
+describe('Upgrades over Socket.IO', () => {
   let server: SocketGateway
   let url: string
   let clients: Client[]
@@ -62,6 +62,7 @@ describe('upgrade.use over Socket.IO', () => {
   })
 
   afterEach(async () => {
+    vi.useRealTimers()
     for (const client of clients) client.disconnect()
     await new Promise<void>((resolve) => server.close(() => resolve()))
     vi.restoreAllMocks()
@@ -223,6 +224,56 @@ describe('upgrade.use over Socket.IO', () => {
     expect(await buyer.timeout(1000).emitWithAck('upgrade.done', {})).toEqual({ outcome: 'ACCEPTED' })
 
     expect((await changed).shop).toEqual({ cards: shop.cards, buyerId: otherPlayerId })
+  })
+
+  async function startTimedShop(names = ['A', 'B']) {
+    const members = await Promise.all(names.map(connect))
+    const { game, joined } = await start(members)
+    const { shop } = await enterUpgradePhase(members, joined)
+    const session = sessions.mock.results[0].value as gameSessionModule.GameSession
+    expect(session.timerState()).toEqual({ status: 'IDLE' })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    session.markUpgradeDone(shop.buyerId!)._unsafeUnwrap()()
+    const deadline = Date.now() + 30_000
+    expect(session.timerState()).toEqual({ status: 'RUNNING', deadline })
+    return { session, game, deadline, buyer: game.upgradeShopState!.buyerId!, cardId: shop.cards[0].cardId }
+  }
+
+  it('keeps the first Done deadline and any purchases when time runs out', async () => {
+    const { session, game, deadline, buyer, cardId } = await startTimedShop(['A', 'B', 'C'])
+    vi.advanceTimersByTime(10_000)
+    session.buyUpgrade(buyer, cardId)._unsafeUnwrap()()
+    session.markUpgradeDone(buyer)._unsafeUnwrap()()
+    expect(session.timerState()).toEqual({ status: 'RUNNING', deadline })
+
+    vi.advanceTimersByTime(20_000)
+    expect(game.lastActivePhase).toBe('programming')
+    expect(game.players.find(player => player.id === buyer)!.upgrades[0].id).toBe(cardId)
+    expect(session.timerState()).toEqual({ status: 'IDLE' })
+  })
+
+  it('rejects a purchase at the deadline even before the timeout callback runs', async () => {
+    const { session, game, deadline, buyer, cardId } = await startTimedShop()
+    vi.setSystemTime(deadline)
+    expect(session.buyUpgrade(buyer, cardId)._unsafeUnwrapErr()).toBe('WRONG_PHASE')
+    expect(game.lastActivePhase).toBe('programming')
+  })
+
+  it('clears the deadline when everyone finishes early', async () => {
+    const { session, game, buyer } = await startTimedShop()
+    session.markUpgradeDone(buyer)._unsafeUnwrap()()
+    vi.advanceTimersByTime(30_000)
+    expect(game.lastActivePhase).toBe('programming')
+    expect(session.timerState()).toEqual({ status: 'IDLE' })
+  })
+
+  it('passes at the deadline while paused but waits for resume to deal', async () => {
+    const { game, buyer } = await startTimedShop()
+    game.pause()._unsafeUnwrap()
+    vi.advanceTimersByTime(30_000)
+    expect(game.hasMarkedUpgradeDone(buyer)).toBe(true)
+    expect(game.upgradeShopState?.buyerId).toBeNull()
+    expect(game.resume()._unsafeUnwrap().programmingStarted).toBe(true)
   })
 
   it('rejects a player who is not in a game', async () => {

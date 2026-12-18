@@ -12,7 +12,7 @@ export type ActionSchedulerDeps = {
   onWinnerDeclared: (playerId: PlayerId) => void
   onRoundConcluded: () => void
   onAborted: () => void
-  onProgrammingStarted: () => void
+  resetPhaseTimer: () => void
   onStop: () => void
 }
 
@@ -27,7 +27,7 @@ export type ActionScheduler = {
 export function createActionScheduler(
   {
     publish, game, onWinnerDeclared, onRoundConcluded, onAborted,
-    onProgrammingStarted, onStop,
+    resetPhaseTimer, onStop,
   }: ActionSchedulerDeps,
 ): ActionScheduler {
   let announcedGroupId: string | null = null
@@ -63,7 +63,7 @@ export function createActionScheduler(
       hands: game.players.map((player) => ({ playerId: player.id, cards: player.hand })),
     })
     announceDamage()
-    onProgrammingStarted()
+    resetPhaseTimer()
   }
 
   function announceDecisions(
@@ -92,6 +92,7 @@ export function createActionScheduler(
     if (progress.declaredWinner !== null) onWinnerDeclared(progress.declaredWinner)
     if (progress.roundConcluded && game.lastActivePhase === GAME_PHASES.UPGRADE) {
       publish({ kind: 'upgradeStarted', gameId: game.id })
+      resetPhaseTimer()
     }
     announceShop()
     // New hands are dealt once every player has finished the upgrade phase.

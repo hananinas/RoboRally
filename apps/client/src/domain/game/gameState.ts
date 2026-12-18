@@ -54,7 +54,7 @@ export type ClientGameState = {
   connected: boolean
   // A register edit was sent and not yet confirmed, so a recovered connection cannot be trusted.
   registersUnsaved: boolean
-  // When the programming timer ends on this device's clock, as far as it can be told.
+  // When the phase timer ends on this device's clock, as far as it can be told.
   localDeadline: number | null
   assignment: PlayerAssignment | null
   phase: GamePhase | null
@@ -379,9 +379,10 @@ function finishPlayback(state: ClientGameState): ClientGameState {
   })
 }
 
-// A timer started by another client must make the new hand available immediately.
+// A timer started by another client must make the shop or new hand available immediately.
 function finishPreviousRound(state: ClientGameState): ClientGameState {
-  if (state.phase !== 'PROGRAMMING' || !state.pendingHand || state.programmingTimer.status !== 'RUNNING') return state
+  if (state.programmingTimer.status !== 'RUNNING') return state
+  if (state.phase !== 'UPGRADE' && !(state.phase === 'PROGRAMMING' && state.pendingHand)) return state
   return finishPlayback(updatePlayback(state, robotPlaybackReducer(state.playback, { type: 'finish' })))
 }
 

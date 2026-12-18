@@ -307,15 +307,15 @@ Source: [figures/programming.mmd](figures/programming.mmd)
 
 ### Programming timer
 
-The first accepted `program.submit` starts a shared 30-second countdown; later submissions do not restart it. Whenever the timer changes, the [public room](#the-public-game-room) receives:
+The first accepted `program.submit` starts a shared 30-second countdown. The upgrade phase reuses this timer, starting on the first accepted `upgrade.done`. Later submissions and purchases do not restart it. Whenever the timer changes, the [public room](#the-public-game-room) receives:
 
 `program.timerChanged {gameId, serverTime, timer}`
 
 | `timer` | Meaning |
 |---|---|
-| `{status: IDLE}` | nobody has submitted yet |
-| `{status: RUNNING, deadline}` | programming is open until `deadline` |
-| `{status: CLOSED}` | programming has ended |
+| `{status: IDLE}` | nobody has finished the current phase yet |
+| `{status: RUNNING, deadline}` | the current phase is open until `deadline` |
+| `{status: CLOSED}` | the deadline has passed or programming has ended |
 
 `serverTime` and `deadline` are Unix timestamps in milliseconds, and the public game state carries the same timer state as `programmingTimer`.
 
@@ -446,6 +446,8 @@ A successful purchase pays the card's `cost` from the player's energy, acknowled
 `upgrade.bought {gameId, playerId, card, energy}`
 
 A purchase is rejected with `NOT_YOUR_TURN`, `CARD_NOT_IN_SHOP` or `NOT_ENOUGH_ENERGY`. It is also rejected with `UPGRADE_SLOTS_FULL` when the player already holds three permanent or three temporary upgrades of the requested kind. This is a house rule: the rulebook lets the player discard one to make room. Finally, it is rejected with `ALREADY_OWNED` for a permanent upgrade the player already has, and with `WRONG_PHASE` outside the upgrade phase, when the shop is closed.
+
+When the 30 seconds expire, all remaining players pass automatically and keep their purchases. As in programming, a pause does not stop the countdown. New hands are dealt once the game resumes.
 
 Passing is pressing Done: `upgrade.done` ends the player's turn in the shop as well, so the next player can buy without waiting for someone who has finished. Buying does not finish the phase; a player who bought still presses Done.
 

@@ -28,6 +28,10 @@ test('buys a routine, finishes shopping and uses the last single-use item', asyn
   await page.getByRole('button', { name: 'Start', exact: true }).click()
   const shop = page.getByRole('region', { name: 'Upgrade shop' })
   await expect(shop.getByRole('tab')).toHaveCount(2)
+  const timer = shop.getByRole('timer', { name: 'Upgrade time remaining' })
+  await expect(timer).toHaveCount(0)
+  await game.control({ type: 'timer', timer: { status: 'RUNNING', deadline: Date.now() + 30_000 } })
+  await expect(timer).toHaveText(/^(30|29)s$/)
   await shop.getByRole('button', { name: /Double Barrel Laser/ }).click()
   await expect(shop.getByText(/Deal 1 extra/)).toBeVisible()
   for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {

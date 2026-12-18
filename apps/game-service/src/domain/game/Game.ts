@@ -529,6 +529,14 @@ export class Game {
       })
   }
 
+  // The deadline passes every remaining buyer, even while paused. Dealing waits for resume.
+  completeUpgrades(): GameProgress {
+    if (!this.#upgradeBuyers) return NO_PROGRESS
+    for (const player of this.players) this.upgradeDonePlayerIds.add(player.id)
+    this.#upgradeBuyers = []
+    return this.recheckUpgradePhase()
+  }
+
   // An empty roster leaves the phase too: nobody is left to press Done.
   private recheckUpgradePhase(): GameProgress {
     if (

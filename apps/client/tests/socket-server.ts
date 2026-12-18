@@ -505,6 +505,7 @@ io.on('connection', (socket) => {
   socket.on('upgrade.done', (_, acknowledge) => {
     acknowledge({ outcome: 'ACCEPTED' })
     socket.emit('cards.dealt', { gameId: GAME_ID, playerId: PLAYER_ID, cards: fixture.cards })
+    timerChanged(fixture, { status: 'IDLE' })
   })
   socket.on('upgrade.use', ({ cardId }, acknowledge) => {
     const player = fixture.state.players[0]
