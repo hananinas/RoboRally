@@ -1,5 +1,6 @@
 import { isDamageInstruction, type Instruction } from '@robo-rally/game-events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { UpgradeCard } from '@/domain/game/UpgradeCard'
 import { Card } from '@/domain/game/Card'
 import { DamageSupply } from '@/domain/game/DamageSupply'
 import { Deck } from '@/domain/game/Deck'
@@ -101,6 +102,20 @@ describe('damage cards', () => {
     })
     expect(receivers.map(({ player }) => player.heldDamage)).toEqual([['VIRUS'], []])
     expect(deck.cards.some(({ instruction }) => isDamageInstruction(instruction))).toBe(false)
+  })
+
+  it('reboots with Firewall without adding SPAM', () => {
+    const { game, player } = setup(['WORM', 'TURN_LEFT', 'TURN_LEFT', 'TURN_LEFT', 'TURN_LEFT'])
+    player.buyUpgrade(new UpgradeCard('firewall', 'FIREWALL'))._unsafeUnwrap()
+    expect(resolveRobotAction(game).reboots).toHaveLength(1)
+    expect(game.snapshot.damageSupply?.SPAM).toBe(38)
+  })
+
+  it('gains one energy when an Energy Routine runs', () => {
+    const { game, player } = setup(['ENERGY_ROUTINE', 'TURN_LEFT', 'TURN_LEFT', 'TURN_LEFT', 'TURN_LEFT'])
+    const before = player.energy
+    expect(resolveRobotAction(game).action.resolvedInstruction).toBe('POWER_UP')
+    expect(player.energy).toBe(before + 1)
   })
 
   it('uses the normal reboot path for Worm, including SPAM and register cancellation', () => {

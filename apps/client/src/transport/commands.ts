@@ -50,6 +50,8 @@ export function createCommands(socket: GameSocket): Commands {
       submit: (submission: CommandPayload<'program.submit'>) => ask(socket, 'program.submit', submission),
     },
     upgrade: {
+      buy: (cardId) => ask(socket, 'upgrade.buy', { cardId }),
+      use: (cardId) => ask(socket, 'upgrade.use', { cardId }),
       done: () => ask(socket, 'upgrade.done', {}),
     },
   }

@@ -1,3 +1,4 @@
+import { UpgradeShop } from '@/domain/game/UpgradeShop'
 import { randomUUID } from 'node:crypto'
 import { resolveRobotAction } from './activationTestHelper.js'
 import { submitProgramSchema, type Instruction, type VoteProposal, type VotesChanged } from '@robo-rally/game-events'
@@ -82,11 +83,13 @@ describe('started game membership over Socket.IO', () => {
             position: { x, y },
             orientation: 'NORTH' as const,
             lastCheckpoint: 0,
+            upgrades: [],
             energy: 5,
             hand: hand.map((card) => ({ id: card.id, instruction: card.instruction })),
             deck: deck.snapshot,
           }
         }),
+        upgradeShop: UpgradeShop.withFullDeck().snapshot,
         energyCubes: [],
       },
     }))
@@ -957,7 +960,7 @@ describe('started game membership over Socket.IO', () => {
       expect(events).toEqual([
         'program.finalized', 'game.registersChanged', 'program.submitted',
         'cards.damageChanged', 'game.decisionsChanged', 'game.decisionsChanged',
-        'robot.actionResolved', 'upgrade.started', 'upgrade.playerDone', 'cards.dealt', 'cards.damageChanged',
+        'robot.actionResolved', 'upgrade.started', 'upgrade.shopChanged', 'upgrade.playerDone', 'cards.dealt', 'cards.damageChanged',
       ])
       const snapshot = await getSnapshot(client)
       expect(snapshot.outcome).toBe('JOINED')

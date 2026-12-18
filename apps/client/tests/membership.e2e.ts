@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './real-game-fixture.ts'
-import { browse, createLobby, gameStatus, reconnect, robotIds, startTogether } from './browserClient.ts'
+import { browse, createLobby, gameStatus, shopDone, reconnect, robotIds, startTogether } from './browserClient.ts'
 
 test('two players wait for owner Start, play a round, and leave for the lobby browser', async ({ browser, page, baseURL }) => {
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, reducedMotion: 'reduce' })
@@ -16,14 +16,14 @@ test('two players wait for owner Start, play a round, and leave for the lobby br
     }
     for (const client of [page, other]) {
       await expect(client.getByRole('button', { name: /remove from register/ })).toHaveCount(0, { timeout: 15000 })
-      await expect(gameStatus(client)).toHaveText('Press Done to continue')
+      await expect(shopDone(client)).toBeEnabled()
     }
     // The next programming round starts only once every player has finished the upgrade phase.
     await page.getByRole('button', { name: 'Done', exact: true }).click()
     await expect(gameStatus(page)).toHaveText('Waiting for players…')
     await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeDisabled()
     await expect(other.getByRole('group', { name: /^bence,/ })).toHaveAttribute('aria-label', /\. Done\./)
-    await expect(gameStatus(other)).toHaveText('Press Done to continue')
+    await expect(shopDone(other)).toBeEnabled()
     await other.getByRole('button', { name: 'Done', exact: true }).click()
     for (const client of [page, other]) {
       await expect(gameStatus(client)).toHaveText('Programming')

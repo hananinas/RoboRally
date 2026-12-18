@@ -238,6 +238,7 @@ describe('game presenter', () => {
       board: { width: 21, height: 15 },
       phase: 'PROGRAMMING',
       winner: null,
+      upgradeShop: null,
       robots: [
         {
           robotId: player.robot.id,

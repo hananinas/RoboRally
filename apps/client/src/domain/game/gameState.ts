@@ -14,6 +14,8 @@ import type {
   RebootDecision,
   SubmitProgram,
   DecisionGroup,
+  UpgradeCard,
+  UpgradeShop,
   VoteProposal,
   UpgradeDoneResult,
 } from '@robo-rally/game-events'
@@ -39,6 +41,7 @@ export type Player = {
   programSubmitted: boolean
   upgradeDone: boolean
   registers: PublicRegisters
+  upgrades: readonly UpgradeCard[]
 }
 
 // Presentation metadata is client-only, never part of PlayerState on the wire.
@@ -51,7 +54,7 @@ export type ClientGameState = {
   connected: boolean
   // A register edit was sent and not yet confirmed, so a recovered connection cannot be trusted.
   registersUnsaved: boolean
-  // When the programming timer ends on this device's clock, as far as it can be told.
+  // When the phase timer ends on this device's clock, as far as it can be told.
   localDeadline: number | null
   assignment: PlayerAssignment | null
   phase: GamePhase | null
@@ -81,6 +84,8 @@ export type ClientGameState = {
   upgradeRequest: 'idle' | 'pending'
   aborted: boolean
   winner: Winner | null
+  // The upgrade shop while the upgrade phase has it open, otherwise null.
+  upgradeShop: UpgradeShop | null
   error: string | null
 }
 
@@ -181,6 +186,7 @@ export function createClientGameState(): ClientGameState {
     upgradeRequest: 'idle',
     aborted: false,
     winner:null,
+    upgradeShop: null,
     error: null,
   }
 }
@@ -215,6 +221,16 @@ export function canFinishUpgrade(state: ClientGameState): boolean {
     isUpgrading(state) &&
     state.upgradeRequest === 'idle' &&
     state.players.find((player) => player.playerId === state.assignment?.playerId)?.upgradeDone === false
+}
+
+// Temporary upgrades can be used during the programming or activation phase (2016 Game Guide, p. 5).
+export function canUseUpgrades(state: ClientGameState): boolean {
+  return state.connected &&
+    !state.paused &&
+    !state.aborted &&
+    state.winner === null &&
+    state.assignment !== null &&
+    (state.phase === 'PROGRAMMING' || state.phase === 'EXECUTING')
 }
 
 export function getChoosingRegister(state: ClientGameState) {
@@ -363,9 +379,10 @@ function finishPlayback(state: ClientGameState): ClientGameState {
   })
 }
 
-// A timer started by another client must make the new hand available immediately.
+// A timer started by another client must make the shop or new hand available immediately.
 function finishPreviousRound(state: ClientGameState): ClientGameState {
-  if (state.phase !== 'PROGRAMMING' || !state.pendingHand || state.programmingTimer.status !== 'RUNNING') return state
+  if (state.programmingTimer.status !== 'RUNNING') return state
+  if (state.phase !== 'UPGRADE' && !(state.phase === 'PROGRAMMING' && state.pendingHand)) return state
   return finishPlayback(updatePlayback(state, robotPlaybackReducer(state.playback, { type: 'finish' })))
 }
 
@@ -517,6 +534,30 @@ export function gameStateReducer(
         type: 'enqueue', action, board: event.reducedMotion ? null : state.board,
       }))
     }
+    case 'upgrade.shopChanged': {
+      const { gameId, shop } = event.payload
+      if (gameId !== state.assignment?.gameId) return state
+      return { ...state, upgradeShop: shop }
+    }
+    case 'upgrade.used':
+    case 'upgrade.bought': {
+      const { gameId, playerId, card, energy } = event.payload
+      if (gameId !== state.assignment?.gameId || !Number.isSafeInteger(energy) || energy < 0 ||
+        !state.players.some((player) => player.playerId === playerId)) return state
+      return updatePlayback({
+        ...state,
+        players: state.players.map((player) => {
+          if (player.playerId !== playerId) return player
+          if (event.type === 'upgrade.used') {
+            return { ...player, upgrades: player.upgrades.filter(item => item.cardId !== card.cardId) }
+          }
+          if (player.upgrades.some(item => item.cardId === card.cardId)) return player
+          return { ...player, upgrades: [...player.upgrades, card] }
+        }),
+      }, robotPlaybackReducer(state.playback, {
+        type: 'enqueue', action: { kind: 'ENERGY_TOTAL', playerId, energy },
+      }))
+    }
     case 'game.playerConnectionChanged': {
       const { gameId, playerId, connected, paused } = event.payload
       if (gameId !== state.assignment?.gameId) return state
@@ -580,6 +621,7 @@ export function gameStateReducer(
         proposals: snapshot.proposals ?? [],
         aborted: snapshot.aborted,
         winner: snapshot.winner,
+        upgradeShop: snapshot.upgradeShop,
         error: snapshot.aborted ? 'This game has encountered an error and cannot continue.' : null,
         checkpointCount: snapshot.checkpointCount,
         currentRound: snapshot.currentRound,
@@ -589,6 +631,7 @@ export function gameStateReducer(
           programSubmitted: player.programSubmitted,
           upgradeDone: player.upgradeDone,
           registers: player.registers,
+          upgrades: player.upgrades,
         })),
         playback: createRobotPlaybackState(snapshot.robots, snapshot.players, result.damageCounts),
         board: createBoardFromSnapshot(snapshot.board, snapshot.antenna),
@@ -613,6 +656,8 @@ export function gameStateReducer(
         phase: 'PROGRAMMING',
         handReady: false,
         pendingHand: hand,
+        // The shop closes with the upgrade phase that dealt these cards.
+        upgradeShop: null,
         players: state.players.map(startRound),
       }))
     }
