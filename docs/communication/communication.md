@@ -389,15 +389,13 @@ Source: [figures/board-effects.mmd](figures/board-effects.mmd)
 
 #### Energy
 
-Some tiles are energy tiles (`Tile.type` `ENERGY`). Each starts the game with one energy cube, shown by `energyCube: true`. Every player starts with the 5 energy the rulebook gives them. `PlayerState.energy` holds a player's current energy, so reconnecting players see it too.
+Some tiles are energy tiles (`Tile.type` `ENERGY`). Each starts the game with one energy cube, shown by `energyCube: true`. 
 
-The `ENERGY` step lists every robot that took a cube that register (2016 Game Guide, pages 8 and 13):
+The `ENERGY` step lists every robot that took a cube that register,
 
 - A robot that ends a register on an energy tile that still holds its cube takes it (`source: TILE`). The tile stays empty for the rest of the game.
-- A robot that ends the fifth register on an empty energy tile takes a cube from the energy bank (`source: BANK`). The bank never runs out.
-- A robot takes at most one cube per register.
 
-Each entry carries the player's new `energy` total. A Power Up card gives the acting player one energy; `robot.actionResolved` then carries the new total in `energy`. Nothing spends energy yet; upgrades will.
+Each entry carries the player's new `energy` total. 
 
 ### Upgrade phase
 

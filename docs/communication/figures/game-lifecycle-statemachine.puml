@@ -1,29 +1,28 @@
 @startuml
-[*] --> active : started from a lobby
-[*] --> active : restarted from storage
+hide empty description
+
+[*] -down-> active : created from a lobby\nor restarted from storage
 
 state active {
-  [*] --> programming
-  programming --> activation : all submitted
-  activation --> upgrade : registers done\n(no winner)
-  upgrade --> programming : all done
-  state "History" as H <<history>>
+  [*] -down-> programming
+  programming -down-> activation : all submitted
+  activation -down-> upgrade : registers done\n(no winner)
+  upgrade -up-> programming : all done
 }
 
-active --> paused : PAUSE
-paused --> H : RESUME
+activation -down-> finished : WIN
 
-active --> abandoned : ABANDON
-paused --> abandoned : ABANDON
+active -right-> paused : PAUSE
+paused -up-> active[H] : RESUME
 
-active --> aborted : ABORT
-paused --> aborted : ABORT
+active -down-> aborted : ABORT
+active -down-> abandoned : ABANDON
+paused -down-> aborted : ABORT
+paused -down-> abandoned : ABANDON
 
-activation --> finished : WIN
-
-abandoned --> [*]
-aborted --> [*]
-finished --> [*]
+abandoned -down-> [*]
+aborted -down-> [*]
+finished -down-> [*]
 
 note right of finished : carries winnerId
 note right of abandoned : every seat given up before a win
