@@ -1,8 +1,9 @@
 /*
- * Authors: 
+ * Authors:
  * Malte Janssen - s254294
  * Nathan Dane - s244832
  * Bence Gattyan - s204773
+ * Eirik Sigurstein - s242338
  *
  * Other Contributors:
  * Abid - s252729

@@ -1,5 +1,7 @@
 /*
- * Author: Malte Janssen - s254294
+ * Authors:
+ * Malte Janssen - s254294
+ * Eirik Sigurstein - s242338
  */
 
 import { SessionAwareAdapter, type BroadcastOptions } from 'socket.io-adapter'
