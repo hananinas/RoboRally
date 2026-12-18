@@ -1,3 +1,11 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Charlie Goddard - s245415
+ * Abid - s252729
+ * Bence Gattyan - s204773
+ */
+
 import { holeProfile, tileCentre, type TileCentre } from './boardMath.ts'
 import { BOARD_EDGE_WALL_SLICES } from './boardConfig.ts'
 import type {

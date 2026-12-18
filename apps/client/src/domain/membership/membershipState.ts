@@ -1,3 +1,11 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Nathan Dane - s244832
+ * Pratha - s261483
+ * Hanan Choudhary Hadayat- s253866
+ */
+
 import type {
   AssemblyView, LobbyJoinResult, LobbyState, MembershipResult, ReopenResult, User,
 } from '@robo-rally/game-events'

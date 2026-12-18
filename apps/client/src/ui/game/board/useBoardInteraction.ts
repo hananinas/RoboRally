@@ -1,3 +1,10 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Abid - s252729
+ * Eirik Sigurstein - s242338
+ */
+
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { BOARD_CONFIG } from './boardConfig.ts'
 import {

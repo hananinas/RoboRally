@@ -1,3 +1,7 @@
+/*
+ * Author: Bence Gattyan - s204773
+ */
+
 import { runCommand, type ActionDeps } from './runCommand.ts'
 
 const CONFLICT_RETRY_MS = 500

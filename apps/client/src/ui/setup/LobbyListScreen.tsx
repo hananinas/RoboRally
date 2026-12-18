@@ -1,3 +1,10 @@
+/*
+ * Authors:
+ * Pratha - s261483
+ * Abid - s252729
+ * Nathan Dane - s244832
+ */
+
 import type { LobbySummary, MapId, MapSummary } from '@robo-rally/game-events'
 import { useState } from 'react'
 import MapLegend from './MapLegend.tsx'

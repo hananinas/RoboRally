@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Bence Gattyan - s204773
+ */
+
 import { useEffect, useState } from 'react'
 
 /**

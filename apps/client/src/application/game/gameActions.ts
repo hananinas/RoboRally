@@ -1,3 +1,13 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Hanan Choudhary Hadayat- s253866
+ * Pratha - s261483
+ * Nathan Dane - s244832
+ * Eirik Sigurstein - s242338
+ * Abid - s252729
+ */
+
 import type { RegisterCardIds, SubmitDecisions } from '@robo-rally/game-events'
 import { canFinishUpgrade, canProgram, createSubmission, type ClientGameState } from '../../domain/game/gameState.ts'
 import { initializationOf } from '../session.ts'

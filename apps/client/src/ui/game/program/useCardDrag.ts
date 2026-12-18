@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Abid - s252729
+ * Nathan Dane - s244832
+ */
+
 import { useState, type MouseEvent, type PointerEvent } from 'react'
 import type { ProgramCard as Card, Registers } from '../../../domain/game/gameState.ts'
 import { animateCardTransfer } from './cardMotion.ts'

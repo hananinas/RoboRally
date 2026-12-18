@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Pratha - s261483
+ */
+
 import type { CSSProperties } from 'react'
 import { placeholderPreview, type RobotPreviewDefinition } from './robotPreviews.ts'
 import './RobotPreview.css'

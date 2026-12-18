@@ -1,3 +1,12 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Charlie Goddard - s245415
+ * Abid - s252729
+ * Eirik Sigurstein - s242338
+ * Bence Gattyan - s204773
+ */
+
 import type { LaserStrength, Orientation } from '@robo-rally/game-events'
 import type { Antenna } from '@robo-rally/game-events'
 

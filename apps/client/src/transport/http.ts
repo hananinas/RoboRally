@@ -1,3 +1,7 @@
+/*
+ * Author: Bence Gattyan - s204773
+ */
+
 import type { Api } from '../application/api.ts'
 
 export const API_ROOT = '/api'

@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Charlie Goddard - s245415
+ * Nathan Dane - s244832
+ */
+
 import type { CardDecision, DamageDecision } from '@robo-rally/game-events'
 import { ProgramCardFace } from '../program/ProgramCard.tsx'
 

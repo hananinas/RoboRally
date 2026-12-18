@@ -1,3 +1,7 @@
+/*
+ * Author: Abid - s252729
+ */
+
 import type { Standing } from '../../../domain/game/gameState.ts'
 import CheckpointProgress from '../players/CheckpointProgress.tsx'
 import './FinalStandings.css'

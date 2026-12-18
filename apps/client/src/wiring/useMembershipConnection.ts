@@ -1,3 +1,11 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Nathan Dane - s244832
+ * Pratha - s261483
+ * Hanan Choudhary Hadayat- s253866
+ */
+
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
 import type {
   ColorOption, LobbySummary, MapSummary, RobotDesign,

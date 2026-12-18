@@ -1,3 +1,10 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Pratha - s261483
+ * Eirik Sigurstein - s242338
+ */
+
 import type { LobbyState, RobotDesign } from '@robo-rally/game-events'
 import RobotPreview from '../shared/robots/RobotPreview.tsx'
 import { useRobotSprites } from '../shared/robots/robotSprites.tsx'

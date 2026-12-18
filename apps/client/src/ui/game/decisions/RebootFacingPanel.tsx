@@ -1,3 +1,7 @@
+/*
+ * Author: Nathan Dane - s244832
+ */
+
 import { useState, type KeyboardEvent } from 'react'
 import type { Orientation, RebootDecision } from '@robo-rally/game-events'
 import RobotPreview from '../../shared/robots/RobotPreview.tsx'

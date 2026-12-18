@@ -1,3 +1,7 @@
+/*
+ * Author: Nathan Dane - s244832
+ */
+
 export default function CheckpointProgress({ collected, total }: { collected: number; total: number }) {
   return (
     <span className="checkpoint-progress" role="img" aria-label={`${collected} of ${total} checkpoints collected`}>

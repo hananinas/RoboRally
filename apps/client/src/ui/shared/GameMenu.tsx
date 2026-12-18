@@ -1,3 +1,12 @@
+/*
+ * Authors:
+ * Hanan Choudhary Hadayat- s253866
+ * Charlie Goddard - s245415
+ * Pratha - s261483
+ * Nathan Dane - s244832
+ * Malte Janssen - s254294
+ */
+
 import { useId, useState } from 'react'
 import { KEYBINDS } from './keybinds.ts'
 import './GameMenu.css'

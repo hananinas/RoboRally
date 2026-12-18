@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Pratha - s261483
+ */
+
 .lobby-map-panel {
   display: grid;
   grid-template-columns: clamp(6rem, 36%, 9rem) minmax(0, 1fr);

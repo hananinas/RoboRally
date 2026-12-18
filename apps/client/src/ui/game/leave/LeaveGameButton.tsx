@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Abid - s252729
+ */
+
 import type { ReactNode } from 'react'
 
 export default function LeaveGameButton({ onLeave, disabled, children = 'Leave game' }: {

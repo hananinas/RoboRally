@@ -1,3 +1,12 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Abid - s252729
+ * Eirik Sigurstein - s242338
+ * Charlie Goddard - s245415
+ * Bence Gattyan - s204773
+ */
+
 import type {
   BoardComponentName,
   BoardRecipeName,

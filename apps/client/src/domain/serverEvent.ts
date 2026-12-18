@@ -1,3 +1,7 @@
+/*
+ * Author: Bence Gattyan - s204773
+ */
+
 import type { ServerToClientEvents } from '@robo-rally/game-events'
 
 /**

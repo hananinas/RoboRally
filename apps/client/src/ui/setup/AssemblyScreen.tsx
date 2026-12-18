@@ -1,3 +1,7 @@
+/*
+ * Author: Nathan Dane - s244832
+ */
+
 import type { AssemblyView, MapSummary, RobotDesign } from '@robo-rally/game-events'
 import { useRef } from 'react'
 import GameSeat from '../shared/GameSeat.tsx'

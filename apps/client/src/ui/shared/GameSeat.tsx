@@ -1,3 +1,7 @@
+/*
+ * Author: Nathan Dane - s244832
+ */
+
 import type { AssemblySeat, PastGamePlayer, RobotDesign } from '@robo-rally/game-events'
 import { useRobotSprite } from './robots/robotSprites.tsx'
 import RobotPreview from './robots/RobotPreview.tsx'

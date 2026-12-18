@@ -1,3 +1,12 @@
+/*
+ * Authors:
+ * Hanan Choudhary Hadayat- s253866
+ * Nathan Dane - s244832
+ * Eirik Sigurstein - s242338
+ * Abid - s252729
+ * Bence Gattyan - s204773
+ */
+
 import type { GamePhase, PlayerId, PublicRegisterSlot, RobotActionResolved } from '@robo-rally/game-events'
 import { useEffect, useState } from 'react'
 import type { OpponentPlayer } from '../../../domain/game/gameState.ts'

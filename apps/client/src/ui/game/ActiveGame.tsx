@@ -1,3 +1,15 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Hanan Choudhary Hadayat- s253866
+ * Abid - s252729
+ * Eirik Sigurstein - s242338
+ * Charlie Goddard - s245415
+ * Pratha - s261483
+ * Bence Gattyan - s204773
+ * Malte Janssen - s254294
+ */
+
 import DraggedCard from './program/DraggedCard.tsx'
 import useCardDrag from './program/useCardDrag.ts'
 import { useLayoutEffect, useRef, useState } from 'react'

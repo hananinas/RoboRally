@@ -1,3 +1,7 @@
+/*
+ * Author: Bence Gattyan - s204773
+ */
+
 import { useSyncExternalStore } from 'react'
 import type { SessionStore, Session } from '../../application/session.ts'
 

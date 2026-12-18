@@ -1,3 +1,11 @@
+/*
+ * Authors:
+ * Eirik Sigurstein - s242338
+ * Nathan Dane - s244832
+ * Abid - s252729
+ * Bence Gattyan - s204773
+ */
+
 import type { Antenna, Board } from '@robo-rally/game-events'
 import { createBoardRenderModel, type BoardRenderModel } from './boardModel.ts'
 

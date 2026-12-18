@@ -1,3 +1,10 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Abid - s252729
+ * Hanan Choudhary Hadayat- s253866
+ */
+
 import type { ServerToClientEvents } from '@robo-rally/game-events'
 import type { ServerEvent } from '../domain/serverEvent.ts'
 import type { GameSocket } from './socket.ts'

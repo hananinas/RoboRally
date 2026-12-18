@@ -1,3 +1,11 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Hanan Choudhary Hadayat- s253866
+ * Eirik Sigurstein - s242338
+ * Bence Gattyan - s204773
+ */
+
 import { useCallback, useEffect, useReducer } from 'react'
 import {
   createRobotPlaybackState,

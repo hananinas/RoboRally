@@ -1,3 +1,7 @@
+/*
+ * Author: Nathan Dane - s244832
+ */
+
 .entry {
   --entry-background: var(--theme-canvas);
   --entry-surface: var(--theme-surface);

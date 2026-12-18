@@ -1,3 +1,7 @@
+/*
+ * Author: Nathan Dane - s244832
+ */
+
 import { flushSync } from 'react-dom'
 
 function cardPose(card: HTMLElement) {

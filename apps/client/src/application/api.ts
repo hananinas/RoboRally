@@ -1,3 +1,7 @@
+/*
+ * Author: Bence Gattyan - s204773
+ */
+
 import type {
   ColorOption, MapId, MapSummary, PastGame, PastGameDetail, ResumableGame, RobotDesign,
 } from '@robo-rally/game-events'

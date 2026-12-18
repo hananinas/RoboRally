@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 // The keys the game responds to, as the menu lists them.
 export const KEYBINDS: readonly { keys: string; description: string }[] = [
   { keys: 'h / l', description: 'Move the highlight to the previous / next card' },
