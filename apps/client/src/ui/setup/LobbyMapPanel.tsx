@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Pratha - s261483
+ * Nathan Dane - s244832
+ */
+
 import type { MapId, MapSummary } from '@robo-rally/game-events'
 import './LobbyMapPanel.css'
 
