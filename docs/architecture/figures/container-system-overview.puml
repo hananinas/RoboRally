@@ -1,0 +1,33 @@
+@startuml container-system-overview
+!include C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+Person(player, "Player", "Plays RoboRally in a web browser")
+
+System_Boundary(system, "RoboRally") {
+    Boundary(frontend, "front end — runs in the player's browser") {
+        Container(client, "client", "React, TypeScript", "Renders the game board and UI")
+    }
+    Boundary(backend, "back end — runs on the server") {
+        Container(authUi, "kratos-hydra-ui", "Node.js, Express", "Hosts the login, registration and settings screens")
+        Container(gameService, "game-service", "Node.js, Express, Socket.IO", "Runs the game and acts as the OIDC relying party (BFF)")
+        ContainerDb(gameDb, "robo-rally-db", "SQLite", "Games, seats, cards, maps, colours and robot designs")
+        Container(kratos, "Kratos", "Ory Kratos", "Identity provider — runs the self-service login, registration and settings flows")
+        Container(hydra, "Hydra", "Ory Hydra", "OAuth2 / OIDC provider — issues the tokens the game service consumes")
+    }
+}
+
+Rel(player, client, "Plays in the browser", "HTTPS")
+
+Rel(client, gameService, "Reads catalogues and games, sends game actions", "HTTPS / Socket.IO")
+Rel(client, authUi, "Follows login redirects", "HTTPS")
+
+Rel(gameService, gameDb, "Reads and writes", "SQL")
+Rel(gameService, hydra, "Discovery, token exchange, refresh, logout", "OIDC / HTTPS")
+
+Rel(authUi, kratos, "Runs self-service flows, manages identities", "HTTP")
+Rel(authUi, hydra, "Accepts login and logout challenges", "HTTP")
+
+SHOW_LEGEND()
+@enduml

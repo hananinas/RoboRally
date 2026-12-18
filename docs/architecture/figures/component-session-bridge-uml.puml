@@ -1,0 +1,72 @@
+@startuml component-session-bridge-uml
+!pragma layout elk
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam nodesep 70
+skinparam ranksep 70
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #4A6785
+}
+skinparam interface {
+  BackgroundColor #FFFFFF
+  BorderColor #4A6785
+}
+skinparam package {
+  BorderColor #999999
+  BackgroundColor #FAFAFA
+  FontStyle bold
+}
+
+title game-service — how a change reaches a client
+
+component "client" <<container>> as client
+
+package "transport/socketio" as transportPkg {
+  [Presenters] as presenters
+  [Rooms] as rooms
+  [Session Bridge] as bridge
+  interface "Publish" as IPublish
+  [Socket Gateway] as gateway
+  interface "SocketApi" as IEvents
+}
+
+package "application" as applicationPkg {
+  [Lobby Session] as lobbySession
+  [Assembly Session] as assemblySession
+  [Game Session] as gameSession
+  [Action Scheduler] as scheduler
+}
+
+package "domain" as domainPkg {
+  [Domain Model] as domainModel
+}
+
+' --- what the service emits ---
+gateway -up- IEvents
+client -down-( IEvents
+
+' --- the inversion: transport provides, application requires ---
+bridge -down- IPublish
+lobbySession -up-( IPublish
+assemblySession -up-( IPublish
+gameSession -up-( IPublish
+scheduler -up-( IPublish
+
+' --- within the transport layer ---
+bridge ..> presenters : <<use>>\npresents the payload
+bridge ..> rooms : <<use>>\nresolves the audience
+bridge ..> gateway : <<use>>\nemits
+
+' --- presentation reads state it does not own ---
+presenters ..> applicationPkg : <<use>>\nreads seats, timer,\nwinner and votes
+presenters ..> domainPkg : <<use>>\nreads board, robots\nand players
+
+' --- within the application layer ---
+gameSession ..> scheduler : <<use>>\nstarts turn resolution
+
+' --- the rules ---
+gameSession ..> domainPkg : <<use>>\napplies programs
+scheduler ..> domainPkg : <<use>>\nresolves each step
+
+@enduml
