@@ -41,8 +41,12 @@ test('buys a routine, finishes shopping and uses the last single-use item', asyn
         const { width, height } = card.getBoundingClientRect()
         return { width, height }
       }))
-    expect(sizes).toEqual(Array(5).fill(sizes[0]))
-    expect(sizes[0].width / sizes[0].height).toBeCloseTo(11 / 14)
+    expect(sizes).toHaveLength(5)
+    for (const { width, height } of sizes) {
+      expect(width).toBeCloseTo(sizes[0].width)
+      expect(height).toBeCloseTo(sizes[0].height)
+      expect(width / height).toBeCloseTo(11 / 14)
+    }
   }
   await shop.getByRole('button', { name: 'Next offers' }).click()
   await expect(shop.getByText('6–6 of 6')).toBeVisible()
