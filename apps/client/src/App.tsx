@@ -1,19 +1,20 @@
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { API_ROOT, REFERENCE_UNAVAILABLE } from './api.ts'
-import ActiveGame from './scenes/active-game/ActiveGame.tsx'
-import AssemblyScreen from './scenes/entry/AssemblyScreen.tsx'
-import { RobotSpriteProvider } from './robotSprites.tsx'
-import EntryScreen from './scenes/entry/EntryScreen.tsx'
-import EntryTabs, { type EntryTab } from './scenes/entry/EntryTabs.tsx'
-import LobbyMapPanel from './scenes/entry/LobbyMapPanel.tsx'
-import LobbyScreen from './scenes/entry/LobbyScreen.tsx'
-import PastGamesScreen from './scenes/entry/PastGamesScreen.tsx'
-import ResumableGamesScreen from './scenes/entry/ResumableGamesScreen.tsx'
-import WaitingLobby from './scenes/entry/WaitingLobby.tsx'
-import RobotPicker from './scenes/entry/RobotPicker.tsx'
-import { USER_ALREADY_IN_GAME_MESSAGE } from './scenes/active-game/gameState.ts'
-import useMembershipConnection from './useMembershipConnection.ts'
+import { API_ROOT } from './transport/http.ts'
+import { REFERENCE_UNAVAILABLE } from './application/api.ts'
+import ActiveGame from './ui/game/ActiveGame.tsx'
+import AssemblyScreen from './ui/setup/AssemblyScreen.tsx'
+import { RobotSpriteProvider } from './ui/shared/robots/robotSprites.tsx'
+import EntryScreen from './ui/setup/EntryScreen.tsx'
+import EntryTabs, { type EntryTab } from './ui/setup/EntryTabs.tsx'
+import LobbyMapPanel from './ui/setup/LobbyMapPanel.tsx'
+import LobbyListScreen from './ui/setup/LobbyListScreen.tsx'
+import PastGamesScreen from './ui/saved-games/PastGamesScreen.tsx'
+import ResumableGamesScreen from './ui/saved-games/ResumableGamesScreen.tsx'
+import WaitingLobby from './ui/setup/WaitingLobby.tsx'
+import RobotPicker from './ui/setup/RobotPicker.tsx'
+import { USER_ALREADY_IN_GAME_MESSAGE } from './domain/game/gameState.ts'
+import useMembershipConnection from './wiring/useMembershipConnection.ts'
 
 function errorMessage(code: string): string {
   switch (code) {
@@ -43,7 +44,7 @@ function App() {
     connection, game, membership, busy, lobbies, maps, mapsLoaded, colors, robots, listError, referenceError,
     savedGamesRevision,
     createLobby, joinLobby, startLobby, leaveMembership, refreshLobbies, refreshResumableGames, retrySync, selectRobot,
-    reopenGame, startAssembly,
+    reopenGame, startAssembly, api,
   } = useMembershipConnection(showSavedGames)
 
   const selectTab = (next: EntryTab) => {
@@ -60,7 +61,7 @@ function App() {
   const openSettings = () => { window.location.href = `${API_ROOT}/auth/settings` }
 
   // Keep the existing game visible while membership.get restores membership after reconnecting.
-  if ((membership.status === 'joined' || membership.status === 'resyncing') && membership.user && game.state.assignment) {
+  if ((membership.status === 'in-game' || membership.status === 'resyncing') && membership.user && game.state.assignment) {
     return (
       <RobotSpriteProvider robots={robots}>
         <ActiveGame game={game} username={membership.user.username} leaving={busy} onLeave={leaveMembership} onLogout={logout} onSettings={openSettings} />
@@ -80,24 +81,24 @@ function App() {
   if (membership.status === 'browsing' || membership.status === 'joining') {
     content = <>
       <EntryTabs active={tab} onSelect={selectTab} />
-      {tab === 'lobbies' && <LobbyScreen
+      {tab === 'lobbies' && <LobbyListScreen
         username={membership.user.username} error={error} lobbies={lobbies} maps={maps} mapsLoaded={mapsLoaded}
         pending={busy || membership.status === 'joining'} connected={connection.status === 'connected'}
-        onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies}
+        onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies} mapIconUrl={api.mapIconUrl}
       />}
       {tab === 'resumable' && <ResumableGamesScreen
-        revision={savedGamesRevision} maps={maps} error={error}
+        api={api} revision={savedGamesRevision} maps={maps} error={error}
         disabled={busy || connection.status !== 'connected'} onReopen={reopenGame}
       />}
-      {tab === 'past' && <PastGamesScreen maps={maps} robots={robots} />}
+      {tab === 'past' && <PastGamesScreen api={api} maps={maps} robots={robots} />}
     </>
-  } else if (membership.status === 'assembling') {
+  } else if (membership.status === 'in-assembly') {
     content = <AssemblyScreen
       assembly={membership.assembly} maps={maps} robots={robots} userId={membership.user.userId}
       disabled={busy || connection.status !== 'connected'}
       onStart={startAssembly} onBackOut={leaveMembership}
     />
-  } else if (membership.status === 'waiting') {
+  } else if (membership.status === 'in-lobby') {
     content = <WaitingLobby
       lobby={membership.lobby} robots={robots} userId={membership.user.userId}
       disabled={busy || connection.status !== 'connected'}
@@ -114,9 +115,9 @@ function App() {
     <EntryScreen
       onLogout={connection.status === 'connected' || membership.user ? logout : undefined}
       onSettings={openSettings}
-      aside={membership.status === 'waiting' ? (
+      aside={membership.status === 'in-lobby' ? (
         <>
-          <LobbyMapPanel mapId={membership.lobby.mapId} maps={maps} />
+          <LobbyMapPanel mapId={membership.lobby.mapId} maps={maps} mapIconUrl={api.mapIconUrl} />
           <aside className="entry-panel" aria-label="Your robot">
             <RobotPicker
               robots={offeredRobots}
@@ -135,7 +136,7 @@ function App() {
         </>
       ) : undefined}
     >
-      {error && (membership.status === 'assembling' || membership.status === 'waiting' || membership.status === 'resyncing' || membership.status === 'sync-failed') &&
+      {error && (membership.status === 'in-lobby' || membership.status === 'in-assembly' || membership.status === 'resyncing' || membership.status === 'sync-failed') &&
         <p role="alert" className="entry-validation entry-validation--error">{error}</p>}
       {content}
     </EntryScreen>

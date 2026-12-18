@@ -3,7 +3,12 @@
   "options": {
     "typeAware": true
   },
-  "plugins": ["eslint", "typescript", "unicorn", "react"],
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "react"
+  ],
   "categories": {
     "correctness": "error"
   },
@@ -12,12 +17,270 @@
   },
   "overrides": [
     {
-      "files": ["playwright.config.ts", "tests/**/*.ts"],
+      "files": [
+        "playwright.config.ts",
+        "tests/**/*.ts"
+      ],
       "env": {
         "browser": false,
         "node": true
       }
+    },
+    {
+      "files": [
+        "src/domain/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "react",
+                "message": "Not in this layer: no UI framework."
+              },
+              {
+                "name": "react-dom",
+                "message": "Not in this layer: no UI framework."
+              },
+              {
+                "name": "socket.io-client",
+                "message": "Only transport/ talks to the network."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "**/application/**",
+                  "**/transport/**",
+                  "**/ui/**",
+                  "**/wiring/**",
+                  "**/App.tsx"
+                ],
+                "message": "domain/ depends on nothing in the client."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/application/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "react",
+                "message": "Not in this layer: no UI framework."
+              },
+              {
+                "name": "react-dom",
+                "message": "Not in this layer: no UI framework."
+              },
+              {
+                "name": "socket.io-client",
+                "message": "Only transport/ talks to the network."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "**/transport/**",
+                  "**/ui/**",
+                  "**/wiring/**",
+                  "**/App.tsx"
+                ],
+                "message": "application/ depends on domain/ only; transport and ui plug in from outside."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/transport/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "react",
+                "message": "Not in this layer: no UI framework."
+              },
+              {
+                "name": "react-dom",
+                "message": "Not in this layer: no UI framework."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "**/ui/**",
+                  "**/wiring/**",
+                  "**/App.tsx"
+                ],
+                "message": "transport/ implements application ports; it does not know the UI."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/ui/shared/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "socket.io-client",
+                "message": "Only transport/ talks to the network."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "**/transport/**",
+                  "**/wiring/**",
+                  "**/App.tsx"
+                ],
+                "message": "ui/ reaches the network only through application/, wired in wiring/."
+              },
+              {
+                "group": [
+                  "../game/**",
+                  "../../game/**",
+                  "../setup/**",
+                  "../../setup/**",
+                  "../saved-games/**",
+                  "../../saved-games/**"
+                ],
+                "message": "ui/shared/ is below the screens; it cannot import them."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/ui/game/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "socket.io-client",
+                "message": "Only transport/ talks to the network."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "**/transport/**",
+                  "**/wiring/**",
+                  "**/App.tsx"
+                ],
+                "message": "ui/ reaches the network only through application/, wired in wiring/."
+              },
+              {
+                "group": [
+                  "**/setup/**",
+                  "**/saved-games/**"
+                ],
+                "message": "Screens do not import each other; share through ui/shared/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/ui/setup/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "socket.io-client",
+                "message": "Only transport/ talks to the network."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "**/transport/**",
+                  "**/wiring/**",
+                  "**/App.tsx"
+                ],
+                "message": "ui/ reaches the network only through application/, wired in wiring/."
+              },
+              {
+                "group": [
+                  "../game/**",
+                  "../saved-games/**"
+                ],
+                "message": "Screens do not import each other; share through ui/shared/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/ui/saved-games/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "socket.io-client",
+                "message": "Only transport/ talks to the network."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "**/transport/**",
+                  "**/wiring/**",
+                  "**/App.tsx"
+                ],
+                "message": "ui/ reaches the network only through application/, wired in wiring/."
+              },
+              {
+                "group": [
+                  "../game/**",
+                  "../setup/**"
+                ],
+                "message": "Screens do not import each other; share through ui/shared/."
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
-  "ignorePatterns": ["dist", "playwright-report", "test-results"]
+  "ignorePatterns": [
+    "dist",
+    "playwright-report",
+    "test-results"
+  ]
 }

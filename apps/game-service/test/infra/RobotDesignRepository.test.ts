@@ -31,6 +31,13 @@ describe('RobotDesignRepository', () => {
     }
   })
 
+  it('colours every design from the --robot-colour the client sets', () => {
+    for (const design of repository.loadAll()) {
+      expect(design.sprite, design.id).toContain('var(--robot-colour')
+      expect(design.sprite, design.id).not.toContain('--tank-colour')
+    }
+  })
+
   it('offers no seeded design as retired', () => {
     expect(repository.loadAll().filter((design) => design.retired)).toEqual([])
   })

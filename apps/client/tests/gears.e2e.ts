@@ -37,7 +37,7 @@ test('renders both gear directions and restores them after reloading', async ({ 
   }
   await page.screenshot({
     path: test.info().outputPath('gears.png'),
-    style: '.board-piece--test-tank { visibility: hidden; }',
+    style: '.board-piece--robot { visibility: hidden; }',
   })
   await page.reload()
   await expect(green).toBeVisible()
