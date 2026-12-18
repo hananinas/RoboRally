@@ -4,7 +4,6 @@
  * Nathan Dane - s244832
  * Abid - s252729
  * Hanan Choudhary Hadayat- s253866
- * Pratha - s261483
  * Bence Gattyan - s204773
  */
 

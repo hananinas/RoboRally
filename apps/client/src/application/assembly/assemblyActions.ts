@@ -1,9 +1,3 @@
-/*
- * Authors:
- * Bence Gattyan - s204773
- * Nathan Dane - s244832
- */
-
 import { afterStart, runCommand, type ActionDeps } from '../runCommand.ts'
 
 /** The actions of an assembly: the waiting room of a reopened saved game. */

@@ -1,12 +1,3 @@
-/*
- * Authors:
- * Abid - s252729
- * Nathan Dane - s244832
- * Pratha - s261483
- * Hanan Choudhary Hadayat- s253866
- * Malte Janssen - s254294
- */
-
 import type { ComponentProps } from 'react'
 import type { Card, Instruction } from '@robo-rally/game-events'
 import { cardPresentation } from './cardInstructions.ts'

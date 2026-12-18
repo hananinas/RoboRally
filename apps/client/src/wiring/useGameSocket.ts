@@ -2,7 +2,6 @@
  * Authors:
  * Hanan Choudhary Hadayat- s253866
  * Nathan Dane - s244832
- * Pratha - s261483
  */
 
 import { useCallback, useEffect, useState } from 'react'

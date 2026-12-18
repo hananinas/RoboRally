@@ -1,8 +1,5 @@
 /*
- * Authors:
- * Bence Gattyan - s204773
- * Abid - s252729
- * Hanan Choudhary Hadayat- s253866
+ * Author: Bence Gattyan - s204773
  */
 
 import type { ServerToClientEvents } from '@robo-rally/game-events'

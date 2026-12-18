@@ -5,8 +5,6 @@
  * Abid - s252729
  * Eirik Sigurstein - s242338
  * Charlie Goddard - s245415
- * Pratha - s261483
- * Bence Gattyan - s204773
  * Malte Janssen - s254294
  */
 

@@ -1,9 +1,3 @@
-/*
- * Authors:
- * Nathan Dane - s244832
- * Abid - s252729
- */
-
 import type { CSSProperties } from 'react'
 import { ProgramCardFace } from './ProgramCard.tsx'
 import { cardPresentation } from './cardInstructions.ts'

@@ -1,7 +1,3 @@
-<!--
-Author: Nathan Dane - s244832
--->
-
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
   <!-- East-facing. The board supplies the wall and upright register labels. -->
   <rect id="pushPanelBody" class="panel-plate" x="10" y="3" width="14" height="66" rx="3" fill="#1c2124"/>

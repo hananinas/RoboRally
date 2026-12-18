@@ -1,9 +1,3 @@
-/*
- * Authors:
- * Bence Gattyan - s204773
- * Abid - s252729
- */
-
 import type { ClientToServerEvents, RegisterCardIds } from '@robo-rally/game-events'
 
 export type Acknowledged = {

@@ -1,11 +1,3 @@
-/*
- * Authors:
- * Abid - s252729
- * Nathan Dane - s244832
- * Charlie Goddard - s245415
- * Bence Gattyan - s204773
- */
-
 import type { Instruction } from '@robo-rally/game-events'
 
 import backDown from './svg/back-down.svg'

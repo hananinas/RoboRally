@@ -1,12 +1,3 @@
-/*
- * Authors:
- * Nathan Dane - s244832
- * Eirik Sigurstein - s242338
- * Abid - s252729
- * Pratha - s261483
- * Bence Gattyan - s204773
- */
-
 import type { Robot } from './playback.ts'
 import { rectangularBoard } from './testBoards.ts'
 

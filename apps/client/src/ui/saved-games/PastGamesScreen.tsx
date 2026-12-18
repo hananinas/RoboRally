@@ -1,7 +1,5 @@
 /*
- * Authors:
- * Nathan Dane - s244832
- * Bence Gattyan - s204773
+ * Author: Nathan Dane - s244832
  */
 
 import type { MapSummary, PastGame, PastGameDetail, RobotDesign } from '@robo-rally/game-events'

@@ -1,9 +1,3 @@
-/*
- * Authors:
- * Eirik Sigurstein - s242338
- * Nathan Dane - s244832
- */
-
 import { useEffect, useState, type CSSProperties } from 'react'
 import { PROGRAMMING_DURATION_MS } from '@robo-rally/game-events'
 

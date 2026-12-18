@@ -2,8 +2,6 @@
  * Authors:
  * Hanan Choudhary Hadayat- s253866
  * Charlie Goddard - s245415
- * Pratha - s261483
- * Nathan Dane - s244832
  * Malte Janssen - s254294
  */
 

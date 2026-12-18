@@ -1,9 +1,3 @@
-/*
- * Authors:
- * Eirik Sigurstein - s242338
- * Nathan Dane - s244832
- */
-
 import { useState } from 'react'
 import type { VoteProposal } from '@robo-rally/game-events'
 

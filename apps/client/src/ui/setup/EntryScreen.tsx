@@ -1,11 +1,3 @@
-/*
- * Authors:
- * Nathan Dane - s244832
- * Pratha - s261483
- * Charlie Goddard - s245415
- * Hanan Choudhary Hadayat- s253866
- */
-
 import type { ReactNode } from 'react'
 import '@robo-rally/theme/board-background.css'
 import './entry-tokens.css'

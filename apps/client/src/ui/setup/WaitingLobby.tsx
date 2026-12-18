@@ -2,7 +2,6 @@
  * Authors:
  * Nathan Dane - s244832
  * Pratha - s261483
- * Eirik Sigurstein - s242338
  */
 
 import type { LobbyState, RobotDesign } from '@robo-rally/game-events'

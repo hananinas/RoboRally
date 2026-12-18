@@ -1,7 +1,3 @@
-/*
- * Author: Nathan Dane - s244832
- */
-
 import type { MouseEventHandler } from 'react'
 import type { MapId, MapSummary, PastGame, ResumableGame } from '@robo-rally/game-events'
 

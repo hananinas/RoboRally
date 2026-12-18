@@ -1,7 +1,3 @@
-/*
- * Author: Bence Gattyan - s204773
- */
-
 import type { ClientToServerEvents, ServerToClientEvents } from '@robo-rally/game-events'
 import { io, type Socket } from 'socket.io-client'
 

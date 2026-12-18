@@ -1,13 +1,3 @@
-/*
- * Authors:
- * Hanan Choudhary Hadayat- s253866
- * Pratha - s261483
- * Nathan Dane - s244832
- * Eirik Sigurstein - s242338
- * Bence Gattyan - s204773
- * Abid - s252729
- */
-
 import { useCallback } from 'react'
 import type { SessionStore } from '../../application/session.ts'
 import type { Actions } from '../../application/actions.ts'

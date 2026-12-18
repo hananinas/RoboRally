@@ -1,8 +1,5 @@
 /*
- * Authors:
- * Bence Gattyan - s204773
- * Nathan Dane - s244832
- * Hanan Choudhary Hadayat- s253866
+ * Author: Bence Gattyan - s204773
  */
 
 import type { GameInitialization } from '@robo-rally/game-events'

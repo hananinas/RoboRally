@@ -2,9 +2,9 @@
  * Authors:
  * Bence Gattyan - s204773
  * Hanan Choudhary Hadayat- s253866
- * Pratha - s261483
  * Nathan Dane - s244832
  * Eirik Sigurstein - s242338
+ * Charlie Goddard - s245415
  * Abid - s252729
  */
 

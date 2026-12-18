@@ -1,9 +1,3 @@
-/*
- * Authors:
- * Nathan Dane - s244832
- * Pratha - s261483
- */
-
 export type RobotPreviewDefinition = Readonly<{
   viewBox: string
   /** Trusted, local SVG shapes in bottom-to-top order. */

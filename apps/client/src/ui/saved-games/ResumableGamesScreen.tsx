@@ -1,7 +1,3 @@
-/*
- * Author: Nathan Dane - s244832
- */
-
 import type { MapSummary } from '@robo-rally/game-events'
 import type { Api } from '../../application/api.ts'
 import useGameResource from './useGameResource.ts'

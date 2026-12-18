@@ -1,7 +1,3 @@
-/*
- * Author: Abid - s252729
- */
-
 import LeaveGameButton from '../leave/LeaveGameButton.tsx'
 
 // Sits where the programming hand was, so the board stays visible and can still be explored.

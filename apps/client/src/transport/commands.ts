@@ -1,11 +1,3 @@
-/*
- * Authors:
- * Bence Gattyan - s204773
- * Abid - s252729
- * Hanan Choudhary Hadayat- s253866
- * Pratha - s261483
- */
-
 import type { RegisterCardIds } from '@robo-rally/game-events'
 import type { Acknowledged, CommandPayload, CommandResult, Commands } from '../application/commands.ts'
 import { ACKNOWLEDGEMENT_TIMEOUT_MS, type GameSocket } from './socket.ts'

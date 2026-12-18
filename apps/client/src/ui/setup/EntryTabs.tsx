@@ -1,7 +1,3 @@
-/*
- * Author: Nathan Dane - s244832
- */
-
 export type EntryTab = 'lobbies' | 'resumable' | 'past'
 
 const TABS: readonly (readonly [EntryTab, string])[] = [

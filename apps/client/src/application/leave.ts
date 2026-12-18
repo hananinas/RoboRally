@@ -1,9 +1,3 @@
-/*
- * Authors:
- * Bence Gattyan - s204773
- * Nathan Dane - s244832
- */
-
 import { runCommand, type ActionDeps } from './runCommand.ts'
 
 /** Leaves whatever the player is in: the lobby, the assembly (only detaching, so the game can be reopened) or the game. */

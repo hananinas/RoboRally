@@ -1,7 +1,3 @@
-/*
- * Author: Bence Gattyan - s204773
- */
-
 import { createAssemblyActions } from './assembly/assemblyActions.ts'
 import type { ActionDeps } from './runCommand.ts'
 import { createGameActions } from './game/gameActions.ts'
