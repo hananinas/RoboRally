@@ -19,7 +19,7 @@ import {
 import { err, ok } from 'neverthrow'
 import { z } from 'zod'
 import { withValidatedRequest } from '@/transport/socketio/requests/withValidatedRequest'
-import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
+import type { Socket, SocketContext } from '@/transport/socketio/socketGateway'
 import { gameRoomsFor } from '@/transport/socketio/rooms'
 
 function excludeAbandoned<T extends string>(error: T): Exclude<T, 'GAME_ABANDONED'> {
@@ -27,7 +27,7 @@ function excludeAbandoned<T extends string>(error: T): Exclude<T, 'GAME_ABANDONE
   return error as Exclude<T, 'GAME_ABANDONED'>
 }
 
-function resolveActiveMember(context: SocketContext, socket: GameSocket, user: User) {
+function resolveActiveMember(context: SocketContext, socket: Socket, user: User) {
   const gameSession = context.membershipRegistry.getCurrentGame(user.userId)
   if (!gameSession) return err({ outcome: 'NOT_A_MEMBER' as const })
   return gameSession.requireActiveSeat(user.userId, socket.id)
@@ -37,7 +37,7 @@ function resolveActiveMember(context: SocketContext, socket: GameSocket, user: U
 
 export function handleSubmitProgram(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: SubmitProgram,
   acknowledge: (result: ProgramResult) => void,
 ): void {
@@ -55,7 +55,7 @@ export function handleSubmitProgram(
 
 export function handleUpgradeDone(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: EmptyRequest,
   acknowledge: (result: UpgradeDoneResult) => void,
 ): void {
@@ -73,7 +73,7 @@ export function handleUpgradeDone(
 
 export function handleVote(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: Vote,
   acknowledge: (result: VoteResult) => void,
 ): void {
@@ -92,7 +92,7 @@ export function handleVote(
 
 export function handleLeaveGame(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: EmptyRequest,
   acknowledge: (result: LeaveResult) => void,
 ): void {
@@ -121,7 +121,7 @@ export function handleLeaveGame(
 
 export function handleUpdateRegisters(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: UpdateRegisters,
   acknowledge: (result: UpdateRegistersResult) => void,
 ): void {
@@ -144,7 +144,7 @@ const submitDecisionsSchema = z.strictObject({
 
 export function handleSubmitDecisions(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: SubmitDecisions,
   acknowledge: (result: DecisionResult) => void,
 ): void {

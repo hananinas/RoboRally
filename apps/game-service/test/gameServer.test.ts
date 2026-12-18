@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { DECK_INSTRUCTIONS, Game, createBoard, type BoardLayout } from '@/domain/game/index'
 import { EMPTY_MAP_ID, EMPTY_MAP_LAYOUT, TEST_MAP_ID, TEST_MAP_LAYOUT } from './fixtures/boardLayouts.ts'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import type { SocketGateway } from '@/transport/socketio/socketGateway'
 import { sessionRooms, startTestSocketServer } from './gameServerTestHelper.ts'
 import { createFakeGameRepository } from './repositoryTestHelper.ts'
 import * as gameSessionModule from '@/application/game/GameSession'
@@ -20,7 +20,7 @@ type Client = Socket<ServerToClientEvents, ClientToServerEvents>
 const buildGame = Game.fromSnapshot.bind(Game)
 
 describe('started game membership over Socket.IO', () => {
-  let server: GameSocketServer
+  let server: SocketGateway
   let sessionStore: SessionStore
   let url: string
   let clients: Client[]

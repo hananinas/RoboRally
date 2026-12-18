@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionStore } from '@/application/auth/sessionStore'
 import { DECK_INSTRUCTIONS, HAND_SIZE } from '@/domain/game/index'
 import type { StoredGame, StoredSeat } from '@/infra/GameRepository'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import type { SocketGateway } from '@/transport/socketio/socketGateway'
 import { authCookieHeader } from './authTestHelper.ts'
 import { TEST_MAP_ID } from './fixtures/boardLayouts.ts'
 import { startTestSocketServer } from './gameServerTestHelper.ts'
@@ -54,7 +54,7 @@ function storedGame(overrides: Partial<StoredGame> = {}): StoredGame {
 }
 
 describe('reopening a game over Socket.IO', () => {
-  let server: GameSocketServer
+  let server: SocketGateway
   let sessionStore: SessionStore
   let url: string
   let clients: Client[]

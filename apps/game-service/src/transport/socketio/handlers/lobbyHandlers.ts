@@ -9,10 +9,10 @@ import { startGame } from '@/application/game/createGame'
 import { createLobby } from '@/application/lobby/createLobby'
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import { gameRoomsFor, lobbyRoom } from '@/transport/socketio/rooms'
-import type { GameSocket, SocketContext } from '@/transport/socketio/gameServer'
+import type { Socket, SocketContext } from '@/transport/socketio/socketGateway'
 import { presentLobby, presentLobbySummary } from '@/transport/socketio/presenters/lobbyPresenter'
 
-export function leaveLobby(context: SocketContext, socket: GameSocket): Result<void, 'NO_MEMBERSHIP' | 'NOT_A_MEMBER'> {
+export function leaveLobby(context: SocketContext, socket: Socket): Result<void, 'NO_MEMBERSHIP' | 'NOT_A_MEMBER'> {
   const userId = socket.data.user.userId
   if (!context.membershipRegistry.getActiveMembership(userId)) return err('NO_MEMBERSHIP')
   const lobbySession = context.membershipRegistry.getCurrentLobby(userId)
@@ -26,7 +26,7 @@ export function leaveLobby(context: SocketContext, socket: GameSocket): Result<v
 
 export function handleListLobbies(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: EmptyRequest,
   acknowledge: (result: LobbyListResult) => void,
 ): void {
@@ -44,7 +44,7 @@ export function handleListLobbies(
 
 export function handleCreateLobby(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: CreateLobbyRequest,
   acknowledge: (result: LobbyJoinResult) => void,
 ): void {
@@ -70,7 +70,7 @@ export function handleCreateLobby(
 
 export function handleJoinLobby(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: LobbyRequest,
   acknowledge: (result: LobbyJoinResult) => void,
 ): void {
@@ -99,7 +99,7 @@ export function handleJoinLobby(
 
 export function handleSelectRobot(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: RobotSelectionRequest,
   acknowledge: (result: RobotSelectionResult) => void,
 ): void {
@@ -125,7 +125,7 @@ export function handleSelectRobot(
 
 export function handleLeaveLobby(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: EmptyRequest,
   acknowledge: (result: LobbyLeaveResult) => void,
 ): void {
@@ -141,7 +141,7 @@ export function handleLeaveLobby(
 
 export function handleStartLobby(
   context: SocketContext,
-  socket: GameSocket,
+  socket: Socket,
   payload: EmptyRequest,
   acknowledge: (result: LobbyStartResult) => void,
 ): void {

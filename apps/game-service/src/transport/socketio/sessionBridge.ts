@@ -1,5 +1,5 @@
 import type { Publish } from '@/application/events'
-import type { GameSocketServer } from '@/transport/socketio/gameServer'
+import type { SocketGateway } from '@/transport/socketio/socketGateway'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
 import {
@@ -10,7 +10,7 @@ import {
 import { requireSocket } from '@/transport/socketio/connection/socketConnection'
 import { assemblyRoom, lobbyRoom, playerRoom, publicRoom, userRoom } from '@/transport/socketio/rooms'
 
-export function createSessionBridge(io: GameSocketServer): Publish {
+export function createSessionBridge(io: SocketGateway): Publish {
   return (event) => {
     const { kind } = event
     switch (kind) {

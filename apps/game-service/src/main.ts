@@ -1,15 +1,9 @@
 import { createServer } from 'node:http'
-import express from 'express'
-import { API_ROOT, parseAppConfig } from '@/config'
-import { createGameSocketServer } from '@/transport/socketio/gameServer'
-import { createAuthRoutes } from '@/transport/http/authRoutes'
-import { createColorRoutes } from '@/transport/http/colorRoutes'
-import { createGameRoutes } from '@/transport/http/gameRoutes'
-import { createMapRoutes } from '@/transport/http/mapRoutes'
-import { createNotFoundRoutes } from '@/transport/http/notFoundRoutes'
+import { parseAppConfig } from '@/config'
+import { createSocketGateway } from '@/transport/socketio/socketGateway'
+import { createHttpGateway } from '@/transport/http/httpGateway'
 import { createColorRepository } from '@/infra/ColorRepository'
 import { createRobotDesignRepository } from '@/infra/RobotDesignRepository'
-import { createRobotDesignRoutes } from '@/transport/http/robotDesignRoutes'
 import { createSessionStore } from '@/application/auth/sessionStore'
 import { createOidcClient } from '@/infra/oidcClient'
 import { openDatabase } from '@/infra/database'
@@ -35,21 +29,19 @@ const robotDesignRepository = createRobotDesignRepository(database)
 const gameRepository = createGameRepository(database)
 const membershipRegistry = new MembershipRegistry()
 
-const httpApp = express()
-httpApp.use(API_ROOT, createAuthRoutes({
+httpServer.on('request', createHttpGateway({
   oidcClient,
   sessionStore,
   kratosSettingsUrl: config.kratosSettingsUrl,
   refreshTokenTtlSeconds: config.refreshTokenTtlSeconds,
+  mapCatalog,
+  colorRepository,
+  robotDesignRepository,
+  gameLibrary: gameRepository,
+  membershipRegistry,
 }))
-httpApp.use(API_ROOT, createMapRoutes(mapCatalog))
-httpApp.use(API_ROOT, createColorRoutes(colorRepository))
-httpApp.use(API_ROOT, createRobotDesignRoutes(robotDesignRepository))
-httpApp.use(API_ROOT, createGameRoutes({ gameLibrary: gameRepository, sessionStore, membershipRegistry }))
-httpApp.use(API_ROOT, createNotFoundRoutes())
-httpServer.on('request', httpApp)
 
-const io = createGameSocketServer({
+const io = createSocketGateway({
   httpServer,
   sessionStore,
   membershipRegistry,
