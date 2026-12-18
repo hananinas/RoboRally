@@ -13,6 +13,7 @@
   .balance .energy-count { font-size: 22px; }
   h2 small { display: block; color: var(--hud-text-muted); font: 400 13px system-ui; margin-top: 3px; }
   button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+  .shop-actions { display: flex; align-items: center; justify-self: end; gap: var(--ui-space-md); }
   .register-panel__done { min-height: 40px; }
 
   .stock { padding: var(--ui-space-md); }
@@ -101,10 +102,9 @@
   }
   .game-overlay:has(> .upgrade-shop) .game-hud { max-height: 33dvh; }
   .upgrade-shop {
-    .interaction-console__controls { grid-template-columns: 62px 1fr 62px; }
+    .interaction-console__controls { grid-template-columns: auto 1fr auto; }
     .register-panel__done { padding: 8px 11px; font-size: 14px; }
     .balance > span:last-child { display: none; }
-    .balance:has(.programming-countdown) { flex-direction: column; gap: 2px; }
     .programming-countdown { width: 36px; font-size: 13px; }
     .groups button { padding: 0; font-size: 12px; }
     .inspect div > span { display: block; margin: 1px 0 0; }

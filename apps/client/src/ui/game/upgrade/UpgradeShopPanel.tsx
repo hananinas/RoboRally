@@ -58,15 +58,14 @@ export default function UpgradeShopPanel({
   return (
     <section className="interaction-console hud-panel-surface upgrade-shop" aria-label="Upgrade shop">
       <div className="interaction-console__controls">
-        <div className="balance">
-          <EnergyCount energy={energy} />
-          {localDeadline == null ? <span>Energy</span> :
-            <ProgrammingCountdown localDeadline={localDeadline} label="Upgrade time remaining" />}
-        </div>
+        <div className="balance"><EnergyCount energy={energy} /><span>Energy</span></div>
         <h2 className="register-panel__heading">Upgrade shop
           <small role="status">{disabled || !shop ? status : prompt}</small>
         </h2>
-        <button type="button" className="register-panel__done" disabled={disabled} onClick={onDone}>Done</button>
+        <div className="shop-actions">
+          {localDeadline != null && <ProgrammingCountdown localDeadline={localDeadline} label="Upgrade time remaining" />}
+          <button type="button" className="register-panel__done" disabled={disabled} onClick={onDone}>Done</button>
+        </div>
       </div>
       <div className="interaction-console__body stock">
         {!purchased && <>
