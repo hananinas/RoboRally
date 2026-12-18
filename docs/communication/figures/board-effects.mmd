@@ -7,7 +7,7 @@ sequenceDiagram
 
     Note over S: Every robot in the register has acted
 
-    loop Blue conveyors, blue again, green conveyors, gears, energy, checkpoints
+    loop Conveyors (blue, blue, green), push panels, gears, board lasers, robot lasers, energy, checkpoints
         Note over S: Resolve the step from the state<br/>the previous one left
         alt The step changed something
             S->>Public: environment.stepResolved {kind}
