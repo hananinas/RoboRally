@@ -3,14 +3,13 @@ export type { Antenna } from '@/domain/game/board/Board'
 export { Card } from '@/domain/game/Card'
 export { Game, GAME_PHASES } from '@/domain/game/Game'
 export type {
-  BoughtUpgrade, BuyUpgradeError, CompletedProgram, GamePhase, PhaseError, PlayerPlacement, RestoreOptions,
-  SubmitProgramError, UpdateRegistersError, UpgradeDoneError, UpgradeShopState, UpgradeTurnError, UsedUpgrade, UseUpgradeError,
+  BuyUpgradeError, CompletedProgram, GamePhase, PhaseError, PlayerPlacement, RestoreOptions,
+  SubmitProgramError, UpdateRegistersError, UpgradeDoneError, UpgradeShopState, UpgradeChange, UseUpgradeError,
 } from '@/domain/game/Game'
 export { NO_PROGRESS, mergeProgress, isObservable } from '@/domain/game/activation'
 export type { EnvironmentStepResult, GameProgress, NextActionResult, RebootResult, RobotActionResult, StartedAction } from '@/domain/game/activation'
 export type { EnvironmentRobotState } from '@/domain/game/environment'
 export { Player } from '@/domain/game/Player'
-export type { AddUpgradeError } from '@/domain/game/Player'
 export { UPGRADE_CATALOG, UpgradeCard } from '@/domain/game/UpgradeCard'
 export type { UpgradeKind, UpgradeName } from '@/domain/game/UpgradeCard'
 export { UPGRADE_DECK_COPIES, UpgradeShop } from '@/domain/game/UpgradeShop'

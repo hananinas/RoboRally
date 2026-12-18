@@ -17,22 +17,19 @@ describe('Player energy', () => {
     expect(player.energy).toBe(9)
   })
 
-  it('spends energy only when the reserve covers the amount', () => {
+  it('only charges for a purchase the player can afford', () => {
     const player = createTestPlayer()
-    player.gainEnergy(2)
-
-    expect(player.spendEnergy(8)._unsafeUnwrapErr()).toBe('NOT_ENOUGH_ENERGY')
-    expect(player.energy).toBe(7)
-    expect(player.spendEnergy(7).isOk()).toBe(true)
-    expect(player.energy).toBe(0)
-    expect(player.spendEnergy(0).isOk()).toBe(true)
+    player.buyUpgrade(new UpgradeCard('stick', 'MEMORY_STICK'))._unsafeUnwrap()
+    expect(player.energy).toBe(2)
+    expect(player.buyUpgrade(new UpgradeCard('wall', 'FIREWALL'))._unsafeUnwrapErr()).toBe('NOT_ENOUGH_ENERGY')
+    expect(player.energy).toBe(2)
+    expect(player.upgrades).toHaveLength(1)
   })
 
   it.each([-1, 1.5, NaN, Infinity])('rejects the invalid energy amount %s', (amount) => {
     const player = createTestPlayer()
 
     expect(() => player.gainEnergy(amount)).toThrow(RangeError)
-    expect(() => player.spendEnergy(amount)).toThrow(RangeError)
     expect(player.energy).toBe(STARTING_ENERGY)
   })
 })
@@ -48,7 +45,7 @@ describe('Player upgrades', () => {
     expect(player.upgrades).toEqual([])
 
     const cards = [recharge(), hoverUnit()]
-    for (const card of cards) expect(player.addUpgrade(card).isOk()).toBe(true)
+    for (const card of cards) expect(player.buyUpgrade(card).isOk()).toBe(true)
 
     expect(player.upgrades).toEqual(cards)
     expect(Object.isFrozen(player.upgrades)).toBe(true)
@@ -57,27 +54,38 @@ describe('Player upgrades', () => {
 
   it('holds at most three temporary upgrades', () => {
     const player = createTestPlayer()
-    for (const id of ['r1', 'r2', 'r3']) expect(player.addUpgrade(recharge(id)).isOk()).toBe(true)
+    for (const id of ['r1', 'r2', 'r3']) expect(player.buyUpgrade(recharge(id)).isOk()).toBe(true)
 
-    expect(player.canAddUpgrade(recharge('r4'))._unsafeUnwrapErr()).toBe('UPGRADE_SLOTS_FULL')
-    expect(player.addUpgrade(recharge('r4'))._unsafeUnwrapErr()).toBe('UPGRADE_SLOTS_FULL')
+    expect(player.buyUpgrade(recharge('r4'))._unsafeUnwrapErr()).toBe('UPGRADE_SLOTS_FULL')
     expect(player.upgrades).toHaveLength(3)
     // Full temporary slots leave the permanent slots free.
-    expect(player.addUpgrade(hoverUnit()).isOk()).toBe(true)
+    expect(player.buyUpgrade(hoverUnit()).isOk()).toBe(true)
+  })
+
+  it('keeps three installed upgrades while allowing a routine purchase', () => {
+    const player = createTestPlayer()
+    player.gainEnergy(10)
+    player.buyUpgrade(hoverUnit())._unsafeUnwrap()
+    player.buyUpgrade(new UpgradeCard('stick', 'MEMORY_STICK'))._unsafeUnwrap()
+    player.buyUpgrade(new UpgradeCard('wall', 'FIREWALL'))._unsafeUnwrap()
+
+    expect(player.buyUpgrade(new UpgradeCard('laser', 'DOUBLE_BARREL_LASER'))._unsafeUnwrapErr()).toBe('UPGRADE_SLOTS_FULL')
+    expect(player.buyUpgrade(new UpgradeCard('speed', 'SPEED_ROUTINE')).isOk()).toBe(true)
+    expect(player.energy).toBe(5)
   })
 
   it('refuses a second copy of a permanent upgrade it already has', () => {
     const player = createTestPlayer()
-    player.addUpgrade(hoverUnit('hover-1'))
+    player.buyUpgrade(hoverUnit('hover-1'))
 
-    expect(player.addUpgrade(hoverUnit('hover-2'))._unsafeUnwrapErr()).toBe('ALREADY_OWNED')
+    expect(player.buyUpgrade(hoverUnit('hover-2'))._unsafeUnwrapErr()).toBe('ALREADY_OWNED')
     expect(player.upgrades.map(({ id }) => id)).toEqual(['hover-1'])
   })
 
   it('removes an upgrade by card id and reports a card it does not hold', () => {
     const player = createTestPlayer()
     const card = recharge()
-    player.addUpgrade(card)
+    player.buyUpgrade(card)
 
     expect(player.removeUpgrade('missing')).toBeUndefined()
     expect(player.removeUpgrade(card.id)).toBe(card)
@@ -87,7 +95,7 @@ describe('Player upgrades', () => {
 
   it('records its upgrades in the snapshot', () => {
     const player = createTestPlayer()
-    player.addUpgrade(hoverUnit())
+    player.buyUpgrade(hoverUnit())
 
     expect(player.snapshot({ x: Integer(0), y: Integer(0) }).upgrades).toEqual([{ id: 'hover-1', upgrade: 'HOVER_UNIT' }])
   })

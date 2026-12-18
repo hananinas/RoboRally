@@ -31,16 +31,16 @@ export function createActionScheduler(
   }: ActionSchedulerDeps,
 ): ActionScheduler {
   let announcedGroupId: string | null = null
-  let announcedShop: string | null = null
+  // The shop only changes when a turn advances. Undefined means closed, null means all turns ended.
+  let announcedBuyer: PlayerId | null | undefined
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
 
   // The shop opens with the upgrade phase and changes as players buy, finish or leave.
   function announceShop(): void {
     const shop = game.upgradeShopState
-    const state = shop && `${shop.buyerId ?? ''}|${shop.cards.map(({ id }) => id).join(',')}`
-    if (state === announcedShop) return
-    announcedShop = state
+    if (shop?.buyerId === announcedBuyer) return
+    announcedBuyer = shop?.buyerId
     if (shop) publish({ kind: 'upgradeShopChanged', gameId: game.id, shop })
   }
 

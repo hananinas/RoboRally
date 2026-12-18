@@ -1,5 +1,5 @@
-import { routines, type Routine } from './instructions.js'
 import { z } from 'zod'
+import { routines, type Routine } from './instructions.js'
 import type { GameId, PlayerId } from './payloads.js'
 
 // A player holds at most three permanent and three temporary upgrades (2016 Game Guide, p. 5).
@@ -23,26 +23,42 @@ export type UpgradeCard = Readonly<{
   cost: number
 }>
 
-export const useUpgradeSchema = z.strictObject({ cardId: z.uuid() }).readonly()
-export type UseUpgrade = z.infer<typeof useUpgradeSchema>
+export type PurchaseError = 'ALREADY_OWNED' | 'UPGRADE_SLOTS_FULL' | 'NOT_ENOUGH_ENERGY'
+type Offer = Pick<UpgradeCard, 'kind' | 'upgrade' | 'cost'>
+
+// The shop previews the same restrictions the server enforces before charging.
+export function purchaseError(card: Offer, energy: number, owned: readonly Offer[]): PurchaseError | null {
+  if (card.kind === 'PERMANENT' && owned.some(item => item.upgrade === card.upgrade)) return 'ALREADY_OWNED'
+  if (card.kind !== 'ROUTINE' && owned.filter(item => item.kind === card.kind).length >= MAX_UPGRADES_PER_KIND) {
+    return 'UPGRADE_SLOTS_FULL'
+  }
+  return card.cost > energy ? 'NOT_ENOUGH_ENERGY' : null
+}
+
+export const upgradeRequestSchema = z.strictObject({ cardId: z.uuid() }).readonly()
+export type UpgradeRequest = z.infer<typeof upgradeRequestSchema>
+
+type UpgradeOutcome =
+  | 'ACCEPTED'
+  | 'INVALID_REQUEST'
+  | 'NOT_A_MEMBER'
+  | 'PLAYER_NOT_IN_GAME'
+  | 'WRONG_PHASE'
+  | 'GAME_PAUSED'
+  | 'GAME_ABORTED'
+  | 'GAME_FINISHED'
+  | 'INTERNAL_ERROR'
 
 export type UseUpgradeResult = Readonly<{
-  outcome:
-    | 'ACCEPTED'
-    | 'INVALID_REQUEST'
-    | 'NOT_A_MEMBER'
-    | 'PLAYER_NOT_IN_GAME'
-    | 'WRONG_PHASE'
-    | 'UPGRADE_NOT_OWNED'
-    | 'ROBOT_REBOOTED'
-    | 'GAME_PAUSED'
-    | 'GAME_ABORTED'
-    | 'GAME_FINISHED'
-    | 'INTERNAL_ERROR'
+  outcome: UpgradeOutcome | 'UPGRADE_NOT_OWNED' | 'ROBOT_REBOOTED'
 }>
 
-// A used temporary upgrade, now discarded, with the player's energy after its effect.
-export type UpgradeUsed = Readonly<{
+export type BuyUpgradeResult = Readonly<{
+  outcome: UpgradeOutcome | 'NOT_YOUR_TURN' | 'CARD_NOT_IN_SHOP' | PurchaseError
+}>
+
+// A purchase or use, with the player's energy after the change.
+export type UpgradeChange = Readonly<{
   gameId: GameId
   playerId: PlayerId
   card: UpgradeCard
@@ -57,32 +73,3 @@ export type UpgradeShop = Readonly<{
 }>
 
 export type UpgradeShopChanged = Readonly<{ gameId: GameId; shop: UpgradeShop }>
-
-export const buyUpgradeSchema = z.strictObject({ cardId: z.uuid() }).readonly()
-export type BuyUpgrade = z.infer<typeof buyUpgradeSchema>
-
-export type BuyUpgradeResult = Readonly<{
-  outcome:
-    | 'ACCEPTED'
-    | 'INVALID_REQUEST'
-    | 'NOT_A_MEMBER'
-    | 'PLAYER_NOT_IN_GAME'
-    | 'WRONG_PHASE'
-    | 'NOT_YOUR_TURN'
-    | 'CARD_NOT_IN_SHOP'
-    | 'NOT_ENOUGH_ENERGY'
-    | 'UPGRADE_SLOTS_FULL'
-    | 'ALREADY_OWNED'
-    | 'GAME_PAUSED'
-    | 'GAME_ABORTED'
-    | 'GAME_FINISHED'
-    | 'INTERNAL_ERROR'
-}>
-
-// A bought upgrade, with the buyer's energy after paying for it.
-export type UpgradeBought = Readonly<{
-  gameId: GameId
-  playerId: PlayerId
-  card: UpgradeCard
-  energy: number
-}>

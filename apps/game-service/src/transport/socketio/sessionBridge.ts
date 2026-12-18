@@ -3,7 +3,7 @@ import type { SocketGateway } from '@/transport/socketio/socketGateway'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
 import {
-  presentUpgradeBought, presentUpgradeUsed, presentUpgradeShopChanged,
+  presentUpgradeChange, presentUpgradeShopChanged,
   presentCardsDealt, presentBoardMovement, presentEnvironmentStepResolved, presentGameState,
   presentInitialization, presentProgramFinalized,
   presentProgrammingTimer, presentRebootEffect, presentRegistersChanged, presentRobotActionResolved,
@@ -89,11 +89,11 @@ export function createSessionBridge(io: SocketGateway): Publish {
         return
       }
       case 'upgradeBought': {
-        io.to(publicRoom(event.gameId)).emit('upgrade.bought', presentUpgradeBought(event.gameId, event.bought))
+        io.to(publicRoom(event.gameId)).emit('upgrade.bought', presentUpgradeChange(event.gameId, event.bought))
         return
       }
       case 'upgradeUsed': {
-        io.to(publicRoom(event.gameId)).emit('upgrade.used', presentUpgradeUsed(event.gameId, event.used))
+        io.to(publicRoom(event.gameId)).emit('upgrade.used', presentUpgradeChange(event.gameId, event.used))
         return
       }
       case 'upgradeShopChanged': {

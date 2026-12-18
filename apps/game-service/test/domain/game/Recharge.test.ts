@@ -22,7 +22,7 @@ function createGame() {
   const player = game.players.find(({ id }) => id === mine.playerId)!
   const other = { player: game.players.find(({ id }) => id === theirs.playerId)! }
   const recharge = new UpgradeCard('recharge-1', 'RECHARGE')
-  player.addUpgrade(recharge)._unsafeUnwrap()
+  player.buyUpgrade(recharge)._unsafeUnwrap()
   const submit = (instruction: 'MOVE_1' | 'TURN_LEFT') => {
     game.submitProgram(player.id, programLeadingWith(player.hand, instruction).map((card) => card.id))._unsafeUnwrap()
     game.submitProgram(other.player.id, programLeadingWith(other.player.hand, 'TURN_LEFT').map((card) => card.id))._unsafeUnwrap()
@@ -41,7 +41,7 @@ describe('Recharge', () => {
     expect(used).toEqual({ playerId: player.id, card: recharge, energy: 10 })
     expect(player.energy).toBe(10)
     expect(player.upgrades).toEqual([])
-    expect(game.snapshot.upgradeShop?.discardPile).toEqual([{ id: recharge.id, upgrade: 'RECHARGE' }])
+    expect(game.snapshot.upgradeShop.discardPile).toEqual([{ id: recharge.id, upgrade: 'RECHARGE' }])
   })
 
   it('can be used once only', () => {
@@ -73,7 +73,7 @@ describe('Recharge', () => {
   it('rejects a card the player does not hold, a permanent upgrade, and an unknown player', () => {
     const { game, player } = createGame()
     const hoverUnit = new UpgradeCard('hover-1', 'HOVER_UNIT')
-    player.addUpgrade(hoverUnit)._unsafeUnwrap()
+    player.buyUpgrade(hoverUnit)._unsafeUnwrap()
 
     expect(game.useUpgrade(player.id, 'missing')._unsafeUnwrapErr()).toBe('UPGRADE_NOT_OWNED')
     expect(game.useUpgrade(player.id, hoverUnit.id)._unsafeUnwrapErr()).toBe('UPGRADE_NOT_OWNED')

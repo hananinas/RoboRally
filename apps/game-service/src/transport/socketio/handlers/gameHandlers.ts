@@ -2,9 +2,11 @@ import {
   emptyRequestSchema,
   submitProgramSchema,
   updateRegistersSchema,
+  upgradeRequestSchema,
+  voteSchema,
+  type BuyUpgradeResult,
   type DecisionResult,
   type SubmitDecisions,
-  voteSchema,
   type EmptyRequest,
   type LeaveResult,
   type ProgramResult,
@@ -12,13 +14,9 @@ import {
   type UpdateRegisters,
   type UpdateRegistersResult,
   type UpgradeDoneResult,
-  type User,
-  buyUpgradeSchema,
-  type BuyUpgrade,
-  type BuyUpgradeResult,
-  type UseUpgrade,
+  type UpgradeRequest,
   type UseUpgradeResult,
-  useUpgradeSchema,
+  type User,
   type Vote,
   type VoteResult,
 } from '@robo-rally/game-events'
@@ -170,11 +168,11 @@ export function handleSubmitDecisions(
 export function handleUseUpgrade(
   context: SocketContext,
   socket: Socket,
-  payload: UseUpgrade,
+  payload: UpgradeRequest,
   acknowledge: (result: UseUpgradeResult) => void,
 ): void {
   withValidatedRequest({
-    socket, command: 'upgrade.use', schema: useUpgradeSchema, payload, acknowledge,
+    socket, command: 'upgrade.use', schema: upgradeRequestSchema, payload, acknowledge,
     resolve: (user) => resolveActiveMember(context, socket, user),
     run: ({ gameSession, playerId }, ack) => {
       gameSession.useUpgrade(playerId, payload.cardId).match((announce) => {
@@ -188,11 +186,11 @@ export function handleUseUpgrade(
 export function handleBuyUpgrade(
   context: SocketContext,
   socket: Socket,
-  payload: BuyUpgrade,
+  payload: UpgradeRequest,
   acknowledge: (result: BuyUpgradeResult) => void,
 ): void {
   withValidatedRequest({
-    socket, command: 'upgrade.buy', schema: buyUpgradeSchema, payload, acknowledge,
+    socket, command: 'upgrade.buy', schema: upgradeRequestSchema, payload, acknowledge,
     resolve: (user) => resolveActiveMember(context, socket, user),
     run: ({ gameSession, playerId }, ack) => {
       gameSession.buyUpgrade(playerId, payload.cardId).match((announce) => {

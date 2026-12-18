@@ -533,34 +533,26 @@ export function gameStateReducer(
         type: 'enqueue', action, board: event.reducedMotion ? null : state.board,
       }))
     }
-    case 'upgrade.used': {
-      const { gameId, playerId, card, energy } = event.payload
-      if (gameId !== state.assignment?.gameId || !Number.isSafeInteger(energy) || energy < 0 ||
-        !state.players.some((player) => player.playerId === playerId)) return state
-      return updatePlayback({
-        ...state,
-        players: state.players.map((player) => player.playerId === playerId
-          ? { ...player, upgrades: player.upgrades.filter(({ cardId }) => cardId !== card.cardId) }
-          : player),
-      }, robotPlaybackReducer(state.playback, {
-        type: 'enqueue', action: { kind: 'ENERGY_TOTAL', playerId, energy },
-      }))
-    }
     case 'upgrade.shopChanged': {
       const { gameId, shop } = event.payload
       if (gameId !== state.assignment?.gameId) return state
       return { ...state, upgradeShop: shop }
     }
+    case 'upgrade.used':
     case 'upgrade.bought': {
       const { gameId, playerId, card, energy } = event.payload
       if (gameId !== state.assignment?.gameId || !Number.isSafeInteger(energy) || energy < 0 ||
         !state.players.some((player) => player.playerId === playerId)) return state
       return updatePlayback({
         ...state,
-        players: state.players.map((player) => player.playerId === playerId &&
-          !player.upgrades.some(({ cardId }) => cardId === card.cardId)
-          ? { ...player, upgrades: [...player.upgrades, card] }
-          : player),
+        players: state.players.map((player) => {
+          if (player.playerId !== playerId) return player
+          if (event.type === 'upgrade.used') {
+            return { ...player, upgrades: player.upgrades.filter(item => item.cardId !== card.cardId) }
+          }
+          if (player.upgrades.some(item => item.cardId === card.cardId)) return player
+          return { ...player, upgrades: [...player.upgrades, card] }
+        }),
       }, robotPlaybackReducer(state.playback, {
         type: 'enqueue', action: { kind: 'ENERGY_TOTAL', playerId, energy },
       }))

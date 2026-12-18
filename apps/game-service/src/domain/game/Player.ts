@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { Card } from '@/domain/game/Card'
-import { MAX_UPGRADES_PER_KIND, isRoutine, isDamageInstruction, type DamageInstruction, type Instruction } from '@robo-rally/game-events'
-import { Deck, HAND_SIZE } from '@/domain/game/Deck'
+import {
+  isDamageInstruction, isRoutine, purchaseError, type DamageInstruction, type Instruction, type PurchaseError,
+} from '@robo-rally/game-events'
 import { err, ok, type Result } from 'neverthrow'
+import { Card } from '@/domain/game/Card'
+import { Deck, HAND_SIZE } from '@/domain/game/Deck'
 import { cardSnapshot, upgradeCardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
 import type { PlayerId, UpgradeCardId } from '@/domain/game/ids'
 import { Registers } from '@/domain/game/Registers'
@@ -10,8 +12,6 @@ import { Robot } from '@/domain/game/Robot'
 import { directionOf, orientationOf, type Position } from '@/domain/game/spatial'
 import { UpgradeCard } from '@/domain/game/UpgradeCard'
 import type { UnsignedInteger } from '@/numbers'
-
-export type AddUpgradeError = 'UPGRADE_SLOTS_FULL' | 'ALREADY_OWNED'
 
 // 2016 Game Guide: every player starts the game with five energy cubes.
 export const STARTING_ENERGY = 5
@@ -85,16 +85,8 @@ export class Player {
   }
 
   gainEnergy(amount = 1): void {
-    requireEnergyAmount(amount)
+    if (!Number.isSafeInteger(amount) || amount < 0) throw new RangeError(`Invalid energy amount: ${amount}`)
     this.#energy += amount
-  }
-
-  // Pays energy, for example for an upgrade; leaves the reserve unchanged when it is too small.
-  spendEnergy(amount: number): Result<void, 'NOT_ENOUGH_ENERGY'> {
-    requireEnergyAmount(amount)
-    if (amount > this.#energy) return err('NOT_ENOUGH_ENERGY')
-    this.#energy -= amount
-    return ok(undefined)
   }
 
   // Installed upgrades, unused temporary upgrades and purchased routines, in the order they were added.
@@ -102,23 +94,14 @@ export class Player {
     return this.#upgrades
   }
 
-  // Whether addUpgrade would accept the card, so a purchase can be checked before paying.
-  canAddUpgrade(card: UpgradeCard): Result<void, AddUpgradeError> {
-    if (card.kind === 'ROUTINE') return ok(undefined)
-    const sameKind = this.#upgrades.filter((owned) => owned.kind === card.kind)
-    if (card.kind === 'PERMANENT' && sameKind.some((owned) => owned.upgrade === card.upgrade)) {
-      return err('ALREADY_OWNED')
-    }
-    if (sameKind.length >= MAX_UPGRADES_PER_KIND) return err('UPGRADE_SLOTS_FULL')
-    return ok(undefined)
-  }
+  buyUpgrade(card: UpgradeCard): Result<void, PurchaseError> {
+    const error = purchaseError(card, this.energy, this.upgrades)
+    if (error) return err(error)
 
-  addUpgrade(card: UpgradeCard): Result<void, AddUpgradeError> {
-    return this.canAddUpgrade(card).map(() => {
-      // Keep the purchase in the public inventory and add its programming card only once.
-      if (isRoutine(card.upgrade)) this.deck.discard([new Card(card.id, card.upgrade)])
-      this.#upgrades = Object.freeze([...this.#upgrades, card])
-    })
+    this.#energy -= card.cost
+    this.#upgrades = Object.freeze([...this.#upgrades, card])
+    if (isRoutine(card.upgrade)) this.deck.discard([new Card(card.id, card.upgrade)])
+    return ok(undefined)
   }
 
   hasUpgrade(upgrade: UpgradeCard['upgrade']): boolean {
@@ -191,8 +174,4 @@ export class Player {
     this.completedCheckpoint = checkpointNumber
     return true
   }
-}
-
-function requireEnergyAmount(amount: number): void {
-  if (!Number.isSafeInteger(amount) || amount < 0) throw new RangeError(`Invalid energy amount: ${amount}`)
 }

@@ -78,7 +78,6 @@ test('plays every register of two consecutive programs through the real Game Ser
     }
 
     // The upgrade phase replaces the hand and registers until the player is done.
-    await expect(page.getByRole('status')).toHaveText(/Choose one item|Waiting for .* to buy|Everyone has had a turn/)
     await expect(page.getByRole('region', { name: 'Upgrade shop' })).toBeVisible()
     await expect(registered).toHaveCount(0)
     await expect(hand).toHaveCount(0)

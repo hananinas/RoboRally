@@ -33,7 +33,8 @@ describe('Buying upgrades', () => {
   it('adds one programming card for each routine bought, including a fourth copy', () => {
     const { game, players } = createGame({ robotsAt: [1], cards: [new UpgradeCard('four', 'ENERGY_ROUTINE')] })
     const [buyer] = players
-    for (const id of ['one', 'two', 'three']) buyer.addUpgrade(new UpgradeCard(id, 'ENERGY_ROUTINE'))._unsafeUnwrap()
+    buyer.gainEnergy(9)
+    for (const id of ['one', 'two', 'three']) buyer.buyUpgrade(new UpgradeCard(id, 'ENERGY_ROUTINE'))._unsafeUnwrap()
     openShop(game, players)
     game.buyUpgrade(buyer.id, 'four')._unsafeUnwrap()
     completeUpgrade(game)
@@ -118,7 +119,8 @@ describe('Buying upgrades', () => {
   it('refuses a card the player cannot afford and keeps the turn', () => {
     const { game, players } = createGame({ cards: [new UpgradeCard('hover', 'HOVER_UNIT')], robotsAt: [4, 1] })
     const closest = players[1]
-    closest.spendEnergy(STARTING_ENERGY)._unsafeUnwrap()
+    closest.buyUpgrade(new UpgradeCard('firewall', 'FIREWALL'))._unsafeUnwrap()
+    closest.buyUpgrade(new UpgradeCard('laser', 'DOUBLE_BARREL_LASER'))._unsafeUnwrap()
     openShop(game, players)
 
     expect(game.buyUpgrade(closest.id, 'hover')._unsafeUnwrapErr()).toBe('NOT_ENOUGH_ENERGY')
@@ -138,14 +140,13 @@ describe('Buying upgrades', () => {
       cards: [new UpgradeCard('hover-2', 'HOVER_UNIT'), new UpgradeCard('recharge-4', 'RECHARGE')], robotsAt: [4, 1],
     })
     const closest = players[1]
-    closest.gainEnergy(5)
-    closest.addUpgrade(new UpgradeCard('hover-1', 'HOVER_UNIT'))._unsafeUnwrap()
-    for (const id of ['r1', 'r2', 'r3']) closest.addUpgrade(new UpgradeCard(id, 'RECHARGE'))._unsafeUnwrap()
+    closest.buyUpgrade(new UpgradeCard('hover-1', 'HOVER_UNIT'))._unsafeUnwrap()
+    for (const id of ['r1', 'r2', 'r3']) closest.buyUpgrade(new UpgradeCard(id, 'RECHARGE'))._unsafeUnwrap()
     openShop(game, players)
 
     expect(game.buyUpgrade(closest.id, 'hover-2')._unsafeUnwrapErr()).toBe('ALREADY_OWNED')
     expect(game.buyUpgrade(closest.id, 'recharge-4')._unsafeUnwrapErr()).toBe('UPGRADE_SLOTS_FULL')
-    expect(closest.energy).toBe(10)
+    expect(closest.energy).toBe(STARTING_ENERGY - 1)
     expect(game.upgradeShopState?.buyerId).toBe(closest.id)
   })
 

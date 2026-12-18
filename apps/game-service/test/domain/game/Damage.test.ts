@@ -106,7 +106,7 @@ describe('damage cards', () => {
 
   it('reboots with Firewall without adding SPAM', () => {
     const { game, player } = setup(['WORM', 'TURN_LEFT', 'TURN_LEFT', 'TURN_LEFT', 'TURN_LEFT'])
-    player.addUpgrade(new UpgradeCard('firewall', 'FIREWALL'))._unsafeUnwrap()
+    player.buyUpgrade(new UpgradeCard('firewall', 'FIREWALL'))._unsafeUnwrap()
     expect(resolveRobotAction(game).reboots).toHaveLength(1)
     expect(game.snapshot.damageSupply?.SPAM).toBe(38)
   })

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './real-game-fixture.ts'
-import { gameStatus, robotIds, startTogether } from './browserClient.ts'
+import { gameStatus, shopDone, robotIds, startTogether } from './browserClient.ts'
 
 test.use({ reducedMotion: 'reduce' })
 
@@ -32,7 +32,7 @@ test('announces the winner on the board to every player and lets them leave', as
     await program(page, rounds[0])
     await program(other, otherPrograms[0])
     for (const client of [page, other]) {
-      await expect(gameStatus(client)).toHaveText(/Choose one item|Waiting for .* to buy|Everyone has had a turn/, { timeout: 15000 })
+      await expect(shopDone(client)).toBeEnabled({ timeout: 15000 })
       await client.getByRole('button', { name: 'Done', exact: true }).click()
     }
     for (const client of [page, other]) {

@@ -62,7 +62,7 @@ describe('environment calculations', () => {
       placements.place(robot.id, position(x))
       return createTestPlayer({ id: `player-${x}`, robot })
     })
-    players[0].addUpgrade(new UpgradeCard('laser', 'DOUBLE_BARREL_LASER'))._unsafeUnwrap()
+    players[0].buyUpgrade(new UpgradeCard('laser', 'DOUBLE_BARREL_LASER'))._unsafeUnwrap()
     const snapshot = captureEnvironmentSnapshot(board, placements, players, new Set(['robot-1']))
     const beams = calculateRobotLasers(snapshot, board).beams
     expect(beams.map(beam => beam.strength)).toEqual(wall === undefined ? [2, 1] : [1])

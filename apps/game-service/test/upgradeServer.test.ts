@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type {
   Card, ClientToServerEvents, GameInitialization, Instruction, PlayerState, ProgramCardIds, ServerToClientEvents,
-  UpgradeBought, UpgradeShopChanged, UpgradeStarted, UpgradeUsed,
+  UpgradeChange, UpgradeShopChanged, UpgradeStarted,
 } from '@robo-rally/game-events'
 import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
@@ -115,12 +115,12 @@ describe('upgrade.use over Socket.IO', () => {
     const second = await connect('Second')
     const { game, joined: [a] } = await start([first, second])
     const card = new UpgradeCard(randomUUID(), 'RECHARGE')
-    game.players.find(({ id }) => id === a.assignment.playerId)!.addUpgrade(card)._unsafeUnwrap()
-    const seen = [first, second].map((client) => new Promise<UpgradeUsed>((resolve) => client.once('upgrade.used', resolve)))
+    game.players.find(({ id }) => id === a.assignment.playerId)!.buyUpgrade(card)._unsafeUnwrap()
+    const seen = [first, second].map((client) => new Promise<UpgradeChange>((resolve) => client.once('upgrade.used', resolve)))
 
     expect(await first.timeout(1000).emitWithAck('upgrade.use', { cardId: card.id })).toEqual({ outcome: 'ACCEPTED' })
 
-    const expected: UpgradeUsed = {
+    const expected: UpgradeChange = {
       gameId: game.id,
       playerId: a.assignment.playerId,
       card: { cardId: card.id, upgrade: 'RECHARGE', kind: 'TEMPORARY', cost: 0 },
@@ -138,7 +138,7 @@ describe('upgrade.use over Socket.IO', () => {
     const second = await connect('Second')
     const { game, joined: [a] } = await start([first, second])
     const card = new UpgradeCard(randomUUID(), 'HOVER_UNIT')
-    game.players.find(({ id }) => id === a.assignment.playerId)!.addUpgrade(card)._unsafeUnwrap()
+    game.players.find(({ id }) => id === a.assignment.playerId)!.buyUpgrade(card)._unsafeUnwrap()
 
     const snapshot = await second.timeout(1000).emitWithAck('membership.get', {})
     if (snapshot.outcome !== 'IN_GAME') throw new Error(snapshot.outcome)
@@ -181,15 +181,14 @@ describe('upgrade.use over Socket.IO', () => {
     const [buyer, other] = buyerIndex === 0 ? [first, second] : [second, first]
     const energyBeforePurchase = game.players.find(({ id }) => id === shop.buyerId)!.energy
     const card = shop.cards[0]
-    const bought = [first, second].map((client) => new Promise<UpgradeBought>((resolve) => client.once('upgrade.bought', resolve)))
+    const bought = [first, second].map((client) => new Promise<UpgradeChange>((resolve) => client.once('upgrade.bought', resolve)))
     const changed = [first, second].map((client) => new Promise<UpgradeShopChanged>((resolve) => client.once('upgrade.shopChanged', resolve)))
 
     expect(await other.timeout(1000).emitWithAck('upgrade.buy', { cardId: card.cardId })).toEqual({ outcome: 'NOT_YOUR_TURN' })
     expect(await buyer.timeout(1000).emitWithAck('upgrade.buy', { cardId: card.cardId })).toEqual({ outcome: 'ACCEPTED' })
 
-    const expectedCard = card
     for (const event of await Promise.all(bought)) {
-      expect(event).toEqual({ gameId: game.id, playerId: shop.buyerId, card: expectedCard, energy: energyBeforePurchase - card.cost })
+      expect(event).toEqual({ gameId: game.id, playerId: shop.buyerId, card, energy: energyBeforePurchase - card.cost })
     }
     const otherPlayerId = joined[1 - buyerIndex].assignment.playerId
     for (const event of await Promise.all(changed)) {
@@ -200,7 +199,7 @@ describe('upgrade.use over Socket.IO', () => {
     if (snapshot.outcome !== 'IN_GAME') throw new Error(snapshot.outcome)
     expect(snapshot.initialization.state.upgradeShop).toMatchObject({ buyerId: otherPlayerId })
     expect(snapshot.initialization.state.players.find((player: PlayerState) => player.playerId === shop.buyerId)?.upgrades)
-      .toEqual([expectedCard])
+      .toEqual([card])
   })
 
   it('rejects buying while the shop is closed', async () => {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/board/Board'
-import { effects, isDamageInstruction, ORIENTATIONS, type DamageDecision, type DamageInstruction, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type SubmitDecisions } from '@robo-rally/game-events'
+import { effects, isDamageInstruction, ORIENTATIONS, type PurchaseError, type DamageDecision, type DamageInstruction, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type SubmitDecisions } from '@robo-rally/game-events'
 import {
   NO_PROGRESS,
   mergeProgress,
@@ -30,7 +30,7 @@ import type { GameSnapshot } from '@/domain/game/GameSnapshot'
 import { UPGRADE_CATALOG, type UpgradeCard } from '@/domain/game/UpgradeCard'
 import { UpgradeShop } from '@/domain/game/UpgradeShop'
 import type { CardId, GameId, PlayerId, RobotId, UpgradeCardId } from '@/domain/game/ids'
-import { Player, type AddUpgradeError } from '@/domain/game/Player'
+import { Player } from '@/domain/game/Player'
 import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
 import { Robot } from '@/domain/game/Robot'
 import { RobotPlacements } from '@/domain/game/RobotPlacements'
@@ -78,17 +78,14 @@ export type UpgradeDoneError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'ALREADY_DONE
 
 export type UseUpgradeError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'UPGRADE_NOT_OWNED' | 'ROBOT_REBOOTED'
 
-export type UpgradeTurnError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'NOT_YOUR_TURN'
-export type BuyUpgradeError = UpgradeTurnError | 'CARD_NOT_IN_SHOP' | 'NOT_ENOUGH_ENERGY' | AddUpgradeError
+type UpgradeTurnError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'NOT_YOUR_TURN'
+export type BuyUpgradeError = UpgradeTurnError | 'CARD_NOT_IN_SHOP' | PurchaseError
 
 // The cards for sale and whose turn it is to buy; buyerId is null once every player has had a turn.
 export type UpgradeShopState = Readonly<{ cards: readonly UpgradeCard[]; buyerId: PlayerId | null }>
 
-// A purchase, with the buyer's energy after paying.
-export type BoughtUpgrade = Readonly<{ playerId: PlayerId; card: UpgradeCard; energy: number }>
-
-// A temporary upgrade that was used and discarded, with the player's energy afterwards.
-export type UsedUpgrade = Readonly<{ playerId: PlayerId; card: UpgradeCard; energy: number }>
+// Inventory and energy change after buying or using a card.
+export type UpgradeChange = Readonly<{ playerId: PlayerId; card: UpgradeCard; energy: number }>
 
 export type CompletedProgram = Readonly<{
   playerId: PlayerId
@@ -248,16 +245,13 @@ export class Game {
   }
 
   // Buys one card for the player whose turn it is; buying ends the turn.
-  buyUpgrade(playerId: PlayerId, cardId: UpgradeCardId): Result<BoughtUpgrade, BuyUpgradeError> {
-    return this.requireUpgradeTurn(playerId).andThen((player): Result<BoughtUpgrade, BuyUpgradeError> => {
+  buyUpgrade(playerId: PlayerId, cardId: UpgradeCardId): Result<UpgradeChange, BuyUpgradeError> {
+    return this.requireUpgradeTurn(playerId).andThen((player): Result<UpgradeChange, BuyUpgradeError> => {
       const card = this.#upgradeShop.cards.find(({ id }) => id === cardId)
       if (!card) return err('CARD_NOT_IN_SHOP')
-      const fits = player.canAddUpgrade(card)
-      if (fits.isErr()) return err(fits.error)
-      const paid = player.spendEnergy(card.cost)
-      if (paid.isErr()) return err(paid.error)
+      const purchase = player.buyUpgrade(card)
+      if (purchase.isErr()) return err(purchase.error)
       this.#upgradeShop.take(card.id)
-      player.addUpgrade(card)._unsafeUnwrap()
       this.#upgradeBuyers!.shift()
       return ok({ playerId: player.id, card, energy: player.energy })
     })
@@ -275,13 +269,13 @@ export class Game {
   // Uses one of the player's temporary upgrades during the programming or activation phase
   // (2016 Game Guide, p. 5); the card then goes to the upgrade discard pile. A robot that
   // rebooted this round may not use upgrades (p. 15).
-  useUpgrade(playerId: PlayerId, cardId: UpgradeCardId): Result<UsedUpgrade, UseUpgradeError> {
+  useUpgrade(playerId: PlayerId, cardId: UpgradeCardId): Result<UpgradeChange, UseUpgradeError> {
     const phase = this.requireActive().andThen(() => this.requirePhase(GAME_PHASES.PROGRAMMING)
       .orElse(() => this.requirePhase(GAME_PHASES.ACTIVATION)))
     return phase
       .andThen(() => this.roster.getPlayer(playerId))
       .andThen((player) => {
-        const card = player.upgrades.find((owned) => owned.id === cardId && owned.kind === 'TEMPORARY')
+        const card = player.upgrades.find((owned) => owned.id === cardId && owned.upgrade === 'RECHARGE')
         if (!card) return err('UPGRADE_NOT_OWNED' as const)
         if (this.requirePhase(GAME_PHASES.ACTIVATION).isOk() && this.cancelledRobotIds.has(player.robot.id)) {
           return err('ROBOT_REBOOTED' as const)

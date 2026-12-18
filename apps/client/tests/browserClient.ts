@@ -6,6 +6,10 @@ export function gameStatus(page: Page) {
   return page.locator('.game-hud, .upgrade-shop').getByRole('status')
 }
 
+export function shopDone(page: Page) {
+  return page.getByRole('region', { name: 'Upgrade shop' }).getByRole('button', { name: 'Done' })
+}
+
 async function authenticate(page: Page, username: string) {
   await page.goto('/')
   await page.locator('input[name="identifier"]').fill(username)

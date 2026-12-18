@@ -21,11 +21,10 @@ import type {
   RebootEffect,
   PlayerState,
   Tile as TilePayload,
-  UpgradeBought,
   UpgradeCard as UpgradeCardPayload,
   UpgradeShop as UpgradeShopPayload,
   UpgradeShopChanged,
-  UpgradeUsed,
+  UpgradeChange as UpgradeChangePayload,
 } from '@robo-rally/game-events'
 import {
   ConveyorTile,
@@ -50,10 +49,9 @@ import {
   type RebootResult,
   type RegisterView,
   type Registers,
-  type BoughtUpgrade,
+  type UpgradeChange,
   type UpgradeCard,
   type UpgradeShopState,
-  type UsedUpgrade,
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import type { GameSession } from '@/application/game/GameSession'
@@ -161,12 +159,12 @@ export function presentPlayerState(game: Game, player: Player, username: string,
   }
 }
 
-export function presentUpgradeCard(card: UpgradeCard): UpgradeCardPayload {
+function presentUpgradeCard(card: UpgradeCard): UpgradeCardPayload {
   return { cardId: card.id, upgrade: card.upgrade, kind: card.kind, cost: card.cost }
 }
 
-export function presentUpgradeUsed(gameId: GameId, used: UsedUpgrade): UpgradeUsed {
-  return { gameId, playerId: used.playerId, card: presentUpgradeCard(used.card), energy: used.energy }
+export function presentUpgradeChange(gameId: GameId, { playerId, card, energy }: UpgradeChange): UpgradeChangePayload {
+  return { gameId, playerId, card: presentUpgradeCard(card), energy }
 }
 
 export function presentPublicGameState(
@@ -187,6 +185,7 @@ export function presentPublicGameState(
   ).flat().filter((tile) => tile !== undefined)
   const decision = game.pendingDecisions?.decisions[0]
   const seated = [...seats]
+  const shop = game.upgradeShopState
 
   return {
     gameId: game.id,
@@ -219,20 +218,16 @@ export function presentPublicGameState(
     paused: game.paused,
     aborted: game.aborted,
     winner,
-    upgradeShop: presentUpgradeShop(game.upgradeShopState),
+    upgradeShop: shop && presentUpgradeShop(shop),
   }
 }
 
-export function presentUpgradeShop(shop: UpgradeShopState | null): UpgradeShopPayload | null {
-  return shop && { cards: shop.cards.map(presentUpgradeCard), buyerId: shop.buyerId }
+function presentUpgradeShop(shop: UpgradeShopState): UpgradeShopPayload {
+  return { cards: shop.cards.map(presentUpgradeCard), buyerId: shop.buyerId }
 }
 
 export function presentUpgradeShopChanged(gameId: GameId, shop: UpgradeShopState): UpgradeShopChanged {
-  return { gameId, shop: presentUpgradeShop(shop)! }
-}
-
-export function presentUpgradeBought(gameId: GameId, bought: BoughtUpgrade): UpgradeBought {
-  return { gameId, playerId: bought.playerId, card: presentUpgradeCard(bought.card), energy: bought.energy }
+  return { gameId, shop: presentUpgradeShop(shop) }
 }
 
 export function presentGameState(session: GameSession): PublicGameState {

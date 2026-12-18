@@ -28,7 +28,7 @@ function createGame({ pits, walls = [], hover = true, blockers = [] }: {
   }))
   const game = createTestGame({ board, players: [mover, ...others] })
   const player = game.players.find(({ id }) => id === mover.playerId)!
-  if (hover) player.addUpgrade(new UpgradeCard('hover-1', 'HOVER_UNIT'))._unsafeUnwrap()
+  if (hover) player.buyUpgrade(new UpgradeCard('hover-1', 'HOVER_UNIT'))._unsafeUnwrap()
   const play = (instruction: Instruction) => {
     for (const other of game.players) {
       const program = programLeadingWith(other.hand, other === player ? instruction : 'TURN_LEFT')
