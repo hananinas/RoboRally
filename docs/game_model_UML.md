@@ -1,279 +1,236 @@
-This UML Class diagram is to be used for internal development purposes. Such as planning what needs to be implemented and how. \
-Will update with a more conceptual domain diagram which will be used for presentations highlighting parts of the model.
+# RoboRally domain model
+
+Authors:
+- Malte Janssen - s254294
+- Eirik Sigurstein - s242338
+- Bence Gattyan - s204773
+- Nathan Dane - s244832
+
+The conceptual model shows how users start games, how players program robots and how games share a board layout.
 
 ```mermaid
-    classDiagram
-        direction LR
+classDiagram
+    direction TB
 
-        class Game {
-        +board: Board
-        +players: Player[]
-        -phase: GamePhase
-        -currentRegister: int
-        -winner: PlayerId?
-        -activatedRobotIds: RobotId[] set
-        -deck: Card[] unordered
-        -dealCards()
-        +submitProgram(PlayerId playerId, CardId[5] cardIds)
-        +moveRobot(Robot robot, Direction direction, PositiveInteger steps)
-        +executeNextAction() NextActionResult
-        -nextPlayerByPriority() Player
-        -executeCard(Robot robot, Card card)
-        -resolveMovementEntry(Robot robot, Position position) continue_or_stop
-        }
+    class User {
+        username: String
+    }
+    class DamageSupply {
+        spamRemaining: Integer = 38
+        trojanHorseRemaining: Integer = 12
+        wormRemaining: Integer = 6
+        virusRemaining: Integer = 18
+    }
+    class UpgradeShop
+    class UpgradeCard {
+        upgrade: UpgradeName
+        /kind: UpgradeKind
+        /cost: Integer
+    }
+    class Game {
+        phase: GamePhase
+        status: GameStatus
+        currentRegister: Integer [0..1]
+    }
+    class Lobby {
+        capacity: Integer
+    }
+    class LobbyMember {
+        robotDesign: String
+        colour: String
+    }
+    class Register {
+        number: Integer
+    }
+    class Deck
+    class Player {
+        energy: Integer
+        lastCheckpoint: Integer
+    }
+    class Board
+    class Robot {
+        facing: Direction
+    }
+    class Card {
+        instruction: Instruction
+        /isDamage: Boolean
+    }
+    class Tile {
+        x: Integer
+        y: Integer
+        wallSides: Direction [0..4]
+        feature: TileFeature [0..1]
+    }
+    class PriorityAntenna["Priority Antenna"] {
+        facing: Angle
+    }
+    class Checkpoint {
+        number: Integer
+    }
 
-        class Board {
-        -tiles: Tile[][]
-        -robotPositions: Map
-        +startTiles: Position[] readonly
-        +rebootTiles: Position[] readonly
-        +energyTiles: Position[] readonly
-        +positionOf(RobotId robotId) Position
-        +occupantAt(Position position) RobotId?
-        +allowsPlacement(Position position) bool
-        +placeRobot(RobotId robotId, Position position)
-        +relocateRobot(RobotId robotId, Position position)
-        +nearestFreePosition(Position origin) Position?
-        +pushRobot(RobotId robotId, Direction direction) RobotId[]
-        }
+    Lobby "0..1" -- "1" LobbyMember : owner
+    User "1" -- "0..1" LobbyMember : membership
+    LobbyMember "1..*" --* "1" Lobby : members
+    User "1" -- "0..*" Player : participates as
+    Lobby "0..*" -- "1" Board : selects course
+    Game "1" -- "0..*" Player : players
+    Game "0..1" -- "0..1" Player : winner
+    Game "1" *-- "1" DamageSupply : damage supply
+    Game "1" *-- "1" UpgradeShop : upgrade shop
+    UpgradeShop "0..1" -- "0..*" UpgradeCard : for sale
+    UpgradeShop "0..1" -- "0..*" UpgradeCard : draw pile
+    UpgradeShop "0..1" -- "0..*" UpgradeCard : discard pile
+    Player "0..1" -- "0..*" UpgradeCard : owns
+    Player "0..1" -- "0..10" Card : hand
+    Game "0..*" -- "1" Board : board layout
+    Player "1" *-- "5 {ordered}" Register : registers
+    Player "1" *-- "1" Deck : deck
+    Player "1" -- "1" Robot : controls
+    Register "0..1" -- "0..1" Card : holds
+    Deck "0..1" -- "0..*" Card : draw pile
+    Deck "0..1" -- "0..*" Card : discard pile
+    Board "1" *-- "1..*" Tile : tiles
+    Robot "0..*" -- "1" Tile : occupies
+    Board "1" *-- "1" PriorityAntenna : priority antenna
+    Tile "1" -- "0..1" PriorityAntenna : locates
+    Tile "1" *-- "0..1" Checkpoint : checkpoint
 
-        class Tile {
-            <<abstract>>
-            +kind: TileKind readonly
-            +walls: Direction[] set
-            +checkpointNumber: int?
-        }
+    style DamageSupply fill:#F5F0FA,stroke:#465D70,color:#172A3C
+    style UpgradeShop fill:#F5F0FA,stroke:#465D70,color:#172A3C
+    style UpgradeCard fill:#F5F0FA,stroke:#465D70,color:#172A3C
+    style User fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style LobbyMember fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style Lobby fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style Player fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style Game fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style Robot fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style Board fill:#EEF4EE,stroke:#465D70,color:#172A3C
+    style Tile fill:#EEF4EE,stroke:#465D70,color:#172A3C
+    style PriorityAntenna fill:#EEF4EE,stroke:#465D70,color:#172A3C
+    style Checkpoint fill:#EEF4EE,stroke:#465D70,color:#172A3C
+    style Register fill:#F5F0FA,stroke:#465D70,color:#172A3C
+    style Card fill:#F5F0FA,stroke:#465D70,color:#172A3C
+    style Deck fill:#F5F0FA,stroke:#465D70,color:#172A3C
+```
 
-        class EmptyTile
-        class PitTile
-        class RebootTile
-        class EnergyTile
+Blue identifies the game and its participants, purple marks programming and upgrades, and green covers the board and spatial concepts.
 
-        class TileKind {
-            <<enumeration>>
-            EMPTY
-            PIT
-            REBOOT
-            ENERGY
-        }
+## Enumeration types
 
-        class Player {
-        -robot: Robot
-        -hand: Card[] unordered
-        -registers: Card?[5] ordered
-        +lastCheckpoint: int
-        +energy: int
-        +gainEnergy()
-        +updateRegisters(Card?[5] registers)
-        +cardInRegister(int index) Card
-        +completeCheckpoint(int number) bool
-        }
+```mermaid
+classDiagram
+    direction TB
 
-        class Robot {
-        +id: RobotId
-        -direction: Direction
-        +turn(int quarterTurns)
-        }
-
-        class Direction {
+    class GamePhase {
         <<enumeration>>
-        NORTH
-        EAST
-        SOUTH
-        WEST
-        }
+        Programming
+        Activation
+        Upgrade
+    }
+    class GameStatus {
+        <<enumeration>>
+        Active
+        Paused
+        Finished
+        Abandoned
+        Aborted
+    }
+    class UpgradeKind {
+        <<enumeration>>
+        Permanent
+        Temporary
+        Routine
+    }
+    class Direction {
+        <<enumeration>>
+        North
+        East
+        South
+        West
+    }
+    class TileFeature {
+        <<enumeration>>
+        Pit
+        Conveyor
+        Gear
+        Push panel
+        Starting position
+        Reboot location
+        Board laser
+        Energy space
+    }
 
-        class Card {
-            +id: CardId
-            +instruction: Instruction
-        }
-
-        Game "1" *--> "1" Board
-        Game *--> "1..*" Player
-        Board "1" *-- "1..*" Tile
-
-        Robot --> Direction
-        Tile <|-- EmptyTile
-        Tile <|-- PitTile
-        Tile <|-- RebootTile
-        Tile <|-- EnergyTile
-        Tile --> TileKind
-
-        Player "1" --> "1" Robot
-
-        Game "1" --> "*" Card : deck
-        Player "1" --> "*" Card : hand
-        Player "1" --> "5" Card : registers
-
+    style Direction fill:#EEF4EE,stroke:#465D70,color:#172A3C
+    style GamePhase fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style GameStatus fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style UpgradeKind fill:#F5F0FA,stroke:#465D70,color:#172A3C
+    style TileFeature fill:#EEF4EE,stroke:#465D70,color:#172A3C
 ```
 
-# Game
+Instruction identifies the action printed on a programming, damage or routine card. UpgradeName identifies an available robot upgrade or routine. Angle is measured in radians clockwise from east.
 
-Game deals cards, accepts programs, and executes five registers. `submitProgram()` validates five distinct card IDs against the player's hand. Each action selects a pending robot using current Board positions and antenna priority. Movement uses `Game.moveRobot()`; turns change Robot's direction.
+## Domain constraints
 
-`Game.moveRobot(robot, direction, steps)` calls `RobotPlacements.push()` one step at a time. After each successful step, it resolves entry effects for every displaced robot, farthest first. Blocked steps stop movement without an effect and preserve earlier successful steps. Entering a pit or leaving the board immediately reboots that robot through the same resolver. A pushed robot rebooting does not stop the initiating robot's remaining movement; the initiating robot rebooting does. Facing and programmed registers are preserved. Pushing does not mark the displaced robot as activated. Each programmed action reports the acting robot's final position and orientation before pending priority is recalculated.
+### Participation
 
-After all remaining robots act, Game resolves gears together, hands out energy and checks each
-robot's final tile for its next checkpoint. A robot that ends a register on an energy tile
-takes its cube if it is still there; the tile stays empty for the rest of the game. In the
-fifth register a robot on an empty energy tile takes a cube from the bank instead. Game keeps
-which tiles still hold a cube, since Board and its tiles are shared by every game on a map. The final checkpoint ends the game.
-Otherwise, register five ends the round and Game deals new hands.
+A user can participate in at most one lobby or ongoing game at a time. Each user has at most one player per game.
 
-# Board
+An active game has at least one player. Only a finished game has a winner, who must be one of its players. The phase records the current or last phase of play independently of the game’s status.
 
-Board owns the tile grid, antenna, and RobotId-to-Position map. It resolves one spatial movement step at a time without executing tile effects. The antenna square is impassable. Entering a pit or leaving the board records the robot's new position; Game resolves the reboot before another gameplay step or action.
+Each lobby has exactly one owner drawn from its members. Membership ranges from one person to the lobby’s capacity. Members choose robot designs and distinct colours.
 
-`RobotPlacements.push()` validates the complete step before changing any positions. A moving robot pushes every robot lined up in front of it. A wall on either side of any crossed boundary or the priority antenna blocks the whole step, and nobody moves. Otherwise it moves the chain farthest first, then the moving robot, and returns the displaced robot IDs in that order. Board only changes positions; Game handles entry effects after the complete step. Gameplay displacement goes through Game's movement operation.
+### Board and occupancy
 
-Placement, relocation, spawning, reboot configuration, and safe-destination search use `Board.allowsPlacement()` to check bounds, tile suitability, and exclusion of the antenna. Robot occupancy is checked separately. Pits remain enterable during movement. Relocation does not trigger entry effects. Reboot tiles are RebootTile instances in the grid; Board lists their positions as `rebootTiles`, top-to-bottom and left-to-right, and requires at least one, including on maps without pits. Each map defines four. A rebooting robot goes to the free reboot tile with the smallest Manhattan distance from where it fell, with ties kept in that order. If every reboot tile is occupied, the search falls back to the nearest free tile to the closest reboot tile, using Manhattan distance, then top-to-bottom and left-to-right tie-breaking; enclosing walls do not exclude a destination.
+Games can share a board layout. Each game tracks its own robot positions and remaining energy cubes. Each robot occupies a tile on its game’s board. A tile holds at most one robot per game. Robots cannot occupy the priority antenna’s tile.
 
-# Tile
+Conveyors have a direction, layout and speed. Gears have a rotation, push panels a direction and active registers, and board lasers a direction and beam count.
 
-Tile is descriptive data with a readonly `TileKind`: EmptyTile uses `EMPTY`, PitTile uses `PIT`, RebootTile uses `REBOOT`, and EnergyTile uses `ENERGY`. Tile subclasses declare placement suitability and entry effects.
+Robot facing and wall sides use the four cardinal directions. Checkpoint numbers are positive. Each tile has at most one feature and one checkpoint. A checkpoint can occupy ordinary floor or share a tile with a conveyor or board laser.
 
-| Kind | `canOccupy` for placement/reboot | `entryEffect` |
-| --- | --- | --- |
-| `EMPTY` | true | absent |
-| `PIT` | false | `reboot` |
-| `REBOOT` | true | absent |
-| `ENERGY` | true | absent |
+### Players and programming
 
-Walls, optional checkpoint numbers, and future settings such as conveyor direction belong to instances. Board validates unique checkpoint numbers consecutive from 1 and derives their count. Checkpoints can coexist with walls without a separate subclass. Tiles hold neither robots nor activation logic.
+Each player controls one robot and has a private deck, a hand and five ordered registers numbered 1–5. A register may be empty while the player drafts a program. During activation the current register is numbered 1–5. Otherwise it is absent. Each game has a finite damage supply shared by its players. The values in DamageSupply are initial counts. No count can fall below zero.
 
-## Extending tiles
+While drafting, a register may reference a card still in its player's hand. On submission, the selected cards leave the hand and remain in the registers. A card cannot be in both the draw pile and the discard pile at the same time.
 
-1. Add a tile kind and subclass with its instance data.
-2. Override placement suitability and any entry effect on the tile subclass.
-3. Reuse an effect or extend `TileEntryEffect` and Game's exhaustive resolver. Leave collision logic and card interpretation generic.
-4. Add map construction and, for public kinds, shared types, AsyncAPI, the board adapter, and rendering. The presenter serializes `tile.kind` directly.
-5. Test placement, movement, effect timing, and presentation through public APIs.
+A single upgrade card may be in at most one location at a time: the cards for sale, the upgrade draw pile, the upgrade discard pile or a player's owned upgrades. Ownership and the shop belong to the same game.
 
-Gears rotate during the register-end phase. Pits reboot on entry.
+## Game rules
 
-## Action playback
+The lobby owner can start the game when all lobby members are connected. Starting closes the lobby and assigns each member a player on the selected course. Each round begins with programming, followed by activation and, unless someone wins, the upgrade phase.
 
-Each `NextActionResult` captures the acting robot and a `pushedRobots` list of other robots whose final positions changed during the card. These snapshots include completed reboots and remain independent of later movement. The presenter includes this list in the existing `robot.actionResolved` event; ordinary turns and blocked movements send an empty list.
+### Programming
 
-Client playback applies the acting robot's result and all pushed results together when that queued action starts, preserving each robot's reported orientation and the existing card timing. A push does not create extra programmed actions. Departed robots are not recreated, and queued pushes to surviving robots are retained when the acting robot leaves.
+Players draw up to nine cards, or ten with Memory Stick. They choose five distinct cards from their hand. Cards may share an instruction, but players cannot select Again for register 1. If drawn as a replacement in register 1, Again causes another draw. Players discard unused cards on submission. When the ordered draw pile runs out, the player shuffles the discard pile to replenish it.
 
-## Pushing tests
+The first submission starts a 30-second timer if anyone still needs to submit. Later submissions do not restart it. Activation begins when everyone has submitted or the game completes unfinished programs at the deadline.
 
-Build and run the multiplayer push tests:
+### Information visibility
 
-```sh
-pnpm build
-pnpm --filter @robo-rally/client exec playwright test --config playwright.membership.config.ts tests/pushing-multiplayer.e2e.ts
-```
+Players see their own hand and draft. Opponents can see which registers are filled. The server withholds each instruction until the robot begins that action, when the interface reveals the card. Being pushed does not reveal a robot’s card.
 
-# Robot
+### Activation and priority
 
-Has an ID and its direction. Robot does not know its position or which Tile it occupies.
+Within each register, the eligible robot closest to the antenna by Manhattan distance acts first. Ties follow clockwise order from the antenna’s facing, then roster order. The game recalculates priority after each action.
 
-# Player
+### Special programming cards
 
-Has an assigned Robot, an unordered hand of cards, five ordered register slots, and an energy reserve that starts at the rulebook's 5. A five-card program is submitted through Game, which writes it to the registers.
+Sandbox Routine lets the player choose a move or turn. Weasel Routine offers turns only. Speed Routine moves three spaces. Repeat Routine and Again repeat a previous instruction and prompt for a fresh choice if needed. Repeat Routine has no effect in register 1. Energy Routine and Power Up each grant one energy. Starting decks contain one Power Up and no routines.
 
-# Cards
+### Board effects and victory
 
-Each Card has an instance ID and an Instruction. The shared instruction catalog defines movement distances and quarter turns, and its keys define the Instruction type. Game interprets these effects through Board and Robot. Cards describe actions rather than executing themselves.
+After the robots act, fast conveyors run twice and slow conveyors once. Push panels, gears, board lasers and robot lasers follow in that order. Robots then collect energy and check their next numbered checkpoint. Ending a register on the final checkpoint in sequence wins the game.
 
-The client keeps labels and icons in one presentation map and uses the shared effect kind to choose animation timing.
+### Movement, damage and reboots
 
-A Player's hand and Game's deck are unordered Card collections. A Player's registers are an ordered list of five slots, each holding one Card or nothing. These are properties, not separate classes.
+Robots move one tile at a time. A step can push a chain of robots. If a wall or the antenna blocks any robot in the chain, none of them move.
 
-## Special programming cards
+Laser hits add damage cards to the player’s discard pile. Entering a pit, leaving the board or playing a Worm triggers a reboot. The robot returns to a safe position, loses its remaining actions for the round and takes two damage cards if available. Its player chooses a new facing.
 
-Sandbox Routine, Weasel Routine, Speed Routine and Repeat Routine are supported.
-The Power Up programming card (one per deck) gives the acting player one energy; Again after
-Power Up gives one more. Energy Routine and SPAM Folder remain deferred until upgrades and
-damage support are available.
+### Upgrade phase
 
-| Card | Resolution |
-| --- | --- |
-| Sandbox Routine | The owner chooses Move 1, Move 2, Move 3, Back Up, Turn Left, Turn Right or U-Turn during activation. |
-| Weasel Routine | The owner chooses Turn Left, Turn Right or U-Turn during activation. |
-| Speed Routine | Resolves as the existing Move 3 action. |
-| Repeat Routine and Again | Repeat the previous register's card. If that card is interactive, the owner makes a new choice. |
+Each game has its own upgrade shop. At the start of the upgrade phase, the shop refills to one offer per player if enough cards are available. If nobody bought an upgrade in the previous round, all unsold offers are replaced. In priority order, each player may spend energy to buy one card or pass. Each player may hold up to three permanent and three temporary upgrades. Duplicate permanent upgrades are prohibited. Routines do not count towards either limit.
 
-An interactive action reveals its card and creates one uniquely identified pending decision.
-Activation stops before moving the robot, advancing the register, activating board elements,
-or allowing the next robot to act. Only the owning player can supply an allowed action.
-Once accepted, the existing movement/rotation path executes the chosen action, including
-pushing, walls and pit reboots. Clients animate its concrete resolved instruction.
+Permanent upgrades stay installed, and temporary upgrades are discarded after use. Buying a routine adds the corresponding programming card to the player's discard pile.
 
-Repeat Routine and Again have no effect in the first register. If the previous register
-also contains a repeat card, follow the chain back to the card being repeated. Repeating
-Sandbox Routine or Weasel Routine offers the same options as the original card and waits
-for a fresh choice in the current register. For example, a player who chose Move 1 for
-Sandbox Routine in register 1 can choose Turn Left when Again repeats it in register 2.
-Repeating a card that requires no choice resolves automatically. Damage-card and
-multiple-card upgrade exceptions remain deferred with those features.
-
-Until upgrade acquisition is implemented, newly created lobby games include one copy of
-each supported special card in every player's private deck. This temporary availability
-rule differs from the rulebook's upgrade acquisition rule.
-
-# Direction
-
-Enum of `NORTH`, `EAST`, `SOUTH`, and `WEST` (cardinal indicating global/non-local directions). `Robot.direction` indicates where it faces (therefore a direction rather than an orientation). `Tile.walls` is a set of Directions indicating which sides have walls. Board checks both sides of a tile boundary when moving a robot or tracing a laser.
-
-Later, directional board elements such as lasers or conveyor belts can use Direction too.
-
-
-# Pseudocode to be used as inspiration for later implementations:
-
-## Register execution:
-
-```
-# submitProgram enters activation once all players have submitted.
-while game is actively executing:
-    publish(game.executeNextStep())  # Robot actions, gears, lasers, then checkpoints.
-```
-
-## Laser obstacle:
-
-A laser tile has an orientation and a strength of one to three beams.
-`calculateLasers` traces each board laser after gears and before energy collection.
-A beam stops at the first robot, the priority antenna or a wall. A robot hit
-awards one SPAM card per strength point to its player's discard pile. The client
-draws the beam from the server's reported trace.
-
-
-## Robot priority (TypeScript reference implementation):
-
-Board stores the antenna. This reference function accepts it explicitly to show the priority calculation independently. Its `angle` is in radians from east; with board coordinates increasing south, positive angles rotate clockwise. Call this again after each robot acts, using only robots that have not activated in the current register. Exact ties keep the first ID in `remaining`.
-
-```ts
-type RobotId = string
-type Position = Readonly<{ x: number; y: number }>
-type Antenna = Readonly<Position & { angle: number }>
-type BoardPositions = { positionOf(robotId: RobotId): Position }
-
-function nextRobotByPriority(
-  remaining: readonly RobotId[],
-  board: BoardPositions,
-  antenna: Antenna,
-): RobotId {
-  if (remaining.length === 0) {
-    throw new RangeError('No robots remain to activate')
-  }
-
-  const fullTurn = 2 * Math.PI
-  const score = (id: RobotId): readonly [number, number] => {
-    const position = board.positionOf(id)
-    const distance = Math.abs(position.x - antenna.x) + Math.abs(position.y - antenna.y)
-    const angle = Math.atan2(position.y - antenna.y, position.x - antenna.x)
-    const offset = ((angle - antenna.angle) % fullTurn + fullTurn) % fullTurn
-    return [distance, offset]
-  }
-
-  return remaining.reduce((best, id) => {
-    const [distance, offset] = score(id)
-    const [bestDistance, bestOffset] = score(best)
-    return distance < bestDistance || (distance === bestDistance && offset < bestOffset)
-      ? id
-      : best
-  })
-}
-```
+Recharge grants three energy when used. Hover Unit lets a robot cross pits during its own programmed movement. Firewall prevents reboot SPAM, Memory Stick adds one card to each hand, and Double Barrel Laser increases robot laser damage by one.

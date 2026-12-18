@@ -1,7 +1,18 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Abid - s252729
+ * Nathan Dane - s244832
+ * Malte Janssen - s254294
+ * Pratha - s261483
+ * Hanan Choudhary Hadayat- s253866
+ * Eirik Sigurstein - s242338
+ */
+
 import { handleListLobbies, handleCreateLobby, handleJoinLobby, handleSelectRobot, handleLeaveLobby, handleStartLobby } from '@/transport/socketio/handlers/lobbyHandlers'
 import { handleGetMembership, handleSocketDisconnect } from '@/transport/socketio/handlers/membershipHandlers'
 import { handleDetachGame, handleReopenGame, handleStartGame } from '@/transport/socketio/handlers/assemblyHandlers'
-import { handleSubmitDecisions, handleLeaveGame, handleSubmitProgram, handleUpdateRegisters, handleUpgradeDone, handleVote } from '@/transport/socketio/handlers/gameHandlers'
+import { handleSubmitDecisions, handleLeaveGame, handleSubmitProgram, handleUpdateRegisters, handleBuyUpgrade, handleUseUpgrade, handleUpgradeDone, handleVote } from '@/transport/socketio/handlers/gameHandlers'
 import { handleClockGet } from '@/transport/socketio/handlers/clockHandlers'
 import type { Socket, SocketContext } from '@/transport/socketio/socketGateway'
 
@@ -25,6 +36,8 @@ export function registerSocketRoutes(context: SocketContext, socket: Socket): vo
   socket.on('disconnect', () => handleSocketDisconnect(context, socket))
   socket.on('game.submitDecisions', (payload, ack) => handleSubmitDecisions(context, socket, payload, ack))
   socket.on('program.submit', (payload, ack) => handleSubmitProgram(context, socket, payload, ack))
+  socket.on('upgrade.buy', (payload, ack) => handleBuyUpgrade(context, socket, payload, ack))
+  socket.on('upgrade.use', (payload, ack) => handleUseUpgrade(context, socket, payload, ack))
   socket.on('upgrade.done', (payload, ack) => handleUpgradeDone(context, socket, payload, ack))
   socket.on('game.updateRegisters', (payload, ack) => handleUpdateRegisters(context, socket, payload, ack))
 }

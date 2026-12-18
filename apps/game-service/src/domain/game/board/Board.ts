@@ -1,3 +1,13 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Bence Gattyan - s204773
+ * Eirik Sigurstein - s242338
+ * Abid - s252729
+ * Malte Janssen - s254294
+ */
+
+
 import type { LaserStrength } from '@robo-rally/game-events'
 import { type Direction, type Position, neighbour, opposite, samePosition } from '@/domain/game/spatial'
 import { allowsPlacement, LaserTile, StartTile, type Tile } from '@/domain/game/board/Tile'

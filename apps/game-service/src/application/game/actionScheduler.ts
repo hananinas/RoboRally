@@ -1,3 +1,15 @@
+/*
+ * Main Authors:
+ * Malte Janssen - s254294
+ * Nathan Dane - s244832
+ *
+ * Additional Contributions:
+ * Charlie Goddard - s245415
+ * Eirik Sigurstein - s242338
+ * Abid - s252729
+ */
+
+
 import type { DamageCounts, DecisionGroup } from '@robo-rally/game-events'
 import {
   GAME_PHASES, isObservable,
@@ -12,7 +24,7 @@ export type ActionSchedulerDeps = {
   onWinnerDeclared: (playerId: PlayerId) => void
   onRoundConcluded: () => void
   onAborted: () => void
-  onProgrammingStarted: () => void
+  resetPhaseTimer: () => void
   onStop: () => void
 }
 
@@ -20,18 +32,29 @@ export type ActionScheduler = {
   scheduleNextAction: (completed?: RebootResult) => void
   announceDamage: () => void
   announceProgress: (progress: GameProgress) => void
+  announceShop: () => void
   stop: () => void
 }
 
 export function createActionScheduler(
   {
     publish, game, onWinnerDeclared, onRoundConcluded, onAborted,
-    onProgrammingStarted, onStop,
+    resetPhaseTimer, onStop,
   }: ActionSchedulerDeps,
 ): ActionScheduler {
   let announcedGroupId: string | null = null
+  // The shop only changes when a turn advances. Undefined means closed, null means all turns ended.
+  let announcedBuyer: PlayerId | null | undefined
   let scheduledAction: NodeJS.Immediate | undefined
   let closed = false
+
+  // The shop opens with the upgrade phase and changes as players buy, finish or leave.
+  function announceShop(): void {
+    const shop = game.upgradeShopState
+    if (shop?.buyerId === announcedBuyer) return
+    announcedBuyer = shop?.buyerId
+    if (shop) publish({ kind: 'upgradeShopChanged', gameId: game.id, shop })
+  }
 
   const damageCounts = new Map<PlayerId, DamageCounts>()
 
@@ -52,7 +75,7 @@ export function createActionScheduler(
       hands: game.players.map((player) => ({ playerId: player.id, cards: player.hand })),
     })
     announceDamage()
-    onProgrammingStarted()
+    resetPhaseTimer()
   }
 
   function announceDecisions(
@@ -81,7 +104,9 @@ export function createActionScheduler(
     if (progress.declaredWinner !== null) onWinnerDeclared(progress.declaredWinner)
     if (progress.roundConcluded && game.lastActivePhase === GAME_PHASES.UPGRADE) {
       publish({ kind: 'upgradeStarted', gameId: game.id })
+      resetPhaseTimer()
     }
+    announceShop()
     // New hands are dealt once every player has finished the upgrade phase.
     if (progress.programmingStarted) {
       announceHands()
@@ -134,5 +159,5 @@ export function createActionScheduler(
     onStop()
   }
 
-  return { scheduleNextAction, announceProgress, announceDamage, stop }
+  return { scheduleNextAction, announceProgress, announceDamage, announceShop, stop }
 }

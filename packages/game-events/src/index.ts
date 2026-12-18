@@ -72,6 +72,12 @@ export type { ProgramCardIds, SubmitProgram } from './submitProgram.js'
 export { updateRegistersSchema } from './updateRegisters.js'
 export type { RegisterCardIds } from './updateRegisters.js'
 
+export { MAX_UPGRADES_PER_KIND, isRoutine, purchaseError, upgradeRequestSchema } from './upgrades.js'
+export type {
+  BuyUpgradeResult, PurchaseError, UpgradeChange, UpgradeCard, UpgradeKind, UpgradeName, UpgradeShop, UpgradeShopChanged,
+  UpgradeRequest, UseUpgradeResult,
+} from './upgrades.js'
+
 export { voteSchema } from './vote.js'
 export type { Vote, VoteAction, VoteProposal, VoteResult, VotesChanged } from './vote.js'
 

@@ -1,3 +1,10 @@
+/*
+ * Authors: 
+ * Nathan Dane - s244832
+ * Malte Janssen - s25429
+ * Hanan Choudhary Hadayat - s253866
+ */
+
 import type { Instruction } from '@robo-rally/game-events'
 import type { Card } from '@/domain/game/Card'
 import type { UnsignedInteger } from '@/numbers'
@@ -10,18 +17,14 @@ export type RegisterView =
   | Readonly<{ kind: 'hidden' }>
   | Readonly<{ kind: 'revealed'; instruction: Instruction }>
 
-// Registers are played in order: everything before the current register has been played, everything
-// after it has not, and the current one depends on whether this robot has acted yet.
 function hasPlayed(index: number, registerIndex: number, hasActed: boolean): boolean {
   if (index < registerIndex) return true
   if (index > registerIndex) return false
   return hasActed
 }
 
-// A player's five register slots. A null slot is a register not yet filled; five filled slots are a
-// program. 
+// A player's five register slots. A null slot is a register not yet filled;
 export class Registers {
-  // Positional and nullable because the wire program and deadline completion both need the gaps.
   readonly slots: readonly (Card | null)[]
 
   private static readonly EMPTY = new Registers([null, null, null, null, null])

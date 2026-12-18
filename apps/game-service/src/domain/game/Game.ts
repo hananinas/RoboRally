@@ -1,7 +1,18 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Abid - s252729
+ * Nathan Dane - s244832
+ * Malte Janssen - s254294
+ * Hanan Choudhary Hadayat- s253866
+ * Eirik Sigurstein - s242338
+ * Charlie Goddard - s245415
+ */
+
 import { randomUUID } from 'node:crypto'
 import { err, ok, type Result } from 'neverthrow'
 import type { Board } from '@/domain/game/board/Board'
-import { effects, isDamageInstruction, ORIENTATIONS, type DamageDecision, type DamageInstruction, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type SubmitDecisions } from '@robo-rally/game-events'
+import { effects, isDamageInstruction, ORIENTATIONS, type PurchaseError, type DamageDecision, type DamageInstruction, type CardDecision, type DecisionGroup, type RebootDecision, type Instruction, type ResolvedInstruction, type SubmitDecisions } from '@robo-rally/game-events'
 import {
   NO_PROGRESS,
   mergeProgress,
@@ -27,7 +38,9 @@ import { captureEnvironmentSnapshot, environmentStepsFor, type EnvironmentRobotS
 import { Card } from '@/domain/game/Card'
 import { DAMAGE_CARD_COUNT, DamageSupply } from '@/domain/game/DamageSupply'
 import type { GameSnapshot } from '@/domain/game/GameSnapshot'
-import type { CardId, GameId, PlayerId, RobotId } from '@/domain/game/ids'
+import { UPGRADE_CATALOG, type UpgradeCard } from '@/domain/game/UpgradeCard'
+import { UpgradeShop } from '@/domain/game/UpgradeShop'
+import type { CardId, GameId, PlayerId, RobotId, UpgradeCardId } from '@/domain/game/ids'
 import { Player } from '@/domain/game/Player'
 import { REGISTER_COUNT, type RegisterView } from '@/domain/game/Registers'
 import { Robot } from '@/domain/game/Robot'
@@ -74,6 +87,17 @@ export type UpdateRegistersError = SubmitProgramError
 
 export type UpgradeDoneError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'ALREADY_DONE'
 
+export type UseUpgradeError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'UPGRADE_NOT_OWNED' | 'ROBOT_REBOOTED'
+
+type UpgradeTurnError = PhaseError | 'PLAYER_NOT_IN_GAME' | 'NOT_YOUR_TURN'
+export type BuyUpgradeError = UpgradeTurnError | 'CARD_NOT_IN_SHOP' | PurchaseError
+
+// The cards for sale and whose turn it is to buy; buyerId is null once every player has had a turn.
+export type UpgradeShopState = Readonly<{ cards: readonly UpgradeCard[]; buyerId: PlayerId | null }>
+
+// Inventory and energy change after buying or using a card.
+export type UpgradeChange = Readonly<{ playerId: PlayerId; card: UpgradeCard; energy: number }>
+
 export type CompletedProgram = Readonly<{
   playerId: PlayerId
   cards: readonly Card[]
@@ -97,6 +121,7 @@ type GameOptions = Readonly<{
   board: Board
   players: readonly PlayerPlacement[]
   name: string
+  upgradeShop: UpgradeShop
   energyCubes: Set<string>
 }>
 
@@ -137,12 +162,17 @@ export class Game {
   // Energy tiles that still hold their cube, as "x,y". Kept here rather than on the
   // tiles, since every game on a map shares its Board.
   readonly #energyCubes: Set<string>
+  // The upgrade deck, its discard pile and the cards for sale.
+  readonly #upgradeShop: UpgradeShop
+  // While the shop is open: the players still to buy or pass, in priority order.
+  #upgradeBuyers: PlayerId[] | null = null
 
   private constructor({
     id,
     board,
     players,
     name,
+    upgradeShop,
     energyCubes,
   }: GameOptions) {
     this.id = id
@@ -152,6 +182,7 @@ export class Game {
     this.name = name
     this.roster = new Roster(players.map(({ player }) => player))
     this.#energyCubes = energyCubes
+    this.#upgradeShop = upgradeShop
     for (const { player, position } of players) this.robotPlacements.place(player.robot.id, position)
   }
 
@@ -170,6 +201,7 @@ export class Game {
         position: { x: Integer(state.position.x), y: Integer(state.position.y) },
       })),
       energyCubes: restoreEnergyCubes(board, snapshot.energyCubes),
+      upgradeShop: UpgradeShop.fromSnapshot(snapshot.upgradeShop),
     })
     if (snapshot.damageSupply) {
       game.damageSupply.restore(snapshot.damageSupply)
@@ -206,7 +238,64 @@ export class Game {
         player.snapshot(this.robotPlacements.positionOf(player.robot.id))),
       energyCubes: this.board.energyTiles.filter((position) => this.hasEnergyCube(position))
         .map(({ x, y }) => ({ x, y })),
+      upgradeShop: this.#upgradeShop.snapshot,
     }
+  }
+
+  // The open shop, or null while it is closed.
+  get upgradeShopState(): UpgradeShopState | null {
+    if (!this.#upgradeBuyers) return null
+    return { cards: this.#upgradeShop.cards, buyerId: this.#upgradeBuyers[0] ?? null }
+  }
+
+  // Start of the upgrade phase (2016 Game Guide, p. 5): refills the shop to one card per player,
+  // and lines the players up to buy in priority order.
+  private openUpgradeShop(): void {
+    this.#upgradeShop.refill(this.players.length)
+    this.#upgradeBuyers = this.playersByPriority().map(({ id }) => id)
+  }
+
+  // Buys one card for the player whose turn it is; buying ends the turn.
+  buyUpgrade(playerId: PlayerId, cardId: UpgradeCardId): Result<UpgradeChange, BuyUpgradeError> {
+    return this.requireUpgradeTurn(playerId).andThen((player): Result<UpgradeChange, BuyUpgradeError> => {
+      const card = this.#upgradeShop.cards.find(({ id }) => id === cardId)
+      if (!card) return err('CARD_NOT_IN_SHOP')
+      const purchase = player.buyUpgrade(card)
+      if (purchase.isErr()) return err(purchase.error)
+      this.#upgradeShop.take(card.id)
+      this.#upgradeBuyers!.shift()
+      return ok({ playerId: player.id, card, energy: player.energy })
+    })
+  }
+
+  // The shop is open for exactly as long as the upgrade phase lasts. A player who does not
+  // want to buy ends their turn by finishing the upgrade phase; see markUpgradeDone.
+  private requireUpgradeTurn(playerId: PlayerId): Result<Player, UpgradeTurnError> {
+    return this.requireActive()
+      .andThen(() => this.requirePhase(GAME_PHASES.UPGRADE))
+      .andThen(() => this.roster.getPlayer(playerId))
+      .andThen((player) => this.#upgradeBuyers?.[0] === player.id ? ok(player) : err('NOT_YOUR_TURN' as const))
+  }
+
+  // Uses one of the player's temporary upgrades during the programming or activation phase
+  // (2016 Game Guide, p. 5); the card then goes to the upgrade discard pile. A robot that
+  // rebooted this round may not use upgrades (p. 15).
+  useUpgrade(playerId: PlayerId, cardId: UpgradeCardId): Result<UpgradeChange, UseUpgradeError> {
+    const phase = this.requireActive().andThen(() => this.requirePhase(GAME_PHASES.PROGRAMMING)
+      .orElse(() => this.requirePhase(GAME_PHASES.ACTIVATION)))
+    return phase
+      .andThen(() => this.roster.getPlayer(playerId))
+      .andThen((player) => {
+        const card = player.upgrades.find((owned) => owned.id === cardId && owned.upgrade === 'RECHARGE')
+        if (!card) return err('UPGRADE_NOT_OWNED' as const)
+        if (this.requirePhase(GAME_PHASES.ACTIVATION).isOk() && this.cancelledRobotIds.has(player.robot.id)) {
+          return err('ROBOT_REBOOTED' as const)
+        }
+        player.gainEnergy(UPGRADE_CATALOG.RECHARGE.energy)
+        player.removeUpgrade(card.id)
+        this.#upgradeShop.discard(card)
+        return ok({ playerId: player.id, card, energy: player.energy })
+      })
   }
 
   private get nextReboot(): StagedReboot | undefined {
@@ -263,6 +352,7 @@ export class Game {
       this.resolution = null
       this.pendingRebootAction = null
       this.upgradeDonePlayerIds.clear()
+      this.#upgradeBuyers = null
     })
   }
 
@@ -313,6 +403,7 @@ export class Game {
     this.upgradeDonePlayerIds.delete(playerId)
     this.activatedRobotIds.delete(player.robot.id)
     this.cancelledRobotIds.delete(player.robot.id)
+    if (this.#upgradeBuyers) this.#upgradeBuyers = this.#upgradeBuyers.filter((id) => id !== playerId)
     const choice = this.resolution?.choice
     if (choice?.group.playerId === playerId && choice.answer === undefined) choice.answer = ''
     for (const instruction of player.heldDamage) this.damageSupply.replenish(instruction)
@@ -443,8 +534,18 @@ export class Game {
       .andThen((player) => this.upgradeDonePlayerIds.has(player.id) ? err('ALREADY_DONE' as const) : ok(player))
       .map((player) => {
         this.upgradeDonePlayerIds.add(player.id)
+        // Done also ends the player's turn in the shop, so the queue never waits on them.
+        this.#upgradeBuyers = this.#upgradeBuyers?.filter((id) => id !== player.id) ?? null
         return this.recheckUpgradePhase()
       })
+  }
+
+  // The deadline passes every remaining buyer, even while paused. Dealing waits for resume.
+  completeUpgrades(): GameProgress {
+    if (!this.#upgradeBuyers) return NO_PROGRESS
+    for (const player of this.players) this.upgradeDonePlayerIds.add(player.id)
+    this.#upgradeBuyers = []
+    return this.recheckUpgradePhase()
   }
 
   // An empty roster leaves the phase too: nobody is left to press Done.
@@ -463,6 +564,7 @@ export class Game {
     this.lifecycle.enterPhase(GAME_PHASES.PROGRAMMING)
     this.dealNewHands()
     this.upgradeDonePlayerIds.clear()
+    this.#upgradeBuyers = null
     return { ...NO_PROGRESS, programmingStarted: true }
   }
 
@@ -576,7 +678,7 @@ export class Game {
     this.resolution!.before = before
     for (const { robotId, cause } of step.result.reboots) {
       const owner = this.roster.getOwner(robotId)
-      if (owner.isOk()) yield* this.awardDamage(owner.value, 'SPAM', 2)
+      if (owner.isOk() && !owner.value.hasUpgrade('FIREWALL')) yield* this.awardDamage(owner.value, 'SPAM', 2)
       if (cause === 'WORM') this.damageSupply.replenish(cause)
     }
     return this.stageReboots(step, before, movement)
@@ -715,13 +817,24 @@ export class Game {
 
   // Gameplay movement resolves entry effects; Board movement only changes positions.
   private moveRobot(robot: Robot, direction: Direction, steps: PositiveInteger, movement: CardMovement): void {
+    // Hover Unit (2016 Game Guide, p. 27): the moving robot passes over pits, but falls in if it
+    // ends its move on one. Robots it pushes still fall, as do robots moved by board elements.
+    const hovers = this.roster.requireOwner(robot.id).hasUpgrade('HOVER_UNIT')
+    let hoveringFrom: Position | undefined
     for (let step = 0; step < steps; step++) {
       const start = this.getRobotPosition(robot.id)
       const movedRobotIds = this.robotPlacements.push(robot.id, direction)
-      if (movedRobotIds.length === 0) return
+      if (movedRobotIds.length === 0) break
       const movedTo = this.getRobotPosition(robot.id)
 
       for (const id of movedRobotIds) {
+        if (id === robot.id) {
+          if (hovers && step < steps - 1 && this.board.getTile(movedTo)?.kind === 'PIT') {
+            hoveringFrom = start
+            continue
+          }
+          hoveringFrom = undefined
+        }
         const movedRobot = this.roster.requireOwner(id).robot
         const position = this.getRobotPosition(id)
         const entry = this.resolveMovementEntry(movedRobot, position, movement.reboots)
@@ -730,6 +843,11 @@ export class Game {
           if (id === robot.id) return
         }
       }
+    }
+    // A wall or a blocked push ended the move while the robot hovered above a pit.
+    if (hoveringFrom !== undefined) {
+      movement.beforeFall ??= hoveringFrom
+      this.resolveMovementEntry(robot, this.getRobotPosition(robot.id), movement.reboots)
     }
   }
 
@@ -827,32 +945,28 @@ export class Game {
     this.resolution = null
   }
 
+  // Recheck current positions every action.
   private nextPlayerByPriority(): Player | undefined {
-    let nextPlayer: Player | undefined
-    let nearestDistance = Infinity
-    let smallestOffset = Infinity
+    return this.playersByPriority().find((player) =>
+      !this.activatedRobotIds.has(player.robot.id) && !this.cancelledRobotIds.has(player.robot.id))
+  }
+
+  // Players in priority order from the robots' current positions (2016 Game Guide, p. 4):
+  // closest to the antenna first, ties clockwise from the antenna's dish, exact ties in roster order.
+  private playersByPriority(): Player[] {
     const fullTurn = 2 * Math.PI
     const antenna = this.board.antenna
     const antennaAngle = antenna.angle % fullTurn
-
     // Radians start east and increase clockwise because board y increases south.
-    // Recheck current positions every action; exact ties retain roster order.
-    for (const player of this.players) {
-      if (this.activatedRobotIds.has(player.robot.id) || this.cancelledRobotIds.has(player.robot.id)) continue
+    const keyed = this.players.map((player) => {
       const position = this.robotPlacements.positionOf(player.robot.id)
       const dx = position.x - antenna.x
       const dy = position.y - antenna.y
-      const distance = manhattanDistance(position, antenna)
-      if (distance > nearestDistance) continue
-      const angle = Math.atan2(dy, dx)
-      const offset = ((angle - antennaAngle) % fullTurn + fullTurn) % fullTurn
-      if (distance < nearestDistance || (distance === nearestDistance && offset < smallestOffset)) {
-        nextPlayer = player
-        nearestDistance = distance
-        smallestOffset = offset
-      }
-    }
-    return nextPlayer
+      const offset = ((Math.atan2(dy, dx) - antennaAngle) % fullTurn + fullTurn) % fullTurn
+      return { player, distance: manhattanDistance(position, antenna), offset }
+    })
+    // Array.prototype.sort is stable, so exact ties keep roster order.
+    return keyed.sort((a, b) => a.distance - b.distance || a.offset - b.offset).map(({ player }) => player)
   }
 
   private *resolveRegister(player: Player, card: Card, movement: CardMovement): Resolution<ResolvedInstruction | undefined> {
@@ -947,6 +1061,9 @@ export class Game {
     const robot = player.robot
     let resolved: ResolvedInstruction | undefined
     switch (instruction) {
+      case 'ENERGY_ROUTINE':
+        resolved = 'POWER_UP'
+        break
       case 'SPEED_ROUTINE':
         resolved = 'MOVE_3'
         break
@@ -1051,6 +1168,7 @@ export class Game {
     this.#completedRounds++
     this.upgradeDonePlayerIds.clear()
     this.lifecycle.enterPhase(GAME_PHASES.UPGRADE)
+    this.openUpgradeShop()
     return this.recheckUpgradePhase()
   }
 }

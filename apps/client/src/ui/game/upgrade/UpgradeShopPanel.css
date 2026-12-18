@@ -1,0 +1,126 @@
+/*
+ * Author: Abid - s252729
+ */
+
+.upgrade-shop {
+  width: min(calc(100% - 24px), 38rem);
+  max-height: 65dvh;
+
+  .balance, .purchase, .price, .pages, .groups button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .balance { justify-content: start; font-size: 14px; font-weight: 600; }
+  .balance .energy-count { font-size: 22px; }
+  h2 small { display: block; color: var(--hud-text-muted); font: 400 13px system-ui; margin-top: 3px; }
+  button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+  .shop-actions { display: flex; align-items: center; justify-self: end; gap: var(--ui-space-md); }
+  .register-panel__done { min-height: 40px; }
+
+  .stock { padding: var(--ui-space-md); }
+  .stock:has(.groups) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .groups { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .groups button {
+    border: 0;
+    border-bottom: 2px solid var(--hud-surface-raised);
+    background: transparent;
+    color: var(--hud-text-muted);
+    font: 650 13px system-ui;
+    min-height: 36px;
+    cursor: pointer;
+  }
+  .groups b { min-width: 20px; line-height: 18px; border-radius: 6px; background: #ffffff1a; }
+  .groups [aria-selected=true] { color: white; border-color: var(--hud-accent); }
+  .groups [aria-selected=true] b, .acquired, .PERMANENT { color: var(--hud-accent); }
+  .TEMPORARY { color: #ffbac5; }
+  .ROUTINE { color: var(--hud-routine-card-border); }
+
+  .offers { overflow: auto; padding: 15px 4px; scrollbar-width: thin; }
+  .shelf { display: flex; justify-content: center; flex-wrap: wrap; gap: 14px; }
+  .offer {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    background: none;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .offer .program-card {
+    height: auto;
+    aspect-ratio: var(--hud-card-aspect-ratio);
+    padding: 4px;
+    touch-action: manipulation;
+    transition: transform var(--card-motion);
+  }
+  .program-card :is(img, svg) { width: var(--hud-hand-icon); height: var(--hud-hand-icon); }
+  .program-card__label { line-height: 1.08; text-wrap: balance; overflow-wrap: anywhere; }
+  [data-card-kind=permanent] { --card-border: #d1b869; }
+  [data-card-kind=temporary] { --card-border: #edabb7; }
+  .program-card svg { color: var(--card-border); }
+  .offer[aria-pressed=true] .program-card { outline: 2px solid var(--hud-accent); outline-offset: 2px; }
+  .price { border-radius: 5px; background: #10203161; color: white; min-height: 23px; min-width: 52px; font: 650 13px system-ui; }
+  .price[data-short=true] { background: #5b202b; color: var(--hud-danger); }
+
+  .pages { margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .pages button, .purchase {
+    border: 1px solid var(--hud-border);
+    border-radius: var(--ui-control-radius);
+    background: var(--hud-surface-raised);
+    color: white;
+    cursor: pointer;
+    min-height: 40px;
+  }
+  .pages button { width: 40px; font-size: 24px; }
+  .purchase { flex: none; min-width: 120px; padding: 7px; font: 650 15px system-ui; }
+  .purchase:hover:enabled { border-color: var(--hud-accent); }
+  :is(.pages button, .purchase):disabled { opacity: .7; cursor: default; }
+
+  .inspect { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .offers + .inspect { padding-top: 10px; border-top: 1px solid var(--hud-surface-raised); }
+  .inspect strong { font-size: 15px; }
+  .inspect p, .sold-out { margin: 3px 0 0; color: var(--hud-text-muted); font-size: 13px; }
+  .inspect div > span { margin-left: 9px; font-size: 12px; font-weight: 600; }
+  .sold-out { text-align: center; }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .upgrade-shop .offer:hover .program-card { transform: translateY(-3px); }
+}
+
+@media (width <= 36rem) {
+  .game-overlay:has(> .upgrade-shop) { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .game-overlay > .interaction-console.upgrade-shop {
+    grid-row: 3;
+    width: calc(100% - 16px);
+    padding: 9px;
+    max-height: 69dvh;
+  }
+  .game-overlay:has(> .upgrade-shop) .game-hud { max-height: 33dvh; }
+  .upgrade-shop {
+    .interaction-console__controls { grid-template-columns: auto 1fr auto; }
+    .register-panel__done { padding: 8px 11px; font-size: 14px; }
+    .balance > span:last-child { display: none; }
+    .programming-countdown { width: 36px; font-size: 13px; }
+    .groups button { padding: 0; font-size: 12px; }
+    .inspect div > span { display: block; margin: 1px 0 0; }
+    .purchase { min-width: 93px; max-width: 104px; font-size: 14px; }
+    .shelf { max-width: 280px; margin: auto; gap: 12px 15px; }
+    .offer { gap: 6px; }
+    .offer .program-card { --hud-hand-icon: 36px; font-size: 11px; }
+  }
+}
+
+@media (height <= 650px) {
+  .game-overlay > .interaction-console.upgrade-shop { max-height: 79dvh; }
+  .game-overlay:has(> .upgrade-shop) .game-hud { max-height: 21dvh; }
+  .upgrade-shop .offer .program-card { --hud-hand-width: 60px; --hud-hand-icon: 28px; font-size: 9px; }
+}

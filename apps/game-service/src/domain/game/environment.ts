@@ -1,3 +1,12 @@
+/*
+ * Authors:
+ * Eirik Sigurstein - s242338
+ * Nathan Dane - s244832
+ * 
+ * Lasers: Bence Gattyan - s204773
+ * Energy: Abid - s252729 
+*/
+
 import type { GearRotation, LaserBeam } from '@robo-rally/game-events'
 import type { Board } from '@/domain/game/board/Board'
 import type { PlayerId, RobotId } from '@/domain/game/ids'
@@ -19,6 +28,7 @@ type EnvironmentSnapshot = readonly (EnvironmentRobotState & Readonly<{
   gearRotation?: GearRotation
   onEnergyTile: boolean
   canFire: boolean
+  laserStrength: 1 | 2
 }>)[]
 
 export function captureEnvironmentSnapshot(
@@ -35,6 +45,7 @@ export function captureEnvironmentSnapshot(
       position,
       direction: player.robot.direction,
       playerId: player.id,
+      laserStrength: player.hasUpgrade('DOUBLE_BARREL_LASER') ? 2 : 1,
       canFire: !cancelledRobots?.has(player.robot.id),
       lastCheckpoint: player.lastCheckpoint,
       checkpointNumber: tile?.checkpointNumber,
@@ -178,10 +189,10 @@ export function calculateLasers(snapshot: EnvironmentSnapshot, board: Board) {
 export function calculateRobotLasers(snapshot: EnvironmentSnapshot, board: Board) {
   return {
     kind: 'ROBOT_LASERS' as const,
-    beams: snapshot.flatMap(({ robotId, position, direction, canFire }) => {
+    beams: snapshot.flatMap(({ robotId, position, direction, canFire, laserStrength }) => {
       if (!canFire) return []
       const hit = traceBeam(board, position, direction, snapshot.filter((robot) => robot.robotId !== robotId))
-      return hit.end === 'ROBOT' ? [{ origin: position, direction, strength: 1 as const, ...hit }] : []
+      return hit.end === 'ROBOT' ? [{ origin: position, direction, strength: laserStrength, ...hit }] : []
     }),
   }
 }

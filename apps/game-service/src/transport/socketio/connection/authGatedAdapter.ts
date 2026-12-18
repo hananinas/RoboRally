@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Malte Janssen - s254294
+ * Eirik Sigurstein - s242338
+ */
+
 import { SessionAwareAdapter, type BroadcastOptions } from 'socket.io-adapter'
 import type { SessionStore } from '@/application/auth/sessionStore'
 import type { Socket, SocketData } from '@/transport/socketio/socketGateway'

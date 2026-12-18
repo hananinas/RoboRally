@@ -1,3 +1,6 @@
+# Author: Nathan Dane - s244832
+
+
 @echo off
 setlocal
 set "ROBO_SETUP_SELF=%~f0"

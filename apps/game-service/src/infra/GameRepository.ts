@@ -1,9 +1,15 @@
+/*
+ * Authors:
+ * Malte Janssen - s254294
+ * Abid - s252729
+ */
+
 import type { DatabaseSync } from 'node:sqlite'
 import { err, ok, type Result } from 'neverthrow'
 import type {
   GameEnding, Instruction, Orientation, PastGame, PastGameDetail, PastGamePlayer, ResumableGame, RobotDesignId,
 } from '@robo-rally/game-events'
-import type { GameId, PlayerId, PlayerSnapshot } from '@/domain/game/index'
+import { UpgradeShop, type GameId, type PlayerId, type PlayerSnapshot, type UpgradeCardSnapshot, type UpgradeShopSnapshot } from '@/domain/game/index'
 
 export type StoredSeat = Readonly<{
   userId: string
@@ -19,6 +25,7 @@ export type StoredGame = Readonly<{
   mapId: string
   completedRounds: number
   seats: readonly StoredSeat[]
+  upgradeShop: UpgradeShopSnapshot
   // Energy tiles that still hold their cube.
   energyCubes: readonly Readonly<{ x: number; y: number }>[]
 }>
@@ -57,6 +64,7 @@ type StoredGameRow = Readonly<{
   map_id: string
   status: GameStatus
   round_count: number
+  replace_unsold: number | null
 }>
 
 type StoredSeatRow = Readonly<{
@@ -77,6 +85,13 @@ type StoredEnergyCubeRow = Readonly<{
   y: number
 }>
 
+type UpgradePile = 'shop' | 'draw' | 'discard' | 'owned'
+
+type StoredUpgradeRow = UpgradeCardSnapshot & Readonly<{
+  pile: UpgradePile
+  player_id: string | null
+}>
+
 type StoredCardRow = Readonly<{
   card_id: string
   player_id: string
@@ -90,11 +105,12 @@ type SeatRow = Readonly<{
 
 function createStorage(database: DatabaseSync): GameRepository {
   const saveGameQuery = database.prepare(`
-    INSERT INTO game (id, name, map_id, status, created_at, updated_at, round_count)
-    VALUES ($gameId, $name, $mapId, $status, $now, $now, $roundCount)
+    INSERT INTO game (id, name, map_id, status, created_at, updated_at, round_count, replace_unsold)
+    VALUES ($gameId, $name, $mapId, $status, $now, $now, $roundCount, $replaceUnsold)
     ON CONFLICT (id) DO UPDATE SET
       updated_at = excluded.updated_at,
-      round_count = excluded.round_count
+      round_count = excluded.round_count,
+      replace_unsold = excluded.replace_unsold
   `)
   const saveOutcomeQuery = database.prepare(`
     UPDATE game
@@ -120,7 +136,7 @@ function createStorage(database: DatabaseSync): GameRepository {
     UPDATE seat SET left_at = $now WHERE game_id = $gameId AND player_id = $playerId
   `)
   const storedGameQuery = database.prepare(`
-    SELECT id, name, map_id, status, round_count FROM game WHERE id = $gameId
+    SELECT id, name, map_id, status, round_count, replace_unsold FROM game WHERE id = $gameId
   `)
   const storedSeatsQuery = database.prepare(`
     SELECT player_id, user_id, username, color_hex, robot_design_id,
@@ -133,6 +149,16 @@ function createStorage(database: DatabaseSync): GameRepository {
   const deleteEnergyCubesQuery = database.prepare('DELETE FROM energy_cube WHERE game_id = $gameId')
   const saveEnergyCubeQuery = database.prepare(`
     INSERT INTO energy_cube (game_id, x, y) VALUES ($gameId, $x, $y)
+  `)
+  const storedUpgradesQuery = database.prepare(`
+    SELECT card_id AS id, upgrade, pile, player_id FROM upgrade_card
+    WHERE game_id = $gameId ORDER BY position
+  `)
+  const deleteOwnedUpgradesQuery = database.prepare('DELETE FROM upgrade_card WHERE game_id = $gameId AND player_id = $playerId')
+  const deleteUpgradesQuery = database.prepare('DELETE FROM upgrade_card WHERE game_id = $gameId')
+  const saveUpgradeQuery = database.prepare(`
+    INSERT INTO upgrade_card (game_id, card_id, upgrade, pile, player_id, position)
+    VALUES ($gameId, $cardId, $upgrade, $pile, $playerId, $position)
   `)
   const storedCardsQuery = database.prepare(`
     SELECT c.card_id, c.player_id, c.instruction, c.pile
@@ -163,9 +189,21 @@ function createStorage(database: DatabaseSync): GameRepository {
     saveOutcomeQuery.run({ gameId, status, winnerPlayerId, now: Date.now() })
   }
 
-  function saveState({ id, name, mapId, completedRounds, seats, energyCubes }: StoredGame): void {
+  function saveState({ id, name, mapId, completedRounds, seats, energyCubes, upgradeShop }: StoredGame): void {
     const now = Date.now()
-    saveGameQuery.run({ gameId: id, name, mapId, now, roundCount: completedRounds, status: IN_PROGRESS })
+    saveGameQuery.run({
+      gameId: id, name, mapId, now, roundCount: completedRounds, status: IN_PROGRESS,
+      replaceUnsold: Number(upgradeShop.replaceUnsold),
+    })
+    function saveUpgrades(pile: UpgradePile, cards: readonly UpgradeCardSnapshot[], playerId: PlayerId | null = null) {
+      cards.forEach(({ id: cardId, upgrade }, position) => {
+        saveUpgradeQuery.run({ gameId: id, cardId, upgrade, pile, playerId, position })
+      })
+    }
+    deleteUpgradesQuery.run({ gameId: id })
+    saveUpgrades('shop', upgradeShop.cards)
+    saveUpgrades('draw', upgradeShop.drawPile)
+    saveUpgrades('discard', upgradeShop.discardPile)
     deleteEnergyCubesQuery.run({ gameId: id })
     for (const { x, y } of energyCubes) saveEnergyCubeQuery.run({ gameId: id, x, y })
 
@@ -184,6 +222,7 @@ function createStorage(database: DatabaseSync): GameRepository {
         lastCheckpoint: player.lastCheckpoint,
         energy: player.energy,
       })
+      saveUpgrades('owned', player.upgrades, player.playerId)
       deleteCardsQuery.run({ playerId: player.playerId })
       const piles = [
         ['hand', player.hand],
@@ -209,6 +248,10 @@ function createStorage(database: DatabaseSync): GameRepository {
       const game = storedGameQuery.get({ gameId }) as StoredGameRow | undefined
       if (game === undefined) return err('GAME_NOT_FOUND')
       if (game.status !== IN_PROGRESS) return err('GAME_ENDED')
+      const upgrades = storedUpgradesQuery.all({ gameId }) as StoredUpgradeRow[]
+      const upgradesInPile = (pile: UpgradePile, playerId: PlayerId | null = null) => upgrades
+        .filter((card) => card.pile === pile && card.player_id === playerId)
+        .map(({ id, upgrade }) => ({ id, upgrade }))
       const cards = storedCardsQuery.all({ gameId }) as StoredCardRow[]
       const cardsInPile = (playerId: string, pile: Pile) => cards
         .filter((card) => card.player_id === playerId && card.pile === pile)
@@ -219,6 +262,12 @@ function createStorage(database: DatabaseSync): GameRepository {
         name: game.name,
         mapId: game.map_id,
         completedRounds: game.round_count,
+        upgradeShop: game.replace_unsold === null ? UpgradeShop.withFullDeck().snapshot : {
+          replaceUnsold: Boolean(game.replace_unsold),
+          cards: upgradesInPile('shop'),
+          drawPile: upgradesInPile('draw'),
+          discardPile: upgradesInPile('discard'),
+        },
         seats: (storedSeatsQuery.all({ gameId }) as StoredSeatRow[]).map((seat) => ({
           userId: seat.user_id,
           username: seat.username,
@@ -230,6 +279,7 @@ function createStorage(database: DatabaseSync): GameRepository {
             orientation: seat.orientation,
             lastCheckpoint: seat.last_checkpoint,
             energy: seat.energy,
+            upgrades: upgradesInPile('owned', seat.player_id),
             hand: cardsInPile(seat.player_id, 'hand'),
             deck: {
               drawPile: cardsInPile(seat.player_id, 'draw'),
@@ -263,6 +313,7 @@ function createStorage(database: DatabaseSync): GameRepository {
     markPlayerLeft(gameId, playerId) {
       inTransaction(() => {
         markPlayerLeftQuery.run({ gameId, playerId, now: Date.now() })
+        deleteOwnedUpgradesQuery.run({ gameId, playerId })
         deleteCardsQuery.run({ playerId })
       })
     },

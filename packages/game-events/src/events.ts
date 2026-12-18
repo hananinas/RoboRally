@@ -1,3 +1,15 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Abid - s252729
+ * Nathan Dane - s244832
+ * Malte Janssen - s254294
+ * Pratha - s261483
+ * Hanan Choudhary Hadayat- s253866
+ * Eirik Sigurstein - s242338
+ * Charlie Goddard - s245415
+ */
+
 import type { CreateLobbyRequest, EmptyRequest, LobbyRequest, RobotSelectionRequest, LobbyState, LobbyListResult, LobbyJoinResult, LobbyLeaveResult, LobbyStartResult, RobotSelectionResult } from './lobby.js'
 import type { MembershipResult } from './membership.js'
 import type {
@@ -31,6 +43,7 @@ import type {
   UpgradeStarted,
 } from './payloads.js'
 import type { SubmitProgram } from './submitProgram.js'
+import type { BuyUpgradeResult, UpgradeChange, UpgradeRequest, UpgradeShopChanged, UseUpgradeResult } from './upgrades.js'
 import type { Vote, VoteResult, VotesChanged } from './vote.js'
 
 export type ProgramResultAcknowledgement = (result: ProgramResult) => void
@@ -56,6 +69,8 @@ export interface ClientToServerEvents {
   ) => void
   'upgrade.done': (payload: EmptyRequest, acknowledge: (result: UpgradeDoneResult) => void) => void
   'game.submitDecisions': (payload: SubmitDecisions, acknowledge: (result: DecisionResult) => void) => void
+  'upgrade.use': (payload: UpgradeRequest, acknowledge: (result: UseUpgradeResult) => void) => void
+  'upgrade.buy': (payload: UpgradeRequest, acknowledge: (result: BuyUpgradeResult) => void) => void
 }
 
 export interface ServerToClientEvents {
@@ -80,4 +95,7 @@ export interface ServerToClientEvents {
   'game.adjourned': (payload: GameAdjourned) => void
   'game.won': (payload: GameWon) => void
   'game.decisionsChanged': (payload: DecisionsChanged) => void
+  'upgrade.used': (payload: UpgradeChange) => void
+  'upgrade.shopChanged': (payload: UpgradeShopChanged) => void
+  'upgrade.bought': (payload: UpgradeChange) => void
 }

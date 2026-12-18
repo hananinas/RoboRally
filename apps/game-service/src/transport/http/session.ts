@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { RequestHandler, Response } from 'express'
 import type { User } from '@robo-rally/game-events'
 import { readSessionCookie } from '@/transport/sessionCookie'

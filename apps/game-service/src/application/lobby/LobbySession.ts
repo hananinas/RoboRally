@@ -1,3 +1,10 @@
+/*
+ * Authors:
+ * Malte Janssen - s254294
+ * Nathan Dane - s244832
+ * Pratha - s261483
+ */
+
 import { err, ok, type Result } from 'neverthrow'
 import type { RobotDesignId, SeatPresence, User } from '@robo-rally/game-events'
 import { Lobby, type LobbyMember } from '@/application/lobby/Lobby'

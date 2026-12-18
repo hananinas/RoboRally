@@ -1,4 +1,6 @@
 <!-- LTeX: language=en-US -->
+Author: Malte Janssen - s254294
+
 # Decision Summary
 
 The project uses browser-based clients that authenticate through an external Identity Provider. After authentication, clients communicate with the Game Service over Socket.IO for the games core logic. The Game Service handles game logic and persists game data in a local SQLite database.  For certain features that don't need bidirectional, asynchronous communication it might make sense to also support communication via http or another similar protocol. 

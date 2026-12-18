@@ -1,3 +1,15 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Abid - s252729
+ * Nathan Dane - s244832
+ * Malte Janssen - s254294
+ * Pratha - s261483
+ * Hanan Choudhary Hadayat- s253866
+ * Eirik Sigurstein - s242338
+ * Charlie Goddard - s245415
+ */
+
 // Shared for execution/playback consistency; move effects to the server when they depend on game state.
 export const effects = {
   MOVE_1: { kind: 'move', steps: 1 },
@@ -15,15 +27,11 @@ export type ResolvedInstruction = keyof typeof effects | 'POWER_UP'
 export const damageInstructions = ['SPAM', 'TROJAN_HORSE', 'WORM', 'VIRUS'] as const
 export type DamageInstruction = (typeof damageInstructions)[number]
 
+export const routines = ['SANDBOX_ROUTINE', 'WEASEL_ROUTINE', 'ENERGY_ROUTINE', 'SPEED_ROUTINE', 'REPEAT_ROUTINE'] as const
+export type Routine = (typeof routines)[number]
+
 // What a card says, before the server resolves its effect.
-export type Instruction =
-  | ResolvedInstruction
-  | DamageInstruction
-  | 'AGAIN'
-  | 'SANDBOX_ROUTINE'
-  | 'WEASEL_ROUTINE'
-  | 'SPEED_ROUTINE'
-  | 'REPEAT_ROUTINE'
+export type Instruction = ResolvedInstruction | DamageInstruction | 'AGAIN' | Routine
 
 export function isDamageInstruction(instruction: Instruction | undefined): instruction is DamageInstruction {
   return damageInstructions.some((damage) => damage === instruction)

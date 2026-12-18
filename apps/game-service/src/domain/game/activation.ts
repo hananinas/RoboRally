@@ -1,3 +1,10 @@
+/*
+ * Authors: 
+ * Nathan Dane - s244832
+ * Bence Gattyan - s204773
+ */
+
+
 import type { DecisionGroup, ResolvedInstruction } from '@robo-rally/game-events'
 import type { Card } from '@/domain/game/Card'
 import type { EnvironmentChanges, EnvironmentRobotState } from '@/domain/game/environment'

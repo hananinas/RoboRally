@@ -1,3 +1,7 @@
+/*
+ * Author: Nathan Dane - s244832
+ */
+
 import type { MapSummary, PastGame, PastGameDetail, RobotDesign } from '@robo-rally/game-events'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Api } from '../../application/api.ts'

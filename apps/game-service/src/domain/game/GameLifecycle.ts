@@ -1,3 +1,10 @@
+/*
+ * Author: Malte Janssen - s254294
+ *
+ * Other Contributors:
+ * Upgrade: Hanan Choudhary Hadayat- s253866
+ */
+
 import { err, ok, type Result } from 'neverthrow'
 import type { PlayerId } from '@/domain/game/ids'
 

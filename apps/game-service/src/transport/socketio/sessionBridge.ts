@@ -1,8 +1,13 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { Publish } from '@/application/events'
 import type { SocketGateway } from '@/transport/socketio/socketGateway'
 import { presentAssembly } from '@/transport/socketio/presenters/assemblyPresenter'
 import { presentLobby } from '@/transport/socketio/presenters/lobbyPresenter'
 import {
+  presentUpgradeChange, presentUpgradeShopChanged,
   presentCardsDealt, presentBoardMovement, presentEnvironmentStepResolved, presentGameState,
   presentInitialization, presentProgramFinalized,
   presentProgrammingTimer, presentRebootEffect, presentRegistersChanged, presentRobotActionResolved,
@@ -85,6 +90,18 @@ export function createSessionBridge(io: SocketGateway): Publish {
         const chooserRoom = playerRoom(gameId, chooserId)
         io.to(publicRoom(gameId)).except(chooserRoom).emit('game.decisionsChanged', update)
         io.to(chooserRoom).emit('game.decisionsChanged', { ...update, decisionGroup: group ?? undefined })
+        return
+      }
+      case 'upgradeBought': {
+        io.to(publicRoom(event.gameId)).emit('upgrade.bought', presentUpgradeChange(event.gameId, event.bought))
+        return
+      }
+      case 'upgradeUsed': {
+        io.to(publicRoom(event.gameId)).emit('upgrade.used', presentUpgradeChange(event.gameId, event.used))
+        return
+      }
+      case 'upgradeShopChanged': {
+        io.to(publicRoom(event.gameId)).emit('upgrade.shopChanged', presentUpgradeShopChanged(event.gameId, event.shop))
         return
       }
       case 'upgradeStarted': {

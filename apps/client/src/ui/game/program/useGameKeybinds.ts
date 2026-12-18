@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Malte Janssen - s254294
+ * Nathan Dane - s244832
+ */
+
 import { useEffect, useEffectEvent, useState } from 'react'
 import type { ProgramCard } from '../../../domain/game/gameState.ts'
 

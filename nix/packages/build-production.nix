@@ -1,3 +1,6 @@
+
+# Author: Malte Janssen - s254294
+
 { pkgs }:
 
 # Normal Nix builds are sandboxed with no network access, so their output

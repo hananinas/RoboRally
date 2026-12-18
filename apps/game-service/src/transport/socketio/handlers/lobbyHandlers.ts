@@ -1,3 +1,15 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Malte Janssen - s254294
+ *
+ * Other Contributors:
+ * Pratha - s261483
+ */
+
+
+
+
 import { err, ok, Result } from 'neverthrow'
 import { withValidatedRequest } from '@/transport/socketio/requests/withValidatedRequest'
 import {

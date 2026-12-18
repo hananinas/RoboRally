@@ -1,0 +1,102 @@
+@startuml component-game-service-http-uml
+!pragma layout elk
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam nodesep 70
+skinparam ranksep 70
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #4A6785
+}
+skinparam interface {
+  BackgroundColor #FFFFFF
+  BorderColor #4A6785
+}
+skinparam package {
+  BorderColor #999999
+  BackgroundColor #FAFAFA
+  FontStyle bold
+}
+
+component "client" <<container>> as client
+component "Hydra" <<container>> as hydra
+database "robo-rally-db" <<container>> as gameDb
+
+package "transport/http" {
+  [HTTP Gateway] as httpGateway
+  interface "HttpApi" as IHttpApi
+  [Auth Routes] as authRoutes
+  [Catalogue Routes] as catalogRoutes
+  [Game Library Routes] as libraryRoutes
+  [Auth Guard] as sessionGuard
+}
+
+package "application" {
+  [Auth Session Store] as sessionStore
+  interface "SessionStore" as ISessionStore
+  [Membership Registry] as membershipRegistry
+  interface "MembershipRegistry" as IMembership
+}
+
+package "infra" {
+  [OIDC Client] as oidcClient
+  interface "OidcClient" as IOidc
+  [Game Repository] as gameRepository
+  interface "GameLibrary" as IGameLibrary
+  [Robot Design Repository] as designRepository
+  interface "RobotDesignRepository" as IDesigns
+  [Colour Repository] as colorRepository
+  interface "ColorRepository" as IColors
+  [Map Repository] as mapRepository
+  interface "MapCatalog" as IMapCatalog
+}
+
+
+' --- the service's own API ---
+httpGateway -up- IHttpApi
+client -down-( IHttpApi
+
+' --- application provides, transport requires ---
+sessionStore -up- ISessionStore
+authRoutes -down-( ISessionStore
+sessionGuard -down-( ISessionStore
+
+membershipRegistry -up- IMembership
+libraryRoutes -down-( IMembership
+
+' --- infra provides, the layers above require ---
+oidcClient -up- IOidc
+authRoutes -down-( IOidc
+sessionStore -down-( IOidc
+
+mapRepository -up- IMapCatalog
+catalogRoutes -down-( IMapCatalog
+
+gameRepository -up- IGameLibrary
+libraryRoutes -down-( IGameLibrary
+
+colorRepository -up- IColors
+catalogRoutes -down-( IColors
+
+designRepository -up- IDesigns
+catalogRoutes -down-( IDesigns
+
+
+' --- within the transport layer ---
+httpGateway ..> authRoutes : <<use>>\nmounts
+httpGateway ..> catalogRoutes : <<use>>\nmounts
+httpGateway ..> libraryRoutes : <<use>>\nmounts
+libraryRoutes ..> sessionGuard : <<use>>\nguards
+
+
+
+
+
+' --- outside the service ---
+oidcClient ..> hydra : <<use>>\nOIDC
+gameRepository ..> gameDb : <<use>>\nSQL
+mapRepository ..> gameDb : <<use>>\nSQL
+colorRepository ..> gameDb : <<use>>\nSQL
+designRepository ..> gameDb : <<use>>\nSQL
+
+@enduml

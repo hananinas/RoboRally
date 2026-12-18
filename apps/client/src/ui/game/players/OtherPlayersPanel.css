@@ -1,3 +1,10 @@
+/*
+ * Authors:
+ * Hanan Choudhary Hadayat- s253866
+ * Nathan Dane - s244832
+ * Eirik Sigurstein - s242338
+ */
+
 .other-players {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -209,4 +216,13 @@
     opacity: 0;
     transition-delay: 0s, var(--status-fade-duration), 0s;
   }
+}
+
+.other-player__upgrades {
+  font-size: 0.8em;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 10rem;
 }

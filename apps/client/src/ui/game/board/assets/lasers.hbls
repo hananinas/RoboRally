@@ -1,3 +1,9 @@
+<!--
+Authors:
+Eirik Sigurstein - s242338
+Bence Gattyan - s204773
+-->
+
 <svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
   <!-- Mount (laser1) and emitter boxes (laser3) per beam count. Emitter centres match LASER_BEAM.centres. -->
   <!-- laser1, strength 1 -->

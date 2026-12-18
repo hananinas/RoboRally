@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
 import { expect, test } from './real-game-fixture.ts'
-import { browse, createLobby, gameStatus, reconnect, robotIds } from './browserClient.ts'
+import { browse, createLobby, gameStatus, shopDone, reconnect, robotIds } from './browserClient.ts'
 
 async function program(page: Page, cards: readonly string[]) {
   const hand = page.getByRole('region', { name: 'Programming hand' })
@@ -57,7 +57,7 @@ test('keeps three clients synchronized through pushing and a fresh snapshot', as
     }
 
     await Promise.all(pages.map((client) =>
-      expect(gameStatus(client)).toHaveText('Press Done to continue', { timeout: 10_000 })))
+      expect(shopDone(client)).toBeEnabled({ timeout: 10_000 })))
     for (const client of pages) await client.getByRole('button', { name: 'Done', exact: true }).click()
     await Promise.all(pages.map((client) => expect(gameStatus(client)).toHaveText('Programming')))
 

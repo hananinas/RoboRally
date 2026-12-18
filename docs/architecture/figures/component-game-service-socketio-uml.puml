@@ -1,0 +1,115 @@
+@startuml component-game-service-socketio-uml
+!pragma layout elk
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam nodesep 70
+skinparam ranksep 70
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #4A6785
+}
+skinparam interface {
+  BackgroundColor #FFFFFF
+  BorderColor #4A6785
+}
+skinparam package {
+  BorderColor #999999
+  BackgroundColor #FAFAFA
+  FontStyle bold
+}
+
+component "client" <<container>> as client
+database "robo-rally-db" <<container>> as gameDb
+
+package "transport/socketio" as transportPkg {
+  [Socket Gateway] as gateway
+  interface "SocketApi" as ISocketApi
+  [Socket Router] as router
+  [Lobby Handlers] as lobbyHandlers
+  [Assembly Handlers] as assemblyHandlers
+  [Game Handlers] as gameHandlers
+  [Membership Handlers] as membershipHandlers
+}
+
+package "application" as applicationPkg {
+  [Lobby Session] as lobbySession
+  [Assembly Session] as assemblySession
+  [Game Session] as gameSession
+  [Membership Registry] as membershipRegistry
+  [Auth Session Store] as sessionStore
+  interface "SessionStore" as ISessionStore
+  interface "MembershipRegistry" as IMembership
+}
+
+package "domain" {
+  [Domain Model] as domainModel
+}
+
+package "infra" {
+  [Game Repository] as gameRepository
+  interface "GameRepository" as IGameRepository
+  [Map Repository] as mapRepository
+  interface "MapCatalog" as IMapCatalog
+  [Colour Repository] as colorRepository
+  interface "ColorRepository" as IColors
+  [Robot Design Repository] as designRepository
+  interface "RobotDesignRepository" as IDesigns
+}
+
+
+' --- the service's own API ---
+gateway -up- ISocketApi
+client -down-( ISocketApi
+
+' --- application provides, transport requires ---
+sessionStore -up- ISessionStore
+gateway -down-( ISessionStore
+
+membershipRegistry -up- IMembership
+transportPkg -down-( IMembership
+
+' --- infra provides, application requires ---
+gameRepository -up- IGameRepository
+assemblySession -down-( IGameRepository
+gameSession -down-( IGameRepository
+
+mapRepository -up- IMapCatalog
+assemblySession -down-( IMapCatalog
+gameSession -down-( IMapCatalog
+
+colorRepository -up- IColors
+lobbySession -down-( IColors
+
+designRepository -up- IDesigns
+lobbySession -down-( IDesigns
+
+' --- within the transport layer ---
+gateway ..> router : <<use>>\nroutes each connection
+router ..> lobbyHandlers
+router ..> assemblyHandlers
+router ..> gameHandlers
+router ..> membershipHandlers
+
+' --- transport drives the application ---
+lobbyHandlers ..> lobbySession
+lobbyHandlers ..> gameSession : <<use>>\nstarts the game
+assemblyHandlers ..> assemblySession
+assemblyHandlers ..> gameSession : <<use>>\nrestarts a stored game
+gameHandlers ..> gameSession
+membershipHandlers ..> applicationPkg : <<use>>\nreattaches
+
+' --- within the application layer ---
+lobbySession ..> membershipRegistry : <<use>>\nregisters
+assemblySession ..> membershipRegistry : <<use>>\nregisters
+gameSession ..> membershipRegistry : <<use>>\nregisters
+
+' --- the rules ---
+gameSession ..> domainModel : <<use>>\nplays
+
+' --- persistence ---
+gameRepository ..> gameDb : <<use>>\nSQL
+mapRepository ..> gameDb : <<use>>\nSQL
+colorRepository ..> gameDb : <<use>>\nSQL
+designRepository ..> gameDb : <<use>>\nSQL
+
+@enduml

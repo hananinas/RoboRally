@@ -1,3 +1,10 @@
+/*
+ * Author: Malte Janssen - s254294
+ *
+ * Other Contributors:
+ * Eirik Sigurstein - s242338
+ */
+
 import { err, ok, type Result } from 'neverthrow'
 import { readSessionCookie } from '@/transport/sessionCookie'
 import type { SessionStore } from '@/application/auth/sessionStore'

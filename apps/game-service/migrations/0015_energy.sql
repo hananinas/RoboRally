@@ -1,3 +1,5 @@
+-- Author: Abid - s252729
+
 -- migrate:up
 -- Each player's energy reserve (#198). Games saved before energy existed resume
 -- with the starting five.

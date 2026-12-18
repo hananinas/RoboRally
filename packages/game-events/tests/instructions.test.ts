@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { damageInstructions, effects } from '../src/index.js'
+import { damageInstructions, effects, routines } from '../src/instructions.js'
 
 describe('instruction contract', () => {
   it('documents every supported instruction in AsyncAPI', () => {
@@ -13,10 +13,7 @@ describe('instruction contract', () => {
         ...damageInstructions,
         'AGAIN',
         'POWER_UP',
-        'REPEAT_ROUTINE',
-        'SANDBOX_ROUTINE',
-        'SPEED_ROUTINE',
-        'WEASEL_ROUTINE',
+        ...routines,
       ].sort())
   })
 })

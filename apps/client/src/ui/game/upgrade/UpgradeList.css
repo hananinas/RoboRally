@@ -1,0 +1,81 @@
+/*
+ * Author: Abid - s252729
+ */
+
+.inventory__slots {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.inventory__slot {
+  display: grid;
+  place-items: center;
+  position: relative;
+  background: var(--hud-surface-inset);
+  border: 1px solid var(--hud-border);
+  border-radius: var(--ui-control-radius);
+  cursor: pointer;
+  width: 38px;
+  height: 36px;
+  padding: 3px;
+  color: var(--hud-accent);
+}
+
+span.inventory__slot { cursor: default; border-style: dashed; opacity: .6; }
+.inventory__slot :is(img, svg) { width: 100%; height: 100%; }
+.inventory[data-kind='TEMPORARY'] .inventory__slot { color: #ffbac5; }
+.inventory[data-kind='ROUTINE'] .inventory__slot {
+  background: var(--hud-routine-card-surface);
+  border-color: var(--hud-routine-card-border);
+  aspect-ratio: var(--hud-card-aspect-ratio);
+  width: 32px;
+  height: auto;
+}
+
+.inventory__slot b {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  background: var(--hud-text);
+  color: var(--hud-surface-inset);
+  border-radius: 9px;
+  padding: 1px 5px;
+  font-size: 11px;
+}
+
+button.inventory__slot:is(:hover, :focus-visible, [aria-expanded=true]) {
+  outline: 2px solid var(--hud-accent);
+  outline-offset: 1px;
+}
+
+.inventory__detail {
+  flex: 1 0 100%;
+  font-size: 13px;
+  background: var(--hud-surface-inset);
+  border-radius: var(--ui-control-radius);
+  padding: var(--ui-space-sm);
+  line-height: 1.4;
+}
+
+.inventory__detail strong { display: block; }
+.inventory__detail button {
+  display: block;
+  padding: 6px 12px;
+  margin-top: 6px;
+  border: none;
+  border-radius: var(--ui-control-radius);
+  background: var(--hud-accent);
+  color: var(--hud-accent-text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.inventory__detail button:disabled { opacity: .6; cursor: default; }
+
+@media (width <= 36rem) {
+  .player-panel__detail.inventory { padding-block: 4px; }
+  .inventory__slot { width: 32px; height: 30px; }
+  .inventory[data-kind='ROUTINE'] .inventory__slot { width: 26px; }
+}

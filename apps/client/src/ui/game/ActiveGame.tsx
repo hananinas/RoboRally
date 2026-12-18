@@ -1,3 +1,13 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Hanan Choudhary Hadayat- s253866
+ * Abid - s252729
+ * Eirik Sigurstein - s242338
+ * Charlie Goddard - s245415
+ * Malte Janssen - s254294
+ */
+
 import DraggedCard from './program/DraggedCard.tsx'
 import useCardDrag from './program/useCardDrag.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -13,6 +23,7 @@ import useGameKeybinds from './program/useGameKeybinds.ts'
 import { 
   canProgram, 
   canFinishUpgrade,
+  canUseUpgrades,
   getShownRound,
   isUpgrading,
   isSubmittableProgram,
@@ -28,7 +39,7 @@ import VoteControl from './leave/VoteControl.tsx'
 import Panel from './Panel.tsx'
 import GameOverBanner from './completion/GameOverBanner.tsx'
 import FinalStandings from './completion/FinalStandings.tsx'
-import UpgradePanel from './upgrade/UpgradePanel.tsx'
+import UpgradeShopPanel from './upgrade/UpgradeShopPanel.tsx'
 
 
 function isGameOver(state: ClientGameState): boolean {
@@ -65,7 +76,7 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   onLogout: () => void
   onSettings: () => void
 }) {
-  const { state, dispatch, submit } = game
+  const { state, dispatch, submit, activateUpgrade, buyUpgrade } = game
   const [adjourning, setAdjourning] = useState(false)
   const [handOrder, setHandOrder] = useState<{
     deal: readonly ProgramCard[]
@@ -181,7 +192,9 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
         <aside className="game-hud" aria-label="Game controls">
           <div className="game-hud__content">
             <PlayerPanel
-              player={{ name: username, lastCheckpoint, energy }}
+              player={{ name: username, lastCheckpoint, energy, upgrades: player?.upgrades ?? [] }}
+              onUseUpgrade={(card) => activateUpgrade(card.cardId)}
+              useUpgradeDisabled={leaving || !canUseUpgrades(state)}
               robotColour={robotColour}
               checkpointCount={state.checkpointCount}
               round={gameOver ? undefined : getShownRound(state)}
@@ -205,15 +218,6 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
                 awaitingSubmitConfirm={awaitingSubmitConfirm}
                 cardDrag={cardDrag}
                 onConfirm={submit}
-              />
-            )}
-
-            {upgrading && (
-              <UpgradePanel
-                status={status}
-                error={state.error}
-                disabled={leaving || !canFinishUpgrade(state)}
-                onDone={game.finishUpgrade}
               />
             )}
           </div>
@@ -243,6 +247,21 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             highlightedIndex={highlightedIndex}
             onHighlightCard={highlightCard}
             cardDrag={cardDrag}
+          />
+        )}
+        {upgrading && (
+          <UpgradeShopPanel
+            shop={state.upgradeShop}
+            localDeadline={state.localDeadline}
+            playerId={state.assignment?.playerId ?? null}
+            energy={energy}
+            owned={player?.upgrades ?? []}
+            buyerName={state.players.find(({ playerId }) => playerId === state.upgradeShop?.buyerId)?.username ?? 'another player'}
+            disabled={leaving || !canFinishUpgrade(state)}
+            status={status}
+            error={state.error}
+            onBuy={(card) => buyUpgrade(card.cardId)}
+            onDone={game.finishUpgrade}
           />
         )}
         {showInteractionConsole && (

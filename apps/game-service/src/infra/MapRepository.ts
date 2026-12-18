@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { DatabaseSync } from 'node:sqlite'
 import { err, type Result } from 'neverthrow'
 import { parseBoardLayout, type BoardLayout } from '@/domain/game/index'

@@ -9,6 +9,7 @@ import { initialGame } from '@/domain/game/initialGame'
 import { Board, type Antenna } from '@/domain/game/board/Board'
 import { Player, STARTING_ENERGY } from '@/domain/game/Player'
 import { Robot } from '@/domain/game/Robot'
+import { UpgradeShop } from '@/domain/game/UpgradeShop'
 import { Direction, orientationOf, type Position } from '@/domain/game/spatial'
 import { EmptyTile, RebootTile, StartTile, type Tile } from '@/domain/game/board/Tile'
 
@@ -44,6 +45,7 @@ export function createTestGame(options: {
   board: Board
   players?: readonly PlayerSnapshot[]
   name?: string
+  upgradeShop?: UpgradeShop
 }): Game {
   return Game.fromSnapshot({
     id: randomUUID(),
@@ -53,6 +55,7 @@ export function createTestGame(options: {
       completedRounds: 0,
       players: options.players ?? [],
       energyCubes: options.board.energyTiles.map(({ x, y }) => ({ x, y })),
+      upgradeShop: (options.upgradeShop ?? UpgradeShop.withFullDeck()).snapshot,
     },
   })
 }
@@ -74,6 +77,7 @@ export function createTestPlayerSnapshot(
     orientation: orientationOf(overrides.direction ?? Direction.NORTH),
     lastCheckpoint: 0,
     energy: STARTING_ENERGY,
+    upgrades: [],
     hand: hand.map(cardSnapshot),
     deck: deck.snapshot,
   }

@@ -1,3 +1,7 @@
+/*
+ * Author: Bence Gattyan - s204773
+ */
+
 import type { ServerToClientEvents } from '@robo-rally/game-events'
 import type { ServerEvent } from '../domain/serverEvent.ts'
 import type { GameSocket } from './socket.ts'
@@ -16,6 +20,9 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'cards.dealt': true,
   'program.submitted': true,
   'program.finalized': true,
+  'upgrade.used': true,
+  'upgrade.bought': true,
+  'upgrade.shopChanged': true,
   'upgrade.started': true,
   'upgrade.playerDone': true,
   'program.timerChanged': true,

@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Nathan Dane - s244832
+ */
+
 import type {
   AssemblyView, LobbyJoinResult, LobbyState, MembershipResult, ReopenResult, User,
 } from '@robo-rally/game-events'

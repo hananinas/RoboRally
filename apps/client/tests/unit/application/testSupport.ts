@@ -15,6 +15,7 @@ export const initialization: GameInitialization = {
   },
   state: {
     gameId,
+    upgradeShop: null,
     serverTime: 0,
     programmingTimer: { status: 'IDLE' },
     antenna: { x: 0, y: 0, angle: Math.PI / 2 },
@@ -80,7 +81,7 @@ export function stubCommands(overrides: { [Group in keyof Commands]?: Partial<Co
     assembly: group('assembly', ['reopen', 'start', 'detach']),
     game: group('game', ['updateRegisters', 'submitDecisions', 'vote', 'leave', 'getClock']),
     program: group('program', ['submit']),
-    upgrade: group('upgrade', ['done']),
+    upgrade: group('upgrade', ['done', 'buy', 'use']),
   }
 }
 

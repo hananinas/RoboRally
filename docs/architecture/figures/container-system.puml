@@ -1,0 +1,47 @@
+@startuml container-system
+!include C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+Person(player, "Player", "Plays RoboRally in a web browser")
+
+System_Boundary(system, "RoboRally") {
+    Boundary(frontend, "front end — runs in the player's browser") {
+        Container(client, "client", "React, TypeScript", "Renders the game board and UI")
+    }
+    Boundary(backend, "back end — runs on the server") {
+        Container(proxy, "reverse proxy", "Caddy", "Serves the client bundle and reverse-proxies every backend route on one HTTPS origin")
+        Container(authUi, "kratos-hydra-ui", "Node.js, Express", "Hosts the login, registration and settings screens")
+        Container(gameService, "game-service", "Node.js, Express, Socket.IO", "Runs the game and acts as the OIDC relying party (BFF)")
+        ContainerDb(gameDb, "robo-rally-db", "SQLite", "Games, seats, cards, maps, colours and robot designs")
+        Container(kratos, "Kratos", "Ory Kratos", "Identity provider — runs the self-service login, registration and settings flows")
+        ContainerDb(kratosDb, "kratos-db", "SQLite", "Identities and credentials")
+        Container(hydra, "Hydra", "Ory Hydra", "OAuth2 / OIDC provider — issues the tokens the game service consumes")
+        ContainerDb(hydraDb, "hydra-db", "SQLite", "OAuth2 clients, grants and tokens")
+    }
+}
+
+System_Ext(smtp, "SMTP server", "Delivers verification and recovery emails (Mailpit in development)")
+
+Rel(player, proxy, "Visits the single public origin", "HTTPS")
+Rel(proxy, client, "Serves the bundle")
+Rel(client, proxy, "Reads catalogues and games, sends game actions", "HTTPS / Socket.IO")
+Rel(client, proxy, "Follows login redirects", "HTTPS")
+
+Rel(proxy, gameService, "Proxies /api/* and /socket.io/*", "HTTP / Socket.IO")
+Rel(proxy, authUi, "Proxies /ory/ui/*", "HTTP")
+Rel(proxy, kratos, "Proxies /ory/kratos/*", "HTTP")
+Rel(proxy, hydra, "Proxies /ory/hydra/*", "HTTP")
+
+Rel(gameService, hydra, "Discovery, token exchange, refresh, logout", "OIDC / HTTPS")
+Rel(gameService, gameDb, "Reads and writes", "SQL")
+
+Rel(authUi, kratos, "Runs self-service flows, manages identities", "HTTP (admin API, loopback)")
+Rel(authUi, hydra, "Accepts login and logout challenges", "HTTP (admin API, loopback)")
+
+Rel(kratos, smtp, "Sends verification and recovery emails", "SMTP")
+Rel(kratos, kratosDb, "Reads and writes", "SQL")
+Rel(hydra, hydraDb, "Reads and writes", "SQL")
+
+SHOW_LEGEND()
+@enduml

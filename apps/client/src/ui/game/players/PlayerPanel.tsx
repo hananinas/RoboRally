@@ -1,11 +1,20 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Charlie Goddard - s245415
+ */
+
 import { useId, useState } from 'react'
-import type { DamageCounts } from '@robo-rally/game-events'
+import type { DamageCounts, UpgradeCard } from '@robo-rally/game-events'
 import CheckpointProgress from './CheckpointProgress.tsx'
 import EnergyCount from './EnergyCount.tsx'
 import Panel from '../Panel.tsx'
+import UpgradeList from '../upgrade/UpgradeList.tsx'
 
 type PlayerPanelProps = {
-  player: { name: string; lastCheckpoint: number; energy: number }
+  player: { name: string; lastCheckpoint: number; energy: number; upgrades?: readonly UpgradeCard[] }
+  onUseUpgrade?: (card: UpgradeCard) => void
+  useUpgradeDisabled?: boolean
   robotColour?: string
   checkpointCount: number
   round?: number
@@ -13,7 +22,9 @@ type PlayerPanelProps = {
 }
 
 // Shows collapsible player details.
-function PlayerPanel({ player, robotColour, checkpointCount, damageCounts, round }: PlayerPanelProps) {
+function PlayerPanel({
+  player, robotColour, checkpointCount, damageCounts, round, onUseUpgrade, useUpgradeDisabled,
+}: PlayerPanelProps) {
   const [expanded, setExpanded] = useState(true)
   const detailsId = useId()
 
@@ -55,12 +66,11 @@ function PlayerPanel({ player, robotColour, checkpointCount, damageCounts, round
             <div><dt>Discard</dt><dd>{damageCounts.discardPile}</dd></div>
           </dl>
         </section>
-        {['Energy', 'Upgrades'].map((section) => (
-          <section key={section} className="player-panel__detail">
-            <h2>{section}</h2>
-            {section === 'Energy' && <EnergyCount energy={player.energy} />}
-          </section>
-        ))}
+        <section className="player-panel__detail">
+          <h2>Energy</h2>
+          <EnergyCount energy={player.energy} />
+        </section>
+        <UpgradeList upgrades={player.upgrades ?? []} onUse={onUseUpgrade} useDisabled={useUpgradeDisabled} />
       </div>
     </Panel>
   )

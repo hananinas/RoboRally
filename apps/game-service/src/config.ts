@@ -1,3 +1,8 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
+
 import { PositiveInteger } from '@/numbers'
 
 export const API_ROOT = '/api'

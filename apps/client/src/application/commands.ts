@@ -46,6 +46,8 @@ export type Commands = Readonly<{
     submit: (submission: CommandPayload<'program.submit'>) => Reply<'program.submit'>
   }>
   upgrade: Readonly<{
+    buy: (cardId: string) => Reply<'upgrade.buy'>
+    use: (cardId: string) => Reply<'upgrade.use'>
     done: () => Reply<'upgrade.done'>
   }>
 }>

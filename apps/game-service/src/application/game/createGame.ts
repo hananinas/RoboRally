@@ -1,3 +1,10 @@
+/*
+ * Authors: 
+ * Malte Janssen - s254294
+ * Nathan Dane - s244832
+ * Bence Gattyan - s204773
+ */
+
 import { randomUUID } from 'node:crypto'
 import { Game, initialGame, type PlayerId } from '@/domain/game/index'
 import type { ConnectedAssemblySeat } from '@/application/assembly/AssemblySession'
@@ -58,6 +65,7 @@ export function restartStoredGame(
     snapshot: {
       completedRounds: storedGame.completedRounds,
       players: connected.map(({ seat }) => seat.player),
+      upgradeShop: storedGame.upgradeShop,
       energyCubes: storedGame.energyCubes,
     },
   })

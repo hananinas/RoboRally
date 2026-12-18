@@ -1,3 +1,7 @@
+/*
+ * Author: Malte Janssen - s254294
+ */
+
 import type { Game, PlayerId } from '@/domain/game/index'
 import type { GameRepository, StoredGame } from '@/infra/GameRepository'
 import type { Seat } from '@/application/game/GameSession'
@@ -32,6 +36,7 @@ export function createGameRecorder({ gameRepository, game, mapId, seats }: GameR
         if (state === undefined) throw new Error(`The game holds no state for player ${player.id}`)
         return { userId: user.userId, username: user.username, colorHex, robotDesignId, player: state }
       }),
+      upgradeShop: snapshot.upgradeShop,
       energyCubes: snapshot.energyCubes,
     }
   }

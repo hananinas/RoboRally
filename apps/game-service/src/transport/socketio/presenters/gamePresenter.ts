@@ -1,3 +1,14 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Abid - s252729
+ * Nathan Dane - s244832
+ * Malte Janssen - s254294
+ * Pratha - s261483
+ * Hanan Choudhary Hadayat- s253866
+ * Eirik Sigurstein - s242338
+ */
+
 import type {
   Card as CardPayload,
   CardsDealt,
@@ -21,6 +32,10 @@ import type {
   RebootEffect,
   PlayerState,
   Tile as TilePayload,
+  UpgradeCard as UpgradeCardPayload,
+  UpgradeShop as UpgradeShopPayload,
+  UpgradeShopChanged,
+  UpgradeChange as UpgradeChangePayload,
 } from '@robo-rally/game-events'
 import {
   ConveyorTile,
@@ -45,6 +60,9 @@ import {
   type RebootResult,
   type RegisterView,
   type Registers,
+  type UpgradeChange,
+  type UpgradeCard,
+  type UpgradeShopState,
 } from '@/domain/game/index'
 import { Integer } from '@/numbers'
 import type { GameSession } from '@/application/game/GameSession'
@@ -143,12 +161,21 @@ export function presentPlayerState(game: Game, player: Player, username: string,
     playerId: player.id,
     lastCheckpoint: player.lastCheckpoint,
     energy: player.energy,
+    upgrades: player.upgrades.map(presentUpgradeCard),
     username,
     programSubmitted: game.hasSubmittedProgram(player.id),
     upgradeDone: game.hasMarkedUpgradeDone(player.id),
     connected,
     registers: presentRegisters(game, player),
   }
+}
+
+function presentUpgradeCard(card: UpgradeCard): UpgradeCardPayload {
+  return { cardId: card.id, upgrade: card.upgrade, kind: card.kind, cost: card.cost }
+}
+
+export function presentUpgradeChange(gameId: GameId, { playerId, card, energy }: UpgradeChange): UpgradeChangePayload {
+  return { gameId, playerId, card: presentUpgradeCard(card), energy }
 }
 
 export function presentPublicGameState(
@@ -169,6 +196,7 @@ export function presentPublicGameState(
   ).flat().filter((tile) => tile !== undefined)
   const decision = game.pendingDecisions?.decisions[0]
   const seated = [...seats]
+  const shop = game.upgradeShopState
 
   return {
     gameId: game.id,
@@ -201,7 +229,16 @@ export function presentPublicGameState(
     paused: game.paused,
     aborted: game.aborted,
     winner,
+    upgradeShop: shop && presentUpgradeShop(shop),
   }
+}
+
+function presentUpgradeShop(shop: UpgradeShopState): UpgradeShopPayload {
+  return { cards: shop.cards.map(presentUpgradeCard), buyerId: shop.buyerId }
+}
+
+export function presentUpgradeShopChanged(gameId: GameId, shop: UpgradeShopState): UpgradeShopChanged {
+  return { gameId, shop: presentUpgradeShop(shop) }
 }
 
 export function presentGameState(session: GameSession): PublicGameState {

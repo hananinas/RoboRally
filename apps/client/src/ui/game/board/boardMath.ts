@@ -1,3 +1,7 @@
+/*
+ * Author: Nathan Dane - s244832
+ */
+
 import type {
   BoardPoint,
   BoardRenderConfig,
