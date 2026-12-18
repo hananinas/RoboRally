@@ -210,3 +210,12 @@
     transition-delay: 0s, var(--status-fade-duration), 0s;
   }
 }
+
+.other-player__upgrades {
+  font-size: 0.8em;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 10rem;
+}

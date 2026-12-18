@@ -49,7 +49,7 @@ test('shows live deck and discard damage counts below checkpoints', async ({ pag
   const damage = controls.getByRole('heading', { name: 'Damage', exact: true }).locator('..')
   await expect(damage.locator('dt')).toHaveText(['Deck', 'Discard'])
   await expect(damage.locator('dd')).toHaveText(['0', '0'])
-  await expect(damage.locator('..').getByRole('heading')).toHaveText(['Checkpoints', 'Damage', 'Energy', 'Upgrades'])
+  await expect(damage.locator('..').getByRole('heading')).toHaveText(['Checkpoints', 'Damage', 'Energy'])
 
   await game.control({ type: 'damage-counts', payload: { gameId: GAME_ID, drawPile: 2, discardPile: 5 } })
   await expect(damage.locator('dd')).toHaveText(['2', '5'])
@@ -211,7 +211,7 @@ test('shows checkpoint counts from snapshots and broadcasts once queued playback
         index < 2 ? { ...tile, checkpointNumber: index + 1 } : tile),
     },
     players: [...game.initial.state.players, {
-      playerId: OTHER_PLAYER_ID, username: 'Other player', connected: true, programSubmitted: false, upgradeDone: false, lastCheckpoint: 0, energy: 0,
+      playerId: OTHER_PLAYER_ID, username: 'Other player', connected: true, programSubmitted: false, upgradeDone: false, lastCheckpoint: 0, energy: 0, upgrades: [],
       registers: game.initial.state.players[0].registers,
     }],
   }

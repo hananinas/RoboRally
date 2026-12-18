@@ -41,7 +41,7 @@ describe('activation scheduler', () => {
     onRoundConcluded = vi.fn()
     onAborted = vi.fn()
     scheduler = createActionScheduler({ publish: (event) => published.push(event), game, onWinnerDeclared: vi.fn(),
-      onRoundConcluded, onAborted, onProgrammingStarted: vi.fn(), onStop: vi.fn() })
+      onRoundConcluded, onAborted, resetPhaseTimer: vi.fn(), onStop: vi.fn() })
     const events = () => published
     const environmentChanges = () => published.flatMap((event) => event.kind === 'environmentResolved' ? [event.changes] : [])
     return { game, board, player, events, environmentChanges }
@@ -73,7 +73,7 @@ describe('activation scheduler', () => {
     vi.runAllTimers()
     expect(events().map((event) => event.kind)).toEqual([
       'robotActed', 'environmentResolved',
-      ...Array.from({ length: 4 }, () => 'robotActed'), 'upgradeStarted',
+      ...Array.from({ length: 4 }, () => 'robotActed'), 'upgradeStarted', 'upgradeShopChanged',
     ])
     expect(environmentChanges().map(({ kind }) => kind)).toEqual(['CHECKPOINTS'])
     expect(game.lastActivePhase).toBe('upgrade')
@@ -82,7 +82,7 @@ describe('activation scheduler', () => {
     scheduler.scheduleNextAction()
     scheduler.announceProgress(NO_PROGRESS)
     vi.runAllTimers()
-    expect(events()).toHaveLength(8)
+    expect(events()).toHaveLength(9)
   })
 
   it('broadcasts gear changes before the next action and deals after the last register', () => {
@@ -91,7 +91,7 @@ describe('activation scheduler', () => {
     vi.runAllTimers()
     expect(events().map(({ kind }) => kind)).toEqual([
       ...Array.from({ length: 5 }, () => ['robotActed', 'environmentResolved']).flat(),
-      'upgradeStarted',
+      'upgradeStarted', 'upgradeShopChanged',
     ])
     expect(environmentChanges().map(({ kind }) => kind)).toEqual(Array.from({ length: 5 }, () => 'GEARS'))
     expect(player.robot.direction).toBe(Direction.NORTH)
@@ -109,7 +109,7 @@ describe('activation scheduler', () => {
     onRoundConcluded.mockImplementation(() => recordedHands.push(game.snapshot.players[0]!.hand.length))
     scheduler.scheduleNextAction()
     vi.runAllTimers()
-    expect(events().at(-1)?.kind).toBe('upgradeStarted')
+    expect(events().slice(-2).map(({ kind }) => kind)).toEqual(['upgradeStarted', 'upgradeShopChanged'])
     expect(recordedHands).toEqual([])
 
     scheduler.announceProgress(completeUpgrade(game))

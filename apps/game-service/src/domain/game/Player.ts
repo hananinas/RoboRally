@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto'
+import {
+  isDamageInstruction, isRoutine, purchaseError, type DamageInstruction, type Instruction, type PurchaseError,
+} from '@robo-rally/game-events'
+import { err, ok, type Result } from 'neverthrow'
 import { Card } from '@/domain/game/Card'
-import { isDamageInstruction, type DamageInstruction, type Instruction } from '@robo-rally/game-events'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
-import { cardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
-import type { PlayerId } from '@/domain/game/ids'
+import { cardSnapshot, upgradeCardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
+import type { PlayerId, UpgradeCardId } from '@/domain/game/ids'
 import { Registers } from '@/domain/game/Registers'
 import { Robot } from '@/domain/game/Robot'
 import { directionOf, orientationOf, type Position } from '@/domain/game/spatial'
-
+import { UpgradeCard } from '@/domain/game/UpgradeCard'
 import type { UnsignedInteger } from '@/numbers'
 
 // 2016 Game Guide: every player starts the game with five energy cubes.
@@ -21,6 +24,7 @@ export class Player {
   #repeatSources = new Map<number, Instruction | undefined>()
   private completedCheckpoint = 0
   #energy = STARTING_ENERGY
+  #upgrades: readonly UpgradeCard[] = []
 
   constructor(
     readonly id: PlayerId,
@@ -34,6 +38,7 @@ export class Player {
     player.#hand = state.hand.map((card) => new Card(card.id, card.instruction))
     player.completedCheckpoint = state.lastCheckpoint
     player.#energy = state.energy
+    player.#upgrades = Object.freeze(state.upgrades.map(({ id, upgrade }) => new UpgradeCard(id, upgrade)))
     return player
   }
 
@@ -48,13 +53,14 @@ export class Player {
       orientation: orientationOf(this.robot.direction),
       lastCheckpoint: this.completedCheckpoint,
       energy: this.#energy,
+      upgrades: this.#upgrades.map(upgradeCardSnapshot),
       hand: this.#hand.map(cardSnapshot),
       deck: this.deck.snapshot,
     }
   }
 
   drawHand(): void {
-    this.#hand = this.deck.draw(HAND_SIZE)
+    this.#hand = this.deck.draw(HAND_SIZE + (this.hasUpgrade('MEMORY_STICK') ? 1 : 0))
   }
 
   // Moves the cards to the discard pile, removing any that are in hand.
@@ -78,8 +84,35 @@ export class Player {
     return this.#energy
   }
 
-  gainEnergy(): void {
-    this.#energy++
+  gainEnergy(amount = 1): void {
+    if (!Number.isSafeInteger(amount) || amount < 0) throw new RangeError(`Invalid energy amount: ${amount}`)
+    this.#energy += amount
+  }
+
+  // Installed upgrades, unused temporary upgrades and purchased routines, in the order they were added.
+  get upgrades(): readonly UpgradeCard[] {
+    return this.#upgrades
+  }
+
+  buyUpgrade(card: UpgradeCard): Result<void, PurchaseError> {
+    const error = purchaseError(card, this.energy, this.upgrades)
+    if (error) return err(error)
+
+    this.#energy -= card.cost
+    this.#upgrades = Object.freeze([...this.#upgrades, card])
+    if (isRoutine(card.upgrade)) this.deck.discard([new Card(card.id, card.upgrade)])
+    return ok(undefined)
+  }
+
+  hasUpgrade(upgrade: UpgradeCard['upgrade']): boolean {
+    return this.#upgrades.some((owned) => owned.upgrade === upgrade)
+  }
+
+  // Removes an upgrade, for example a temporary one after use; undefined when the player does not hold it.
+  removeUpgrade(cardId: UpgradeCardId): UpgradeCard | undefined {
+    const card = this.#upgrades.find((owned) => owned.id === cardId)
+    if (card) this.#upgrades = Object.freeze(this.#upgrades.filter((owned) => owned !== card))
+    return card
   }
 
   get registers(): Registers {

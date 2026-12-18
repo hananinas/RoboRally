@@ -491,6 +491,29 @@ io.on('connection', (socket) => {
     acknowledge({ outcome: 'ACCEPTED' })
   })
 
+  socket.on('upgrade.buy', ({ cardId }, acknowledge) => {
+    const card = fixture.state.upgradeShop?.cards.find(item => item.cardId === cardId)
+    if (!card) return acknowledge({ outcome: 'CARD_NOT_IN_SHOP' })
+    const player = fixture.state.players[0]
+    const energy = player.energy - card.cost
+    const updated = { ...player, energy, upgrades: [...player.upgrades, card] }
+    fixture.state = { ...fixture.state, players: fixture.state.players.map(item => item === player ? updated : item) }
+    acknowledge({ outcome: 'ACCEPTED' })
+    socket.emit('upgrade.bought', { gameId: GAME_ID, playerId: PLAYER_ID, card, energy })
+    socket.emit('upgrade.shopChanged', { gameId: GAME_ID, shop: { cards: [], buyerId: null } })
+  })
+  socket.on('upgrade.done', (_, acknowledge) => {
+    acknowledge({ outcome: 'ACCEPTED' })
+    socket.emit('cards.dealt', { gameId: GAME_ID, playerId: PLAYER_ID, cards: fixture.cards })
+    timerChanged(fixture, { status: 'IDLE' })
+  })
+  socket.on('upgrade.use', ({ cardId }, acknowledge) => {
+    const player = fixture.state.players[0]
+    const card = player.upgrades.find(item => item.cardId === cardId && item.upgrade === 'RECHARGE')
+    if (!card) return acknowledge({ outcome: 'UPGRADE_NOT_OWNED' })
+    acknowledge({ outcome: 'ACCEPTED' })
+    socket.emit('upgrade.used', { gameId: GAME_ID, playerId: PLAYER_ID, card, energy: player.energy + 3 })
+  })
   socket.on('program.submit', (payload, acknowledge) => {
     fixture.submissions.push(payload)
     const valid = payload.cardIds.length === 5

@@ -5,6 +5,7 @@ import { cardPresentation } from '../program/cardInstructions.ts'
 import { ProgramCardFace } from '../program/ProgramCard.tsx'
 import CheckpointProgress from './CheckpointProgress.tsx'
 import EnergyCount from './EnergyCount.tsx'
+import { upgradeNames } from '../upgrade/UpgradeList.tsx'
 import './OtherPlayersPanel.css'
 
 function slotLabel(slot: PublicRegisterSlot): string {
@@ -69,13 +70,14 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, choosing
     const labelState = index === choosingIndex ? timing(slot, index, null) : state
     return `Register ${index + 1}: ${label}${labelState ? ` (${labelState === 'current' ? 'executing' : labelState})` : ''}`
   }).join('. ')
+  const upgrades = upgradeNames(player.upgrades)
 
   return (
     <div
       className="other-player hud-panel-surface"
       role="group"
       tabIndex={0}
-      aria-label={`${player.username}, ${player.lastCheckpoint} of ${checkpointCount} checkpoints collected, ${player.energy} energy. ${status}. ${registersLabel}.`}
+      aria-label={`${player.username}, ${player.lastCheckpoint} of ${checkpointCount} checkpoints collected, ${player.energy} energy${upgrades ? `, upgrades: ${upgrades}` : ''}. ${status}. ${registersLabel}.`}
       data-expanded={expanded}
       data-registers-locked={(phase === 'PROGRAMMING' && player.programSubmitted) || undefined}
       onPointerEnter={(event) => {
@@ -97,6 +99,7 @@ function OtherPlayerRow({ player, checkpointCount, phase, activeAction, choosing
         <span className="other-player__checkpoints">
           <CheckpointProgress collected={player.lastCheckpoint} total={checkpointCount} />
           <EnergyCount energy={player.energy} />
+          {upgrades && <span className="other-player__upgrades" title={upgrades}>{upgrades}</span>}
         </span>
         <span className="other-player__dots" aria-hidden="true">
           {slots.map(({ filled, state }, index) => (

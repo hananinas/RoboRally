@@ -16,6 +16,8 @@ export default function useGameConnection(store: SessionStore, actions: Actions[
     submit: actions.submitProgram,
     vote: actions.vote,
     submitDecisions: actions.submitDecisions,
+    buyUpgrade: actions.buyUpgrade,
+    activateUpgrade: actions.activateUpgrade,
     finishUpgrade: actions.finishUpgrade,
   }
 }

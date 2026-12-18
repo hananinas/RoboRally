@@ -3,6 +3,23 @@ import { canFinishUpgrade, canProgram, createSubmission, type ClientGameState } 
 import { initializationOf } from '../session.ts'
 import type { ActionDeps } from '../runCommand.ts'
 
+const upgradeRejections: Partial<Record<string, string>> = {
+  ROBOT_REBOOTED: 'A rebooting robot cannot use upgrades this round.',
+  WRONG_PHASE: 'Upgrades can only be used while programming or executing.',
+  UPGRADE_NOT_OWNED: 'That upgrade is no longer yours to use.',
+  GAME_PAUSED: 'The game is paused.',
+}
+
+const buyRejections: Partial<Record<string, string>> = {
+  NOT_YOUR_TURN: 'It is not your turn to buy.',
+  NOT_ENOUGH_ENERGY: 'You do not have enough energy for that upgrade.',
+  UPGRADE_SLOTS_FULL: 'You already hold three upgrades of that kind.',
+  ALREADY_OWNED: 'You already have that upgrade.',
+  CARD_NOT_IN_SHOP: 'That upgrade is no longer for sale.',
+  WRONG_PHASE: 'The upgrade shop is closed.',
+  GAME_PAUSED: 'The game is paused.',
+}
+
 const MAX_CLOCK_RETRIES = 2
 const registerEdits = new Set<string>(['place', 'remove', 'move', 'clear', 'undo', 'redo'])
 
@@ -37,6 +54,18 @@ export function createGameActions({ store, commands }: ActionDeps) {
       () => 'No acknowledgement. Retry Done or reconnect to restore the current decisions.',
     ).then((message) => {
       if (store.epoch !== epoch || store.state.game.decisionGroup?.id !== group.id || message === null) return
+      store.send({ type: 'game-error', message })
+    })
+  }
+
+  function requestUpgrade(command: 'buy' | 'use', cardId: string): void {
+    if (!store.state.connected) return
+    const epoch = store.epoch
+    void commands.upgrade[command](cardId).catch(() => null).then((result) => {
+      if (store.epoch !== epoch || !store.state.connected || result?.outcome === 'ACCEPTED') return
+      const messages = command === 'buy' ? buyRejections : upgradeRejections
+      const message = result ? messages[result.outcome] ?? `Could not ${command} the upgrade.`
+        : 'No acknowledgement. Check your energy, then try again.'
       store.send({ type: 'game-error', message })
     })
   }
@@ -140,5 +169,9 @@ export function createGameActions({ store, commands }: ActionDeps) {
     })
   }
 
-  return { submitProgram, submitDecisions, finishUpgrade, vote, keepInStep }
+  return {
+    submitProgram, submitDecisions, finishUpgrade, vote, keepInStep,
+    buyUpgrade: (cardId: string) => requestUpgrade('buy', cardId),
+    activateUpgrade: (cardId: string) => requestUpgrade('use', cardId),
+  }
 }

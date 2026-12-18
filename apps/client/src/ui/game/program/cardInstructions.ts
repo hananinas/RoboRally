@@ -33,6 +33,7 @@ export const cardPresentation: Record<Instruction, CardPresentation> = {
   AGAIN: { label: 'Again', icon: repeat },
   SANDBOX_ROUTINE: { label: 'Sandbox Routine', kind: 'routine', icon: sandboxRoutine },
   WEASEL_ROUTINE: { label: 'Weasel Routine', kind: 'routine', icon: weaselRoutine },
+  ENERGY_ROUTINE: { label: 'Energy Routine', kind: 'routine', icon: powerUp },
   SPEED_ROUTINE: { label: 'Speed Routine', kind: 'routine', icon: arrowUp3 },
   REPEAT_ROUTINE: { label: 'Repeat Routine', kind: 'routine', icon: repeat },
   SPAM: { label: 'SPAM', kind: 'damage', icon: spam, description: 'Draw a replacement command for this register.' },

@@ -1,5 +1,6 @@
 import type { DamageInstruction, Instruction, ResolvedInstruction } from './instructions.js'
 import type { RobotDesignId } from './lobby.js'
+import type { UpgradeCard, UpgradeShop } from './upgrades.js'
 import type { VoteProposal } from './vote.js'
 
 export type { UpdateRegisters } from './updateRegisters.js'
@@ -179,6 +180,8 @@ export type PublicGameState = Readonly<{
   paused: boolean
   aborted: boolean
   winner : Winner | null
+  // The upgrade shop while it is open, otherwise null.
+  upgradeShop: UpgradeShop | null
 }>
 
 export type PlayerState = Readonly<{
@@ -186,6 +189,8 @@ export type PlayerState = Readonly<{
   lastCheckpoint: number
   // Energy cubes in the player's reserve.
   energy: number
+  // Installed permanent and held temporary upgrades, at most three of each kind.
+  upgrades: readonly UpgradeCard[]
   username: string
   programSubmitted: boolean
   upgradeDone: boolean

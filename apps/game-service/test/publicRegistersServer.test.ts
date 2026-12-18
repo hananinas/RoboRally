@@ -401,7 +401,8 @@ describe('public registers over Socket.IO', () => {
       expect(events.filter((event) => event.name !== 'environment.stepResolved').map((event) => event.name)).toEqual([
         ...finalizationEvents[index],
         ...Array.from({ length: 10 }, () => 'robot.actionResolved'),
-        'upgrade.started', 'upgrade.playerDone', 'upgrade.playerDone', 'cards.dealt',
+        'upgrade.started', 'upgrade.shopChanged',
+        'upgrade.playerDone', 'upgrade.shopChanged', 'upgrade.playerDone', 'cards.dealt',
       ])
     }
     const publicPayloads = JSON.stringify([activation.state, actions, executionStates, next.state, otherNext.state])

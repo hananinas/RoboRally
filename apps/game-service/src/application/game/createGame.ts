@@ -58,6 +58,7 @@ export function restartStoredGame(
     snapshot: {
       completedRounds: storedGame.completedRounds,
       players: connected.map(({ seat }) => seat.player),
+      upgradeShop: storedGame.upgradeShop,
       energyCubes: storedGame.energyCubes,
     },
   })

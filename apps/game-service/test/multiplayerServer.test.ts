@@ -87,7 +87,8 @@ it('waits for the roster, broadcasts register-major actions, and deals two priva
           ...Array.from({ length: 5 }, () => [
             'robot.actionResolved', 'robot.actionResolved',
           ]).flat(),
-          'upgrade.started', 'upgrade.playerDone', 'upgrade.playerDone', 'cards.dealt',
+          'upgrade.started', 'upgrade.shopChanged',
+          'upgrade.playerDone', 'upgrade.shopChanged', 'upgrade.playerDone', 'cards.dealt',
         ])
         expect(events[index].filter((event) => event.name === 'program.submitted').map((event) => event.payload))
           .toEqual(players.map((player) => ({ gameId: game.id, playerId: player.id })))

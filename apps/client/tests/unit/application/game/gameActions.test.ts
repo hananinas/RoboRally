@@ -14,7 +14,7 @@ const cards: readonly Card[] = [
 ]
 const emptyRegisters = [{ status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }, { status: 'EMPTY' }] as const
 const player = {
-  playerId: initialization.assignment.playerId, lastCheckpoint: 0, energy: 0, username: user.username,
+  playerId: initialization.assignment.playerId, lastCheckpoint: 0, energy: 0, upgrades: [], username: user.username,
   connected: true, programSubmitted: false, upgradeDone: false, registers: emptyRegisters,
 }
 const programming: GameInitialization = {
@@ -270,6 +270,28 @@ describe('submitDecisions', () => {
     actions.submitDecisions(decisions)
 
     expect(submitDecisions).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('upgrade commands', () => {
+  it('reports a rejected purchase to the buyer', async () => {
+    const store = inGame({ ...programming, state: { ...programming.state, phase: 'UPGRADE' } })
+    const buy = vi.fn(async () => ({ outcome: 'NOT_YOUR_TURN' as const }))
+    createGameActions({ store, commands: stubCommands({ upgrade: { buy } }) }).buyUpgrade('hover')
+    await settle()
+
+    expect(buy).toHaveBeenCalledWith('hover')
+    expect(store.state.game.error).toBe('It is not your turn to buy.')
+  })
+
+  it('requests use of the selected card', async () => {
+    const store = inGame()
+    const use = vi.fn(accepted)
+    createGameActions({ store, commands: stubCommands({ upgrade: { use } }) }).activateUpgrade('recharge')
+    await settle()
+
+    expect(use).toHaveBeenCalledWith('recharge')
+    expect(store.state.game.error).toBeNull()
   })
 })
 

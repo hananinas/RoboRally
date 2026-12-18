@@ -2,9 +2,11 @@ import {
   emptyRequestSchema,
   submitProgramSchema,
   updateRegistersSchema,
+  upgradeRequestSchema,
+  voteSchema,
+  type BuyUpgradeResult,
   type DecisionResult,
   type SubmitDecisions,
-  voteSchema,
   type EmptyRequest,
   type LeaveResult,
   type ProgramResult,
@@ -12,6 +14,8 @@ import {
   type UpdateRegisters,
   type UpdateRegistersResult,
   type UpgradeDoneResult,
+  type UpgradeRequest,
+  type UseUpgradeResult,
   type User,
   type Vote,
   type VoteResult,
@@ -154,6 +158,42 @@ export function handleSubmitDecisions(
       .map((member) => ({ ...member, choice })),
     run: ({ gameSession, playerId, choice }, ack) => {
       gameSession.submitDecisions(playerId, choice).match((announce) => {
+        ack({ outcome: 'ACCEPTED' })
+        announce()
+      }, (error) => ack({ outcome: excludeAbandoned(error) }))
+    },
+  })
+}
+
+export function handleUseUpgrade(
+  context: SocketContext,
+  socket: Socket,
+  payload: UpgradeRequest,
+  acknowledge: (result: UseUpgradeResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'upgrade.use', schema: upgradeRequestSchema, payload, acknowledge,
+    resolve: (user) => resolveActiveMember(context, socket, user),
+    run: ({ gameSession, playerId }, ack) => {
+      gameSession.useUpgrade(playerId, payload.cardId).match((announce) => {
+        ack({ outcome: 'ACCEPTED' })
+        announce()
+      }, (error) => ack({ outcome: excludeAbandoned(error) }))
+    },
+  })
+}
+
+export function handleBuyUpgrade(
+  context: SocketContext,
+  socket: Socket,
+  payload: UpgradeRequest,
+  acknowledge: (result: BuyUpgradeResult) => void,
+): void {
+  withValidatedRequest({
+    socket, command: 'upgrade.buy', schema: upgradeRequestSchema, payload, acknowledge,
+    resolve: (user) => resolveActiveMember(context, socket, user),
+    run: ({ gameSession, playerId }, ack) => {
+      gameSession.buyUpgrade(playerId, payload.cardId).match((announce) => {
         ack({ outcome: 'ACCEPTED' })
         announce()
       }, (error) => ack({ outcome: excludeAbandoned(error) }))

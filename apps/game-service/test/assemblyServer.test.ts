@@ -1,3 +1,4 @@
+import { UpgradeShop } from '@/domain/game/UpgradeShop'
 import { err, ok } from 'neverthrow'
 import type {
   AssemblyClosed, AssemblyUpdated, AssemblyView,
@@ -29,6 +30,7 @@ function storedSeat(userId: string, lastCheckpoint: number, x: number): StoredSe
       position: { x, y: 2 },
       orientation: 'NORTH',
       lastCheckpoint,
+      upgrades: [],
       energy: 5,
       hand: DECK_INSTRUCTIONS.slice(0, HAND_SIZE)
         .map((instruction, index) => ({ id: `${userId}-hand-${index}`, instruction })),
@@ -48,6 +50,7 @@ function storedGame(overrides: Partial<StoredGame> = {}): StoredGame {
     mapId: TEST_MAP_ID,
     completedRounds: 4,
     seats: [storedSeat('red', 2, 1), storedSeat('blue', 1, 3)],
+    upgradeShop: UpgradeShop.withFullDeck().snapshot,
     energyCubes: [],
     ...overrides,
   }
@@ -190,10 +193,10 @@ describe('reopening a game over Socket.IO', () => {
     expect(gameRepository.markPlayerLeft).not.toHaveBeenCalled()
   })
 
-  it('resumes each player with the energy they had saved', async () => {
+  it('resumes each player with their saved energy and upgrades', async () => {
     const red = storedSeat('red', 2, 1)
     gameRepository.loadGame.mockReturnValue(ok(storedGame({
-      seats: [{ ...red, player: { ...red.player, energy: 8 } }, storedSeat('blue', 1, 3)],
+      seats: [{ ...red, player: { ...red.player, energy: 8, upgrades: [{ id: 'hover', upgrade: 'HOVER_UNIT' }] } }, storedSeat('blue', 1, 3)],
     })))
     const redClient = await connect('red')
     const blueClient = await connect('blue')
@@ -206,6 +209,8 @@ describe('reopening a game over Socket.IO', () => {
 
     const initialization = await startedForBlue
     if (initialization.outcome !== 'JOINED') throw new Error(initialization.outcome)
+    expect(initialization.state.players.find(({ playerId }) => playerId === 'player-red')?.upgrades)
+      .toEqual([{ cardId: 'hover', upgrade: 'HOVER_UNIT', kind: 'PERMANENT', cost: 1 }])
     expect(initialization.state.players.map(({ playerId, energy }) => [playerId, energy]))
       .toEqual(expect.arrayContaining([['player-red', 8], ['player-blue', 5]]))
   })
