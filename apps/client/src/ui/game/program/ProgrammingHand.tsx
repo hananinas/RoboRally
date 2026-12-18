@@ -1,3 +1,10 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Abid - s252729
+ * Malte Janssen - s254294
+ */
+
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { ProgramCard as Card } from '../../../domain/game/gameState.ts'
 import ProgramCard from './ProgramCard.tsx'

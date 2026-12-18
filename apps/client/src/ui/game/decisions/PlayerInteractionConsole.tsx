@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Charlie Goddard - s245415
+ * Nathan Dane - s244832
+ */
+
 import { useState } from 'react'
 import type { DecisionGroup, SubmitDecisions } from '@robo-rally/game-events'
 import type { Robot } from '../../../domain/game/board/playback.ts'

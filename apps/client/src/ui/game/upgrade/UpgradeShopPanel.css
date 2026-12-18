@@ -1,3 +1,7 @@
+/*
+ * Author: Abid - s252729
+ */
+
 .upgrade-shop {
   width: min(calc(100% - 24px), 38rem);
   max-height: 65dvh;

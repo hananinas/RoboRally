@@ -1,3 +1,12 @@
+/*
+ * Authors:
+ * Eirik Sigurstein - s242338
+ * Nathan Dane - s244832
+ * Abid - s252729
+ * Hanan Choudhary Hadayat- s253866
+ * Bence Gattyan - s204773
+ */
+
 import type {
   Card,
   DamageCounts,

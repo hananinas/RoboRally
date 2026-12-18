@@ -1,3 +1,7 @@
+/*
+ * Author: Bence Gattyan - s204773
+ */
+
 import type { ServerToClientEvents } from '@robo-rally/game-events'
 import type { ServerEvent } from '../domain/serverEvent.ts'
 import type { GameSocket } from './socket.ts'

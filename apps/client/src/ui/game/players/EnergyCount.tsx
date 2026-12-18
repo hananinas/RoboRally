@@ -1,3 +1,7 @@
+/*
+ * Author: Abid - s252729
+ */
+
 // A player's energy reserve: a cube with a bolt, then the count.
 export default function EnergyCount({ energy }: { energy: number }) {
   return (

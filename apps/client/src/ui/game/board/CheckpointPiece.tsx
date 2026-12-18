@@ -1,3 +1,9 @@
+/*
+ * Authors:
+ * Eirik Sigurstein - s242338
+ * Abid - s252729
+ */
+
 import { BOARD_CONFIG } from './boardConfig.ts'
 import type { BoardSceneTile } from './boardScene.ts'
 

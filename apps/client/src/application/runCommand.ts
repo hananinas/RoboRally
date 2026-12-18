@@ -1,3 +1,7 @@
+/*
+ * Author: Bence Gattyan - s204773
+ */
+
 import type { Commands } from './commands.ts'
 import type { SessionStore, SessionEvent } from './session.ts'
 

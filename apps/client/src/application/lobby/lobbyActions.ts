@@ -1,3 +1,10 @@
+/*
+ * Authors:
+ * Bence Gattyan - s204773
+ * Pratha - s261483
+ * Nathan Dane - s244832
+ */
+
 import type { LobbySummary, MapId, RobotDesignId } from '@robo-rally/game-events'
 import { afterStart, canRun, runCommand, type ActionDeps } from '../runCommand.ts'
 import type { SessionEvent } from '../session.ts'

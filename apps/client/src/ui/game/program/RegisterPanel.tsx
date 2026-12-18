@@ -1,3 +1,13 @@
+/*
+ * Authors:
+ * Nathan Dane - s244832
+ * Abid - s252729
+ * Pratha - s261483
+ * Hanan Choudhary Hadayat- s253866
+ * Eirik Sigurstein - s242338
+ * Malte Janssen - s254294
+ */
+
 import {
   isSubmittableProgram,
   type ClientGameState,
