@@ -6,54 +6,144 @@ Authors:
 - Bence Gattyan - s204773
 - Nathan Dane - s244832
 
-The diagram shows how users enter a game, how players program robots and how games share a course.
+The conceptual model shows how users start or resume games, how players program robots and how games share a board layout.
 
 ```mermaid
 classDiagram
     direction TB
 
-    class User
+    class User {
+        username: String
+    }
+    class Assembly
+    class DamageSupply {
+        spamRemaining: Integer = 38
+        trojanHorseRemaining: Integer = 12
+        wormRemaining: Integer = 6
+        virusRemaining: Integer = 18
+    }
+    class UpgradeShop
+    class UpgradeCard {
+        upgrade: UpgradeName
+        /kind: UpgradeKind
+        /cost: Integer
+    }
     class Game {
         phase: GamePhase
-        currentRegister: 1–5
+        status: GameStatus
+        currentRegister: Integer [0..1]
     }
     class Lobby {
-        capacity
+        capacity: Integer
     }
     class LobbyMember {
-        robot design
-        colour
+        robotDesign: String
+        colour: String
     }
     class Register {
-        number: 1–5
+        number: Integer
     }
     class Deck
     class Player {
-        energy: int
-        lastCheckpoint: int
-        hand: Card [0..9]
+        energy: Integer
+        lastCheckpoint: Integer
     }
     class Board
     class Robot {
         facing: Direction
     }
+    class Card {
+        instruction: Instruction
+        /isDamage: Boolean
+    }
+    class Tile {
+        x: Integer
+        y: Integer
+        wallSides: Direction [0..4]
+        feature: TileFeature [0..1]
+    }
+    class PriorityAntenna["Priority Antenna"] {
+        facing: Angle
+    }
+    class Checkpoint {
+        number: Integer
+    }
+
+    User "0..*" -- "0..1" Assembly : attends
+    Assembly "0..1" -- "1" Game : saved game
+    Lobby "0..1" -- "1" LobbyMember : owner
+    User "1" -- "0..1" LobbyMember : membership
+    LobbyMember "1..*" --* "1" Lobby : members
+    User "1" -- "0..*" Player : participates as
+    Lobby "0..*" -- "1" Board : selects course
+    Player "0..*" -- "1" Game : players
+    Game "0..1" -- "0..1" Player : winner
+    Game "1" *-- "1" DamageSupply : damage supply
+    Game "1" *-- "1" UpgradeShop : upgrade shop
+    UpgradeShop "0..1" -- "0..*" UpgradeCard : for sale
+    UpgradeShop "0..1" -- "0..*" UpgradeCard : draw pile
+    UpgradeShop "0..1" -- "0..*" UpgradeCard : discard pile
+    Player "0..1" -- "0..*" UpgradeCard : owns
+    Player "0..1" -- "0..10" Card : hand
+    Game "0..*" -- "1" Board : board layout
+    Player "1" *-- "5 {ordered}" Register : registers
+    Player "1" *-- "1" Deck : deck
+    Player "1" -- "1" Robot : controls
+    Register "0..1" -- "0..1" Card : holds
+    Deck "0..1" -- "0..*" Card : draw pile
+    Deck "0..1" -- "0..*" Card : discard pile
+    Board "1" *-- "1..*" Tile : tiles
+    Robot "0..*" -- "1" Tile : occupies
+    Board "1" *-- "1" PriorityAntenna : priority antenna
+    Tile "1" -- "0..1" PriorityAntenna : locates
+    Tile "1" *-- "0..1" Checkpoint : checkpoint
+
+    style Assembly fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style DamageSupply fill:#F5F0FA,stroke:#465D70,color:#172A3C
+    style UpgradeShop fill:#F5F0FA,stroke:#465D70,color:#172A3C
+    style UpgradeCard fill:#F5F0FA,stroke:#465D70,color:#172A3C
+    style User fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style LobbyMember fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style Lobby fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style Player fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style Game fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style Robot fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style Board fill:#EEF4EE,stroke:#465D70,color:#172A3C
+    style Tile fill:#EEF4EE,stroke:#465D70,color:#172A3C
+    style PriorityAntenna fill:#EEF4EE,stroke:#465D70,color:#172A3C
+    style Checkpoint fill:#EEF4EE,stroke:#465D70,color:#172A3C
+    style Register fill:#F5F0FA,stroke:#465D70,color:#172A3C
+    style Card fill:#F5F0FA,stroke:#465D70,color:#172A3C
+    style Deck fill:#F5F0FA,stroke:#465D70,color:#172A3C
+```
+
+Blue identifies the game and its participants, purple marks programming and upgrades, and green covers the board and spatial concepts.
+
+## Enumeration types
+
+```mermaid
+classDiagram
+    direction TB
+
     class GamePhase {
         <<enumeration>>
         Programming
         Activation
         Upgrade
     }
-    class Card {
-        instruction
-        /isDamage: Boolean
+    class GameStatus {
+        <<enumeration>>
+        Active
+        Paused
+        Finished
+        Abandoned
+        Aborted
     }
-    class Tile {
-        position: x, y
-        wall sides: Direction [0..4]
-        feature: TileFeature [0..1]
-    }
-    class PriorityAntenna["Priority Antenna"] {
-        facing
+    class UpgradeKind {
+        <<enumeration>>
+        Permanent
+        Temporary
+        Routine
     }
     class Direction {
         <<enumeration>>
@@ -61,9 +151,6 @@ classDiagram
         East
         South
         West
-    }
-    class Checkpoint {
-        number: positive integer
     }
     class TileFeature {
         <<enumeration>>
@@ -77,72 +164,42 @@ classDiagram
         Energy space
     }
 
-    User "1" -- "0..1" LobbyMember : has
-    LobbyMember "1..*" --* "1" Lobby : belongs to
-    User "1" -- "0..*" Player : participates as
-    Lobby "0..*" -- "1" Board : selects course
-    Player "0..*" -- "1" Game : plays in
-    Game "0..*" -- "1" Board : uses
-    Player "1" *-- "5 {ordered}" Register : has registers
-    Player "1" *-- "1" Deck : owns
-    Player "1" -- "1" Robot : controls
-    Register "0..1" -- "0..1" Card : holds
-    Deck "0..1" -- "0..*" Card : draw pile
-    Deck "0..1" -- "0..*" Card : discard pile
-    Board "1" *-- "1..*" Tile : contains
-    Robot "0..*" -- "1" Tile : occupies (max 1 per game)
-    Board "1" *-- "1" PriorityAntenna : contains
-    Tile "1" -- "0..1" PriorityAntenna : locates
-    Tile "1" *-- "0..1" Checkpoint : contains
-    Tile ..> TileFeature
-    Game ..> GamePhase
-    Tile ..> Direction
-
-    style User fill:#EAF4FA,stroke:#465D70,color:#172A3C
-    style LobbyMember fill:#EAF4FA,stroke:#465D70,color:#172A3C
-    style Lobby fill:#EAF4FA,stroke:#465D70,color:#172A3C
-    style Player fill:#EAF4FA,stroke:#465D70,color:#172A3C
-    style GamePhase fill:#EAF4FA,stroke:#465D70,color:#172A3C
-    style Game fill:#EAF4FA,stroke:#465D70,color:#172A3C
-    style Robot fill:#EAF4FA,stroke:#465D70,color:#172A3C
-    style Board fill:#EEF4EE,stroke:#465D70,color:#172A3C
-    style Tile fill:#EEF4EE,stroke:#465D70,color:#172A3C
-    style PriorityAntenna fill:#EEF4EE,stroke:#465D70,color:#172A3C
-    style Checkpoint fill:#EEF4EE,stroke:#465D70,color:#172A3C
     style Direction fill:#EEF4EE,stroke:#465D70,color:#172A3C
+    style GamePhase fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style GameStatus fill:#EAF4FA,stroke:#465D70,color:#172A3C
+    style UpgradeKind fill:#F5F0FA,stroke:#465D70,color:#172A3C
     style TileFeature fill:#EEF4EE,stroke:#465D70,color:#172A3C
-    style Register fill:#F5F0FA,stroke:#465D70,color:#172A3C
-    style Card fill:#F5F0FA,stroke:#465D70,color:#172A3C
-    style Deck fill:#F5F0FA,stroke:#465D70,color:#172A3C
 ```
-
-Blue identifies the game and its participants, purple marks programming concepts, and green covers the board and spatial concepts.
 
 ## Domain constraints
 
 ### Participation
 
-A user can be active in one lobby, game or saved-game assembly at a time and hold seats in several saved games. An assembly brings players together to resume a saved game. Each user has at most one player per game.
+A user can participate in at most one lobby, ongoing game or assembly at a time. Each user has at most one player per game. A saved seat preserves this association, so a user may hold seats in several saved games. Only seat holders may attend the assembly for that game.
 
-The lobby owner is a member. Membership ranges from one person to the lobby’s capacity. Members choose robot designs and distinct colours.
+An active game has at least one player. Only a finished game has a winner, who must be one of its players. The phase records the current or last phase of play independently of the game’s status.
+
+Each lobby has exactly one owner drawn from its members. Membership ranges from one person to the lobby’s capacity. Members choose robot designs and distinct colours.
 
 ### Board and occupancy
 
-Games can share a board layout. Each game tracks its own robot positions and remaining energy cubes. A tile holds at most one robot per game. Robots cannot occupy the priority antenna’s tile.
+Games can share a board layout. Each game tracks its own robot positions and remaining energy cubes. Each robot occupies a tile on its game’s board. A tile holds at most one robot per game. Robots cannot occupy the priority antenna’s tile.
 
-Robot facing and wall sides use the four cardinal directions. Each tile has at most one feature and one checkpoint. A checkpoint can occupy ordinary floor or share a tile with a conveyor or board laser.
+Conveyors have a direction, layout and speed. Gears have a rotation, push panels a direction and active registers, and board lasers a direction and beam count.
+
+Robot facing and wall sides use the four cardinal directions. Checkpoint numbers are positive. Each tile has at most one feature and one checkpoint. A checkpoint can occupy ordinary floor or share a tile with a conveyor or board laser.
 
 ### Players and programming
 
-Each player controls one robot and has a private deck, a hand and five ordered registers. A register may be empty while the player drafts a program. Only activation has a current register, numbered 1–5.
+Each player controls one robot and has a private deck, a hand and five ordered registers numbered 1–5. A register may be empty while the player drafts a program. During activation the current register is numbered 1–5. Otherwise it is absent. Each game has a finite damage supply shared by its players. The values in DamageSupply are initial counts. No count can fall below zero.
 
 ## Game rules
 
-The owner can start when all lobby members are connected. Starting closes the lobby and assigns each member a player on the selected course. Each round begins with programming, followed by activation and, unless someone wins, the upgrade phase.
+The lobby owner can start the game when all lobby members are connected. Starting closes the lobby and assigns each member a player on the selected course. Only the assembly owner can resume a saved game. Connected assembly members restart the saved round together. Each round begins with programming, followed by activation and, unless someone wins, the upgrade phase.
 
 ### Programming
 
-Players draw up to nine cards and choose five distinct cards from their hand. Cards may share an instruction, but Again cannot occupy the first register. Players discard unused cards on submission. The discard pile replenishes the draw pile when needed.
+Players draw up to nine cards, or ten with Memory Stick. They choose five distinct cards from their hand. Cards may share an instruction, but players cannot select Again for register 1. If drawn as a replacement in register 1, Again causes another draw. Players discard unused cards on submission. When the ordered draw pile runs out, the player shuffles the discard pile to replenish it.
 
 The first submission starts a 30-second timer if anyone still needs to submit. Later submissions do not restart it. Activation begins when everyone has submitted or the game completes unfinished programs at the deadline.
 
@@ -164,6 +221,10 @@ After the robots act, fast conveyors run twice and slow conveyors once. Push pan
 
 ### Movement, damage and reboots
 
-Robots move one tile at a time and can push one other robot per step. A wall, the antenna or a second blocking robot stops the step.
+Robots move one tile at a time. A step can push a chain of robots. If a wall or the antenna blocks any robot in the chain, none of them move.
 
 Laser hits add damage cards to the player’s discard pile. Entering a pit, leaving the board or playing a Worm triggers a reboot. The robot returns to a safe position, loses its remaining actions for the round and takes two damage cards if available. Its player chooses a new facing.
+
+### Upgrade phase
+
+Each game has its own upgrade shop. In priority order, each player may spend energy to buy one card or pass. Each player may hold up to three permanent and three temporary upgrades. Routines do not count towards either limit. Permanent upgrades stay installed, and temporary upgrades are discarded after use. Buying a routine adds the corresponding programming card to the player's discard pile.
