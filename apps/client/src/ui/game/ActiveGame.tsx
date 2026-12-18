@@ -28,7 +28,6 @@ import VoteControl from './leave/VoteControl.tsx'
 import Panel from './Panel.tsx'
 import GameOverBanner from './completion/GameOverBanner.tsx'
 import FinalStandings from './completion/FinalStandings.tsx'
-import UpgradePanel from './upgrade/UpgradePanel.tsx'
 import UpgradeShopPanel from './upgrade/UpgradeShopPanel.tsx'
 
 
@@ -191,17 +190,6 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               onLogout={onLogout}
               onSettings={onSettings}
             />
-            {upgrading && state.upgradeShop && (
-              <UpgradeShopPanel
-                shop={state.upgradeShop}
-                playerId={state.assignment?.playerId ?? null}
-                energy={energy}
-                owned={player?.upgrades ?? []}
-                buyerName={state.players.find(({ playerId }) => playerId === state.upgradeShop?.buyerId)?.username ?? 'another player'}
-                disabled={leaving || !state.connected || state.paused || state.aborted}
-                onBuy={(card) => buyUpgrade(card.cardId)}
-              />
-            )}
             {!state.paused && adjournPanel}
             {!gameOver && !upgrading && (
               <RegisterPanel
@@ -220,15 +208,6 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
                 awaitingSubmitConfirm={awaitingSubmitConfirm}
                 cardDrag={cardDrag}
                 onConfirm={submit}
-              />
-            )}
-
-            {upgrading && (
-              <UpgradePanel
-                status={status}
-                error={state.error}
-                disabled={leaving || !canFinishUpgrade(state)}
-                onDone={game.finishUpgrade}
               />
             )}
           </div>
@@ -258,6 +237,20 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
             highlightedIndex={highlightedIndex}
             onHighlightCard={highlightCard}
             cardDrag={cardDrag}
+          />
+        )}
+        {upgrading && (
+          <UpgradeShopPanel
+            shop={state.upgradeShop}
+            playerId={state.assignment?.playerId ?? null}
+            energy={energy}
+            owned={player?.upgrades ?? []}
+            buyerName={state.players.find(({ playerId }) => playerId === state.upgradeShop?.buyerId)?.username ?? 'another player'}
+            disabled={leaving || !canFinishUpgrade(state)}
+            status={status}
+            error={state.error}
+            onBuy={(card) => buyUpgrade(card.cardId)}
+            onDone={game.finishUpgrade}
           />
         )}
         {showInteractionConsole && (

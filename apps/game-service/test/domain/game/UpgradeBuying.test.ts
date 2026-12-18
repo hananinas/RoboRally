@@ -1,6 +1,6 @@
 import { completeUpgrade, resolveRobotAction } from '../../activationTestHelper.js'
 import { describe, expect, it } from 'vitest'
-import { Card, Deck, Direction, UpgradeCard, UpgradeShop, type Game, type Player } from '@/domain/game/index'
+import { Card, Deck, Direction, UpgradeCard, UpgradeShop, type Game, Player } from '@/domain/game/index'
 import { STARTING_ENERGY } from '@/domain/game/Player'
 import { Integer } from '@/numbers'
 import { createEmptyTileGrid, createTestBoard, createTestGame, createTestPlayerSnapshot } from '../../fixtures.ts'
@@ -30,6 +30,27 @@ function openShop(game: Game, players: readonly Player[]): void {
 }
 
 describe('Buying upgrades', () => {
+  it('adds one programming card for each routine bought, including a fourth copy', () => {
+    const { game, players } = createGame({ robotsAt: [1], cards: [new UpgradeCard('four', 'ENERGY_ROUTINE')] })
+    const [buyer] = players
+    for (const id of ['one', 'two', 'three']) buyer.addUpgrade(new UpgradeCard(id, 'ENERGY_ROUTINE'))._unsafeUnwrap()
+    openShop(game, players)
+    game.buyUpgrade(buyer.id, 'four')._unsafeUnwrap()
+    completeUpgrade(game)
+    const snapshot = Player.restore(game.snapshot.players[0]).snapshot(at(1, 2))
+    expect(snapshot.upgrades).toHaveLength(4)
+    expect(snapshot.deck.discardPile.filter(card => card.instruction === 'ENERGY_ROUTINE')).toHaveLength(4)
+    expect(snapshot.energy).toBe(STARTING_ENERGY - 3)
+  })
+
+  it('draws an extra card in the next hand with Memory Stick', () => {
+    const { game, players } = createGame({ robotsAt: [1], cards: [new UpgradeCard('stick', 'MEMORY_STICK')] })
+    openShop(game, players)
+    game.buyUpgrade(players[0].id, 'stick')._unsafeUnwrap()
+    completeUpgrade(game)
+    expect(players[0].hand).toHaveLength(10)
+  })
+
   it('keeps the shop closed until the upgrade phase opens it', () => {
     const { game, players } = createGame()
 

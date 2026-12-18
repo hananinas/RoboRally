@@ -49,7 +49,7 @@ test('shows live deck and discard damage counts below checkpoints', async ({ pag
   const damage = controls.getByRole('heading', { name: 'Damage', exact: true }).locator('..')
   await expect(damage.locator('dt')).toHaveText(['Deck', 'Discard'])
   await expect(damage.locator('dd')).toHaveText(['0', '0'])
-  await expect(damage.locator('..').getByRole('heading')).toHaveText(['Checkpoints', 'Damage', 'Energy', 'Upgrades'])
+  await expect(damage.locator('..').getByRole('heading')).toHaveText(['Checkpoints', 'Damage', 'Energy'])
 
   await game.control({ type: 'damage-counts', payload: { gameId: GAME_ID, drawPile: 2, discardPile: 5 } })
   await expect(damage.locator('dd')).toHaveText(['2', '5'])

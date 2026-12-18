@@ -286,25 +286,11 @@ export class Game {
         if (this.requirePhase(GAME_PHASES.ACTIVATION).isOk() && this.cancelledRobotIds.has(player.robot.id)) {
           return err('ROBOT_REBOOTED' as const)
         }
-        this.applyTemporaryUpgrade(player, card)
+        player.gainEnergy(UPGRADE_CATALOG.RECHARGE.energy)
         player.removeUpgrade(card.id)
         this.#upgradeShop.discard(card)
         return ok({ playerId: player.id, card, energy: player.energy })
       })
-  }
-
-  private applyTemporaryUpgrade(player: Player, card: UpgradeCard): void {
-    switch (card.upgrade) {
-      case 'RECHARGE':
-        player.gainEnergy(UPGRADE_CATALOG.RECHARGE.energy)
-        return
-      case 'HOVER_UNIT':
-        throw new Error('Hover Unit is a permanent upgrade')
-      default: {
-        const unexpected: never = card.upgrade
-        throw new Error(`Unsupported upgrade: ${String(unexpected)}`)
-      }
-    }
   }
 
   private get nextReboot(): StagedReboot | undefined {
@@ -679,7 +665,7 @@ export class Game {
     this.resolution!.before = before
     for (const { robotId, cause } of step.result.reboots) {
       const owner = this.roster.getOwner(robotId)
-      if (owner.isOk()) yield* this.awardDamage(owner.value, 'SPAM', 2)
+      if (owner.isOk() && !owner.value.hasUpgrade('FIREWALL')) yield* this.awardDamage(owner.value, 'SPAM', 2)
       if (cause === 'WORM') this.damageSupply.replenish(cause)
     }
     return this.stageReboots(step, before, movement)
@@ -1062,6 +1048,9 @@ export class Game {
     const robot = player.robot
     let resolved: ResolvedInstruction | undefined
     switch (instruction) {
+      case 'ENERGY_ROUTINE':
+        resolved = 'POWER_UP'
+        break
       case 'SPEED_ROUTINE':
         resolved = 'MOVE_3'
         break

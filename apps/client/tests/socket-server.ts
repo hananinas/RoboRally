@@ -491,6 +491,22 @@ io.on('connection', (socket) => {
     acknowledge({ outcome: 'ACCEPTED' })
   })
 
+  socket.on('upgrade.buy', ({ cardId }, acknowledge) => {
+    const card = fixture.state.upgradeShop?.cards.find(item => item.cardId === cardId)
+    if (!card) return acknowledge({ outcome: 'CARD_NOT_IN_SHOP' })
+    acknowledge({ outcome: 'ACCEPTED' })
+    socket.emit('upgrade.bought', { gameId: GAME_ID, playerId: PLAYER_ID, card, energy: fixture.state.players[0].energy - card.cost })
+    socket.emit('upgrade.shopChanged', { gameId: GAME_ID, shop: { cards: [], buyerId: null } })
+  })
+  socket.on('upgrade.done', (_, acknowledge) => {
+    acknowledge({ outcome: 'ACCEPTED' })
+    socket.emit('cards.dealt', { gameId: GAME_ID, playerId: PLAYER_ID, cards: fixture.cards })
+  })
+  socket.on('upgrade.use', ({ cardId }, acknowledge) => {
+    const card = fixture.state.players[0].upgrades.find(item => item.cardId === cardId)!
+    acknowledge({ outcome: 'ACCEPTED' })
+    socket.emit('upgrade.used', { gameId: GAME_ID, playerId: PLAYER_ID, card, energy: 5 })
+  })
   socket.on('program.submit', (payload, acknowledge) => {
     fixture.submissions.push(payload)
     const valid = payload.cardIds.length === 5

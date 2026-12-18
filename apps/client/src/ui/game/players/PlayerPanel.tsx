@@ -68,15 +68,11 @@ function PlayerPanel({
             <div><dt>Discard</dt><dd>{damageCounts.discardPile}</dd></div>
           </dl>
         </section>
-        {['Energy', 'Upgrades'].map((section) => (
-          <section key={section} className="player-panel__detail">
-            <h2>{section}</h2>
-            {section === 'Energy' && <EnergyCount energy={player.energy} />}
-            {section === 'Upgrades' && (
-              <UpgradeList upgrades={player.upgrades ?? []} onUse={onUseUpgrade} useDisabled={useUpgradeDisabled} />
-            )}
-          </section>
-        ))}
+        <section className="player-panel__detail">
+          <h2>Energy</h2>
+          <EnergyCount energy={player.energy} />
+        </section>
+        <UpgradeList upgrades={player.upgrades ?? []} onUse={onUseUpgrade} useDisabled={useUpgradeDisabled} />
       </div>
     </Panel>
   )

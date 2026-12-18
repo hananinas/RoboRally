@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Card } from '@/domain/game/Card'
-import { MAX_UPGRADES_PER_KIND, isDamageInstruction, type DamageInstruction, type Instruction } from '@robo-rally/game-events'
+import { MAX_UPGRADES_PER_KIND, isRoutine, isDamageInstruction, type DamageInstruction, type Instruction } from '@robo-rally/game-events'
 import { Deck, HAND_SIZE } from '@/domain/game/Deck'
 import { err, ok, type Result } from 'neverthrow'
 import { cardSnapshot, upgradeCardSnapshot, type PlayerSnapshot } from '@/domain/game/GameSnapshot'
@@ -60,7 +60,7 @@ export class Player {
   }
 
   drawHand(): void {
-    this.#hand = this.deck.draw(HAND_SIZE)
+    this.#hand = this.deck.draw(HAND_SIZE + (this.hasUpgrade('MEMORY_STICK') ? 1 : 0))
   }
 
   // Moves the cards to the discard pile, removing any that are in hand.
@@ -97,13 +97,14 @@ export class Player {
     return ok(undefined)
   }
 
-  // Installed permanent and held temporary upgrades, in the order they were added.
+  // Installed upgrades, unused temporary upgrades and purchased routines, in the order they were added.
   get upgrades(): readonly UpgradeCard[] {
     return this.#upgrades
   }
 
   // Whether addUpgrade would accept the card, so a purchase can be checked before paying.
   canAddUpgrade(card: UpgradeCard): Result<void, AddUpgradeError> {
+    if (card.kind === 'ROUTINE') return ok(undefined)
     const sameKind = this.#upgrades.filter((owned) => owned.kind === card.kind)
     if (card.kind === 'PERMANENT' && sameKind.some((owned) => owned.upgrade === card.upgrade)) {
       return err('ALREADY_OWNED')
@@ -114,6 +115,8 @@ export class Player {
 
   addUpgrade(card: UpgradeCard): Result<void, AddUpgradeError> {
     return this.canAddUpgrade(card).map(() => {
+      // Keep the purchase in the public inventory and add its programming card only once.
+      if (isRoutine(card.upgrade)) this.deck.discard([new Card(card.id, card.upgrade)])
       this.#upgrades = Object.freeze([...this.#upgrades, card])
     })
   }

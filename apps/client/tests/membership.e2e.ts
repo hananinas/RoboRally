@@ -16,14 +16,14 @@ test('two players wait for owner Start, play a round, and leave for the lobby br
     }
     for (const client of [page, other]) {
       await expect(client.getByRole('button', { name: /remove from register/ })).toHaveCount(0, { timeout: 15000 })
-      await expect(gameStatus(client)).toHaveText('Press Done to continue')
+      await expect(gameStatus(client)).toHaveText(/Choose one item|Waiting for .* to buy|Everyone has had a turn/)
     }
     // The next programming round starts only once every player has finished the upgrade phase.
     await page.getByRole('button', { name: 'Done', exact: true }).click()
     await expect(gameStatus(page)).toHaveText('Waiting for players…')
     await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeDisabled()
     await expect(other.getByRole('group', { name: /^bence,/ })).toHaveAttribute('aria-label', /\. Done\./)
-    await expect(gameStatus(other)).toHaveText('Press Done to continue')
+    await expect(gameStatus(other)).toHaveText(/Choose one item|Waiting for .* to buy|Everyone has had a turn/)
     await other.getByRole('button', { name: 'Done', exact: true }).click()
     for (const client of [page, other]) {
       await expect(gameStatus(client)).toHaveText('Programming')

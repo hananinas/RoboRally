@@ -229,6 +229,19 @@ describe('GameRepository', () => {
       seats: [...game.seats].sort((a, b) => a.player.playerId.localeCompare(b.player.playerId)),
     })
 
+    it('stores the routine purchase and its programming card with the same id', () => {
+      const stored = gameOf(1, [{
+        ...red,
+        player: {
+          ...red.player,
+          upgrades: [{ id: 'routine', upgrade: 'ENERGY_ROUTINE' }],
+          hand: [{ id: 'routine', instruction: 'ENERGY_ROUTINE' }],
+        },
+      }])
+      repository.saveRound(stored)
+      expect(repository.loadGame(stored.id)._unsafeUnwrap()).toEqual(stored)
+    })
+
     it('preserves ownership, card order and refill state across consecutive saves', () => {
       const hover = { id: 'h1', upgrade: 'HOVER_UNIT' } as const
       const recharge = { id: 'r1', upgrade: 'RECHARGE' } as const

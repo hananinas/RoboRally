@@ -265,7 +265,7 @@ The board's start tiles decide where robots begin. Robots are placed in roster o
 
 ### Programming
 
-Each player holds a private deck and is dealt a hand of nine cards from it. Five go into the player's five registers, in order; the rest are discarded when the program is submitted.
+Each player draws nine cards from a private deck, or ten with Memory Stick. The player assigns five cards to the registers in order and discards the rest when submitting the program.
 
 The first hand arrives in `game.started` as `initialization.hand`. Later rounds deal through `cards.dealt` — see [Dealing the next hand](#dealing-the-next-hand).
 
@@ -419,10 +419,17 @@ to the [public game room](#the-public-game-room). `PlayerState.upgradeDone` carr
 
 #### Upgrade shop
 
-The phase is there to be spent: players buy upgrade cards with their energy before they press Done (2016 Game Guide, p. 5). An `UpgradeCard` is either `PERMANENT`, which stays installed for the rest of the game, or `TEMPORARY`, which is used once and then discarded. The shop sells two upgrades so far:
+Each player can buy one item in priority order before pressing Done. The shop groups offers by type.
 
-- **Hover Unit** (`HOVER_UNIT`, permanent, cost 1, p. 27): the robot passes over pits during its own card movement but falls in if it ends that move on a pit. Being pushed or carried by a conveyor onto a pit still reboots it.
-- **Recharge** (`RECHARGE`, temporary, cost 0, p. 30): gain three energy.
+| Robot upgrade | Energy | Effect |
+| --- | ---: | --- |
+| Hover Unit | 1 | Cross pits during a programmed move. Stopping on a pit still reboots the robot. |
+| Recharge | 0 | Use once to gain 3 energy. |
+| Firewall | 3 | Take no SPAM damage on reboot. |
+| Memory Stick | 3 | Draw one extra programming card each round. |
+| Double Barrel Laser | 2 | Deal one extra SPAM with each robot laser hit. |
+
+New decks start without routines. Buying a `ROUTINE` puts a programming card in the player's discard pile. It stays in the deck and is listed in `PlayerState.upgrades` without using an equipment slot. Sandbox costs 4 energy, Weasel costs 2, and Speed, Repeat and Energy cost 3 each. Energy Routine resolves as Power Up.
 
 **Refilling the shop.** The shop opens with the phase and is refilled to one card per player. If the shop is already full, nobody bought last round, so its cards are discarded and a fresh set is dealt. The upgrade deck holds several copies of each card. Discarded and used cards go to an upgrade discard pile, which is shuffled back into the deck when it runs out, so the shop never stays empty. The shop closes again when the phase ends.
 
@@ -438,7 +445,7 @@ A successful purchase pays the card's `cost` from the player's energy, acknowled
 
 `upgrade.bought {gameId, playerId, card, energy}`
 
-A purchase is rejected with `NOT_YOUR_TURN`, `CARD_NOT_IN_SHOP` or `NOT_ENOUGH_ENERGY`. It is also rejected with `UPGRADE_SLOTS_FULL` when the player already holds three upgrades of the card's kind. This is a house rule: the rulebook lets the player discard one to make room. Finally, it is rejected with `ALREADY_OWNED` for a permanent upgrade the player already has, and with `WRONG_PHASE` outside the upgrade phase, when the shop is closed.
+A purchase is rejected with `NOT_YOUR_TURN`, `CARD_NOT_IN_SHOP` or `NOT_ENOUGH_ENERGY`. It is also rejected with `UPGRADE_SLOTS_FULL` when the player already holds three permanent or three temporary upgrades of the requested kind. This is a house rule: the rulebook lets the player discard one to make room. Finally, it is rejected with `ALREADY_OWNED` for a permanent upgrade the player already has, and with `WRONG_PHASE` outside the upgrade phase, when the shop is closed.
 
 Passing is pressing Done: `upgrade.done` ends the player's turn in the shop as well, so the next player can buy without waiting for someone who has finished. Buying does not finish the phase; a player who bought still presses Done.
 

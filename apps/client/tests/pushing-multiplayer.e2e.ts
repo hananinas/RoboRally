@@ -57,7 +57,7 @@ test('keeps three clients synchronized through pushing and a fresh snapshot', as
     }
 
     await Promise.all(pages.map((client) =>
-      expect(gameStatus(client)).toHaveText('Press Done to continue', { timeout: 10_000 })))
+      expect(gameStatus(client)).toHaveText(/Choose one item|Waiting for .* to buy|Everyone has had a turn/, { timeout: 10_000 })))
     for (const client of pages) await client.getByRole('button', { name: 'Done', exact: true }).click()
     await Promise.all(pages.map((client) => expect(gameStatus(client)).toHaveText('Programming')))
 

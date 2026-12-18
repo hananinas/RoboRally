@@ -4,26 +4,23 @@ import UpgradeShopPanel, { purchaseBlocker } from './UpgradeShopPanel.tsx'
 
 const recharge = { cardId: 'r1', upgrade: 'RECHARGE', kind: 'TEMPORARY', cost: 0 } as const
 const hoverUnit = { cardId: 'h1', upgrade: 'HOVER_UNIT', kind: 'PERMANENT', cost: 1 } as const
-const props = { playerId: 'me', energy: 0, owned: [], buyerName: 'Ada', disabled: false, onBuy: () => {} }
+const props = { status: '', error: null, onDone: () => {}, playerId: 'me', energy: 0, owned: [], buyerName: 'Ada', disabled: false, onBuy: () => {} }
 
 describe('UpgradeShopPanel', () => {
-  it('lists every card with its cost, kind and effect', () => {
+  it('allows browsing both tabs while waiting for the buyer', () => {
     const markup = renderToStaticMarkup(<UpgradeShopPanel {...props} shop={{ cards: [hoverUnit, recharge], buyerId: 'ada' }} />)
 
-    expect(markup).toContain('Hover Unit')
-    expect(markup).toContain('Pass over pits')
-    expect(markup).toContain('aria-label="Costs 1 energy"')
-    expect(markup).toContain('Temporary')
+    expect(markup).toContain('Hover Unit, 1 energy')
+    expect(markup).toContain('Recharge, 0 energy')
+    expect(markup).toContain('Cross pits safely')
+    expect(markup.match(/role="tab"/g)).toHaveLength(2)
     expect(markup).toContain('Waiting for Ada to buy')
-    expect(markup).not.toContain('<button')
+    expect(markup).not.toContain('class="purchase"')
   })
 
-  it('offers Buy on your turn, disabled for cards you cannot afford', () => {
+  it('disables buying when you cannot afford the selected item', () => {
     const markup = renderToStaticMarkup(<UpgradeShopPanel {...props} shop={{ cards: [hoverUnit, recharge], buyerId: 'me' }} />)
-
-    expect(markup).toContain('Your turn: buy one upgrade, or press Done')
-    expect(markup).toMatch(/<button[^>]*disabled[^>]*aria-label="Buy Hover Unit for 1 energy \(Not enough energy\)"/)
-    expect(markup).toMatch(/<button(?![^>]*disabled)[^>]*aria-label="Buy Recharge for 0 energy"/)
+    expect(markup).toMatch(/<button class="purchase"[^>]*disabled[^>]*>Not enough energy/)
   })
 
   it('says when everyone has had a turn, and when the shop is empty', () => {

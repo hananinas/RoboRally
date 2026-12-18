@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createBoard, Game, UPGRADE_DECK_COPIES, UpgradeCard, UpgradeShop } from '@/domain/game/index'
+import { createBoard, Game, UPGRADE_CATALOG, UPGRADE_DECK_COPIES, UpgradeCard, UpgradeShop } from '@/domain/game/index'
 import { createStandardTestGame } from '../../fixtures.ts'
 import { EMPTY_MAP_LAYOUT } from '../../fixtures/boardLayouts.ts'
 
@@ -114,7 +114,7 @@ describe('UpgradeShop', () => {
     const shop = UpgradeShop.withFullDeck()
     const deck = shop.snapshot.drawPile
 
-    expect(deck).toHaveLength(2 * UPGRADE_DECK_COPIES)
+    expect(deck).toHaveLength(Object.keys(UPGRADE_CATALOG).length * UPGRADE_DECK_COPIES)
     expect(deck.filter(({ upgrade }) => upgrade === 'HOVER_UNIT')).toHaveLength(UPGRADE_DECK_COPIES)
     expect(deck.filter(({ upgrade }) => upgrade === 'RECHARGE')).toHaveLength(UPGRADE_DECK_COPIES)
     expect(new Set(deck.map(({ id }) => id)).size).toBe(deck.length)
@@ -126,7 +126,7 @@ describe('Game upgrade shop', () => {
     const game = createStandardTestGame(createBoard(EMPTY_MAP_LAYOUT), 2)
 
     expect(game.upgradeShopState).toBeNull()
-    expect(game.snapshot.upgradeShop.drawPile).toHaveLength(2 * UPGRADE_DECK_COPIES)
+    expect(game.snapshot.upgradeShop.drawPile).toHaveLength(Object.keys(UPGRADE_CATALOG).length * UPGRADE_DECK_COPIES)
   })
 
   it('restores the shop and every player\'s upgrades from a saved game', () => {

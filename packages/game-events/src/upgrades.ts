@@ -1,11 +1,19 @@
+import { routines, type Routine } from './instructions.js'
 import { z } from 'zod'
 import type { GameId, PlayerId } from './payloads.js'
 
-// A player holds at most three upgrades of each kind (2016 Game Guide, p. 5).
+// A player holds at most three permanent and three temporary upgrades (2016 Game Guide, p. 5).
 export const MAX_UPGRADES_PER_KIND = 3
 
-export type UpgradeName = 'RECHARGE' | 'HOVER_UNIT'
-export type UpgradeKind = 'PERMANENT' | 'TEMPORARY'
+export type UpgradeName =
+  | 'RECHARGE' | 'HOVER_UNIT' | 'FIREWALL' | 'MEMORY_STICK' | 'DOUBLE_BARREL_LASER'
+  | Routine
+
+export function isRoutine(upgrade: UpgradeName): upgrade is Routine {
+  return routines.some(routine => routine === upgrade)
+}
+
+export type UpgradeKind = 'PERMANENT' | 'TEMPORARY' | 'ROUTINE'
 
 // One upgrade card; PERMANENT stays installed, TEMPORARY is used once with upgrade.use.
 export type UpgradeCard = Readonly<{

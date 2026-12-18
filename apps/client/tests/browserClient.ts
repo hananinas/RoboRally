@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test'
 // The disconnect spinner also has role="status". Scope gameplay status checks
 // to the HUD so they remain unambiguous while the overlay is visible.
 export function gameStatus(page: Page) {
-  return page.getByRole('complementary', { name: 'Game controls' }).getByRole('status')
+  return page.locator('.game-hud, .upgrade-shop').getByRole('status')
 }
 
 async function authenticate(page: Page, username: string) {

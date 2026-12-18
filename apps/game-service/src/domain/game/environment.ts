@@ -19,6 +19,7 @@ type EnvironmentSnapshot = readonly (EnvironmentRobotState & Readonly<{
   gearRotation?: GearRotation
   onEnergyTile: boolean
   canFire: boolean
+  laserStrength: 1 | 2
 }>)[]
 
 export function captureEnvironmentSnapshot(
@@ -35,6 +36,7 @@ export function captureEnvironmentSnapshot(
       position,
       direction: player.robot.direction,
       playerId: player.id,
+      laserStrength: player.hasUpgrade('DOUBLE_BARREL_LASER') ? 2 : 1,
       canFire: !cancelledRobots?.has(player.robot.id),
       lastCheckpoint: player.lastCheckpoint,
       checkpointNumber: tile?.checkpointNumber,
@@ -178,10 +180,10 @@ export function calculateLasers(snapshot: EnvironmentSnapshot, board: Board) {
 export function calculateRobotLasers(snapshot: EnvironmentSnapshot, board: Board) {
   return {
     kind: 'ROBOT_LASERS' as const,
-    beams: snapshot.flatMap(({ robotId, position, direction, canFire }) => {
+    beams: snapshot.flatMap(({ robotId, position, direction, canFire, laserStrength }) => {
       if (!canFire) return []
       const hit = traceBeam(board, position, direction, snapshot.filter((robot) => robot.robotId !== robotId))
-      return hit.end === 'ROBOT' ? [{ origin: position, direction, strength: 1 as const, ...hit }] : []
+      return hit.end === 'ROBOT' ? [{ origin: position, direction, strength: laserStrength, ...hit }] : []
     }),
   }
 }
