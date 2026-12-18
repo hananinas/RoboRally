@@ -6,7 +6,7 @@ Authors:
 - Bence Gattyan - s204773
 - Nathan Dane - s244832
 
-The conceptual model shows how users start or resume games, how players program robots and how games share a board layout.
+The conceptual model shows how users start games, how players program robots and how games share a board layout.
 
 ```mermaid
 classDiagram
@@ -15,7 +15,6 @@ classDiagram
     class User {
         username: String
     }
-    class Assembly
     class DamageSupply {
         spamRemaining: Integer = 38
         trojanHorseRemaining: Integer = 12
@@ -69,14 +68,12 @@ classDiagram
         number: Integer
     }
 
-    User "0..*" -- "0..1" Assembly : attends
-    Assembly "0..1" -- "1" Game : saved game
     Lobby "0..1" -- "1" LobbyMember : owner
     User "1" -- "0..1" LobbyMember : membership
     LobbyMember "1..*" --* "1" Lobby : members
     User "1" -- "0..*" Player : participates as
     Lobby "0..*" -- "1" Board : selects course
-    Player "0..*" -- "1" Game : players
+    Game "1" -- "0..*" Player : players
     Game "0..1" -- "0..1" Player : winner
     Game "1" *-- "1" DamageSupply : damage supply
     Game "1" *-- "1" UpgradeShop : upgrade shop
@@ -98,7 +95,6 @@ classDiagram
     Tile "1" -- "0..1" PriorityAntenna : locates
     Tile "1" *-- "0..1" Checkpoint : checkpoint
 
-    style Assembly fill:#EAF4FA,stroke:#465D70,color:#172A3C
     style DamageSupply fill:#F5F0FA,stroke:#465D70,color:#172A3C
     style UpgradeShop fill:#F5F0FA,stroke:#465D70,color:#172A3C
     style UpgradeCard fill:#F5F0FA,stroke:#465D70,color:#172A3C
@@ -171,11 +167,13 @@ classDiagram
     style TileFeature fill:#EEF4EE,stroke:#465D70,color:#172A3C
 ```
 
+Instruction identifies the action printed on a programming, damage or routine card. UpgradeName identifies an available robot upgrade or routine. Angle is measured in radians clockwise from east.
+
 ## Domain constraints
 
 ### Participation
 
-A user can participate in at most one lobby, ongoing game or assembly at a time. Each user has at most one player per game. A saved seat preserves this association, so a user may hold seats in several saved games. Only seat holders may attend the assembly for that game.
+A user can participate in at most one lobby or ongoing game at a time. Each user has at most one player per game.
 
 An active game has at least one player. Only a finished game has a winner, who must be one of its players. The phase records the current or last phase of play independently of the game’s status.
 
@@ -193,9 +191,13 @@ Robot facing and wall sides use the four cardinal directions. Checkpoint numbers
 
 Each player controls one robot and has a private deck, a hand and five ordered registers numbered 1–5. A register may be empty while the player drafts a program. During activation the current register is numbered 1–5. Otherwise it is absent. Each game has a finite damage supply shared by its players. The values in DamageSupply are initial counts. No count can fall below zero.
 
+While drafting, a register may reference a card still in its player's hand. On submission, the selected cards leave the hand and remain in the registers. A card cannot be in both the draw pile and the discard pile at the same time.
+
+A single upgrade card may be in at most one location at a time: the cards for sale, the upgrade draw pile, the upgrade discard pile or a player's owned upgrades. Ownership and the shop belong to the same game.
+
 ## Game rules
 
-The lobby owner can start the game when all lobby members are connected. Starting closes the lobby and assigns each member a player on the selected course. Only the assembly owner can resume a saved game. Connected assembly members restart the saved round together. Each round begins with programming, followed by activation and, unless someone wins, the upgrade phase.
+The lobby owner can start the game when all lobby members are connected. Starting closes the lobby and assigns each member a player on the selected course. Each round begins with programming, followed by activation and, unless someone wins, the upgrade phase.
 
 ### Programming
 
