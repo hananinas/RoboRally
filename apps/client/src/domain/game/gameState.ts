@@ -217,6 +217,24 @@ export function canFinishUpgrade(state: ClientGameState): boolean {
     state.players.find((player) => player.playerId === state.assignment?.playerId)?.upgradeDone === false
 }
 
+export function getChoosingRegister(state: ClientGameState) {
+  const { decisionPlayerId, decisionGroup, playback } = state
+  if (state.phase !== 'EXECUTING' || !decisionPlayerId || state.rebootDecision || playback.active) return null
+
+  if (decisionPlayerId === state.assignment?.playerId) {
+    const decision = decisionGroup?.decisions.find(({ kind }) => kind === 'card')
+    return decision ? { playerId: decisionPlayerId, registerIndex: decision.registerIndex } : null
+  }
+
+  // The chooser's public registers arrive before the announcement of the decision.
+  const player = state.players.find(({ playerId }) => playerId === decisionPlayerId)
+  if (!player) return null
+  const registerIndex = player.registers.findLastIndex(({ status }) => status === 'REVEALED')
+  const slot = player.registers[registerIndex]
+  if (slot?.status !== 'REVEALED' || (slot.instruction !== 'SANDBOX_ROUTINE' && slot.instruction !== 'WEASEL_ROUTINE')) return null
+  return { playerId: decisionPlayerId, registerIndex }
+}
+
 
 export function getOtherPlayers(state: ClientGameState): readonly OpponentPlayer[] {
   return state.players.flatMap((player) => {

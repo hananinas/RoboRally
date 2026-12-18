@@ -13,6 +13,7 @@ import type useCardDrag from './useCardDrag.ts'
 type RegisterPanelProps = {
   registers: Registers
   activeRegister: number | null
+  showStep?: boolean
   executing?: boolean
   playedCardIds?: ReadonlySet<string>
   disabled: boolean
@@ -89,6 +90,7 @@ function RegisterSlot({
 function RegisterPanel({
   registers,
   activeRegister,
+  showStep = true,
   executing = false,
   playedCardIds,
   disabled,
@@ -110,7 +112,7 @@ function RegisterPanel({
           <p role="status">{status}</p>
         </div>
         {localDeadline !== null && <ProgrammingCountdown localDeadline={localDeadline} />}
-        {executing && activeRegister !== null && (
+        {executing && showStep && activeRegister !== null && (
           <span className="register-panel__step">{activeRegister + 1} / {registers.length}</span>
         )}
       </div>
