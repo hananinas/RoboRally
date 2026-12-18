@@ -1,3 +1,7 @@
+/*
+ * Author: Eirik Sigurstein - s242338
+ */
+
 import { useState } from 'react'
 import type { VoteProposal } from '@robo-rally/game-events'
 
