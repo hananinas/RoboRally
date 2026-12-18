@@ -23,7 +23,6 @@ function groupByDifficulty(maps: readonly MapSummary[]): [string, MapSummary[]][
 }
 
 type LobbyListScreenProps = {
-  username: string
   lobbies: readonly LobbySummary[]
   maps: readonly MapSummary[]
   mapsLoaded: boolean
@@ -37,7 +36,7 @@ type LobbyListScreenProps = {
 }
 
 export default function LobbyListScreen({
-  username, lobbies, maps, mapsLoaded, pending, connected, error, onJoin, onCreate, onRefresh, mapIconUrl,
+  lobbies, maps, mapsLoaded, pending, connected, error, onJoin, onCreate, onRefresh, mapIconUrl,
 }: LobbyListScreenProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [creatingLobby, setCreatingLobby] = useState(false)
@@ -106,7 +105,6 @@ export default function LobbyListScreen({
 
   return (
     <>
-      <p>{username}</p>
       <ul className="lobby-list" aria-label="Lobbies">
         {lobbies.length === 0 && !error && (
           <li><p className="lobby lobby--message" role="status">No lobby is open right now.</p></li>

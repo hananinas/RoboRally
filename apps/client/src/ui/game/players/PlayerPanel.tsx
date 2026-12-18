@@ -8,7 +8,6 @@ import { useId, useState } from 'react'
 import type { DamageCounts, UpgradeCard } from '@robo-rally/game-events'
 import CheckpointProgress from './CheckpointProgress.tsx'
 import EnergyCount from './EnergyCount.tsx'
-import GameMenu from '../../shared/GameMenu.tsx'
 import Panel from '../Panel.tsx'
 import UpgradeList from '../upgrade/UpgradeList.tsx'
 
@@ -20,16 +19,11 @@ type PlayerPanelProps = {
   checkpointCount: number
   round?: number
   damageCounts: DamageCounts
-  onLeave?: () => void
-  leaveDisabled?: boolean
-  onAdjourn?: () => void
-  onLogout: () => void
-  onSettings: () => void
 }
 
 // Shows collapsible player details.
 function PlayerPanel({
-  player, robotColour, checkpointCount, damageCounts, round, onUseUpgrade, useUpgradeDisabled, onLeave, leaveDisabled, onAdjourn, onLogout, onSettings,
+  player, robotColour, checkpointCount, damageCounts, round, onUseUpgrade, useUpgradeDisabled,
 }: PlayerPanelProps) {
   const [expanded, setExpanded] = useState(true)
   const detailsId = useId()
@@ -58,8 +52,6 @@ function PlayerPanel({
             aria-label={expanded ? 'Collapse player details' : 'Expand player details'}
             onClick={() => setExpanded((current) => !current)}
           />
-          <GameMenu onLeave={onLeave} leaveDisabled={leaveDisabled} onAdjourn={onAdjourn}
-            onLogout={onLogout} onSettings={onSettings} />
         </div>
       </header>
       <div id={detailsId} className="player-panel__details" hidden={!expanded}>

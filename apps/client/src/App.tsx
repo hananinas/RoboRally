@@ -89,7 +89,7 @@ function App() {
     content = <>
       <EntryTabs active={tab} onSelect={selectTab} />
       {tab === 'lobbies' && <LobbyListScreen
-        username={membership.user.username} error={error} lobbies={lobbies} maps={maps} mapsLoaded={mapsLoaded}
+        error={error} lobbies={lobbies} maps={maps} mapsLoaded={mapsLoaded}
         pending={busy || membership.status === 'joining'} connected={connection.status === 'connected'}
         onCreate={createLobby} onJoin={joinLobby} onRefresh={refreshLobbies} mapIconUrl={api.mapIconUrl}
       />}
@@ -120,6 +120,7 @@ function App() {
   return (
     <RobotSpriteProvider robots={robots}>
     <EntryScreen
+      username={membership.user?.username}
       onLogout={connection.status === 'connected' || membership.user ? logout : undefined}
       onSettings={openSettings}
       aside={membership.status === 'in-lobby' ? (

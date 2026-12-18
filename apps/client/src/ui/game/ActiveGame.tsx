@@ -14,6 +14,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import './ActiveGame.css'
 import BoardViewport from './board/BoardViewport.tsx'
 import PlayerPanel from './players/PlayerPanel.tsx'
+import GameMenu from '../shared/GameMenu.tsx'
 import PlayerInteractionConsole from './decisions/PlayerInteractionConsole.tsx'
 import ProgrammingHand from './program/ProgrammingHand.tsx'
 import RegisterPanel from './program/RegisterPanel.tsx'
@@ -172,6 +173,10 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
   }, [resetDrag, dispatch, state.registers])
   return (
     <div className="game">
+      <div className="game-topbar">
+        <GameMenu username={username} onLeave={onLeave} leaveDisabled={leaving || !state.connected}
+          onAdjourn={gameOver ? undefined : () => setAdjourning(true)} onLogout={onLogout} onSettings={onSettings} />
+      </div>
       {state.board && (
         <BoardViewport
           board={state.board}
@@ -194,11 +199,6 @@ function ActiveGame({ game, username, leaving, onLeave, onLogout, onSettings }: 
               checkpointCount={state.checkpointCount}
               round={gameOver ? undefined : getShownRound(state)}
               damageCounts={state.playback.damageCounts}
-              onLeave={onLeave}
-              leaveDisabled={leaving || !state.connected}
-              onAdjourn={gameOver ? undefined : () => setAdjourning(true)}
-              onLogout={onLogout}
-              onSettings={onSettings}
             />
             {!state.paused && adjournPanel}
             {!gameOver && !upgrading && (
